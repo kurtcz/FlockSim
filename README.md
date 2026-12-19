@@ -14,3 +14,7 @@ A flocking simulation of birds, in 2D and 3D.
 
 - **2D**: a flat sky seen from below
 - **3D**: a murmuration in space, with an orbit camera
+
+## License
+
+MIT, see [LICENSE](LICENSE).
