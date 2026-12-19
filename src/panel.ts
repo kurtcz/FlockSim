@@ -81,6 +81,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
 
   const body = el('div', { className: 'panel-body' });
   const sky = createSkyControls(settings, handlers);
+  const mode = createModeControl(settings, handlers);
   const rows = new Map<Key, { input: HTMLInputElement; output: HTMLOutputElement; control: Control }>();
 
   for (const group of GROUPS) {
@@ -88,6 +89,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     const legend = el('legend');
     legend.textContent = group.title;
     fieldset.append(legend);
+    if (group.title === 'Flock') fieldset.append(mode.row);
     for (const control of group.controls) {
       const label = el('label', { title: control.hint });
       const name = el('span');
@@ -142,6 +144,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   const panel: Panel = {
     refresh() {
       sky.refresh();
+      mode.refresh();
       for (const { input, output, control } of rows.values()) {
         input.value = String(toSlider(control, settings[control.key]));
         output.textContent = format(settings[control.key], control);
@@ -164,6 +167,35 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   };
   panel.refresh();
   return panel;
+}
+
+// 2D (the sky seen from below) or 3D (a flock in a box, seen by an orbiting camera).
+function createModeControl(settings: FlockSettings, handlers: PanelHandlers) {
+  const row = el('label', { title: 'Flat sky or a flock in space (M)' });
+  row.classList.add('wide');
+  const name = el('span');
+  name.textContent = 'Mode';
+  const menu = el('select');
+  menu.setAttribute('aria-label', 'Mode');
+  for (const [value, text] of [
+    ['0', '2D, from below'],
+    ['1', '3D, orbit camera'],
+  ]) {
+    const o = el('option', { value });
+    o.textContent = text;
+    menu.append(o);
+  }
+  row.append(name, menu);
+  menu.addEventListener('change', () => {
+    settings.mode = +menu.value;
+    handlers.onChange('mode');
+  });
+  return {
+    row,
+    refresh() {
+      menu.value = String(settings.mode);
+    },
+  };
 }
 
 // The sky menu (Clock or a named time) and a time-of-day slider. Choosing a

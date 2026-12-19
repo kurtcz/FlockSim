@@ -38,6 +38,13 @@ const HTML = `
     rules from 1986.
   </p>
 
+  <h3>2D and 3D</h3>
+  <p>
+    In 2D you look up at a flat sky. In 3D the same rules run in a box of air,
+    and the camera circles it: drag to look around, scroll or pinch to come
+    closer. Each mode keeps its own settings.
+  </p>
+
   <h3>The sky</h3>
   <p>
     The sky follows your local time: a pale flock under the night sky, dark
@@ -50,6 +57,7 @@ const HTML = `
     <dt><kbd>Space</kbd></dt><dd>Pause or resume</dd>
     <dt><kbd>R</kbd></dt><dd>Scatter the birds and start again</dd>
     <dt><kbd>H</kbd></dt><dd>Hide or show the controls</dd>
+    <dt><kbd>M</kbd></dt><dd>Switch between 2D and 3D</dd>
     <dt><kbd>A</kbd></dt><dd>This page</dd>
   </dl>
 
@@ -57,7 +65,7 @@ const HTML = `
   <p>
     Everything runs on the GPU with WebGPU. Each frame the birds are sorted into
     a grid, so each one only checks the birds in the cells around it: twice the
-    birds is about twice the work, not four times.
+    birds is about twice the work, not four times. In 3D a bird checks the 27 cells around it.
   </p>
   </div>
 `;

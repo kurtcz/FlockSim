@@ -1,11 +1,14 @@
 import './style.css';
 import { initGpu } from './gpu';
-import { Flock, defaultSettings } from './flock';
+import { Flock, MODE_2D, MODE_3D, MODE_KEYS, defaultsFor } from './flock';
+import { OrbitCamera } from './camera';
 import { createPanel, loadSettings, saveSettings } from './panel';
 import { clockHour, skyAt } from './sky';
 import { createAbout } from './about';
 
 const STORAGE_KEY = 'flocksim.settings';
+// Each mode keeps its own flock settings while the other one is showing.
+const profileKey = (mode: number) => `flocksim.profile.${mode}`;
 
 function showMessage(text: string): void {
   const el = document.getElementById('message')!;
@@ -18,25 +21,46 @@ async function start(): Promise<void> {
   const gpu = await initGpu(canvas);
   gpu.device.lost.then((info) => showMessage(`The GPU device was lost: ${info.message}`));
 
-  const settings = loadSettings(defaultSettings, STORAGE_KEY);
+  const saved = loadSettings(defaultsFor(MODE_2D), STORAGE_KEY);
+  const settings = loadSettings(defaultsFor(saved.mode), STORAGE_KEY);
   let flock = new Flock(gpu, settings);
   let paused = false;
+  const camera = new OrbitCamera(canvas, () => flock.is3d);
 
   const restart = () => {
     flock.destroy();
     flock = new Flock(gpu, settings);
-    if (import.meta.env.DEV) Object.assign(window, { flock });
+    canvas.classList.toggle('orbit', flock.is3d);
+    if (import.meta.env.DEV) Object.assign(window, { flock, camera });
+  };
+  canvas.classList.toggle('orbit', flock.is3d);
+
+  // Puts this mode's settings aside and brings back the other mode's.
+  const setMode = (mode: number) => {
+    if (mode === settings.mode) return;
+    const keep = (from: typeof settings) => Object.fromEntries(MODE_KEYS.map((k) => [k, from[k]]));
+    saveSettings(keep(settings) as unknown as typeof settings, profileKey(settings.mode));
+    Object.assign(settings, keep(loadSettings(defaultsFor(mode), profileKey(mode))), { mode });
+    panel.refresh();
+    saveSettings(settings, STORAGE_KEY);
+    restart();
   };
 
   const about = createAbout();
   const panel = createPanel(settings, {
     onChange(key) {
       if (key === 'count') restart();
+      if (key === 'mode') {
+        const mode = settings.mode;
+        settings.mode = flock.is3d ? MODE_3D : MODE_2D; // setMode compares with the old one
+        setMode(mode);
+        return;
+      }
       saveSettings(settings, STORAGE_KEY);
     },
     onRestart: restart,
     onReset() {
-      Object.assign(settings, defaultSettings);
+      Object.assign(settings, defaultsFor(settings.mode));
       panel.refresh();
       saveSettings(settings, STORAGE_KEY);
       restart();
@@ -48,7 +72,7 @@ async function start(): Promise<void> {
   });
 
   // In development, `flock.settings` can also be tuned from the console.
-  if (import.meta.env.DEV) Object.assign(window, { flock });
+  if (import.meta.env.DEV) Object.assign(window, { flock, camera });
 
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || about.isOpen) return;
@@ -61,6 +85,8 @@ async function start(): Promise<void> {
       restart();
     } else if (e.key === 'a' || e.key === 'A') {
       about.open();
+    } else if (e.key === 'm' || e.key === 'M') {
+      setMode(settings.mode === MODE_3D ? MODE_2D : MODE_3D);
     }
   });
 
@@ -71,13 +97,15 @@ async function start(): Promise<void> {
     const dt = Math.min((now - last) / 1000, 1 / 30);
     last = now;
     const hour = settings.followClock ? clockHour() : settings.hour;
-    flock.frame(paused ? 0 : dt, skyAt(hour));
+    if (flock.is3d) camera.update(dt);
+    flock.frame(paused ? 0 : dt, skyAt(hour), camera);
 
     frames++;
     if (now - since >= 500) {
       const fps = Math.round((frames * 1000) / (now - since));
       if (settings.followClock) panel.showHour(hour);
-      panel.setStats(`${flock.count.toLocaleString('en-US')} birds · ${fps} fps`);
+      const mode = flock.is3d ? '3D' : '2D';
+      panel.setStats(`${mode} · ${flock.count.toLocaleString('en-US')} birds · ${fps} fps`);
       frames = 0;
       since = now;
     }

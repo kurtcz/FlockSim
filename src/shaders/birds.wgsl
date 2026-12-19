@@ -30,39 +30,76 @@ fn dither(frag: vec2f) -> f32 {
   return (fract(sin(dot(frag, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
 }
 
-@fragment
-fn fs_sky(in: SkyOut) -> @location(0) vec4f {
-  // The horizon colour stays near the bottom; the top colour fills the rest.
-  let below = 1.0 - clamp(in.height, 0.0, 1.0);
+// The horizon colour stays near the bottom; the top colour fills the rest.
+fn sky_at(height: f32) -> vec3f {
+  let below = 1.0 - clamp(height, 0.0, 1.0);
   let t = 1.0 - below * below;
-  let colour = mix(look.sky_horizon.rgb, look.sky_top.rgb, t);
-  return vec4f(colour + dither(in.pos.xy), 1.0);
+  return mix(look.sky_horizon.rgb, look.sky_top.rgb, t);
 }
 
-// --- Birds: one triangle per bird, pointing along its velocity. ---
+@fragment
+fn fs_sky(in: SkyOut) -> @location(0) vec4f {
+  return vec4f(sky_at(in.height) + dither(in.pos.xy), 1.0);
+}
+
+// --- Birds: two wing triangles per bird, pointing along its velocity. ---
+// Seen from straight below (2D) they make one arrowhead; in 3D the wings beat.
 
 struct VOut {
   @builtin(position) pos: vec4f,
-  @location(0) shade: f32,
+  @location(0) shade: f32, // 1 at the head, 0 at the tail and wing tips
+  @location(1) fog: f32,
+  @location(2) height: f32, // on screen, as for the sky
 }
+
+// The bird's own frame: x forward, y to its left, z up.
+const HEAD = vec3f(1.0, 0.0, 0.0);
+const TAIL = vec3f(-0.5, 0.0, 0.0);
+const TIP = vec3f(-0.6, 0.5, 0.0);
 
 @vertex
 fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
-  var shape = array(vec2f(1.0, 0.0), vec2f(-0.6, 0.5), vec2f(-0.6, -0.5));
   let b = birds[i];
   let dir = normalize(b.vel);
-  let side = vec2f(-dir.y, dir.x);
-  let local = shape[v] * p.size;
-  let world = b.pos + dir * local.x + side * local.y;
+  // A bird flying straight up or down has no left: fall back to any sideways axis.
+  var side = cross(p.up, dir);
+  if (dot(side, side) < 1e-6) {
+    side = cross(vec3f(1.0, 0.0, 0.0), dir);
+  }
+  side = normalize(side);
+  let up = cross(dir, side);
+
+  // Vertices 0-2: the left wing, 3-5: the right wing.
+  let wing = select(-1.0, 1.0, v < 3u);
+  var local = HEAD;
+  switch (v % 3u) {
+    case 1u: {
+      local = TAIL;
+    }
+    case 2u: {
+      // Each bird beats its wings at its own phase.
+      let phase = f32(i % 997u) * 2.39996;
+      let beat = sin(p.time * 14.0 + phase) * p.flap;
+      local = vec3f(TIP.x, TIP.y * wing, beat);
+    }
+    default: {}
+  }
+  local *= p.size;
+  let world = b.pos + dir * local.x + side * local.y + up * local.z;
+
   var out: VOut;
-  out.pos = vec4f(world.x / p.aspect, world.y, 0.0, 1.0);
-  out.shade = select(0.0, 1.0, v == 0u);
+  out.pos = p.view_proj * vec4f(world, 1.0);
+  out.height = out.pos.y / out.pos.w * 0.5 + 0.5;
+  out.shade = select(0.0, 1.0, v % 3u == 0u);
+  out.fog = p.fog * smoothstep(p.fog_start, p.fog_end, distance(world, p.eye));
   return out;
 }
 
 @fragment
 fn fs(in: VOut) -> @location(0) vec4f {
-  // The head is the bird colour; the tail fades a little toward the sky.
+  // The head is the bird colour; the tail fades a little toward the sky, and
+  // distant birds (in 3D) fade into the sky behind them.
   let tail = mix(look.bird.rgb, look.sky_horizon.rgb, 0.25);
-  return vec4f(mix(tail, look.bird.rgb, in.shade), 1.0);
+  let colour = mix(tail, look.bird.rgb, in.shade);
+  return vec4f(mix(colour, sky_at(in.height), in.fog), 1.0);
 }

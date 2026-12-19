@@ -7,17 +7,28 @@ import common from './shaders/common.wgsl?raw';
 import flockCode from './shaders/flock.wgsl?raw';
 import birdsCode from './shaders/birds.wgsl?raw';
 import type { SkyColours } from './sky';
+import { flatView, type OrbitCamera } from './camera';
 
-const BIRD_BYTES = 16; // vec2f pos + vec2f vel
-const PARAMS_BYTES = 64; // 16 four-byte fields, see Params in common.wgsl
+const BIRD_BYTES = 32; // vec3f pos + vec3f vel, each padded to 16 bytes
+const PARAMS_BYTES = 192; // see Params in common.wgsl
 const LOOK_BYTES = 48; // 3 vec4f, see Look in birds.wgsl
 const WORKGROUP = 64;
-// Grid cells are at least the view radius; on very wide or tall screens they
-// grow so the grid stays within this many cells.
+// Grid cells are at least the view radius; on very wide or tall screens, or
+// in 3D with a small view radius, they grow so the grid stays within this many.
 const MAX_CELLS = 1 << 16;
+const DEPTH_FORMAT = 'depth24plus';
 
-// World units: the screen is 2 tall and 2 * aspect wide.
+// The 3D world is a box this big either side of the middle; the camera circles it.
+const EXTENT_3D: [number, number, number] = [1.5, 1, 1.5];
+const WING_BEAT = 0.45; // wing tip travel, as a fraction of the bird's size
+
+export const MODE_2D = 0;
+export const MODE_3D = 1;
+
+// World units: in 2D the screen is 2 tall and 2 * aspect wide; in 3D the
+// world is the box EXTENT_3D.
 export interface FlockSettings {
+  mode: number; // MODE_2D or MODE_3D; changing it needs a new Flock
   count: number; // birds; changing it needs a new Flock
   viewRadius: number; // how far a bird sees its neighbours
   separationRadius: number; // closer than this, it moves away
@@ -35,6 +46,7 @@ export interface FlockSettings {
 }
 
 export const defaultSettings: FlockSettings = {
+  mode: MODE_2D,
   count: 10_000,
   viewRadius: 0.045,
   separationRadius: 0.012,
@@ -50,8 +62,30 @@ export const defaultSettings: FlockSettings = {
   hour: 19,
 };
 
+// Birds spread through a volume are much sparser than on a plane, so in 3D
+// they see further to keep about as many neighbours, and are drawn bigger.
+const defaults3d: Partial<FlockSettings> = {
+  count: 20_000,
+  viewRadius: 0.09,
+  separationRadius: 0.025,
+  minSpeed: 0.2,
+  maxSpeed: 0.4,
+  edgeMargin: 0.35,
+  birdSize: 0.022,
+};
+
+// The settings that each mode keeps for itself; the sky is shared.
+export const MODE_KEYS = (Object.keys(defaultSettings) as (keyof FlockSettings)[]).filter(
+  (k) => k !== 'mode' && k !== 'followClock' && k !== 'hour',
+);
+
+export function defaultsFor(mode: number): FlockSettings {
+  return mode === MODE_3D ? { ...defaultSettings, ...defaults3d, mode } : { ...defaultSettings };
+}
+
 export class Flock {
   readonly count: number;
+  readonly is3d: boolean;
   private readonly buffers: GPUBuffer[];
   private readonly params: GPUBuffer;
   private readonly paramData = new ArrayBuffer(PARAMS_BYTES);
@@ -64,6 +98,8 @@ export class Flock {
   private readonly look: GPUBuffer;
   private readonly lookData = new Float32Array(LOOK_BYTES / 4);
   private cells = 0;
+  private time = 0;
+  private depth?: GPUTexture;
 
   // `settings` is read every frame, so changes to it apply live (except count).
   constructor(
@@ -73,6 +109,7 @@ export class Flock {
     const { device, format } = gpu;
     const requested = Math.round(settings.count);
     const count = (this.count = Number.isFinite(requested) && requested >= 1 ? requested : defaultSettings.count);
+    this.is3d = settings.mode === MODE_3D;
 
     const storage = (size: number) =>
       device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -87,7 +124,7 @@ export class Flock {
     const slots = storage(count * 8);
     this.look = device.createBuffer({ size: LOOK_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.buffers = [this.params, this.look, birds, sorted, cellCount, cellStart, slots];
-    device.queue.writeBuffer(birds, 0, randomBirds(count, gpu.canvas.width / gpu.canvas.height || 1, this.settings));
+    device.queue.writeBuffer(birds, 0, randomBirds(count, this.extent(), this.settings));
 
     const visibility = GPUShaderStage.COMPUTE;
     const layout = device.createBindGroupLayout({
@@ -121,6 +158,7 @@ export class Flock {
       vertex: { module: drawModule, entryPoint: 'vs' },
       fragment: { module: drawModule, entryPoint: 'fs', targets: [{ format }] },
       primitive: { topology: 'triangle-list' },
+      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less-equal' },
     });
     this.drawGroup = device.createBindGroup({
       layout: this.drawPipeline.getBindGroupLayout(0),
@@ -135,6 +173,7 @@ export class Flock {
       vertex: { module: drawModule, entryPoint: 'vs_sky' },
       fragment: { module: drawModule, entryPoint: 'fs_sky', targets: [{ format }] },
       primitive: { topology: 'triangle-list' },
+      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'always' },
     });
     this.skyGroup = device.createBindGroup({
       layout: this.skyPipeline.getBindGroupLayout(0),
@@ -142,9 +181,11 @@ export class Flock {
     });
   }
 
-  frame(dt: number, sky: SkyColours): void {
+  // `camera` is used in 3D only.
+  frame(dt: number, sky: SkyColours, camera: OrbitCamera): void {
     const { device, context } = this.gpu;
-    this.writeParams(dt);
+    this.time += dt;
+    this.writeParams(dt, camera);
     this.writeLook(sky);
 
     const encoder = device.createCommandEncoder();
@@ -165,13 +206,19 @@ export class Flock {
           storeOp: 'store',
         },
       ],
+      depthStencilAttachment: {
+        view: this.depthView(),
+        depthClearValue: 1,
+        depthLoadOp: 'clear',
+        depthStoreOp: 'discard',
+      },
     });
     render.setPipeline(this.skyPipeline);
     render.setBindGroup(0, this.skyGroup);
     render.draw(3);
     render.setPipeline(this.drawPipeline);
     render.setBindGroup(0, this.drawGroup);
-    render.draw(3, this.count);
+    render.draw(6, this.count);
     render.end();
 
     device.queue.submit([encoder.finish()]);
@@ -182,56 +229,105 @@ export class Flock {
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }
 
+  // A depth buffer the size of the canvas, remade when the canvas changes size.
+  private depthView(): GPUTextureView {
+    const { width, height } = this.gpu.canvas;
+    if (!this.depth || this.depth.width !== width || this.depth.height !== height) {
+      this.depth?.destroy();
+      this.depth = this.gpu.device.createTexture({
+        size: [width, height],
+        format: DEPTH_FORMAT,
+        usage: GPUTextureUsage.RENDER_ATTACHMENT,
+      });
+    }
+    return this.depth.createView();
+  }
+
+  private extent(): [number, number, number] {
+    const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
+    return this.is3d ? EXTENT_3D : [aspect, 1, 0];
+  }
+
   destroy(): void {
     for (const buffer of this.buffers) buffer.destroy();
+    this.depth?.destroy();
   }
 
   // Field order must match Params in common.wgsl.
-  private writeParams(dt: number): void {
+  private writeParams(dt: number, camera: OrbitCamera): void {
     const s = this.settings;
-    const aspect = this.gpu.canvas.width / this.gpu.canvas.height;
+    const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
+    const extent = this.extent();
     let cell = s.viewRadius;
-    let gridW = Math.ceil((2 * aspect) / cell);
-    let gridH = Math.ceil(2 / cell);
-    while (gridW * gridH > MAX_CELLS) {
+    const cellsAlong = (half: number) => Math.max(1, Math.ceil((2 * half) / cell));
+    let grid = extent.map(cellsAlong);
+    while (grid[0] * grid[1] * grid[2] > MAX_CELLS) {
       cell *= 1.25;
-      gridW = Math.ceil((2 * aspect) / cell);
-      gridH = Math.ceil(2 / cell);
+      grid = extent.map(cellsAlong);
     }
-    this.cells = gridW * gridH;
+    this.cells = grid[0] * grid[1] * grid[2];
 
     const v = new DataView(this.paramData);
     const f = (i: number, x: number) => v.setFloat32(i * 4, x, true);
     const u = (i: number, x: number) => v.setUint32(i * 4, x, true);
-    f(0, aspect);
-    f(1, dt);
-    u(2, this.count);
-    f(3, s.birdSize);
-    u(4, gridW);
-    u(5, gridH);
-    f(6, cell);
-    f(7, s.viewRadius);
-    f(8, s.separationRadius);
-    f(9, s.separation);
-    f(10, s.alignment);
-    f(11, s.cohesion);
-    f(12, s.minSpeed);
-    f(13, Math.max(s.minSpeed, s.maxSpeed));
-    f(14, s.edgeMargin);
-    f(15, s.edgeTurn);
+    const f3 = (i: number, xyz: readonly number[]) => xyz.forEach((x, k) => f(i + k, x));
+    f3(0, extent);
+    f(3, dt);
+    grid.forEach((n, k) => u(4 + k, n));
+    u(7, this.count);
+    f(8, cell);
+    f(9, s.viewRadius);
+    f(10, s.separationRadius);
+    f(11, s.separation);
+    f(12, s.alignment);
+    f(13, s.cohesion);
+    f(14, s.minSpeed);
+    f(15, Math.max(s.minSpeed, s.maxSpeed));
+    f(16, s.edgeMargin);
+    f(17, s.edgeTurn);
+    f(18, s.birdSize);
+    f(19, this.time);
+
+    // Drawing: from below in 2D; through the orbiting camera in 3D, where
+    // the far side of the box fades toward the sky.
+    new Float32Array(this.paramData, 80, 16).set(this.is3d ? camera.viewProj(aspect) : flatView(aspect));
+    if (this.is3d) {
+      f3(36, [0, 1, 0]); // up
+      f(39, WING_BEAT);
+      f3(40, camera.eye);
+      f(43, 0.6); // fog
+      f(44, camera.distance - 0.5);
+      f(45, camera.distance + 3);
+    } else {
+      f3(36, [0, 0, 1]);
+      f(39, 0);
+      f3(40, [0, 0, 0]);
+      f(43, 0);
+      f(44, 0);
+      f(45, 1);
+    }
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }
 
-function randomBirds(count: number, aspect: number, s: FlockSettings): Float32Array {
-  const data = new Float32Array(count * 4);
+// Birds scattered through the world, each flying a random way. In 2D (where
+// the extent's z is 0) they stay flat: z and its velocity are 0.
+function randomBirds(count: number, extent: [number, number, number], s: FlockSettings): Float32Array {
+  const data = new Float32Array(count * 8);
+  const flat = extent[2] === 0;
   for (let i = 0; i < count; i++) {
-    const angle = Math.random() * Math.PI * 2;
     const speed = s.minSpeed + Math.random() * (s.maxSpeed - s.minSpeed);
-    data[i * 4] = (Math.random() * 2 - 1) * aspect;
-    data[i * 4 + 1] = Math.random() * 2 - 1;
-    data[i * 4 + 2] = Math.cos(angle) * speed;
-    data[i * 4 + 3] = Math.sin(angle) * speed;
+    const angle = Math.random() * Math.PI * 2;
+    // A random direction: on the circle in 2D, on the sphere in 3D.
+    const z = flat ? 0 : Math.random() * 2 - 1;
+    const r = Math.sqrt(1 - z * z);
+    const o = i * 8;
+    data[o] = (Math.random() * 2 - 1) * extent[0];
+    data[o + 1] = (Math.random() * 2 - 1) * extent[1];
+    data[o + 2] = (Math.random() * 2 - 1) * extent[2];
+    data[o + 4] = Math.cos(angle) * r * speed;
+    data[o + 5] = Math.sin(angle) * r * speed;
+    data[o + 6] = z * speed;
   }
   return data;
 }

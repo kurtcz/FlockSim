@@ -14,6 +14,16 @@ body {
   height: 100vh;
 }
 
+/* In 3D, dragging turns the camera and the wheel or a pinch zooms. */
+#view.orbit {
+  cursor: grab;
+  touch-action: none;
+}
+
+#view.orbit:active {
+  cursor: grabbing;
+}
+
 #message {
   position: fixed;
   inset: 0;
