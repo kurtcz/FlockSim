@@ -65,6 +65,16 @@ function mix(a: Rgb, b: Rgb, t: number): Rgb {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
 
+// Colours as numbers (0xRRGGBB), as the settings keep them, and as #rrggbb,
+// as a colour input shows them.
+export function rgbFromNumber(n: number): Rgb {
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+export function rgbToHex(c: Rgb): string {
+  return '#' + c.map((x) => Math.round(Math.min(1, Math.max(0, x)) * 255).toString(16).padStart(2, '0')).join('');
+}
+
 function hex(s: string): Rgb {
   const n = parseInt(s.slice(1), 16);
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];

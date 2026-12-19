@@ -41,6 +41,7 @@ export interface FlockSettings {
   edgeTurn: number; // and are pushed this hard at the edge itself
   birdSize: number;
   cameraSpin: number; // degrees per second the 3D camera circles the flock; 0 holds it still
+  birdColour: number; // 0xRRGGBB, or -1 to take the colour that goes with the sky
   // Sky (read by main.ts, not by the flock)
   followClock: number; // 1: the sky follows the local time; 0: it shows `hour`
   hour: number; // 0-24
@@ -60,6 +61,7 @@ export const defaultSettings: FlockSettings = {
   edgeTurn: 2,
   birdSize: 0.012,
   cameraSpin: 3,
+  birdColour: -1,
   followClock: 1,
   hour: 19,
 };
@@ -75,9 +77,10 @@ const defaults3d: Partial<FlockSettings> = {
   birdSize: 0.022,
 };
 
-// The settings that each mode keeps for itself; the sky is shared.
+// The settings that each mode keeps for itself; the sky and bird colour are shared.
+const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'followClock', 'hour', 'birdColour'];
 export const MODE_KEYS = (Object.keys(defaultSettings) as (keyof FlockSettings)[]).filter(
-  (k) => k !== 'mode' && k !== 'followClock' && k !== 'hour',
+  (k) => !SHARED_KEYS.includes(k),
 );
 
 export function defaultsFor(mode: number): FlockSettings {

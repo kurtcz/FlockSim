@@ -150,6 +150,26 @@ body {
   grid-template-columns: 96px 1fr;
 }
 
+.colour-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.colour-controls select {
+  flex: 1;
+}
+
+#panel input[type='color'] {
+  width: 48px;
+  height: 24px;
+  padding: 0;
+  background: none;
+  border: 1px solid rgb(230 233 240 / 0.18);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
 #about {
   width: min(360px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);

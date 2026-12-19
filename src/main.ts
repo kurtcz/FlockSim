@@ -3,7 +3,7 @@ import { initGpu } from './gpu';
 import { Flock, MODE_2D, MODE_3D, MODE_KEYS, defaultsFor } from './flock';
 import { OrbitCamera } from './camera';
 import { createPanel, loadSettings, saveSettings } from './panel';
-import { clockHour, skyAt } from './sky';
+import { clockHour, rgbFromNumber, skyAt } from './sky';
 import { createAbout } from './about';
 
 const STORAGE_KEY = 'flocksim.settings';
@@ -108,7 +108,9 @@ async function start(): Promise<void> {
     last = now;
     const hour = settings.followClock ? clockHour() : settings.hour;
     if (flock.is3d) camera.update(dt, settings.cameraSpin);
-    flock.frame(paused ? 0 : dt, skyAt(hour), camera);
+    const sky = skyAt(hour);
+    if (settings.birdColour >= 0) sky.bird = rgbFromNumber(settings.birdColour);
+    flock.frame(paused ? 0 : dt, sky, camera);
 
     frames++;
     if (now - since >= 500) {

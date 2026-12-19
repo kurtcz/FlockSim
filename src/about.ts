@@ -49,7 +49,7 @@ const HTML = `
   <p>
     The sky follows your local time: a pale flock under the night sky, dark
     silhouettes against dawn, day, sunset and dusk. Pick a time in the controls
-    to stay on one.
+    to stay on one, or a bird colour of your own.
   </p>
 
   <h3>Keys</h3>

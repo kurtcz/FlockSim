@@ -1,7 +1,7 @@
 // The control panel: a slider for each setting, grouped, with its value beside it.
 
 import type { FlockSettings } from './flock';
-import { PRESETS, clockHour, formatHour } from './sky';
+import { PRESETS, clockHour, formatHour, rgbToHex, skyAt } from './sky';
 
 type Key = keyof FlockSettings;
 
@@ -87,8 +87,16 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   header.append(toggle, stats);
 
   const body = el('div', { className: 'panel-body' });
-  const sky = createSkyControls(settings, handlers);
   const mode = createModeControl(settings, handlers);
+  const colour = createColourControl(settings, handlers);
+  // A new time of day can bring a new bird colour, which the swatch shows.
+  const sky = createSkyControls(settings, {
+    ...handlers,
+    onChange(key) {
+      colour.refresh();
+      handlers.onChange(key);
+    },
+  });
   const rows = new Map<Key, { input: HTMLInputElement; output: HTMLOutputElement; control: Control }>();
   const only3d: HTMLFieldSetElement[] = [];
 
@@ -123,7 +131,10 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
         input.addEventListener('input', apply);
       }
     }
-    if (group.title === 'Look') sky.mount(fieldset);
+    if (group.title === 'Look') {
+      fieldset.append(colour.row);
+      sky.mount(fieldset);
+    }
     if (group.only3d) only3d.push(fieldset);
     body.append(fieldset);
   }
@@ -154,6 +165,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     refresh() {
       sky.refresh();
       mode.refresh();
+      colour.refresh();
       for (const fieldset of only3d) fieldset.hidden = settings.mode !== 1;
       for (const { input, output, control } of rows.values()) {
         input.value = String(toSlider(control, settings[control.key]));
@@ -162,6 +174,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     },
     showHour(hour) {
       sky.showHour(hour);
+      colour.refresh();
     },
     setStats(text) {
       stats.textContent = text;
@@ -206,6 +219,57 @@ function createModeControl(settings: FlockSettings, handlers: PanelHandlers) {
       menu.value = String(settings.mode);
     },
   };
+}
+
+// The birds' colour: the one that goes with the sky (pale at night, dark by
+// day), or one of your own. Picking a colour switches to Custom.
+function createColourControl(settings: FlockSettings, handlers: PanelHandlers) {
+  const SKY = 'sky';
+  const CUSTOM = 'custom';
+  const row = el('label', { title: 'The colour that goes with the sky, or one of your own' });
+  row.classList.add('wide');
+  const name = el('span');
+  name.textContent = 'Colour';
+  const controls = el('div', { className: 'colour-controls' });
+  const menu = el('select');
+  menu.setAttribute('aria-label', 'Bird colour');
+  for (const [value, text] of [
+    [SKY, 'Match sky'],
+    [CUSTOM, 'Custom'],
+  ]) {
+    const o = el('option', { value });
+    o.textContent = text;
+    menu.append(o);
+  }
+  const picker = el('input', { type: 'color' });
+  picker.setAttribute('aria-label', 'Pick a bird colour');
+  controls.append(menu, picker);
+  row.append(name, controls);
+
+  menu.addEventListener('change', () => {
+    // Custom starts from the colour showing now, so nothing jumps.
+    settings.birdColour = menu.value === SKY ? -1 : parseInt(picker.value.slice(1), 16);
+    refresh();
+    handlers.onChange('birdColour');
+  });
+  picker.addEventListener('input', () => {
+    settings.birdColour = parseInt(picker.value.slice(1), 16);
+    menu.value = CUSTOM;
+    handlers.onChange('birdColour');
+  });
+
+  function refresh(): void {
+    if (settings.birdColour >= 0) {
+      menu.value = CUSTOM;
+      picker.value = '#' + settings.birdColour.toString(16).padStart(6, '0');
+    } else {
+      menu.value = SKY;
+      const hour = settings.followClock ? clockHour() : settings.hour;
+      picker.value = rgbToHex(skyAt(hour).bird);
+    }
+  }
+
+  return { row, refresh };
 }
 
 // The sky menu (Clock or a named time) and a time-of-day slider. Choosing a
