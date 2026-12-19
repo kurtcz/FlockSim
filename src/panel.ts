@@ -1,0 +1,303 @@
+// The control panel: a slider for each setting, grouped, with its value beside it.
+
+import type { FlockSettings } from './flock';
+import { PRESETS, clockHour, formatHour } from './sky';
+
+type Key = keyof FlockSettings;
+
+interface Control {
+  key: Key;
+  label: string;
+  hint: string;
+  min: number;
+  max: number;
+  digits: number; // decimals shown
+  log?: boolean; // logarithmic slider, for ranges over orders of magnitude
+  onRelease?: boolean; // apply when the slider is let go, not while dragging
+}
+
+const GROUPS: { title: string; controls: Control[] }[] = [
+  {
+    title: 'Flock',
+    controls: [
+      { key: 'count', label: 'Birds', hint: 'How many birds; changing it starts a new flock', min: 500, max: 200_000, digits: 0, log: true, onRelease: true },
+      { key: 'viewRadius', label: 'View radius', hint: 'How far a bird sees its neighbours', min: 0.01, max: 0.15, digits: 3 },
+    ],
+  },
+  {
+    title: 'Rules',
+    controls: [
+      { key: 'separation', label: 'Separation', hint: 'How hard a bird moves away from birds too close', min: 0, max: 10, digits: 2 },
+      { key: 'separationRadius', label: 'Personal space', hint: 'Closer than this, a bird moves away', min: 0.002, max: 0.05, digits: 3 },
+      { key: 'alignment', label: 'Alignment', hint: 'How quickly a bird matches its neighbours’ heading', min: 0, max: 5, digits: 2 },
+      { key: 'cohesion', label: 'Cohesion', hint: 'How strongly a bird steers toward its neighbours’ centre', min: 0, max: 5, digits: 2 },
+    ],
+  },
+  {
+    title: 'Speed',
+    controls: [
+      { key: 'minSpeed', label: 'Min speed', hint: 'Slowest a bird flies (screen heights / 2 per second)', min: 0, max: 1, digits: 2 },
+      { key: 'maxSpeed', label: 'Max speed', hint: 'Fastest a bird flies', min: 0.02, max: 1, digits: 2 },
+    ],
+  },
+  {
+    title: 'Edges',
+    controls: [
+      { key: 'edgeMargin', label: 'Margin', hint: 'Birds start turning back this far inside each edge', min: 0.02, max: 0.5, digits: 2 },
+      { key: 'edgeTurn', label: 'Turn', hint: 'How hard birds are pushed back at the edge itself', min: 0, max: 10, digits: 2 },
+    ],
+  },
+  {
+    title: 'Look',
+    controls: [{ key: 'birdSize', label: 'Bird size', hint: 'Length of each bird', min: 0.003, max: 0.04, digits: 3 }],
+  },
+];
+
+const STEPS = 1000; // slider resolution
+
+export interface PanelHandlers {
+  onChange(key: Key): void;
+  onRestart(): void;
+  onReset(): void;
+  onPause(paused: boolean): void;
+  onAbout(): void;
+}
+
+export interface Panel {
+  refresh(): void; // show the current settings
+  setStats(text: string): void;
+  showHour(hour: number): void; // the time the sky is showing, while it follows the clock
+  togglePause(): void;
+  toggleOpen(): void;
+}
+
+export function createPanel(settings: FlockSettings, handlers: PanelHandlers): Panel {
+  const root = el('aside', { id: 'panel' });
+  const header = el('div', { className: 'panel-header' });
+  const toggle = el('button', { className: 'panel-toggle', title: 'Show or hide the controls (H)' });
+  toggle.textContent = 'Controls';
+  const stats = el('span', { className: 'panel-stats' });
+  header.append(toggle, stats);
+
+  const body = el('div', { className: 'panel-body' });
+  const sky = createSkyControls(settings, handlers);
+  const rows = new Map<Key, { input: HTMLInputElement; output: HTMLOutputElement; control: Control }>();
+
+  for (const group of GROUPS) {
+    const fieldset = el('fieldset');
+    const legend = el('legend');
+    legend.textContent = group.title;
+    fieldset.append(legend);
+    for (const control of group.controls) {
+      const label = el('label', { title: control.hint });
+      const name = el('span');
+      name.textContent = control.label;
+      const input = el('input', { type: 'range', min: '0', max: String(STEPS), step: '1' });
+      input.setAttribute('aria-label', control.label);
+      const output = el('output');
+      label.append(name, input, output);
+      fieldset.append(label);
+      rows.set(control.key, { input, output, control });
+
+      const show = () => (output.textContent = format(fromSlider(control, +input.value), control));
+      const apply = () => {
+        settings[control.key] = round(fromSlider(control, +input.value), control);
+        keepSpeedsOrdered(control.key);
+        show();
+        handlers.onChange(control.key);
+      };
+      if (control.onRelease) {
+        input.addEventListener('input', show);
+        input.addEventListener('change', apply);
+      } else {
+        input.addEventListener('input', apply);
+      }
+    }
+    if (group.title === 'Look') sky.mount(fieldset);
+    body.append(fieldset);
+  }
+
+  const buttons = el('div', { className: 'panel-buttons' });
+  const pause = button('Pause', 'Pause or resume (Space)', () => panel.togglePause());
+  buttons.append(
+    pause,
+    button('Restart', 'Scatter the birds and start again (R)', handlers.onRestart),
+    button('Defaults', 'Put every setting back to its default', handlers.onReset),
+    button('About', 'What FlockSim is, and the keys (A)', handlers.onAbout),
+  );
+  body.append(buttons);
+  root.append(header, body);
+  document.body.append(root);
+
+  let paused = false;
+  toggle.addEventListener('click', () => panel.toggleOpen());
+
+  // Min speed above max speed would leave no valid speed: move the other one along.
+  function keepSpeedsOrdered(key: Key): void {
+    if (key === 'minSpeed' && settings.maxSpeed < settings.minSpeed) settings.maxSpeed = settings.minSpeed;
+    if (key === 'maxSpeed' && settings.minSpeed > settings.maxSpeed) settings.minSpeed = settings.maxSpeed;
+    if (key === 'minSpeed' || key === 'maxSpeed') panel.refresh();
+  }
+
+  const panel: Panel = {
+    refresh() {
+      sky.refresh();
+      for (const { input, output, control } of rows.values()) {
+        input.value = String(toSlider(control, settings[control.key]));
+        output.textContent = format(settings[control.key], control);
+      }
+    },
+    showHour(hour) {
+      sky.showHour(hour);
+    },
+    setStats(text) {
+      stats.textContent = text;
+    },
+    togglePause() {
+      paused = !paused;
+      pause.textContent = paused ? 'Resume' : 'Pause';
+      handlers.onPause(paused);
+    },
+    toggleOpen() {
+      root.classList.toggle('closed');
+    },
+  };
+  panel.refresh();
+  return panel;
+}
+
+// The sky menu (Clock or a named time) and a time-of-day slider. Choosing a
+// named time or moving the slider stops following the clock.
+function createSkyControls(settings: FlockSettings, handlers: PanelHandlers) {
+  const CLOCK = 'clock';
+  const CUSTOM = 'custom';
+  const HOUR_STEPS = 24 * 4; // quarter hours
+
+  const menuRow = el('label', { title: 'Follow your local time, or pick a time of day' });
+  const menuName = el('span');
+  menuName.textContent = 'Sky';
+  const menu = el('select');
+  menu.setAttribute('aria-label', 'Sky');
+  const option = (value: string, text: string) => {
+    const o = el('option', { value });
+    o.textContent = text;
+    menu.append(o);
+  };
+  option(CLOCK, 'Clock');
+  for (const preset of PRESETS) option(preset.name, preset.name);
+  option(CUSTOM, 'Custom');
+  menuRow.append(menuName, menu);
+  menuRow.classList.add('wide');
+
+  const timeRow = el('label', { title: 'Time of day the sky shows' });
+  const timeName = el('span');
+  timeName.textContent = 'Time';
+  const time = el('input', { type: 'range', min: '0', max: String(HOUR_STEPS), step: '1' });
+  time.setAttribute('aria-label', 'Time');
+  const timeOut = el('output');
+  timeRow.append(timeName, time, timeOut);
+
+  const changed = (key: Key) => handlers.onChange(key);
+  menu.addEventListener('change', () => {
+    if (menu.value === CLOCK) {
+      settings.followClock = 1;
+    } else if (menu.value !== CUSTOM) {
+      settings.followClock = 0;
+      settings.hour = PRESETS.find((p) => p.name === menu.value)!.hour;
+    } else {
+      settings.followClock = 0;
+    }
+    refresh();
+    changed('followClock');
+  });
+  time.addEventListener('input', () => {
+    settings.followClock = 0;
+    settings.hour = (+time.value / HOUR_STEPS) * 24;
+    refresh();
+    changed('hour');
+  });
+
+  function showHour(hour: number): void {
+    time.value = String(Math.round((hour / 24) * HOUR_STEPS) % (HOUR_STEPS + 1));
+    timeOut.textContent = formatHour(hour);
+  }
+
+  function refresh(): void {
+    if (settings.followClock) {
+      menu.value = CLOCK;
+      showHour(clockHour());
+    } else {
+      menu.value = PRESETS.find((p) => p.hour === settings.hour)?.name ?? CUSTOM;
+      showHour(settings.hour);
+    }
+  }
+
+  return {
+    mount(fieldset: HTMLFieldSetElement) {
+      fieldset.append(menuRow, timeRow);
+    },
+    refresh,
+    showHour,
+  };
+}
+
+function fromSlider(c: Control, t: number): number {
+  const f = t / STEPS;
+  return c.log ? c.min * Math.pow(c.max / c.min, f) : c.min + (c.max - c.min) * f;
+}
+
+function toSlider(c: Control, v: number): number {
+  const clamped = Math.min(c.max, Math.max(c.min, v));
+  const f = c.log ? Math.log(clamped / c.min) / Math.log(c.max / c.min) : (clamped - c.min) / (c.max - c.min);
+  return Math.round(f * STEPS);
+}
+
+function round(v: number, c: Control): number {
+  if (c.key === 'count') {
+    // Round bird counts to two significant figures: 12,000 rather than 12,184.
+    const unit = Math.pow(10, Math.max(0, Math.floor(Math.log10(v)) - 1));
+    return Math.round(v / unit) * unit;
+  }
+  return +v.toFixed(c.digits);
+}
+
+function format(v: number, c: Control): string {
+  return c.key === 'count' ? round(v, c).toLocaleString('en-US') : v.toFixed(c.digits);
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Partial<HTMLElementTagNameMap[K]> = {},
+): HTMLElementTagNameMap[K] {
+  return Object.assign(document.createElement(tag), props);
+}
+
+function button(text: string, title: string, onClick: () => void): HTMLButtonElement {
+  const b = el('button', { type: 'button', title });
+  b.textContent = text;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+// Reads saved settings, keeping only known keys with usable numbers.
+export function loadSettings(defaults: FlockSettings, storageKey: string): FlockSettings {
+  const settings = { ...defaults };
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}') as Record<string, unknown>;
+    for (const key of Object.keys(defaults) as Key[]) {
+      const value = saved[key];
+      if (typeof value === 'number' && Number.isFinite(value)) settings[key] = value;
+    }
+  } catch {
+    // Unreadable or blocked storage: start from the defaults.
+  }
+  return settings;
+}
+
+export function saveSettings(settings: FlockSettings, storageKey: string): void {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(settings));
+  } catch {
+    // Storage may be full or blocked; the settings still apply for this visit.
+  }
+}

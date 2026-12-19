@@ -2,6 +2,7 @@
   "name": "flocksim",
   "private": true,
   "license": "MIT",
+  "author": "Tomáš Němec",
   "repository": "github:kurtcz/FlockSim",
   "version": "0.1.0",
   "type": "module",

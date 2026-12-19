@@ -1,0 +1,107 @@
+// The About dialog: what FlockSim is, how the flocking works, and the keys.
+
+const REPO = 'https://github.com/kurtcz/FlockSim';
+
+const HTML = `
+  <form method="dialog" class="about-close-form">
+    <button class="about-close" aria-label="Close" title="Close (Esc)">×</button>
+  </form>
+  <div class="about-head">
+    <img class="about-icon" src="/icon.svg" alt="" width="64" height="64" />
+    <div>
+      <h2>FlockSim</h2>
+      <p class="about-credits">
+        © 2026 Tomáš Němec<br />
+        <a href="${REPO}" target="_blank" rel="noopener">Source on GitHub</a> · MIT license
+      </p>
+      <button type="button" class="about-more">How it works</button>
+    </div>
+  </div>
+  <div class="about-details" hidden>
+  <p class="about-lead">
+    Thousands of birds, each following three simple rules about the birds near it.
+    Nobody leads, yet flocks form, turn together, split and merge.
+  </p>
+
+  <h3>The rules</h3>
+  <dl>
+    <dt>Separation</dt>
+    <dd>Move away from birds that are closer than your personal space.</dd>
+    <dt>Alignment</dt>
+    <dd>Fly the same way as the birds you can see.</dd>
+    <dt>Cohesion</dt>
+    <dd>Steer toward the middle of the birds you can see.</dd>
+  </dl>
+  <p>
+    Near the edges of the screen, birds turn back toward the middle, gently at
+    first and harder the closer they get. These are Craig Reynolds’ “boids”
+    rules from 1986.
+  </p>
+
+  <h3>The sky</h3>
+  <p>
+    The sky follows your local time: a pale flock under the night sky, dark
+    silhouettes against dawn, day, sunset and dusk. Pick a time in the controls
+    to stay on one.
+  </p>
+
+  <h3>Keys</h3>
+  <dl class="about-keys">
+    <dt><kbd>Space</kbd></dt><dd>Pause or resume</dd>
+    <dt><kbd>R</kbd></dt><dd>Scatter the birds and start again</dd>
+    <dt><kbd>H</kbd></dt><dd>Hide or show the controls</dd>
+    <dt><kbd>A</kbd></dt><dd>This page</dd>
+  </dl>
+
+  <h3>Under the hood</h3>
+  <p>
+    Everything runs on the GPU with WebGPU. Each frame the birds are sorted into
+    a grid, so each one only checks the birds in the cells around it: twice the
+    birds is about twice the work, not four times.
+  </p>
+  </div>
+`;
+
+export interface About {
+  open(): void;
+  readonly isOpen: boolean;
+}
+
+export function createAbout(): About {
+  const dialog = document.createElement('dialog');
+  dialog.id = 'about';
+  dialog.setAttribute('aria-label', 'About FlockSim');
+  dialog.innerHTML = HTML;
+  document.body.append(dialog);
+
+  const details = dialog.querySelector<HTMLElement>('.about-details')!;
+  const more = dialog.querySelector<HTMLButtonElement>('.about-more')!;
+  more.addEventListener('click', () => {
+    details.hidden = false;
+    more.hidden = true;
+    dialog.classList.add('expanded');
+  });
+  // Each time it opens it starts small again.
+  dialog.addEventListener('close', () => {
+    details.hidden = true;
+    more.hidden = false;
+    dialog.classList.remove('expanded');
+  });
+
+  // A click on the backdrop (outside the dialog's box) closes it.
+  dialog.addEventListener('click', (e) => {
+    if (e.target !== dialog) return;
+    const r = dialog.getBoundingClientRect();
+    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (!inside) dialog.close();
+  });
+
+  return {
+    open() {
+      if (!dialog.open) dialog.showModal();
+    },
+    get isOpen() {
+      return dialog.open;
+    },
+  };
+}
