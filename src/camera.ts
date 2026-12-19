@@ -1,25 +1,27 @@
-// The 3D camera: it circles the middle of the flock's box, slowly on its own,
-// and follows a drag (turn) or the scroll wheel and pinch (zoom).
+// The 3D camera: it circles the middle of the flock's box at the spin speed
+// it is given, and follows a drag (turn) or the scroll wheel and pinch (zoom).
+// Moving it calls onMove, which in the app stops the spin.
 
 export type Vec3 = [number, number, number];
 export type Mat4 = Float32Array; // column-major, as WGSL's mat4x4f
 
 const FOV = (50 * Math.PI) / 180;
-const SPIN = 0.05; // radians per second when left alone
-const IDLE = 4; // seconds after a drag before the spin resumes
 const PITCH_LIMIT = 1.3;
+const BOX_HOLD = 1; // seconds the box outline stays after the camera stops
+const BOX_FADE = 0.8; // seconds it then takes to fade out
 
 export class OrbitCamera {
   yaw = 0.6;
   pitch = -0.22; // a little below the flock, looking up at it
-  distance = 4.4;
-  private idle = IDLE;
+  distance = 3.4; // close enough that the flock fills most of the screen
+  private idle = Infinity; // seconds since the camera was last moved
   private readonly pointers = new Map<number, { x: number; y: number }>();
   private pinch = 0;
 
   constructor(
     canvas: HTMLCanvasElement,
     private readonly active: () => boolean,
+    private readonly onMove: () => void,
   ) {
     canvas.addEventListener('pointerdown', (e) => {
       if (!this.active()) return;
@@ -58,10 +60,17 @@ export class OrbitCamera {
     );
   }
 
-  // Spins slowly once it has been left alone for a while.
-  update(dt: number): void {
+  // `spin` is in degrees per second.
+  update(dt: number, spin: number): void {
     this.idle += dt;
-    if (this.pointers.size === 0 && this.idle > IDLE) this.yaw += SPIN * dt;
+    if (this.pointers.size === 0) this.yaw += ((spin * Math.PI) / 180) * dt;
+  }
+
+  // How strongly to outline the box: fully while the camera is being moved,
+  // then fading out.
+  get boxAlpha(): number {
+    if (this.pointers.size > 0) return 1;
+    return Math.min(1, Math.max(0, 1 - (this.idle - BOX_HOLD) / BOX_FADE));
   }
 
   get eye(): Vec3 {
@@ -81,12 +90,14 @@ export class OrbitCamera {
 
   private turn(dx: number, dy: number): void {
     this.idle = 0;
+    this.onMove();
     this.yaw -= dx * 0.006;
     this.pitch = Math.min(PITCH_LIMIT, Math.max(-PITCH_LIMIT, this.pitch + dy * 0.006));
   }
 
   private zoom(factor: number): void {
     this.idle = 0;
+    this.onMove();
     this.distance = Math.min(12, Math.max(1.5, this.distance * factor));
   }
 

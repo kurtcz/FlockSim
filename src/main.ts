@@ -25,7 +25,17 @@ async function start(): Promise<void> {
   const settings = loadSettings(defaultsFor(saved.mode), STORAGE_KEY);
   let flock = new Flock(gpu, settings);
   let paused = false;
-  const camera = new OrbitCamera(canvas, () => flock.is3d);
+  // Moving the camera by hand stops its spin; the panel shows that.
+  const camera = new OrbitCamera(
+    canvas,
+    () => flock.is3d,
+    () => {
+      if (settings.cameraSpin === 0) return;
+      settings.cameraSpin = 0;
+      panel.refresh();
+      saveSettings(settings, STORAGE_KEY);
+    },
+  );
 
   const restart = () => {
     flock.destroy();
@@ -97,7 +107,7 @@ async function start(): Promise<void> {
     const dt = Math.min((now - last) / 1000, 1 / 30);
     last = now;
     const hour = settings.followClock ? clockHour() : settings.hour;
-    if (flock.is3d) camera.update(dt);
+    if (flock.is3d) camera.update(dt, settings.cameraSpin);
     flock.frame(paused ? 0 : dt, skyAt(hour), camera);
 
     frames++;

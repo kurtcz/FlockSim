@@ -40,6 +40,7 @@ export interface FlockSettings {
   edgeMargin: number; // birds start turning back this far inside each edge
   edgeTurn: number; // and are pushed this hard at the edge itself
   birdSize: number;
+  cameraSpin: number; // degrees per second the 3D camera circles the flock; 0 holds it still
   // Sky (read by main.ts, not by the flock)
   followClock: number; // 1: the sky follows the local time; 0: it shows `hour`
   hour: number; // 0-24
@@ -58,6 +59,7 @@ export const defaultSettings: FlockSettings = {
   edgeMargin: 0.2,
   edgeTurn: 2,
   birdSize: 0.012,
+  cameraSpin: 3,
   followClock: 1,
   hour: 19,
 };
@@ -70,7 +72,6 @@ const defaults3d: Partial<FlockSettings> = {
   separationRadius: 0.025,
   minSpeed: 0.2,
   maxSpeed: 0.4,
-  edgeMargin: 0.35,
   birdSize: 0.022,
 };
 
@@ -95,6 +96,9 @@ export class Flock {
   private readonly drawGroup: GPUBindGroup;
   private readonly skyPipeline: GPURenderPipeline;
   private readonly skyGroup: GPUBindGroup;
+  private readonly boxPipeline: GPURenderPipeline;
+  private readonly boxGroup: GPUBindGroup;
+  private showBox = false;
   private readonly look: GPUBuffer;
   private readonly lookData = new Float32Array(LOOK_BYTES / 4);
   private cells = 0;
@@ -179,6 +183,33 @@ export class Flock {
       layout: this.skyPipeline.getBindGroupLayout(0),
       entries: [{ binding: 2, resource: { buffer: this.look } }],
     });
+    this.boxPipeline = device.createRenderPipeline({
+      layout: 'auto',
+      vertex: { module: drawModule, entryPoint: 'vs_box' },
+      fragment: {
+        module: drawModule,
+        entryPoint: 'fs_box',
+        targets: [
+          {
+            format,
+            blend: {
+              color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
+              alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
+            },
+          },
+        ],
+      },
+      primitive: { topology: 'line-list' },
+      // Birds in front of an edge hide it.
+      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'less-equal' },
+    });
+    this.boxGroup = device.createBindGroup({
+      layout: this.boxPipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: this.params } },
+        { binding: 2, resource: { buffer: this.look } },
+      ],
+    });
   }
 
   // `camera` is used in 3D only.
@@ -219,6 +250,11 @@ export class Flock {
     render.setPipeline(this.drawPipeline);
     render.setBindGroup(0, this.drawGroup);
     render.draw(6, this.count);
+    if (this.showBox) {
+      render.setPipeline(this.boxPipeline);
+      render.setBindGroup(0, this.boxGroup);
+      render.draw(24);
+    }
     render.end();
 
     device.queue.submit([encoder.finish()]);
@@ -298,6 +334,8 @@ export class Flock {
       f(43, 0.6); // fog
       f(44, camera.distance - 0.5);
       f(45, camera.distance + 3);
+      f(46, camera.boxAlpha);
+      this.showBox = camera.boxAlpha > 0;
     } else {
       f3(36, [0, 0, 1]);
       f(39, 0);
@@ -305,6 +343,8 @@ export class Flock {
       f(43, 0);
       f(44, 0);
       f(45, 1);
+      f(46, 0);
+      this.showBox = false;
     }
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }

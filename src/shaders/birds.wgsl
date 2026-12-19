@@ -103,3 +103,30 @@ fn fs(in: VOut) -> @location(0) vec4f {
   let colour = mix(tail, look.bird.rgb, in.shade);
   return vec4f(mix(colour, sky_at(in.height), in.fog), 1.0);
 }
+
+// --- Box: the 12 edges of the 3D world, as lines, shown while the camera
+// turns or zooms. ---
+
+@vertex
+fn vs_box(@builtin(vertex_index) v: u32) -> @builtin(position) vec4f {
+  // Edge e runs along `axis`; its other two coordinates come from the bits of k.
+  let e = v / 2u;
+  let axis = e / 4u;
+  let k = e % 4u;
+  var corner = vec3f(0.0);
+  var bit = 0u;
+  for (var a = 0u; a < 3u; a++) {
+    if (a == axis) {
+      corner[a] = select(-1.0, 1.0, v % 2u == 1u);
+    } else {
+      corner[a] = select(-1.0, 1.0, ((k >> bit) & 1u) == 1u);
+      bit++;
+    }
+  }
+  return p.view_proj * vec4f(corner * p.extent, 1.0);
+}
+
+@fragment
+fn fs_box() -> @location(0) vec4f {
+  return vec4f(look.bird.rgb, 0.55 * p.box_alpha);
+}

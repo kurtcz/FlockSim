@@ -36,4 +36,5 @@ struct Params {
   fog: f32, // how far the farthest birds fade into the sky (0 in 2D)
   fog_start: f32,
   fog_end: f32,
+  box_alpha: f32, // the outline of the 3D box, shown while the camera moves
 }

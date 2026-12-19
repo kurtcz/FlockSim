@@ -16,7 +16,7 @@ interface Control {
   onRelease?: boolean; // apply when the slider is let go, not while dragging
 }
 
-const GROUPS: { title: string; controls: Control[] }[] = [
+const GROUPS: { title: string; only3d?: boolean; controls: Control[] }[] = [
   {
     title: 'Flock',
     controls: [
@@ -51,6 +51,13 @@ const GROUPS: { title: string; controls: Control[] }[] = [
     title: 'Look',
     controls: [{ key: 'birdSize', label: 'Bird size', hint: 'Length of each bird', min: 0.003, max: 0.04, digits: 3 }],
   },
+  {
+    title: 'Camera',
+    only3d: true,
+    controls: [
+      { key: 'cameraSpin', label: 'Spin', hint: 'How fast the camera circles the flock, in degrees per second; 0 holds it still. Moving the camera yourself stops it.', min: 0, max: 20, digits: 1 },
+    ],
+  },
 ];
 
 const STEPS = 1000; // slider resolution
@@ -83,6 +90,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   const sky = createSkyControls(settings, handlers);
   const mode = createModeControl(settings, handlers);
   const rows = new Map<Key, { input: HTMLInputElement; output: HTMLOutputElement; control: Control }>();
+  const only3d: HTMLFieldSetElement[] = [];
 
   for (const group of GROUPS) {
     const fieldset = el('fieldset');
@@ -116,6 +124,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
       }
     }
     if (group.title === 'Look') sky.mount(fieldset);
+    if (group.only3d) only3d.push(fieldset);
     body.append(fieldset);
   }
 
@@ -145,6 +154,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     refresh() {
       sky.refresh();
       mode.refresh();
+      for (const fieldset of only3d) fieldset.hidden = settings.mode !== 1;
       for (const { input, output, control } of rows.values()) {
         input.value = String(toSlider(control, settings[control.key]));
         output.textContent = format(settings[control.key], control);
