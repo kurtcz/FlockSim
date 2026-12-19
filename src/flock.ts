@@ -9,7 +9,7 @@ import birdsCode from './shaders/birds.wgsl?raw';
 import type { SkyColours } from './sky';
 import { flatView, type OrbitCamera } from './camera';
 
-const BIRD_BYTES = 32; // vec3f pos + vec3f vel, each padded to 16 bytes
+const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + padding
 const PARAMS_BYTES = 192; // see Params in common.wgsl
 const LOOK_BYTES = 48; // 3 vec4f, see Look in birds.wgsl
 const WORKGROUP = 64;
@@ -20,7 +20,12 @@ const DEPTH_FORMAT = 'depth24plus';
 
 // The 3D world is a box this big either side of the middle; the camera circles it.
 const EXTENT_3D: [number, number, number] = [1.5, 1, 1.5];
-const WING_BEAT = 0.45; // wing tip travel, as a fraction of the bird's size
+// How far the wings swing, in radians. From below (2D) only the span shows,
+// so the wings swing further there to read as a beat.
+const WING_BEAT = 1.15;
+const WING_BEAT_2D = 1.6;
+
+const BIRD_VERTICES = 36; // as in birds.wgsl
 
 export const MODE_2D = 0;
 export const MODE_3D = 1;
@@ -55,8 +60,8 @@ export const defaultSettings: FlockSettings = {
   separation: 2.5,
   alignment: 1.5,
   cohesion: 1.5,
-  minSpeed: 0.15,
-  maxSpeed: 0.3,
+  minSpeed: 0.1,
+  maxSpeed: 0.22,
   edgeMargin: 0.2,
   edgeTurn: 2,
   birdSize: 0.012,
@@ -72,8 +77,8 @@ const defaults3d: Partial<FlockSettings> = {
   count: 20_000,
   viewRadius: 0.09,
   separationRadius: 0.025,
-  minSpeed: 0.2,
-  maxSpeed: 0.4,
+  minSpeed: 0.14,
+  maxSpeed: 0.3,
   birdSize: 0.022,
 };
 
@@ -252,7 +257,7 @@ export class Flock {
     render.draw(3);
     render.setPipeline(this.drawPipeline);
     render.setBindGroup(0, this.drawGroup);
-    render.draw(6, this.count);
+    render.draw(BIRD_VERTICES, this.count);
     if (this.showBox) {
       render.setPipeline(this.boxPipeline);
       render.setBindGroup(0, this.boxGroup);
@@ -341,7 +346,7 @@ export class Flock {
       this.showBox = camera.boxAlpha > 0;
     } else {
       f3(36, [0, 0, 1]);
-      f(39, 0);
+      f(39, WING_BEAT_2D);
       f3(40, [0, 0, 0]);
       f(43, 0);
       f(44, 0);
@@ -368,6 +373,7 @@ function randomBirds(count: number, extent: [number, number, number], s: FlockSe
     data[o] = (Math.random() * 2 - 1) * extent[0];
     data[o + 1] = (Math.random() * 2 - 1) * extent[1];
     data[o + 2] = (Math.random() * 2 - 1) * extent[2];
+    data[o + 3] = Math.random() * Math.PI * 2; // wing phase
     data[o + 4] = Math.cos(angle) * r * speed;
     data[o + 5] = Math.sin(angle) * r * speed;
     data[o + 6] = z * speed;

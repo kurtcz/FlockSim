@@ -42,55 +42,104 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
   return vec4f(sky_at(in.height) + dither(in.pos.xy), 1.0);
 }
 
-// --- Birds: two wing triangles per bird, pointing along its velocity. ---
-// Seen from straight below (2D) they make one arrowhead; in 3D the wings beat.
+// --- Birds: a bird outline pointing along its velocity, its wings beating. ---
 
 struct VOut {
   @builtin(position) pos: vec4f,
-  @location(0) shade: f32, // 1 at the head, 0 at the tail and wing tips
+  @location(0) shade: f32, // 1 on the body, less toward the wing tips and tail
   @location(1) fog: f32,
   @location(2) height: f32, // on screen, as for the sky
 }
 
-// The bird's own frame: x forward, y to its left, z up.
-const HEAD = vec3f(1.0, 0.0, 0.0);
-const TAIL = vec3f(-0.5, 0.0, 0.0);
-const TIP = vec3f(-0.6, 0.5, 0.0);
+const BIRD_VERTICES = 36u;
+
+// The bird seen from above, as 12 triangles: x forward, y to its left, in
+// units of its size; z is the shade (1 on the body, less toward the wing tips
+// and tail). Head and body, a notched tail, and wings bent at the wrist with
+// swept-back tips.
+var<private> SHAPE: array<vec3f, 36> = array<vec3f, 36>(
+  vec3f(0.80, 0.00, 1.00),
+  vec3f(0.48, 0.07, 1.00),
+  vec3f(0.48, -0.07, 1.00),
+  vec3f(0.48, 0.07, 1.00),
+  vec3f(-0.22, 0.06, 1.00),
+  vec3f(0.48, -0.07, 1.00),
+  vec3f(0.48, -0.07, 1.00),
+  vec3f(-0.22, 0.06, 1.00),
+  vec3f(-0.22, -0.06, 1.00),
+  vec3f(-0.22, 0.06, 1.00),
+  vec3f(-0.60, 0.15, 0.55),
+  vec3f(-0.50, 0.00, 0.70),
+  vec3f(-0.22, 0.06, 1.00),
+  vec3f(-0.50, 0.00, 0.70),
+  vec3f(-0.22, -0.06, 1.00),
+  vec3f(-0.22, -0.06, 1.00),
+  vec3f(-0.50, 0.00, 0.70),
+  vec3f(-0.60, -0.15, 0.55),
+  vec3f(0.26, 0.08, 1.00),
+  vec3f(0.30, 0.55, 0.80),
+  vec3f(0.04, 0.47, 0.75),
+  vec3f(0.26, 0.08, 1.00),
+  vec3f(0.04, 0.47, 0.75),
+  vec3f(-0.06, 0.07, 0.95),
+  vec3f(0.30, 0.55, 0.80),
+  vec3f(-0.18, 1.02, 0.50),
+  vec3f(0.04, 0.47, 0.75),
+  vec3f(0.26, -0.08, 1.00),
+  vec3f(0.30, -0.55, 0.80),
+  vec3f(0.04, -0.47, 0.75),
+  vec3f(0.26, -0.08, 1.00),
+  vec3f(0.04, -0.47, 0.75),
+  vec3f(-0.06, -0.07, 0.95),
+  vec3f(0.30, -0.55, 0.80),
+  vec3f(-0.18, -1.02, 0.50),
+  vec3f(0.04, -0.47, 0.75),
+);
+
+const WING_ROOT = 0.08; // wings turn about the line this far either side of the body
 
 @vertex
 fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
   let b = birds[i];
   let dir = normalize(b.vel);
-  // A bird flying straight up or down has no left: fall back to any sideways axis.
-  var side = cross(p.up, dir);
-  if (dot(side, side) < 1e-6) {
-    side = cross(vec3f(1.0, 0.0, 0.0), dir);
-  }
-  side = normalize(side);
+  // A bird's left is level with the ground. Flying straight up or down it has
+  // none, so near vertical it eases over to a fixed sideways axis rather than
+  // spinning about as the level one swings round.
+  let level = cross(p.up, dir);
+  let fallback = normalize(cross(vec3f(0.0, 0.0, 1.0), dir) + vec3f(0.0, 0.0, 1e-4));
+  let side = normalize(mix(fallback, normalize(level + vec3f(1e-6)), smoothstep(0.05, 0.3, length(level))));
   let up = cross(dir, side);
+  let is3d = p.extent.z > 0.0;
 
-  // Vertices 0-2: the left wing, 3-5: the right wing.
-  let wing = select(-1.0, 1.0, v < 3u);
-  var local = HEAD;
-  switch (v % 3u) {
-    case 1u: {
-      local = TAIL;
-    }
-    case 2u: {
-      // Each bird beats its wings at its own phase.
-      let phase = f32(i % 997u) * 2.39996;
-      let beat = sin(p.time * 14.0 + phase) * p.flap;
-      local = vec3f(TIP.x, TIP.y * wing, beat);
-    }
-    default: {}
+  // Wing beats: each wing turns about its root, the outer wing further. The
+  // upstroke lifts the wings high and the downstroke takes them well below
+  // level. Seen from below (2D) the raised wings fold almost out of sight, so
+  // the span snaps between full and narrow; in 3D the wings rise and fall. A
+  // gliding bird holds them out, slightly raised; a diving one tucks them in,
+  // swept back along its body.
+  let shape = SHAPE[v];
+  let w = wing_beat(b, i, p.time, is3d);
+  let tuck = dive(b.vel, is3d);
+  let reach = max(abs(shape.y) - WING_ROOT, 0.0) * (1.0 - 0.6 * tuck);
+  let outer = 0.75 + 0.45 * smoothstep(0.3, 1.0, abs(shape.y));
+  let flap = min(p.flap * (0.2 + 0.8 * w.x) * outer, 1.5);
+  let angle = mix(mix(0.12, 0.3, tuck), flap, w.z);
+  let sweep = -reach * (0.1 * w.y * w.z + 0.9 * tuck); // a little forward on the way down; back in a dive
+  let span = sign(shape.y) * (min(abs(shape.y), WING_ROOT) + reach * cos(angle));
+  let local = vec3f(shape.x + sweep, span, reach * sin(angle)) * p.size;
+  // Lift seen from below (2D): each downstroke carries the bird up, away from
+  // you, so it shrinks a little, then grows again as it sinks. (In 3D the
+  // flight itself rises and sinks; see flock.wgsl.)
+  var scale = 1.0;
+  if (!is3d) {
+    scale = 1.0 + 0.12 * w.x * w.z;
   }
-  local *= p.size;
-  let world = b.pos + dir * local.x + side * local.y + up * local.z;
+  let world = b.pos + (dir * local.x + side * local.y + up * local.z) * scale;
 
   var out: VOut;
   out.pos = p.view_proj * vec4f(world, 1.0);
   out.height = out.pos.y / out.pos.w * 0.5 + 0.5;
-  out.shade = select(0.0, 1.0, v % 3u == 0u);
+  out.shade = shape.z;
   out.fog = p.fog * smoothstep(p.fog_start, p.fog_end, distance(world, p.eye));
   return out;
 }

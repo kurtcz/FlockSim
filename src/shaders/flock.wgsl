@@ -101,6 +101,12 @@ fn scatter(@builtin(global_invocation_id) id: vec3u) {
 // The push grows with the square of the depth, so it starts gently and gets firm;
 // a bird left outside the world (after a resize) is pushed back harder still.
 // In 2D, z is 0, so sign(z) is 0 and nothing pushes along z.
+// How the wing beats move a bird. Each downstroke lifts it and pushes it on;
+// between them it sinks and eases off. Both average out over a beat, so the
+// flock keeps its height and speed, but each bird climbs in steps.
+const LIFT = 0.5; // world units per second at the peak of a downstroke
+const SURGE = 0.3; // speed varies between 0.93 and 1.23 times, then back
+
 fn edge_steer(pos: vec3f) -> vec3f {
   let inner = p.extent - p.edge_margin;
   let depth = max(abs(pos) - inner, vec3f(0.0)) / p.edge_margin;
@@ -171,5 +177,16 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   }
 
   let vel = limit_speed(b.vel + accel * p.dt);
-  birds[i] = Bird(b.pos + vel * p.dt, vel);
+  // A gliding bird keeps its height and speed. In 2D (seen from below) lift
+  // would move birds toward you, so they stay flat and birds.wgsl shows it.
+  let is3d = p.extent.z > 0.0;
+  let w = wing_beat(b, i, p.time, is3d);
+  let push = max(-w.y, 0.0);
+  let pulse = w.z * (push * push - 0.25);
+  var step = vel * (1.0 + SURGE * pulse);
+  if (is3d) {
+    step.y += LIFT * pulse;
+  }
+  let phase = (b.phase + wing_pace(length(vel), p.size, i) * p.dt) % 6.28318;
+  birds[i] = Bird(b.pos + step * p.dt, phase, vel);
 }
