@@ -48,6 +48,12 @@ const GROUPS: { title: string; only3d?: boolean; controls: Control[] }[] = [
     ],
   },
   {
+    title: 'Predators',
+    controls: [
+      { key: 'predators', label: 'Birds of prey', hint: 'Hawks hunting the flock, which flees them. In 2D, holding the mouse button down makes the pointer one too.', min: 0, max: 5, digits: 0 },
+    ],
+  },
+  {
     title: 'Look',
     controls: [{ key: 'birdSize', label: 'Bird size', hint: 'Length of each bird', min: 0.003, max: 0.04, digits: 3 }],
   },

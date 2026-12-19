@@ -24,6 +24,15 @@ body {
   cursor: grabbing;
 }
 
+/* In 2D, the pointer is a bird of prey while the mouse button is held. */
+#view {
+  touch-action: none;
+}
+
+#view.hunting {
+  cursor: crosshair;
+}
+
 #message {
   position: fixed;
   inset: 0;

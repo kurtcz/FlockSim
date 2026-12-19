@@ -45,6 +45,31 @@ async function start(): Promise<void> {
   };
   canvas.classList.toggle('orbit', flock.is3d);
 
+  // In 2D, holding the mouse button down (or a finger) makes the pointer a
+  // bird of prey that the flock flees. In 3D dragging turns the camera instead.
+  const hunt = (e: PointerEvent) => {
+    if (flock.is3d || !(e.buttons & 1)) {
+      flock.cursor = null;
+      canvas.classList.remove('hunting');
+      return;
+    }
+    const r = canvas.getBoundingClientRect();
+    const aspect = r.width / r.height;
+    flock.cursor = [((e.clientX - r.left) / r.width * 2 - 1) * aspect, 1 - ((e.clientY - r.top) / r.height) * 2];
+    canvas.classList.add('hunting');
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!flock.is3d) canvas.setPointerCapture(e.pointerId);
+    hunt(e);
+  });
+  canvas.addEventListener('pointermove', hunt);
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    canvas.addEventListener(end, () => {
+      flock.cursor = null;
+      canvas.classList.remove('hunting');
+    });
+  }
+
   // Puts this mode's settings aside and brings back the other mode's.
   const setMode = (mode: number) => {
     if (mode === settings.mode) return;

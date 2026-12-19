@@ -4,6 +4,27 @@ struct Bird {
   pos: vec3f,
   phase: f32, // where its wings are in their beat, 0 to 2π (fills pos's padding)
   vel: vec3f,
+  alarm: f32, // 0 calm to 1 fleeing; it spreads from bird to bird (fills vel's padding)
+}
+
+// A bird of prey. It cruises about the flock, and attacks a bird that comes
+// close enough (see hunt in flock.wgsl).
+const MAX_PREDATORS = 5u;
+const ATTACKING = 0.0;
+const CRUISING = 1.0;
+const CHASE = 0u; // how it attacks: level and flapping, straight at its prey
+const STOOP = 1u; // or (in 3D) from above, its wings folded, in a steep dive
+struct Predator {
+  pos: vec3f,
+  phase: f32, // wing beat, as for a bird
+  vel: vec3f,
+  timer: f32, // attacking: seconds before it gives up; cruising: before it may attack again
+  aim: vec3f, // where it is cruising to
+  state: f32, // ATTACKING or CRUISING
+  prey: u32, // the bird it has its eye on (the nearest it has seen) or is attacking
+  seed: u32, // for its random choices
+  style: u32, // CHASE or STOOP: how it will attack next, or is attacking
+  _pad: u32,
 }
 
 // Mirrors writeParams() in flock.ts, field for field.
@@ -38,6 +59,15 @@ struct Params {
   fog_start: f32,
   fog_end: f32,
   box_alpha: f32, // the outline of the 3D box, shown while the camera moves
+
+  // Birds of prey
+  predators: u32, // how many hunt, up to MAX_PREDATORS
+  cursor: vec3f, // in 2D, the pointer while the mouse button is held: one more predator
+  cursor_on: f32, // 1 while it is held
+  fear_radius: f32, // birds flee a predator this close
+  flee: f32, // how hard they steer away
+  hunt_speed: f32, // a predator's top speed in a chase
+  predator_size: f32,
 }
 
 // A bird's wing beat, shared by its flight (flock.wgsl) and its drawing
@@ -45,10 +75,10 @@ struct Params {
 // changes, below 0 on the downstroke; z: 1 while flapping, 0 while gliding.
 // Now and then a bird stops to glide with its wings held out, and in 3D a bird
 // diving steeply tucks them in and stops beating (see dive()).
-fn wing_beat(b: Bird, i: u32, time: f32, is3d: bool) -> vec3f {
+fn wing_beat(vel: vec3f, phase: f32, i: u32, time: f32, is3d: bool) -> vec3f {
   let glide = sin(time * (0.9 + f32(i % 11u) * 0.08) + f32(i % 997u) * 4.08);
-  let flapping = smoothstep(-0.75, -0.45, glide) * (1.0 - dive(b.vel, is3d));
-  return vec3f(sin(b.phase), cos(b.phase), flapping);
+  let flapping = smoothstep(-0.75, -0.45, glide) * (1.0 - dive(vel, is3d));
+  return vec3f(sin(phase), cos(phase), flapping);
 }
 
 // 0 in level flight, 1 for a bird heading steeply down (3D only).
@@ -66,4 +96,15 @@ const BODY_LENGTHS_PER_BEAT = 3.0;
 fn wing_pace(speed: f32, size: f32, i: u32) -> f32 {
   let beats = clamp(speed / (size * BODY_LENGTHS_PER_BEAT), 2.5, 6.0);
   return 6.28318 * beats * (0.92 + f32(i % 5u) * 0.04);
+}
+
+// A well-mixed hash, for random choices on the GPU (PCG).
+fn hash(x: u32) -> u32 {
+  let state = x * 747796405u + 2891336453u;
+  let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+  return (word >> 22u) ^ word;
+}
+
+fn random01(x: u32) -> f32 {
+  return f32(hash(x)) / 4294967295.0;
 }

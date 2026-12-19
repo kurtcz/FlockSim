@@ -2,6 +2,8 @@
 
 A flocking simulation of birds, in 2D and 3D.
 
+**Live: [flocksim.pages.dev](https://flocksim.pages.dev)** (needs a browser with WebGPU)
+
 ## Stack
 
 - **TypeScript + Vite**: the web build is the main target

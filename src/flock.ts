@@ -9,8 +9,10 @@ import birdsCode from './shaders/birds.wgsl?raw';
 import type { SkyColours } from './sky';
 import { flatView, type OrbitCamera } from './camera';
 
-const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + padding
-const PARAMS_BYTES = 192; // see Params in common.wgsl
+const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
+const PARAMS_BYTES = 224; // see Params in common.wgsl
+const MAX_PREDATORS = 5; // as in common.wgsl
+const PREDATOR_BYTES = 64; // see Predator in common.wgsl
 const LOOK_BYTES = 48; // 3 vec4f, see Look in birds.wgsl
 const WORKGROUP = 64;
 // Grid cells are at least the view radius; on very wide or tall screens, or
@@ -25,7 +27,17 @@ const EXTENT_3D: [number, number, number] = [1.5, 1, 1.5];
 const WING_BEAT = 1.15;
 const WING_BEAT_2D = 1.6;
 
-const BIRD_VERTICES = 36; // as in birds.wgsl
+const BIRD_VERTICES = 150 + 51; // as in birds.wgsl
+const HAWK_VERTICES = 321 + 57; // as in birds.wgsl
+
+// Birds of prey, relative to the flock: how far away birds flee one (in each
+// mode's world units), how hard, how fast it chases (times the birds' top
+// speed) and how big it is (times a bird).
+const FEAR_RADIUS = 0.22;
+const FEAR_RADIUS_3D = 0.4;
+const FLEE = 6;
+const HUNT_SPEED = 1.8;
+const PREDATOR_SIZE = 2.0;
 
 export const MODE_2D = 0;
 export const MODE_3D = 1;
@@ -45,6 +57,7 @@ export interface FlockSettings {
   edgeMargin: number; // birds start turning back this far inside each edge
   edgeTurn: number; // and are pushed this hard at the edge itself
   birdSize: number;
+  predators: number; // birds of prey hunting the flock, 0 to MAX_PREDATORS
   cameraSpin: number; // degrees per second the 3D camera circles the flock; 0 holds it still
   birdColour: number; // 0xRRGGBB, or -1 to take the colour that goes with the sky
   // Sky (read by main.ts, not by the flock)
@@ -65,6 +78,7 @@ export const defaultSettings: FlockSettings = {
   edgeMargin: 0.2,
   edgeTurn: 2,
   birdSize: 0.012,
+  predators: 0,
   cameraSpin: 3,
   birdColour: -1,
   followClock: 1,
@@ -112,6 +126,11 @@ export class Flock {
   private cells = 0;
   private time = 0;
   private depth?: GPUTexture;
+  private readonly predatorPipeline: GPURenderPipeline;
+  private readonly predatorGroup: GPUBindGroup;
+  // In 2D, the pointer while the mouse button is held (world units), which the
+  // birds flee like a predator; null otherwise.
+  cursor: [number, number] | null = null;
 
   // `settings` is read every frame, so changes to it apply live (except count).
   constructor(
@@ -134,20 +153,22 @@ export class Flock {
     const cellCount = storage(MAX_CELLS * 4);
     const cellStart = storage(MAX_CELLS * 4);
     const slots = storage(count * 8);
+    const predators = storage(MAX_PREDATORS * PREDATOR_BYTES);
     this.look = device.createBuffer({ size: LOOK_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.buffers = [this.params, this.look, birds, sorted, cellCount, cellStart, slots];
+    this.buffers = [this.params, this.look, birds, sorted, cellCount, cellStart, slots, predators];
     device.queue.writeBuffer(birds, 0, randomBirds(count, this.extent(), this.settings));
+    device.queue.writeBuffer(predators, 0, randomPredators(this.extent()));
 
     const visibility = GPUShaderStage.COMPUTE;
     const layout = device.createBindGroupLayout({
       entries: [
         { binding: 0, visibility, buffer: { type: 'uniform' } },
-        ...[1, 2, 3, 4, 5].map((binding) => ({ binding, visibility, buffer: { type: 'storage' as const } })),
+        ...[1, 2, 3, 4, 5, 6].map((binding) => ({ binding, visibility, buffer: { type: 'storage' as const } })),
       ],
     });
     this.computeGroup = device.createBindGroup({
       layout,
-      entries: [this.params, birds, sorted, cellCount, cellStart, slots].map((buffer, binding) => ({
+      entries: [this.params, birds, sorted, cellCount, cellStart, slots, predators].map((buffer, binding) => ({
         binding,
         resource: { buffer },
       })),
@@ -162,6 +183,7 @@ export class Flock {
       { pipeline: pipeline('scan'), size: 'one' },
       { pipeline: pipeline('scatter'), size: 'birds' },
       { pipeline: pipeline('fly'), size: 'birds' },
+      { pipeline: pipeline('hunt'), size: 'one' },
     ];
 
     const drawModule = device.createShaderModule({ code: common + birdsCode });
@@ -178,6 +200,21 @@ export class Flock {
         { binding: 0, resource: { buffer: this.params } },
         { binding: 1, resource: { buffer: birds } },
         { binding: 2, resource: { buffer: this.look } },
+      ],
+    });
+    this.predatorPipeline = device.createRenderPipeline({
+      layout: 'auto',
+      vertex: { module: drawModule, entryPoint: 'vs_predator' },
+      fragment: { module: drawModule, entryPoint: 'fs', targets: [{ format }] },
+      primitive: { topology: 'triangle-list' },
+      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less-equal' },
+    });
+    this.predatorGroup = device.createBindGroup({
+      layout: this.predatorPipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: this.params } },
+        { binding: 2, resource: { buffer: this.look } },
+        { binding: 3, resource: { buffer: predators } },
       ],
     });
     this.skyPipeline = device.createRenderPipeline({
@@ -258,6 +295,11 @@ export class Flock {
     render.setPipeline(this.drawPipeline);
     render.setBindGroup(0, this.drawGroup);
     render.draw(BIRD_VERTICES, this.count);
+    if (this.predators() > 0) {
+      render.setPipeline(this.predatorPipeline);
+      render.setBindGroup(0, this.predatorGroup);
+      render.draw(HAWK_VERTICES, MAX_PREDATORS);
+    }
     if (this.showBox) {
       render.setPipeline(this.boxPipeline);
       render.setBindGroup(0, this.boxGroup);
@@ -285,6 +327,11 @@ export class Flock {
       });
     }
     return this.depth.createView();
+  }
+
+  private predators(): number {
+    const n = Math.round(this.settings.predators);
+    return Number.isFinite(n) ? Math.min(Math.max(n, 0), MAX_PREDATORS) : 0;
   }
 
   private extent(): [number, number, number] {
@@ -354,6 +401,15 @@ export class Flock {
       f(46, 0);
       this.showBox = false;
     }
+
+    u(47, this.predators());
+    const cursor = !this.is3d && this.cursor;
+    f3(48, cursor ? [cursor[0], cursor[1], 0] : [0, 0, 0]);
+    f(51, cursor ? 1 : 0);
+    f(52, this.is3d ? FEAR_RADIUS_3D : FEAR_RADIUS);
+    f(53, FLEE);
+    f(54, HUNT_SPEED * Math.max(s.minSpeed, s.maxSpeed));
+    f(55, PREDATOR_SIZE * s.birdSize);
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }
@@ -379,4 +435,28 @@ function randomBirds(count: number, extent: [number, number, number], s: FlockSe
     data[o + 6] = z * speed;
   }
   return data;
+}
+
+// Birds of prey, each cruising in to the middle from somewhere near
+// the edge of the world. In 2D the extent's z is 0, so they stay flat.
+function randomPredators(extent: [number, number, number]): Uint32Array {
+  const data = new ArrayBuffer(MAX_PREDATORS * PREDATOR_BYTES);
+  const f = new Float32Array(data);
+  const u = new Uint32Array(data);
+  const flat = extent[2] === 0;
+  for (let k = 0; k < MAX_PREDATORS; k++) {
+    const o = (k * PREDATOR_BYTES) / 4;
+    const side = Math.random() * Math.PI * 2;
+    // pos, wing phase
+    f.set([Math.cos(side) * extent[0], flat ? Math.sin(side) : 0.9 * extent[1], flat ? 0 : Math.sin(side) * extent[2]], o);
+    f[o + 3] = Math.random() * Math.PI * 2;
+    // vel (picked up within a second), seconds before it may first attack
+    f[o + 7] = 0.5 + Math.random() * 2;
+    // where it cruises to first: toward the middle, up high in 3D
+    f.set([(Math.random() - 0.5) * extent[0], flat ? (Math.random() - 0.5) * extent[1] : 0.85 * extent[1], (Math.random() - 0.5) * extent[2]], o + 8);
+    f[o + 11] = 1; // CRUISING
+    u[o + 13] = (Math.random() * 0xffffffff) >>> 0; // seed
+    u[o + 14] = !flat && Math.random() < 0.75 ? 1 : 0; // STOOP (its usual way, in 3D) or CHASE
+  }
+  return u;
 }

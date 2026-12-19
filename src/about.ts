@@ -38,6 +38,17 @@ const HTML = `
     rules from 1986.
   </p>
 
+  <h3>Birds of prey</h3>
+  <p>
+    Add up to five hawks in the controls. They glide about the flock,
+    watching the nearest bird; when one comes close they chase it, flapping
+    hard, and break off if it gets away. In 3D they usually hunt from above
+    instead: a hawk glides out over a bird, folds its wings and stoops on it.
+    Birds close to one flee, and the alarm passes from bird to bird,
+    so a wave of panic runs through the flock. In 2D, hold the mouse button
+    down to be a hawk yourself. Nobody gets caught.
+  </p>
+
   <h3>2D and 3D</h3>
   <p>
     In 2D you look up at a flat sky. In 3D the same rules run in a box of air,
