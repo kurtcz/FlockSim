@@ -151,3 +151,55 @@
   color: #ffd76a;
   letter-spacing: 1px;
 }
+
+/* The pointer's charge: under the HUD's bar, and as a ring round the pointer. */
+.herd-meter {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.herd-meter-fill {
+  height: 100%;
+  background: #8ec8ff;
+}
+
+.herd-meter.low .herd-meter-fill {
+  background: #ffc46a;
+}
+
+.herd-meter.spent .herd-meter-fill {
+  background: #ff8a7a;
+}
+
+.herd-pointer-meter {
+  --charge: 1;
+  --tint: rgba(142, 200, 255, 0.85);
+  position: fixed;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  border-radius: 50%;
+  background: conic-gradient(var(--tint) calc(var(--charge) * 360deg), rgba(255, 255, 255, 0.12) 0);
+  /* Only a thin ring of it shows. */
+  mask: radial-gradient(circle, transparent 15px, #000 16px);
+  -webkit-mask: radial-gradient(circle, transparent 15px, #000 16px);
+  opacity: 0.45;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.herd-pointer-meter.active {
+  opacity: 0.95;
+}
+
+.herd-pointer-meter.low {
+  --tint: rgba(255, 196, 106, 0.9);
+}
+
+.herd-pointer-meter.spent {
+  --tint: rgba(255, 138, 122, 0.9);
+  opacity: 0.9;
+}

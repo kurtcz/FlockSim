@@ -199,6 +199,8 @@ export class Flock {
   // In 2D, the pointer while the mouse button is held (world units), which the
   // birds flee like a predator; null otherwise.
   cursor: [number, number] | null = null;
+  // How strongly the pointer (in 2D) frightens the birds, 0 to 1.
+  cursorStrength = 1;
   // In 2D, a circle (x, y, radius in world units) whose share of the flock
   // is counted, for Herding; null otherwise.
   zone: [number, number, number] | null = null;
@@ -570,7 +572,7 @@ export class Flock {
     const cursor = !this.is3d && this.cursor;
     const ray = this.is3d ? camera.huntRay(aspect) : null;
     f3(48, ray ? camera.eye : cursor ? [cursor[0], cursor[1], 0] : [0, 0, 0]);
-    f(51, ray || cursor ? 1 : 0);
+    f(51, ray ? 1 : cursor ? Math.max(this.cursorStrength, 0) : 0);
     f3(56, ray ?? [0, 0, 0]);
     f(59, s.fearRadius);
     // The sun, which hawks keep at their backs and which dazzles the flock

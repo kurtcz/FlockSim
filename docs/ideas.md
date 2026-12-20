@@ -121,7 +121,9 @@ best showcase of the flock splitting.
    listen.wgsl counts the birds in the ring. The ring is a roost (birds in it
    turn back from its rim) and a refuge (hawks don't hunt in it or fly in).
    Five levels, one hawk more each (1 to 5), the ring holding 15 % less each
-   (85 % down to 25 %); stars for speed, the best kept per level.
+   (85 % down to 25 %); stars for speed, the best kept per level. The pointer
+   has a charge (4 s of scaring) that refills, in 4 s, only while the
+   button is up.
 4. Herding levels and the daily challenge; lost birds and regathering.
 5. Playable hawk.
 6. Obstacles in the box, then Migration if the earlier modes prove fun.

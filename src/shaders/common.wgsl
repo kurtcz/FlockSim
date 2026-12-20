@@ -63,7 +63,7 @@ struct Params {
   // Birds of prey
   predators: u32, // how many hunt, up to MAX_PREDATORS
   cursor: vec3f, // the pointer, while it hunts: one more predator (in 3D, the eye)
-  cursor_on: f32, // 1 while it hunts
+  cursor_on: f32, // 0 unless it hunts; then how strongly, up to 1
   fear_radius: f32, // the scale of a hunt: the crowd a hawk looks for, how close it strikes from
   flee: f32, // how hard they steer away
   hunt_speed: f32, // a predator's top speed in a chase

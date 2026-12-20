@@ -32,6 +32,14 @@ const LEVELS: Level[] = [
   { goal: 0.8, seconds: 75, hawks: 5, ring: 0.26, roost: 0.25, hold: 4, stars: [35, 55] },
 ];
 const BIRDS = 800;
+// The pointer's charge: it runs down in PUSH seconds while the pointer scares
+// the flock and fills again, in RECHARGE seconds, only while the button is up. Run empty, it
+// works again only from REARM; below FADE it scares the birds less.
+const PUSH = 4;
+const RECHARGE = 4;
+const REARM = 0.25;
+const FADE = 0.25;
+const FAINT = 0.3; // its strength at empty, as a share of full
 const START_RADIUS = 0.2;
 
 const STORAGE_KEY = 'flocksim.settings'; // the sky and bird colour come from the simulation
@@ -89,23 +97,32 @@ async function start(): Promise<void> {
   const hudStars = el('span', 'herd-stars');
   const hudShare = el('span', 'herd-share');
   const hudTime = el('span', 'herd-time');
+  const meter = el('div', 'herd-meter');
+  const meterFill = el('div', 'herd-meter-fill');
+  meter.append(meterFill);
+  // The charge at the pointer too, as a ring round it, where the eye is.
+  const pointerMeter = el('div', 'herd-pointer-meter');
   const bar = el('div', 'herd-bar');
   const barFill = el('div', 'herd-bar-fill');
   const barGoal = el('div', 'herd-bar-goal');
   bar.append(barFill, barGoal);
   hudLevel.append(hudLevelText, hudStars);
-  hud.append(hudLevel, hudShare, hudTime, bar);
+  hud.append(hudLevel, hudShare, hudTime, bar, meter);
   const card = el('div', 'herd-card');
   card.hidden = true;
   const home = el('a', 'herd-home', '← FlockSim');
   home.href = './';
-  document.body.append(ring, hud, card, home);
+  document.body.append(ring, hud, card, home, pointerMeter);
 
   let level = Math.min(Number(localStorage.getItem(BEST_KEY)) || 0, LEVELS.length - 1);
   let flock: Flock | null = null;
   let playing = false;
   let left = 0; // seconds
   let held = 0; // seconds the goal has been met
+  let charge = 1; // the pointer's, 0 to 1
+  let spent = false; // run empty, and not yet back to REARM
+  let aim: [number, number] | null = null; // where the pointer is held down, in world units
+  let pointerAt: [number, number] | null = null; // in CSS pixels, for its meter
   let share = 0;
   let outside: [number, number] | null = null; // the middle of the birds not yet in the ring
   let start = { x: 0, y: 0 }; // where the flock set out from
@@ -144,6 +161,8 @@ async function start(): Promise<void> {
     };
     left = L.seconds;
     held = 0;
+    charge = 1;
+    spent = false;
     share = 0;
     hudLevelText.data = `Level ${level + 1}`;
     barGoal.style.left = percent(L.goal).replace(' ', '');
@@ -174,7 +193,8 @@ async function start(): Promise<void> {
     const best = loadStars()[level] ?? 0;
     show(`Herding · Level ${level + 1}`, [
       `Drive ${percent(L.goal)} of the flock into the ring and keep them there for ${L.hold} seconds, within ${clock(L.seconds)}.`,
-      'Hold the mouse button (or a finger) down: the birds flee the pointer.' +
+      'Hold the mouse button (or a finger) down: the birds flee the pointer, ' +
+        `for ${PUSH} seconds on a full charge. Let go and it fills again; run it empty and it must fill a little before it works.` +
         (L.hawks ? ` Watch out for the ${L.hawks > 1 ? `${L.hawks} hawks` : 'hawk'}: ${L.hawks > 1 ? 'they hunt' : 'it hunts'} the birds outside the ring. In the ring they are safe.` : ''),
       ...(L.roost < 1 ? ['The ring holds the birds loosely here: they drift out unless you keep them in.'] : []),
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
@@ -217,27 +237,28 @@ async function start(): Promise<void> {
     ]);
   };
 
-  // The pointer hunts while it is held down, as in the simulation's 2D view.
+  // The pointer hunts while it is held down, as in the simulation's 2D view,
+  // as long as it has charge: step() spends it.
   const hunt = (e: PointerEvent) => {
-    if (!flock) return;
+    pointerAt = [e.clientX, e.clientY];
     if (!(e.buttons & 1) || !playing) {
-      flock.cursor = null;
-      canvas.classList.remove('hunting');
+      aim = null;
       return;
     }
     const r = canvas.getBoundingClientRect();
-    flock.cursor = [((e.clientX - r.left) / r.width * 2 - 1) * (r.width / r.height), 1 - ((e.clientY - r.top) / r.height) * 2];
-    canvas.classList.add('hunting');
+    aim = [((e.clientX - r.left) / r.width * 2 - 1) * (r.width / r.height), 1 - ((e.clientY - r.top) / r.height) * 2];
   };
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
     hunt(e);
   });
   canvas.addEventListener('pointermove', hunt);
+  canvas.addEventListener('pointerleave', (e) => {
+    if (!(e.buttons & 1)) pointerAt = null;
+  });
   for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
     canvas.addEventListener(end, () => {
-      if (flock) flock.cursor = null;
-      canvas.classList.remove('hunting');
+      aim = null;
     });
   }
   addEventListener('keydown', (e) => {
@@ -263,6 +284,15 @@ async function start(): Promise<void> {
   const step = (dt: number) => {
     const L = LEVELS[level];
     if (playing) {
+      // The pointer's charge runs down while it scares, and fills only while
+      // the button is up.
+      if (aim && !spent) {
+        charge = Math.max(charge - dt / PUSH, 0);
+        if (charge === 0) spent = true;
+      } else if (!aim) {
+        charge = Math.min(charge + dt / RECHARGE, 1);
+        if (spent && charge >= REARM) spent = false;
+      }
       left -= dt;
       held = share >= L.goal ? held + dt : 0;
       if (held >= L.hold) won();
@@ -272,6 +302,10 @@ async function start(): Promise<void> {
     if (flock) {
       flock.zone = [zx, zy, L.ring];
       flock.roost = L.roost;
+      const scaring = playing && aim !== null && !spent;
+      flock.cursor = scaring ? aim : null;
+      flock.cursorStrength = FAINT + (1 - FAINT) * Math.min(charge / FADE, 1);
+      canvas.classList.toggle('hunting', scaring);
       const sky = skyAt(settings.followClock ? clockHour() : settings.hour);
       if (settings.birdColour >= 0) sky.bird = rgbFromNumber(settings.birdColour);
       // The flock holds still on the cards: before Start, paused, and at the end.
@@ -283,17 +317,24 @@ async function start(): Promise<void> {
   // birds still outside the ring, on the far side from it, so they flee
   // toward it. herd.demo() plays a round with it, as fast as the GPU allows.
   const BEHIND = 0.12; // how far behind the stragglers' middle the pointer is held
+  // It presses until the charge runs out, then lets it fill nearly up.
+  let resting = false;
   const steer = () => {
-    if (!flock) return;
     if (!outside || !playing) {
-      flock.cursor = null;
+      aim = null;
+      return;
+    }
+    if (spent) resting = true;
+    else if (charge >= 0.9) resting = false;
+    if (resting) {
+      aim = null;
       return;
     }
     const [zx, zy] = ringAt(LEVELS[level]);
     const dx = outside[0] - zx;
     const dy = outside[1] - zy;
     const d = Math.hypot(dx, dy) || 1;
-    flock.cursor = [outside[0] + (dx / d) * BEHIND, outside[1] + (dy / d) * BEHIND];
+    aim = [outside[0] + (dx / d) * BEHIND, outside[1] + (dy / d) * BEHIND];
   };
   if (import.meta.env.DEV) {
     Object.assign(window, {
@@ -303,6 +344,7 @@ async function start(): Promise<void> {
         get start() { return start; },
         get outside() { return outside; },
         get level() { return level; },
+        get charge() { return charge; },
         set level(n: number) { level = n; brief(); },
         // Plays the round on the card (pressing its first button), steering
         // with the autopilot, and says how it went.
@@ -318,7 +360,7 @@ async function start(): Promise<void> {
             if (log && (t++ % 60 === 0)) log(`${clock(left)} ${percent(share)} in`);
           }
           auto = false;
-          if (flock) flock.cursor = null;
+          aim = null;
           return card.innerText.replace(/\n+/g, ' | ');
         },
       },
@@ -349,6 +391,19 @@ async function start(): Promise<void> {
     hudTime.classList.toggle('short', playing && left < 10);
     barFill.style.width = percent(Math.min(share, 1)).replace(' ', '');
     barFill.classList.toggle('met', met);
+    meterFill.style.width = `${(charge * 100).toFixed(1)}%`;
+    meter.classList.toggle('spent', spent);
+    meter.classList.toggle('low', !spent && charge < FADE);
+    // The ring at the pointer: while playing and the pointer is on the sky.
+    pointerMeter.hidden = !playing || !pointerAt;
+    if (pointerAt) {
+      pointerMeter.style.left = `${pointerAt[0]}px`;
+      pointerMeter.style.top = `${pointerAt[1]}px`;
+    }
+    pointerMeter.style.setProperty('--charge', charge.toFixed(3));
+    pointerMeter.classList.toggle('spent', spent);
+    pointerMeter.classList.toggle('low', !spent && charge < FADE);
+    pointerMeter.classList.toggle('active', aim !== null && !spent);
 
     frame = document.hidden ? 0 : requestAnimationFrame(tick);
   };

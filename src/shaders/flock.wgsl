@@ -287,7 +287,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     // a little narrower than a hawk's reach.
     let along = max(dot(b.pos - p.cursor, p.cursor_ray), 0.0);
     let reach = p.flee_radius * select(1.0, POINTER_REACH_3D, p.extent.z > 0.0);
-    let f = fear_of(b.pos, p.cursor + p.cursor_ray * along, reach);
+    let f = fear_of(b.pos, p.cursor + p.cursor_ray * along, reach) * min(p.cursor_on, 1.0);
     flee = vec4f(flee.xyz + f.xyz, max(flee.w, f.w));
   }
   let in3d = select(0u, 1u, p.extent.z > 0.0);
