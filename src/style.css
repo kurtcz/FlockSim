@@ -51,9 +51,11 @@ body {
   position: fixed;
   top: 12px;
   right: 12px;
-  width: 280px;
+  display: flex;
+  flex-direction: column;
+  width: 288px;
   max-height: calc(100vh - 24px);
-  overflow-y: auto;
+  max-height: calc(100dvh - 24px);
   padding: 8px 12px 12px;
   box-sizing: border-box;
   background: rgb(11 16 32 / 0.5);
@@ -71,6 +73,47 @@ body {
 }
 
 #panel.closed .panel-body {
+  display: none;
+}
+
+/* The tabs on top, the page between, Pause / Restart / Defaults always at the
+   foot: only the page scrolls, if the screen is too short for it. */
+.panel-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.panel-tabs {
+  display: flex;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 2px;
+  background: rgb(0 0 0 / 0.2);
+  border-radius: 8px;
+}
+
+#panel .panel-tabs button {
+  flex: 1;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: rgb(230 233 240 / 0.7);
+}
+
+#panel .panel-tabs button[aria-selected='true'] {
+  color: #e6e9f0;
+  background: rgb(230 233 240 / 0.16);
+}
+
+.panel-pages {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.panel-page[hidden] {
   display: none;
 }
 
@@ -96,10 +139,16 @@ body {
   border: 0;
 }
 
+#panel fieldset + fieldset {
+  margin-top: 8px;
+  padding-top: 8px;
+  box-shadow: 0 -1px 0 rgb(230 233 240 / 0.1); /* a divider; a border would run through the legend */
+}
+
 #panel legend {
   padding: 0;
   margin-bottom: 4px;
-  color: rgb(230 233 240 / 0.55);
+  color: rgb(230 233 240 / 0.7);
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -154,7 +203,14 @@ body {
 .panel-buttons {
   display: flex;
   gap: 8px;
-  margin-top: 12px;
+  flex: none;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(230 233 240 / 0.1);
+}
+
+.panel-buttons button {
+  flex: 1;
 }
 
 #panel select {
@@ -362,4 +418,40 @@ body {
 }
 #toast.shown {
   opacity: 1;
+}
+
+/* Phones: open, the panel takes the width of the screen and at most a little
+   over half its height, so the flock still shows below it. */
+@media (max-width: 560px) {
+  #panel:not(.closed) {
+    left: 8px;
+    right: 8px;
+    top: 8px;
+    width: auto;
+    max-height: 58vh;
+    max-height: 58dvh;
+    padding: 8px 10px 10px;
+  }
+}
+
+/* Fingers: taller rows and buttons, easier to hit. */
+@media (pointer: coarse) {
+  #panel label {
+    height: 36px;
+  }
+
+  #panel button,
+  #panel select {
+    min-height: 34px;
+  }
+
+  #panel button.panel-about {
+    width: 30px;
+    height: 30px;
+    min-height: 0;
+  }
+
+  #panel .panel-tabs button {
+    min-height: 34px;
+  }
 }

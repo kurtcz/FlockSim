@@ -16,8 +16,17 @@ interface Control {
   onRelease?: boolean; // apply when the slider is let go, not while dragging
 }
 
-const GROUPS: { title: string; only3d?: boolean; controls: Control[] }[] = [
+// The panel's pages, one tab each, so no page needs scrolling: the flock and
+// its rules; how the birds fly (speed, the edges, hawks); and what is seen.
+const TABS = ['Flock', 'Flight', 'Scene'] as const;
+type Tab = (typeof TABS)[number];
+
+// Rows that are not sliders, placed by name in their group.
+type Extra = 'mode' | 'landscape' | 'sky' | 'colour';
+
+const GROUPS: { tab: Tab; title: string; only3d?: boolean; first?: Extra[]; controls: Control[] }[] = [
   {
+    tab: 'Flock',
     title: 'Flock',
     controls: [
       { key: 'count', label: 'Birds', hint: 'How many birds; changing it starts a new flock', min: 500, max: 200_000, digits: 0, log: true, onRelease: true },
@@ -25,6 +34,7 @@ const GROUPS: { title: string; only3d?: boolean; controls: Control[] }[] = [
     ],
   },
   {
+    tab: 'Flock',
     title: 'Rules',
     controls: [
       { key: 'separation', label: 'Separation', hint: 'How hard a bird moves away from birds too close', min: 0, max: 10, digits: 2 },
@@ -34,6 +44,7 @@ const GROUPS: { title: string; only3d?: boolean; controls: Control[] }[] = [
     ],
   },
   {
+    tab: 'Flight',
     title: 'Speed',
     controls: [
       { key: 'minSpeed', label: 'Min speed', hint: 'Slowest a bird flies (screen heights / 2 per second)', min: 0, max: 1, digits: 2 },
@@ -41,6 +52,7 @@ const GROUPS: { title: string; only3d?: boolean; controls: Control[] }[] = [
     ],
   },
   {
+    tab: 'Flight',
     title: 'Edges',
     controls: [
       { key: 'edgeMargin', label: 'Margin', hint: 'Birds start turning back this far inside each edge', min: 0.02, max: 0.5, digits: 2 },
@@ -48,24 +60,33 @@ const GROUPS: { title: string; only3d?: boolean; controls: Control[] }[] = [
     ],
   },
   {
+    tab: 'Flight',
     title: 'Predators',
     controls: [
       { key: 'predators', label: 'Birds of prey', hint: 'Hawks that hunt the flock. You can hunt too: press and hold on the sky and move the pointer, and the birds flee it. In 3D, keep still after pressing until the pointer turns into a crosshair, then move.', min: 0, max: 5, digits: 0 },
       { key: 'fearRadius', label: 'Fear radius', hint: 'Birds flee a hawk, or your hunting pointer, this close (in 3D the pointer reaches a little less far)', min: 0.05, max: 1.2, digits: 2 },
     ],
   },
+  { tab: 'Scene', title: 'View', first: ['mode'], controls: [] },
   {
-    title: 'Look',
-    controls: [{ key: 'birdSize', label: 'Bird size', hint: 'Length of each bird', min: 0.003, max: 0.04, digits: 3 }],
-  },
-  {
-    title: 'Scene',
+    tab: 'Scene',
+    title: '3D scene',
     only3d: true,
+    first: ['landscape'],
     controls: [
       { key: 'cameraSpin', label: 'Spin', hint: 'How fast the camera circles the flock, in degrees per second; 0 holds it still. Moving the camera yourself stops it.', min: 0, max: 20, digits: 1 },
     ],
   },
+  { tab: 'Scene', title: 'Sky', first: ['sky'], controls: [] },
+  {
+    tab: 'Scene',
+    title: 'Birds',
+    first: ['colour'],
+    controls: [{ key: 'birdSize', label: 'Bird size', hint: 'Length of each bird', min: 0.003, max: 0.04, digits: 3 }],
+  },
 ];
+
+const TAB_KEY = 'flocksim.panel-tab'; // the page last open
 
 const STEPS = 1000; // slider resolution
 
@@ -86,7 +107,7 @@ export interface Panel {
 }
 
 export function createPanel(settings: FlockSettings, handlers: PanelHandlers): Panel {
-  // Folded away at first, so the flock has the whole screen; Controls (or H) opens it.
+  // Folded away at first, so the flock has the whole screen; Controls (or C) opens it.
   const root = el('aside', { id: 'panel', className: 'closed' });
   const header = el('div', { className: 'panel-header' });
   const toggle = el('button', { className: 'panel-toggle', title: 'Show or hide the controls (C)' });
@@ -99,6 +120,48 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   header.append(toggle, stats, info);
 
   const body = el('div', { className: 'panel-body' });
+  // The tabs, and a page for each.
+  const tabBar = el('div', { className: 'panel-tabs' });
+  tabBar.setAttribute('role', 'tablist');
+  const pagesBox = el('div', { className: 'panel-pages' });
+  const tabs = new Map<Tab, { tab: HTMLButtonElement; page: HTMLDivElement }>();
+  for (const name of TABS) {
+    const tab = el('button', { type: 'button', id: `panel-tab-${name}` });
+    tab.textContent = name;
+    tab.setAttribute('role', 'tab');
+    const page = el('div', { className: 'panel-page', id: `panel-page-${name}` });
+    page.setAttribute('role', 'tabpanel');
+    page.setAttribute('aria-labelledby', tab.id);
+    tab.setAttribute('aria-controls', page.id);
+    tab.addEventListener('click', () => showTab(name));
+    tabBar.append(tab);
+    pagesBox.append(page);
+    tabs.set(name, { tab, page });
+  }
+  // Left and right arrows move along the tabs, as in any tab list.
+  tabBar.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const at = TABS.indexOf(current);
+    const next = TABS[(at + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length];
+    showTab(next);
+    tabs.get(next)!.tab.focus();
+  });
+  let current: Tab = TABS[0];
+  function showTab(name: Tab): void {
+    current = name;
+    for (const [n, { tab, page }] of tabs) {
+      const on = n === name;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+      page.hidden = !on;
+    }
+    try {
+      localStorage.setItem(TAB_KEY, name);
+    } catch {
+      // Blocked storage: the panel opens on the first page next time.
+    }
+  }
   const mode = createModeControl(settings, handlers);
   const landscape = createLandscapeControl(settings, handlers);
   const colour = createColourControl(settings, handlers);
@@ -118,8 +181,11 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     const legend = el('legend');
     legend.textContent = group.title;
     fieldset.append(legend);
-    if (group.title === 'Flock') fieldset.append(mode.row);
-    if (group.title === 'Scene') fieldset.append(landscape.row);
+    const extras = { mode: mode.row, landscape: landscape.row, colour: colour.row } as const;
+    for (const extra of group.first ?? []) {
+      if (extra === 'sky') sky.mount(fieldset);
+      else fieldset.append(extras[extra]);
+    }
     for (const control of group.controls) {
       const label = el('label', { title: control.hint });
       const name = el('span');
@@ -145,13 +211,16 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
         input.addEventListener('input', apply);
       }
     }
-    if (group.title === 'Look') {
-      fieldset.append(colour.row);
-      sky.mount(fieldset);
-    }
     if (group.only3d) only3d.push(fieldset);
-    body.append(fieldset);
+    tabs.get(group.tab)!.page.append(fieldset);
   }
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(TAB_KEY);
+  } catch {
+    // Blocked storage: start on the first page.
+  }
+  showTab(TABS.find((t) => t === saved) ?? TABS[0]);
 
   const buttons = el('div', { className: 'panel-buttons' });
   const pause = button('Pause', 'Pause or resume (Space)', () => panel.togglePause());
@@ -160,7 +229,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     button('Restart', 'Scatter the birds and start again (R)', handlers.onRestart),
     button('Defaults', 'Put every setting back to its default', handlers.onReset),
   );
-  body.append(buttons);
+  body.append(tabBar, pagesBox, buttons);
   root.append(header, body);
   document.body.append(root);
 
