@@ -20,17 +20,33 @@ interface Level {
   roost: number; // how firmly the ring turns birds back from its rim, 0 to 1: weaker, they drift out
   hold: number; // seconds the share must hold, so a flock passing through doesn't count
   stars: [number, number]; // seconds within which a round wins three stars, and two
+  drift?: number; // how fast the ring wanders, in world units a second
+  stages?: number; // how many places the ring stands in, one after another (1)
 }
 
+// The levels come in chapters of five, each bringing in one thing.
+const CHAPTERS = ['The ring', 'The moving ring'];
+const CHAPTER = 5;
+
 // Star times from autopilot rounds (herd.demo()), which win in about 11-25 s
-// on level 1 up to 29-38 s on level 5, where it wins only half its rounds.
+// on level 1 up to 29-38 s on level 5, where it wins only half its rounds;
+// 10-19 s on levels 6 and 7 (it follows a drifting ring perfectly, a player
+// doesn't), 18-41 s on 8 and 9, and 74-104 s on 10.
 const LEVELS: Level[] = [
   { goal: 0.6, seconds: 60, hawks: 1, ring: 0.32, roost: 0.85, hold: 2, stars: [15, 30] },
   { goal: 0.65, seconds: 60, hawks: 2, ring: 0.3, roost: 0.7, hold: 2, stars: [18, 35] },
   { goal: 0.7, seconds: 60, hawks: 3, ring: 0.28, roost: 0.55, hold: 3, stars: [20, 40] },
   { goal: 0.75, seconds: 75, hawks: 4, ring: 0.27, roost: 0.4, hold: 3, stars: [25, 45] },
   { goal: 0.8, seconds: 75, hawks: 5, ring: 0.26, roost: 0.25, hold: 4, stars: [35, 55] },
+  // The moving ring: it drifts, then jumps elsewhere once the flock has held in it.
+  { goal: 0.6, seconds: 60, hawks: 1, ring: 0.32, roost: 0.85, hold: 2, stars: [20, 35], drift: 0.1 },
+  { goal: 0.65, seconds: 60, hawks: 2, ring: 0.3, roost: 0.7, hold: 2, stars: [22, 40], drift: 0.15 },
+  { goal: 0.65, seconds: 90, hawks: 2, ring: 0.3, roost: 0.7, hold: 2, stars: [30, 55], stages: 2 },
+  { goal: 0.7, seconds: 100, hawks: 3, ring: 0.28, roost: 0.55, hold: 2, stars: [35, 65], drift: 0.1, stages: 2 },
+  { goal: 0.7, seconds: 150, hawks: 4, ring: 0.28, roost: 0.4, hold: 2, stars: [80, 115], drift: 0.12, stages: 3 },
 ];
+// While the ring wanders, its heading turns this much at most a second.
+const DRIFT_TURN = 1.2;
 const BIRDS = 800;
 // The pointer's charge: it runs down in PUSH seconds while the pointer scares
 // the flock and fills again, in RECHARGE seconds, only while the button is up. Run empty, it
@@ -43,11 +59,20 @@ const FAINT = 0.3; // its strength at empty, as a share of full
 const START_RADIUS = 0.2;
 
 const STORAGE_KEY = 'flocksim.settings'; // the sky and bird colour come from the simulation
-const BEST_KEY = 'flocksim.herding.level'; // the furthest level reached
+const BEST_KEY = 'flocksim.herding.level'; // the furthest level open
 const STARS_KEY = 'flocksim.herding.stars'; // the most stars won on each level
 
 const starsFor = (L: Level, time: number) => (time <= L.stars[0] ? 3 : time <= L.stars[1] ? 2 : 1);
 const starText = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
+// The furthest level open: the one after the last won.
+const opened = () => {
+  const stars = loadStars();
+  let won = -1;
+  stars.forEach((n, i) => {
+    if (n > 0) won = i;
+  });
+  return Math.min(Math.max(Number(localStorage.getItem(BEST_KEY)) || 0, won + 1), LEVELS.length - 1);
+};
 const loadStars = (): number[] => {
   try {
     const saved = JSON.parse(localStorage.getItem(STARS_KEY) ?? '[]') as unknown;
@@ -114,7 +139,7 @@ async function start(): Promise<void> {
   home.href = './';
   document.body.append(ring, hud, card, home, pointerMeter);
 
-  let level = Math.min(Number(localStorage.getItem(BEST_KEY)) || 0, LEVELS.length - 1);
+  let level = opened();
   let flock: Flock | null = null;
   let playing = false;
   let left = 0; // seconds
@@ -127,7 +152,14 @@ async function start(): Promise<void> {
   let outside: [number, number] | null = null; // the middle of the birds not yet in the ring
   let start = { x: 0, y: 0 }; // where the flock set out from
   let auto = false; // the autopilot is playing (development builds)
-  let zone = { fx: 0.55, fy: 0 }; // the ring's centre, as shares of the half-width and half-height
+  let zone = { x: 0, y: 0 }; // the ring's centre, in world units (ringAt keeps it on screen)
+  let heading = 0; // the way it wanders, on levels where it drifts
+  let stage = 0; // the place it stands in, on levels where it moves on
+
+  // A wandering ring sets off across the way the flock must come from (x, y),
+  // not toward it, which would bring it to the birds.
+  const across = (x: number, y: number) =>
+    Math.atan2(zone.y - y, zone.x - x) + (Math.random() < 0.5 ? 1 : -1) * (Math.PI / 2 + (Math.random() - 0.5) * 0.6);
 
   // From the layout: the canvas's own size may not be set yet on the first round.
   const aspect = () => canvas.clientWidth / canvas.clientHeight || 1;
@@ -141,10 +173,12 @@ async function start(): Promise<void> {
     const wide = a >= 1;
     const side = Math.random() < 0.5 ? -1 : 1;
     const along = (Math.random() - 0.5) * 0.8;
-    zone = wide ? { fx: side * 0.55, fy: along } : { fx: along, fy: side * 0.55 };
+    zone = wide ? { x: side * 0.55 * a, y: along } : { x: along * a, y: side * 0.55 };
     const from = wide ? { fx: -side * 0.55, fy: (Math.random() - 0.5) * 0.8 } : { fx: (Math.random() - 0.5) * 0.8, fy: -side * 0.55 };
     const x = from.fx * a;
     const y = from.fy;
+    stage = 0;
+    heading = across(x, y);
     start = { x, y };
     flock?.destroy();
     flock = new Flock(gpu, { ...settings, predators: L.hawks }, {
@@ -152,7 +186,7 @@ async function start(): Promise<void> {
       y,
       radius: START_RADIUS,
       // Away from the ring, more or less.
-      heading: Math.atan2(y - zone.fy, x - zone.fx * a) + (Math.random() - 0.5) * 0.8,
+      heading: Math.atan2(y - zone.y, x - zone.x) + (Math.random() - 0.5) * 0.8,
     });
     flock.onHear = (h) => {
       if (sound.on) sound.hear(h);
@@ -171,6 +205,8 @@ async function start(): Promise<void> {
   };
 
   const show = (title: string, lines: string[], buttons: [string, () => void][]) => {
+    card.classList.remove('wide');
+    hud.style.visibility = ring.style.visibility = '';
     card.replaceChildren(el('h1', '', title), ...lines.map((t) => el('p', '', t)));
     const row = el('div', 'herd-buttons');
     for (const [label, act] of buttons) {
@@ -182,6 +218,48 @@ async function start(): Promise<void> {
     card.hidden = false;
     playing = false;
     (row.firstElementChild as HTMLButtonElement | null)?.focus();
+  };
+  // The levels, chapter by chapter, with the stars won on each; those not yet
+  // open are locked.
+  const levels = () => {
+    setUp();
+    const stars = loadStars();
+    const open = opened();
+    const total = stars.reduce((a, n) => a + (n || 0), 0);
+    card.replaceChildren(el('h1', '', 'Herding'), el('p', 'herd-total', `${total} of ${3 * LEVELS.length} ★`));
+    let focus: HTMLButtonElement | null = null;
+    CHAPTERS.forEach((name, c) => {
+      card.append(el('h2', '', `${c + 1} · ${name}`));
+      const grid = el('div', 'herd-levels');
+      for (let i = c * CHAPTER; i < Math.min((c + 1) * CHAPTER, LEVELS.length); i++) {
+        const b = el('button', '');
+        b.append(el('span', 'herd-level-number', String(i + 1)), el('span', 'herd-level-stars', i <= open ? starText(stars[i] ?? 0) : '🔒'));
+        b.disabled = i > open;
+        b.title = i > open ? 'Win the level before to open it' : `Level ${i + 1}`;
+        b.addEventListener('click', () => {
+          level = i;
+          brief();
+        });
+        // The first open level without three stars, or the furthest open one.
+        if (!focus && i <= open && (stars[i] ?? 0) < 3) focus = b;
+        if (i === open && !focus) focus = b;
+        grid.append(b);
+      }
+      card.append(grid);
+    });
+    const row = el('div', 'herd-buttons');
+    const back = el('button', '', 'Back to FlockSim');
+    back.addEventListener('click', () => {
+      location.href = './';
+    });
+    row.append(back);
+    card.append(row);
+    card.classList.add('wide');
+    card.hidden = false;
+    // No round is set yet: no HUD or ring behind the levels.
+    hud.style.visibility = ring.style.visibility = 'hidden';
+    playing = false;
+    (focus as HTMLButtonElement | null)?.focus();
   };
   const play = () => {
     card.hidden = true;
@@ -197,17 +275,24 @@ async function start(): Promise<void> {
         `for ${PUSH} seconds on a full charge. Let go and it fills again; run it empty and it must fill a little before it works.` +
         (L.hawks ? ` Watch out for the ${L.hawks > 1 ? `${L.hawks} hawks` : 'hawk'}: ${L.hawks > 1 ? 'they hunt' : 'it hunts'} the birds outside the ring. In the ring they are safe.` : ''),
       ...(L.roost < 1 ? ['The ring holds the birds loosely here: they drift out unless you keep them in.'] : []),
+      ...(L.drift ? ['The ring drifts across the sky: keep the flock with it.'] : []),
+      ...((L.stages ?? 1) > 1
+        ? [`Once the flock has held in the ring, it jumps somewhere else: ${L.stages} rings in all, one after another.`]
+        : []),
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
     ], [
       ['Start', play],
-      // The game opens on the furthest level reached; this goes back to the first.
-      ...(level > 0 ? [['Start from level 1', () => { level = 0; brief(); }] as [string, () => void]] : []),
+      ['Levels', levels],
     ]);
   };
   const won = () => {
     const time = LEVELS[level].seconds - left;
     const last = level === LEVELS.length - 1;
-    localStorage.setItem(BEST_KEY, String(Math.min(level + 1, LEVELS.length - 1)));
+    try {
+      localStorage.setItem(BEST_KEY, String(Math.max(opened(), Math.min(level + 1, LEVELS.length - 1))));
+    } catch {
+      // private browsing: progress not kept
+    }
     const stars = starsFor(LEVELS[level], time);
     const all = loadStars();
     const before = all[level] ?? 0;
@@ -225,15 +310,15 @@ async function start(): Promise<void> {
       `Level ${level + 1}: ${percent(share)} of the flock in the ring in ${clock(time)}.`,
       ...(stars < 3 ? [`${starText(stars + 1)} within ${clock(LEVELS[level].stars[3 - stars - 1])}.`] : []),
       ...(last ? [`All levels: ${all.reduce((a, n) => a + (n || 0), 0)} of ${3 * LEVELS.length} stars.`] : []),
-      ...(last ? ['That was the last level.'] : []),
+      ...(last ? ['That was the last level, for now.'] : []),
     ], last
-      ? [['Play again', () => { level = 0; brief(); }], ['Back to FlockSim', () => { location.href = './'; }]]
-      : [['Next level', () => { level++; brief(); }], ['Play again', brief]]);
+      ? [['Levels', levels], ['Play again', brief]]
+      : [['Next level', () => { level++; brief(); }], ['Play again', brief], ['Levels', levels]]);
   };
   const lost = () => {
     show("Time's up", [`${percent(share)} of the flock in the ring; ${percent(LEVELS[level].goal)} needed.`], [
       ['Try again', brief],
-      ...(level > 0 ? [['Level 1', () => { level = 0; brief(); }] as [string, () => void]] : []),
+      ['Levels', levels],
     ]);
   };
 
@@ -266,17 +351,61 @@ async function start(): Promise<void> {
     if (e.key === 'm' || e.key === 'M') {
       sound.setOn(sound.justStarted || !sound.playing);
     } else if (e.key === 'Escape' && playing) {
-      show('Paused', [`${clock(left)} left.`], [['Go on', play], ['Start over', brief]]);
+      show('Paused', [`${clock(left)} left.`], [['Go on', play], ['Start over', brief], ['Levels', levels]]);
     }
   });
 
-  brief();
+  levels();
 
   // The ring's centre in world units, kept wholly on the screen.
+  const room = (L: Level): [number, number] => [aspect() - L.ring - 0.04, 1 - L.ring - 0.04];
   const ringAt = (L: Level): [number, number] => {
-    const a = aspect();
-    const fit = (x: number, half: number) => Math.max(-(half - L.ring - 0.04), Math.min(half - L.ring - 0.04, x));
-    return [fit(zone.fx * a, a), fit(zone.fy, 1)];
+    const [hx, hy] = room(L);
+    return [Math.max(-hx, Math.min(hx, zone.x)), Math.max(-hy, Math.min(hy, zone.y))];
+  };
+
+  // The ring wanders: its heading turns a little at random, and it bounces
+  // off the edges of the room it has.
+  const drift = (L: Level, dt: number) => {
+    if (!L.drift) return;
+    heading += (Math.random() - 0.5) * 2 * DRIFT_TURN * dt;
+    const [hx, hy] = room(L);
+    zone.x += Math.cos(heading) * L.drift * dt;
+    zone.y += Math.sin(heading) * L.drift * dt;
+    if (Math.abs(zone.x) > hx) {
+      zone.x = Math.sign(zone.x) * hx;
+      heading = Math.PI - heading;
+    }
+    if (Math.abs(zone.y) > hy) {
+      zone.y = Math.sign(zone.y) * hy;
+      heading = -heading;
+    }
+  };
+
+  // The ring moves on: somewhere well away from where it was, so the flock
+  // has to be herded across the sky again.
+  const moveOn = (L: Level) => {
+    const [hx, hy] = room(L);
+    const [ox, oy] = ringAt(L);
+    let best = { x: -ox, y: -oy };
+    let far = 0;
+    for (let i = 0; i < 20; i++) {
+      const c = { x: (Math.random() * 2 - 1) * hx, y: (Math.random() * 2 - 1) * hy };
+      const d = Math.hypot(c.x - ox, c.y - oy);
+      if (d > far) {
+        far = d;
+        best = c;
+      }
+      if (d > Math.min(hx, hy) * 1.4) break;
+    }
+    zone = best;
+    heading = across(ox, oy);
+    stage++;
+    held = 0;
+    share = 0; // until the GPU has counted the birds in the new ring
+    ring.classList.remove('moved');
+    void ring.offsetWidth; // to start its animation again
+    ring.classList.add('moved');
   };
 
   // One step of the game: the clock, then the flock's flight. The clock runs
@@ -295,8 +424,11 @@ async function start(): Promise<void> {
       }
       left -= dt;
       held = share >= L.goal ? held + dt : 0;
-      if (held >= L.hold) won();
-      else if (left <= 0) lost();
+      if (held >= L.hold) {
+        if (stage + 1 < (L.stages ?? 1)) moveOn(L);
+        else won();
+      } else if (left <= 0) lost();
+      drift(L, dt);
     }
     const [zx, zy] = ringAt(L);
     if (flock) {
@@ -386,7 +518,8 @@ async function start(): Promise<void> {
     ring.style.setProperty('--hold', String(playing && met ? held / L.hold : 0));
     // The stars still to be won, going out as their times pass.
     hudStars.textContent = starText(starsFor(L, L.seconds - left));
-    hudShare.textContent = `${percent(share)} in · need ${percent(L.goal)}`;
+    hudShare.textContent = `${percent(share)} in · need ${percent(L.goal)}` +
+      ((L.stages ?? 1) > 1 ? ` · ring ${stage + 1} of ${L.stages}` : '');
     hudTime.textContent = clock(left);
     hudTime.classList.toggle('short', playing && left < 10);
     barFill.style.width = percent(Math.min(share, 1)).replace(' ', '');
@@ -412,7 +545,7 @@ async function start(): Promise<void> {
     if (document.hidden) {
       cancelAnimationFrame(frame);
       frame = 0;
-      if (playing) show('Paused', [`${clock(left)} left.`], [['Go on', play], ['Start over', brief]]);
+      if (playing) show('Paused', [`${clock(left)} left.`], [['Go on', play], ['Start over', brief], ['Levels', levels]]);
     } else if (frame === 0) {
       last = performance.now();
       frame = requestAnimationFrame(tick);

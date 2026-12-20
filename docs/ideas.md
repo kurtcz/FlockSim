@@ -123,7 +123,9 @@ best showcase of the flock splitting.
    Five levels, one hawk more each (1 to 5), the ring holding 15 % less each
    (85 % down to 25 %); stars for speed, the best kept per level. The pointer
    has a charge (4 s of scaring) that refills, in 4 s, only while the
-   button is up.
+   button is up. Levels 6-10, the moving ring: it drifts, then jumps
+   elsewhere once the flock has held in it (up to three rings); a level-select
+   screen with the stars won, levels opening one by one.
 4. Herding levels and the daily challenge; lost birds and regathering.
 5. Playable hawk.
 6. Obstacles in the box, then Migration if the earlier modes prove fun.

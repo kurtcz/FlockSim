@@ -105,6 +105,7 @@
 
 .herd-buttons {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
   margin-top: 14px;
@@ -202,4 +203,75 @@
 .herd-pointer-meter.spent {
   --tint: rgba(255, 138, 122, 0.9);
   opacity: 0.9;
+}
+
+/* The ring jumps to a new place: it flashes in. */
+.herd-ring.moved {
+  animation: herd-moved 0.9s ease-out;
+}
+
+@keyframes herd-moved {
+  0% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* The level-select screen. */
+.herd-card.wide {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.herd-total {
+  color: #ffd76a;
+}
+
+.herd-card h2 {
+  margin: 14px 0 6px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: left;
+  opacity: 0.8;
+}
+
+.herd-levels {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.herd-levels button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #e6e9f0;
+  font: 600 1.05rem system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.herd-levels button:hover:not(:disabled),
+.herd-levels button:focus-visible {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.herd-levels button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.herd-level-stars {
+  color: #ffd76a;
+  font-size: 0.7rem;
+  letter-spacing: 1px;
 }
