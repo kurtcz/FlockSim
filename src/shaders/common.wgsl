@@ -70,6 +70,8 @@ struct Params {
   predator_size: f32,
   cursor_ray: vec3f, // in 3D, the way from the eye through the pointer; 0 in 2D
   flee_radius: f32, // birds flee a predator, or the pointer, this close
+  sun: vec3f, // the way to the sun
+  glare: f32, // how bright it is, 0 to 1: 0 in 2D, and at night
 }
 
 // A bird's wing beat, shared by its flight (flock.wgsl) and its drawing

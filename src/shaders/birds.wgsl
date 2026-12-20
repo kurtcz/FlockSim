@@ -3,6 +3,11 @@ struct Look {
   sky_top: vec4f,
   sky_horizon: vec4f,
   bird: vec4f,
+  sun: vec4f, // xyz: the way to the sun (or moon); w: 1 in 3D, where it is drawn, 0 in 2D
+  light: vec4f, // rgb: its colour; w: how strong it is, 0 to 1
+  ray_x: vec4f, // xyz: with ray_y and ahead, the way through a point on the screen (3D); w: 1 for the moon
+  ray_y: vec4f,
+  ahead: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> p: Params;
@@ -10,11 +15,13 @@ struct Look {
 @group(0) @binding(2) var<uniform> look: Look;
 @group(0) @binding(3) var<storage, read> predators: array<Predator, MAX_PREDATORS>;
 
-// --- Sky: one full-screen triangle with a vertical gradient. ---
+// --- Sky: one full-screen triangle. In 2D, a gradient up the screen; in 3D,
+// one by height above the horizon, with the sun (or moon) in it. ---
 
 struct SkyOut {
   @builtin(position) pos: vec4f,
   @location(0) height: f32, // 0 at the bottom of the screen, 1 at the top
+  @location(1) ndc: vec2f,
 }
 
 @vertex
@@ -23,6 +30,7 @@ fn vs_sky(@builtin(vertex_index) v: u32) -> SkyOut {
   var out: SkyOut;
   out.pos = vec4f(xy, 0.0, 1.0);
   out.height = xy.y * 0.5 + 0.5;
+  out.ndc = xy;
   return out;
 }
 
@@ -38,9 +46,59 @@ fn sky_at(height: f32) -> vec3f {
   return mix(look.sky_horizon.rgb, look.sky_top.rgb, t);
 }
 
+// In 3D the gradient runs from the horizon colour SKY_LOW radians below the
+// horizon to the top colour SKY_HIGH above it, which is about the screen's
+// bottom and top as the camera first looks; below the horizon it darkens a little.
+const SKY_LOW = -0.2;
+const SKY_HIGH = 0.65;
+const SUN_SIZE = 0.03; // radians across the disc, larger than life
+const MOON_SIZE = 0.022;
+
+// The 3D sky seen along `d` (a unit vector). Toward the sun it glows, most of
+// all along the horizon when the sun is low, and the far side of the sky is a
+// little deeper. The moon glows far less.
+fn sky_toward(d: vec3f) -> vec3f {
+  let elevation = asin(clamp(d.y, -1.0, 1.0));
+  var c = sky_at((elevation - SKY_LOW) / (SKY_HIGH - SKY_LOW));
+  c *= 1.0 - 0.15 * smoothstep(0.0, 0.5, -d.y);
+
+  let sun = look.sun.xyz;
+  let strength = look.light.w;
+  let moon = look.ray_x.w > 0.5;
+  let k = dot(d, sun);
+  let low = 1.0 - smoothstep(0.05, 0.8, sun.y);
+  c *= 1.0 - 0.12 * strength * (1.0 - k) * 0.5 * select(1.0, 0.3, moon);
+
+  let toward = max(k, 0.0);
+  let flat_d = normalize(vec3f(d.x, 0.0, d.z) + vec3f(1e-5, 0.0, 0.0));
+  let flat_sun = normalize(vec3f(sun.x, 0.0, sun.z) + vec3f(1e-5, 0.0, 0.0));
+  let band = pow(max(dot(flat_d, flat_sun), 0.0), 3.0) * exp(-abs(d.y) * 5.0) * low;
+  let glow = 0.18 * pow(toward, 6.0) * (0.5 + low) + 0.45 * band + 0.5 * pow(toward, 300.0);
+  c += look.light.rgb * strength * glow * select(1.0, 0.25, moon);
+
+  let size = select(SUN_SIZE, MOON_SIZE, moon) * 0.5;
+  let disc = smoothstep(cos(size * 1.3), cos(size), k) * smoothstep(-0.004, 0.004, d.y);
+  let face = select(mix(look.light.rgb, vec3f(1.0, 0.98, 0.92), 0.7) * 1.3, vec3f(0.93, 0.95, 1.0), moon);
+  return mix(c, face, disc * min(strength * 3.0, 1.0));
+}
+
+// The sky behind a bird: by direction in 3D, by height on the screen in 2D.
+fn sky_behind(view: vec3f, height: f32) -> vec3f {
+  if (look.sun.w > 0.5) {
+    return sky_toward(normalize(view));
+  }
+  return sky_at(height);
+}
+
 @fragment
 fn fs_sky(in: SkyOut) -> @location(0) vec4f {
-  return vec4f(sky_at(in.height) + dither(in.pos.xy), 1.0);
+  var c: vec3f;
+  if (look.sun.w > 0.5) {
+    c = sky_toward(normalize(look.ray_x.xyz * in.ndc.x + look.ray_y.xyz * in.ndc.y + look.ahead.xyz));
+  } else {
+    c = sky_at(in.height);
+  }
+  return vec4f(c + dither(in.pos.xy), 1.0);
 }
 
 // --- Birds: a bird outline pointing along its velocity, its wings beating. ---
@@ -51,6 +109,9 @@ struct VOut {
   @location(1) fog: f32,
   @location(2) height: f32, // on screen, as for the sky
   @location(3) alarm: f32, // a bird's alarm, darkening it as a wave of panic passes
+  @location(4) view: vec3f, // from the eye to it (3D)
+  @location(5) lit: f32, // how much of the sun falls on the side we see (3D)
+  @location(6) through: f32, // how much sun shines through its wings, against the light (3D)
 }
 
 const BIRD_VERTICES = 150u + 51u; // seen from above, then its body from the side
@@ -672,10 +733,10 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
   let w = wing_beat(b.vel, b.phase, i, p.time, p.extent.z > 0.0);
   var out: VOut;
   if (v < 150u) {
-    out = bird_vertex(SHAPE[v], 0.0, WING_ROOT, 1.0, b.pos, b.vel, w, p.size);
+    out = bird_vertex(SHAPE[v], 0.0, false, WING_ROOT, 1.0, b.pos, b.vel, w, p.size);
   } else {
     let s = SIDE[v - 150u];
-    out = bird_vertex(vec3f(s.x, 0.0, s.z), s.y, WING_ROOT, 1.0, b.pos, b.vel, w, p.size);
+    out = bird_vertex(vec3f(s.x, 0.0, s.z), s.y, true, WING_ROOT, 1.0, b.pos, b.vel, w, p.size);
   }
   out.alarm = b.alarm;
   return out;
@@ -703,18 +764,18 @@ fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -
   }
   // Its long wings beat shallowly, so its spread span and fingers stay in view.
   if (v < 321u) {
-    return bird_vertex(vec3f(HAWK[v], 1.0), 0.0, HAWK_ROOT, 0.4, h.pos, h.vel, w, p.predator_size);
+    return bird_vertex(vec3f(HAWK[v], 1.0), 0.0, false, HAWK_ROOT, 0.4, h.pos, h.vel, w, p.predator_size);
   }
   let s = HAWK_SIDE[v - 321u];
-  return bird_vertex(vec3f(s.x, 0.0, 1.0), s.y, HAWK_ROOT, 0.4, h.pos, h.vel, w, p.predator_size);
+  return bird_vertex(vec3f(s.x, 0.0, 1.0), s.y, true, HAWK_ROOT, 0.4, h.pos, h.vel, w, p.predator_size);
 }
 
 // A vertex of a bird at `pos` flying along `vel`, its wings at `w` (see
 // wing_beat), `size` long. `shape` is the vertex seen from above (x forward, y
 // to its left, z its shade); its wings turn about lines `root` either side of
 // its middle, their beat scaled by `beat`. `height` raises it above the wings'
-// plane (for a body seen from the side).
-fn bird_vertex(shape: vec3f, height: f32, root: f32, beat: f32, pos: vec3f, vel: vec3f, w: vec3f, size: f32) -> VOut {
+// plane, for its body seen from the side (`profile`).
+fn bird_vertex(shape: vec3f, height: f32, profile: bool, root: f32, beat: f32, pos: vec3f, vel: vec3f, w: vec3f, size: f32) -> VOut {
   let dir = normalize(vel);
   // A bird's left is level with the ground. Flying straight up or down it has
   // none, so near vertical it eases over to a fixed sideways axis rather than
@@ -754,6 +815,21 @@ fn bird_vertex(shape: vec3f, height: f32, root: f32, beat: f32, pos: vec3f, vel:
   out.shade = shape.z;
   out.fog = p.fog * smoothstep(p.fog_start, p.fog_end, distance(world, p.eye));
   out.alarm = 0.0;
+
+  // In 3D, sunlight: the face of it turned to us is lit as far as it faces
+  // the sun, and with the sun behind it, light shines through its wings.
+  if (is3d) {
+    let wing = sign(shape.y) * select(0.0, angle, reach > 0.0);
+    var n = select(up * cos(wing) - side * sin(wing), side, profile);
+    let to_eye = normalize(p.eye - world);
+    n *= select(-1.0, 1.0, dot(n, to_eye) >= 0.0);
+    let sun = look.sun.xyz;
+    let strength = look.light.w;
+    out.view = world - p.eye;
+    out.lit = max(dot(n, sun), 0.0) * strength;
+    let behind = max(-dot(to_eye, sun), 0.0);
+    out.through = pow(behind, 4.0) * max(-dot(n, sun), 0.0) * strength * select(0.0, 1.0, reach > 0.0);
+  }
   return out;
 }
 
@@ -765,8 +841,21 @@ fn fs(in: VOut) -> @location(0) vec4f {
   var colour = mix(tail, look.bird.rgb, in.shade);
   // Alarmed, a bird banks and shows its darker side: a wave of panic runs
   // dark through the flock.
+  colour = sunlit(colour, max(look.bird.rgb * 2.2, look.bird.rgb + 0.08), in);
   colour *= 1.0 - 0.45 * smoothstep(0.0, 0.6, in.alarm);
-  return vec4f(mix(colour, sky_at(in.height), in.fog), 1.0);
+  return vec4f(mix(colour, sky_behind(in.view, in.height), in.fog), 1.0);
+}
+
+// A bird's `colour` in sunlight (3D): toward its own lit colour, `albedo`
+// in the light's colour, as far as it is lit, and brighter where the sun
+// shines through its wings. The moon does this far less.
+fn sunlit(colour: vec3f, albedo: vec3f, in: VOut) -> vec3f {
+  if (look.sun.w < 0.5) {
+    return colour;
+  }
+  let moon = select(1.0, 0.4, look.ray_x.w > 0.5);
+  let lit = mix(colour, albedo * look.light.rgb, 0.85 * in.lit * moon);
+  return lit + look.light.rgb * 0.35 * in.through * moon;
 }
 
 // A bird of prey is dark brown. At night, when the flock is pale in the
@@ -777,8 +866,8 @@ const HAWK_BROWN = vec3f(0.24, 0.14, 0.07);
 fn fs_predator(in: VOut) -> @location(0) vec4f {
   let lum = dot(look.bird.rgb, vec3f(0.3, 0.59, 0.11));
   let lit = mix(1.0, 1.9, smoothstep(0.25, 0.5, lum));
-  let colour = HAWK_BROWN * lit * mix(0.8, 1.0, in.shade);
-  return vec4f(mix(colour, sky_at(in.height), in.fog), 1.0);
+  let colour = sunlit(HAWK_BROWN * lit * mix(0.8, 1.0, in.shade), HAWK_BROWN * 2.0, in);
+  return vec4f(mix(colour, sky_behind(in.view, in.height), in.fog), 1.0);
 }
 
 // --- Box: the 12 edges of the 3D world, as lines, shown while the camera

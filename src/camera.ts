@@ -126,14 +126,19 @@ export class OrbitCamera {
     const r = this.canvas.getBoundingClientRect();
     const ndcX = ((this.hunt.x - r.left) / r.width) * 2 - 1;
     const ndcY = 1 - ((this.hunt.y - r.top) / r.height) * 2;
-    // Undo perspective() and lookAt(): the view's axes in the world.
+    const [x, y, ahead] = this.viewRays(aspect);
+    return normalize([0, 1, 2].map((k) => x[k] * ndcX + y[k] * ndcY + ahead[k]) as Vec3);
+  }
+
+  // Undo perspective() and lookAt(): the way through a point on the screen
+  // is x * ndcX + y * ndcY + ahead (in the world, not of unit length).
+  viewRays(aspect: number): [Vec3, Vec3, Vec3] {
     const f = Math.min(1, aspect) / Math.tan(FOV / 2);
     const z = normalize(this.eye);
     const x = normalize(cross([0, 1, 0], z));
     const y = cross(z, x);
-    const across = (ndcX * aspect) / f;
-    const up = ndcY / f;
-    return normalize([0, 1, 2].map((k) => x[k] * across + y[k] * up - z[k]) as Vec3);
+    const scale = (v: Vec3, k: number): Vec3 => [v[0] * k, v[1] * k, v[2] * k];
+    return [scale(x, aspect / f), scale(y, 1 / f), scale(z, -1)];
   }
 
   // A press is over, or has become a pinch: it neither turns nor hunts now.

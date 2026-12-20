@@ -8,6 +8,62 @@ export interface SkyColours {
   top: Rgb;
   horizon: Rgb;
   bird: Rgb;
+  light: Light; // the sun, or the moon at night (drawn in 3D only)
+}
+
+// The light in the sky: which way it is (a unit vector, y up), its colour, how
+// strong it is (0 to 1), and whether it is the moon.
+export interface Light {
+  dir: [number, number, number];
+  colour: Rgb;
+  strength: number;
+  moon: boolean;
+}
+
+// The sun rises at SUNRISE and sets at SUNSET, climbing SUN_HIGH radians at
+// noon and sinking as far below the horizon at midnight. It sets toward
+// SUNSET_AZIMUTH, the way the 3D camera first looks, so the first sunset is
+// seen against the light; it rises half a turn round from there.
+const SUNRISE = 6;
+const SUNSET = 19.6;
+const SUN_HIGH = 1.0;
+const SUNSET_AZIMUTH = Math.PI + 0.6;
+// The sun fades out a little below the horizon; past that the moon, opposite
+// it, takes over, fainter.
+const LIGHT_HANDOVER = -0.22;
+const MOON_STRENGTH = 0.35;
+
+export function lightAt(hour: number): Light {
+  const h = ((hour % 24) + 24) % 24;
+  let elevation: number;
+  let azimuth: number;
+  if (h >= SUNRISE && h <= SUNSET) {
+    const t = (h - SUNRISE) / (SUNSET - SUNRISE);
+    elevation = SUN_HIGH * Math.sin(Math.PI * t);
+    azimuth = SUNSET_AZIMUTH - Math.PI * (1 - t);
+  } else {
+    const t = (((h - SUNSET) % 24) + 24) % 24 / (24 - (SUNSET - SUNRISE));
+    elevation = -SUN_HIGH * Math.sin(Math.PI * t);
+    azimuth = SUNSET_AZIMUTH + Math.PI * t;
+  }
+  const c = Math.cos(elevation);
+  const sun: [number, number, number] = [c * Math.sin(azimuth), Math.sin(elevation), c * Math.cos(azimuth)];
+  if (elevation >= LIGHT_HANDOVER) {
+    // Low, it is orange; high, nearly white.
+    const high = smooth(elevation / 0.5);
+    return {
+      dir: sun,
+      colour: mix([1, 0.5, 0.22], [1, 0.96, 0.88], high),
+      strength: smooth((elevation - LIGHT_HANDOVER) / (0.05 - LIGHT_HANDOVER)),
+      moon: false,
+    };
+  }
+  return {
+    dir: [-sun[0], -sun[1], -sun[2]],
+    colour: [0.7, 0.78, 1],
+    strength: MOON_STRENGTH * smooth((LIGHT_HANDOVER - elevation) / 0.23),
+    moon: true,
+  };
 }
 
 const KEYFRAMES: { hour: number; top: string; horizon: string; bird: string }[] = [
@@ -48,6 +104,7 @@ export function skyAt(hour: number): SkyColours {
     top: mix(hex(a.top), hex(b.top), t),
     horizon: mix(hex(a.horizon), hex(b.horizon), t),
     bird: mix(hex(a.bird), hex(b.bird), t),
+    light: lightAt(h),
   };
 }
 

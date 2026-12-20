@@ -6,14 +6,14 @@ import type { Gpu } from './gpu';
 import common from './shaders/common.wgsl?raw';
 import flockCode from './shaders/flock.wgsl?raw';
 import birdsCode from './shaders/birds.wgsl?raw';
-import type { SkyColours } from './sky';
+import type { Light, SkyColours } from './sky';
 import { flatView, type OrbitCamera } from './camera';
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
-const PARAMS_BYTES = 240; // see Params in common.wgsl
+const PARAMS_BYTES = 256; // see Params in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
 const PREDATOR_BYTES = 64; // see Predator in common.wgsl
-const LOOK_BYTES = 48; // 3 vec4f, see Look in birds.wgsl
+const LOOK_BYTES = 128; // 8 vec4f, see Look in birds.wgsl
 const WORKGROUP = 64;
 // Grid cells are at least the view radius; on very wide or tall screens, or
 // in 3D with a small view radius, they grow so the grid stays within this many.
@@ -268,8 +268,8 @@ export class Flock {
   frame(dt: number, sky: SkyColours, camera: OrbitCamera): void {
     const { device, context } = this.gpu;
     this.time += dt;
-    this.writeParams(dt, camera);
-    this.writeLook(sky);
+    this.writeParams(dt, camera, sky.light);
+    this.writeLook(sky, camera);
 
     const encoder = device.createCommandEncoder();
     const compute = encoder.beginComputePass();
@@ -317,8 +317,22 @@ export class Flock {
     device.queue.submit([encoder.finish()]);
   }
 
-  private writeLook(sky: SkyColours): void {
-    this.lookData.set([...sky.top, 1, ...sky.horizon, 1, ...sky.bird, 1]);
+  // Field order must match Look in birds.wgsl. The sun (or moon) and the
+  // camera's rays are for 3D only.
+  private writeLook(sky: SkyColours, camera: OrbitCamera): void {
+    const { light } = sky;
+    const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
+    const [x, y, ahead] = this.is3d ? camera.viewRays(aspect) : [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    this.lookData.set([
+      ...sky.top, 1,
+      ...sky.horizon, 1,
+      ...sky.bird, 1,
+      ...light.dir, this.is3d ? 1 : 0,
+      ...light.colour, light.strength,
+      ...x, light.moon ? 1 : 0,
+      ...y, 0,
+      ...ahead, 0,
+    ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }
 
@@ -352,7 +366,7 @@ export class Flock {
   }
 
   // Field order must match Params in common.wgsl.
-  private writeParams(dt: number, camera: OrbitCamera): void {
+  private writeParams(dt: number, camera: OrbitCamera, light: Light): void {
     const s = this.settings;
     const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
     const extent = this.extent();
@@ -418,6 +432,10 @@ export class Flock {
     f(51, ray || cursor ? 1 : 0);
     f3(56, ray ?? [0, 0, 0]);
     f(59, s.fearRadius);
+    // The sun, which hawks keep at their backs and which dazzles the flock
+    // (3D, by day only).
+    f3(60, light.dir);
+    f(63, this.is3d && !light.moon ? light.strength : 0);
     f(52, this.is3d ? FEAR_RADIUS_3D : FEAR_RADIUS);
     f(53, Math.max(FLEE, FLEE_OVER_SEPARATION * s.separation));
     f(54, HUNT_SPEED * Math.max(s.minSpeed, s.maxSpeed));

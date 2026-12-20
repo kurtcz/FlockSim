@@ -127,6 +127,15 @@ fn limit_speed(vel: vec3f, alarm: f32) -> vec3f {
   return vel / speed * clamp(speed, low, high);
 }
 
+// The sun's glare (3D, by day): a bird looking at a hawk within GLARE_EDGE to
+// GLARE_FULL (cosines) of the sun sees it this much later (as a share of the
+// fear radius). A hawk sees birds with the sun behind it HUNTER_SIGHT better,
+// and as much worse looking into the sun.
+const GLARE_EDGE = 0.8;
+const GLARE_FULL = 0.97;
+const GLARE_BLINDS = 0.6;
+const HUNTER_SIGHT = 0.3;
+
 // How far birds flee the pointer in 3D, as a share of how far they flee a hawk.
 const POINTER_REACH_3D = 0.7;
 
@@ -206,7 +215,12 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   // and care less about keeping to the middle of them.
   var flee = vec4f(0.0);
   for (var k = 0u; k < min(p.predators, MAX_PREDATORS); k++) {
-    let f = fear_of(b.pos, predators[k].pos, p.flee_radius);
+    // A hawk coming out of the sun is lost in its glare: a bird sees it only
+    // when it is much closer.
+    let hawk = predators[k].pos;
+    let toward = normalize(hawk - b.pos + vec3f(1e-6, 0.0, 0.0));
+    let dazzled = p.glare * smoothstep(GLARE_EDGE, GLARE_FULL, dot(toward, p.sun));
+    let f = fear_of(b.pos, hawk, p.flee_radius * (1.0 - GLARE_BLINDS * dazzled));
     flee = vec4f(flee.xyz + f.xyz, max(flee.w, f.w));
   }
   if (p.cursor_on > 0.0) {
@@ -271,6 +285,7 @@ const ESCAPE_RANGE = 2.5;
 const STOOP_RANGE = 2.5; // how far below it a bird may be, to stoop on it
 const STOOP_STEEP = 1.2; // how much further below than out to the side
 const STOOP_DROP = 1.0; // it dives from at least this far above (in fear radii), unseen until it does
+const STOOP_SUN_LOW = 0.45; // radians: by day it dives out of the sun, but from no lower than this
 const STOOP_FLOOR = -0.3; // of the box's height: not at a bird too near the ground to pull out
 const STOOP_CHANCE = 0.75; // in 3D, the share of attacks that are stoops
 const STOOP_WAIT = 5.0; // seconds it will wait to get above a bird, before it chases instead
@@ -295,6 +310,7 @@ const CROWD_KEEP = 0.09; // and below which it gives up
 const CROWD_SETTLE = 2.0; // how quickly its idea of the crowd catches up (per second)
 const CROWD_SWITCH = 0.04; // how much more crowded another bird's place must look, for it to watch that one
 const CIRCLE_RADIUS = 0.35; // of the box's height: waiting, it circles about this far out
+const SUN_SIDE = 1.0; // of that radius: how far toward the sun its circle sits
 
 @compute @workgroup_size(8)
 fn hunt(@builtin(global_invocation_id) id: vec3u) {
@@ -371,18 +387,27 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
     if (!setting_out) {
       h.aim = circle_over(h, prey, k);
     } else if (h.style == STOOP) {
-      if (near < STOOP_RANGE * p.fear_radius && below > STOOP_STEEP * aside && below > STOOP_DROP * p.fear_radius && prey.y > STOOP_FLOOR * p.extent.y) {
+      // By day it dives on a slant, out of the sun, rather than from overhead.
+      let steep = mix(STOOP_STEEP, tan(STOOP_SUN_LOW), p.glare);
+      if (near < STOOP_RANGE * p.fear_radius * sight(h.pos, prey) && below > steep * aside && below > STOOP_DROP * mix(1.0, 0.6, p.glare) * p.fear_radius && prey.y > STOOP_FLOOR * p.extent.y) {
         h.state = ATTACKING;
         h.timer = mix(ATTACK_TIME.x, ATTACK_TIME.y, random01(h.seed));
       } else {
-        // It climbs out over its prey, well above it.
-        h.aim = vec3f(prey.x, min(prey.y + STOOP_RANGE * p.fear_radius * 0.7, 0.9 * p.extent.y), prey.z);
+        // It climbs out well above its prey: by day, up the line from the
+        // bird to the sun (no lower than STOOP_SUN_LOW), so that it will dive
+        // out of the glare.
+        let flat = normalize(p.sun.xz + vec2f(1e-6, 0.0));
+        let low = max(asin(clamp(p.sun.y, -1.0, 1.0)), STOOP_SUN_LOW);
+        let dive_from = normalize(mix(vec3f(0.0, 1.0, 0.0), vec3f(flat.x * cos(low), sin(low), flat.y * cos(low)), p.glare));
+        let start = prey + dive_from * STOOP_RANGE * p.fear_radius * 0.8;
+        h.aim = vec3f(start.x, min(start.y, 0.9 * p.extent.y), start.z);
       }
-    } else if (near < ATTACK_RANGE * p.fear_radius) {
+    } else if (near < ATTACK_RANGE * p.fear_radius * sight(h.pos, prey)) {
       h.state = ATTACKING;
       h.timer = mix(ATTACK_TIME.x, ATTACK_TIME.y, random01(h.seed));
     } else {
-      h.aim = prey; // it flies down at the crowd
+      // It flies down at the crowd, coming round to the sun's side of it.
+      h.aim = prey + p.sun * ATTACK_RANGE * p.fear_radius * 0.8 * p.glare;
     }
   }
 
@@ -458,7 +483,14 @@ fn prey_score(pos: vec3f, at: vec3f) -> f32 {
   if (below <= 0.0 || d > STOOP_RANGE * p.fear_radius || at.y < STOOP_FLOOR * p.extent.y) {
     return 100.0 + d; // none below it within reach: the nearest, then
   }
-  return length((at - pos).xz) - 0.5 * below;
+  return length((at - pos).xz) - 0.5 * below - (sight(pos, at) - 1.0) * p.fear_radius;
+}
+
+// How well a hawk at `pos` sees a bird at `at`, against or with the sun: 1
+// without it; better with the sun behind it, worse looking into it.
+fn sight(pos: vec3f, at: vec3f) -> f32 {
+  let look = normalize(at - pos + vec3f(1e-6, 0.0, 0.0));
+  return 1.0 - HUNTER_SIGHT * p.glare * dot(look, p.sun);
 }
 
 // Where a predator resting or waiting flies to next: round a circle high over
@@ -468,7 +500,9 @@ fn circle_over(h: Predator, prey: vec3f, k: u32) -> vec3f {
   let r = CIRCLE_RADIUS * p.extent.y;
   let height = select(h.aim.y, cruise_height(h.seed), h.aim.y < 0.5 * p.extent.y);
   // The circle is level in 3D; in 2D it stands in the plane of the sky.
-  var centre = vec3f(prey.x, height, prey.z);
+  // In 3D it waits on the sun's side of the flock, the more so the lower the sun.
+  let sunward = p.sun.xz * SUN_SIDE * r * p.glare;
+  var centre = vec3f(prey.x + sunward.x, height, prey.z + sunward.y);
   centre = clamp(centre, -p.extent + r, p.extent - r);
   if (!is3d) {
     centre = vec3f(clamp(prey.x, -p.extent.x + r, p.extent.x - r), p.extent.y - 1.2 * r, 0.0);
