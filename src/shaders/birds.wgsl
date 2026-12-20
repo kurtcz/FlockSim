@@ -1322,9 +1322,29 @@ fn fs_land(in: SkyOut) -> @location(0) vec4f {
   let near = mix(low, look.sky_top.rgb, 0.15) * LAND_NEAR;
   let roost = mix(low, look.sky_top.rgb, 0.1) * LAND_ROOST;
   var c = mix(sky, far, m.r);
-  c = mix(c, near, m.g);
+  c = mix(c, near, m.g + turbine_blades(in.ndc) * (1.0 - m.g));
   c = mix(c, roost, m.b);
   return vec4f(c + dither(in.pos.xy), 1.0);
+}
+
+// How much of this point the turning blades of the wind turbines cover (their
+// masts are in the land mask), drawn here, where they turn: exactly where they
+// strike birds, and a hub over their roots.
+const HUB = 0.09; // of the blade length
+fn turbine_blades(ndc: vec2f) -> f32 {
+  let at = vec2f(ndc.x * p.extent.x, ndc.y);
+  let px = max(fwidth(at.y), 1e-5); // a pixel, in world units
+  var cover = 0.0;
+  for (var k = 0u; k < MAX_OBSTACLES; k++) {
+    let o = p.obstacles[k];
+    if (o.w < 2.5) {
+      continue;
+    }
+    let blade = nearest_blade(at, o);
+    cover = max(cover, 1.0 - smoothstep(blade.w - px, blade.w + px, length(blade.xy)));
+    cover = max(cover, 1.0 - smoothstep(HUB * o.z - px, HUB * o.z + px, distance(at, o.xy)));
+  }
+  return cover;
 }
 
 // --- Glare: looking into the sun, as a camera lens sees it, added over

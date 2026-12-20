@@ -545,6 +545,7 @@ export class Flock {
     const group = device.createBindGroup({
       layout: this.landPipeline.getBindGroupLayout(0),
       entries: [
+        { binding: 0, resource: { buffer: this.params } }, // the turbines, whose blades it draws
         { binding: 2, resource: { buffer: this.look } },
         { binding: 4, resource: texture.createView() },
         { binding: 5, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }) },
@@ -634,19 +635,31 @@ export class Flock {
     for (let k = 0; k < MAX_OBSTACLES; k++) {
       const o = this.is3d ? undefined : this.obstacles[k];
       f3(68 + k * 4, o ? [o.x, o.y, o.radius] : [0, 0, 0]);
-      f(71 + k * 4, o ? (o.kind === 'balloon' ? 1 : 2) : 0);
+      f(71 + k * 4, o ? KIND[o.kind] + (o.kind === 'turbine' ? turbineTurn(o, this.time) : 0) : 0);
     }
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }
 
-// Something in the 2D sky that birds fly round: a balloon, a ball at (x, y),
-// or a tower standing up from below the screen, its rounded top at (x, y).
+// Something in the 2D sky that birds fly round: a balloon, a ball at (x, y);
+// a tower standing up from below the screen, its rounded top at (x, y); or a
+// wind turbine, its mast up to its hub at (x, y) and its blades `radius` long,
+// turning clockwise at `spin` radians a second from `phase`.
 export interface Obstacle {
-  kind: 'balloon' | 'tower';
+  kind: 'balloon' | 'tower' | 'turbine';
   x: number;
   y: number;
   radius: number;
+  spin?: number;
+  phase?: number;
+}
+
+const KIND = { balloon: 1, tower: 2, turbine: 3 } as const; // as in common.wgsl
+
+// How far a turbine's blades have turned at `time`, as a fraction of a turn.
+export function turbineTurn(o: Obstacle, time: number): number {
+  const turns = ((o.phase ?? 0) - (o.spin ?? 0) * time) / (Math.PI * 2);
+  return turns - Math.floor(turns);
 }
 
 // Birds scattered through the world, each flying a random way. In 2D (where

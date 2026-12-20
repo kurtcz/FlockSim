@@ -131,8 +131,12 @@ best showcase of the flock splitting.
    with wind turbines for the second; under a ring that stays put, the reed
    bed it stands for. Levels 11-15, chimneys and balloons: obstacles the
    birds steer round and can't pass (Params.obstacles, keep_out in
-   common.wgsl), between a flock and a ring that start low. Typing "unlock"
-   on the page opens every level.
+   common.wgsl), between a flock and a ring that start low. Levels 16-20,
+   the wind farm: turbines whose masts are solid and whose turning blades
+   (drawn in fs_land, where they strike) fling and alarm the birds they catch
+   rather than killing them. Hawks give every obstacle a wide berth
+   (hawk_wary) and break off an attack that comes close to one. Typing
+   "unlock" on the page opens every level.
 4. Herding levels and the daily challenge; lost birds and regathering.
 5. Playable hawk.
 6. Obstacles in the box, then Migration if the earlier modes prove fun.

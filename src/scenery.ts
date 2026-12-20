@@ -6,7 +6,7 @@
 
 import type { Obstacle } from './flock';
 
-export type Scene = 'country' | 'town' | 'mill';
+export type Scene = 'country' | 'town' | 'mill' | 'farm';
 
 export interface Roost {
   x: number; // its middle, as a share of the width
@@ -72,6 +72,29 @@ export function paintScenery(
   const reeds = roost ? { from: (roost.x - roost.width / 2) * w, to: (roost.x + roost.width / 2) * w } : null;
   const clear = (x: number, half: number) => !reeds || x + half < reeds.from - u * 0.05 || x - half > reeds.to + u * 0.05;
 
+  // Small wind turbines on the far hills, at these fractions across, standing still.
+  const farTurbines = (across: number[]) => {
+    g.fillStyle = FAR;
+    g.strokeStyle = FAR;
+    for (const f of across) {
+      const tx = f * w;
+      const base = ground(hills(tx)) + u * 0.01;
+      const tall = between(0.16, 0.22) * u;
+      g.fillRect(tx - u * 0.004, base - tall, u * 0.008, tall);
+      const turn = between(0, Math.PI * 2);
+      g.lineWidth = u * 0.008;
+      g.lineCap = 'round';
+      for (let b = 0; b < 3; b++) {
+        const a = turn + (b * Math.PI * 2) / 3;
+        g.beginPath();
+        g.moveTo(tx, base - tall);
+        g.lineTo(tx + Math.cos(a) * tall * 0.45, base - tall + Math.sin(a) * tall * 0.45);
+        g.stroke();
+      }
+    }
+    g.fillStyle = NEAR;
+  };
+
   g.fillStyle = NEAR;
   if (scene === 'country') {
     // A church with a spire, somewhere off the roost.
@@ -107,6 +130,59 @@ export function paintScenery(
         g.fill();
       }
     }
+  } else if (scene === 'farm') {
+    // Open farmland: a farmstead or two with a barn, and hedgerows along the field edges.
+    const steads = 1 + Math.floor(rnd() * 2);
+    for (let k = 0; k < steads; k++) {
+      let cx = between(0.1, 0.9) * w;
+      for (let t = 0; t < 8 && !clear(cx, u * 0.15); t++) cx = between(0.1, 0.9) * w;
+      if (!clear(cx, u * 0.15)) continue;
+      const base = ground(fields(cx)) + u * 0.01;
+      // The house: a gable end and a chimney.
+      g.fillRect(cx - u * 0.04, base - u * 0.05, u * 0.08, u * 0.05);
+      g.beginPath();
+      g.moveTo(cx - u * 0.045, base - u * 0.05);
+      g.lineTo(cx, base - u * 0.085);
+      g.lineTo(cx + u * 0.045, base - u * 0.05);
+      g.fill();
+      g.fillRect(cx + u * 0.02, base - u * 0.09, u * 0.01, u * 0.03);
+      // The barn beside it, long and low, with a round-topped silo.
+      const bx = cx + u * between(0.06, 0.08);
+      g.fillRect(bx, base - u * 0.045, u * 0.12, u * 0.045);
+      g.beginPath();
+      g.moveTo(bx - u * 0.005, base - u * 0.045);
+      g.lineTo(bx + u * 0.03, base - u * 0.07);
+      g.lineTo(bx + u * 0.09, base - u * 0.07);
+      g.lineTo(bx + u * 0.125, base - u * 0.045);
+      g.fill();
+      const sx = bx + u * 0.14;
+      g.fillRect(sx, base - u * 0.1, u * 0.03, u * 0.1);
+      g.beginPath();
+      g.arc(sx + u * 0.015, base - u * 0.1, u * 0.015, Math.PI, 0);
+      g.fill();
+    }
+    // Hedgerows: low runs of bushes, with a tree standing up from them here and there.
+    let x = between(0, 0.1) * w;
+    while (x < w) {
+      const run = between(0.2, 0.5) * u;
+      for (let b = x; b < x + run && b < w; b += u * 0.012) {
+        if (!clear(b, u * 0.02)) continue;
+        const base = ground(fields(b)) + u * 0.005;
+        g.beginPath();
+        g.arc(b, base - u * 0.01, u * between(0.01, 0.016), 0, Math.PI * 2);
+        g.fill();
+        if (rnd() < 0.04) {
+          const r = between(0.025, 0.04) * u;
+          g.fillRect(b - r * 0.12, base - r * 1.2, r * 0.24, r * 1.2);
+          g.beginPath();
+          g.arc(b, base - r * 1.6, r, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+      x += run + between(0.1, 0.3) * u;
+    }
+    const many = 4 + Math.floor(rnd() * 3);
+    farTurbines(Array.from({ length: many }, (_, k) => (k + between(0.2, 0.8)) / many));
   } else if (scene === 'mill') {
     // Mill sheds with saw-tooth roofs all along, and a gasholder or two.
     let x = 0;
@@ -162,26 +238,9 @@ export function paintScenery(
       }
       x += bw;
     }
-    // Wind turbines on the far hills.
-    g.fillStyle = FAR;
-    g.strokeStyle = FAR;
-    const turbines = 2 + Math.floor(rnd() * 3);
-    for (let k = 0; k < turbines; k++) {
-      const tx = (k < turbines / 2 ? between(0.02, 0.15) : between(0.85, 0.98)) * w;
-      const base = ground(hills(tx)) + u * 0.01;
-      const tall = between(0.16, 0.22) * u;
-      g.fillRect(tx - u * 0.004, base - tall, u * 0.008, tall);
-      const turn = between(0, Math.PI * 2);
-      g.lineWidth = u * 0.008;
-      g.lineCap = 'round';
-      for (let b = 0; b < 3; b++) {
-        const a = turn + (b * Math.PI * 2) / 3;
-        g.beginPath();
-        g.moveTo(tx, base - tall);
-        g.lineTo(tx + Math.cos(a) * tall * 0.45, base - tall + Math.sin(a) * tall * 0.45);
-        g.stroke();
-      }
-    }
+    // Wind turbines on the far hills, out at the sides.
+    const few = 2 + Math.floor(rnd() * 3);
+    farTurbines(Array.from({ length: few }, (_, k) => (k < few / 2 ? between(0.02, 0.15) : between(0.85, 0.98))));
   }
 
   // The things in the way, drawn just as large as the birds find them.
@@ -192,7 +251,20 @@ export function paintScenery(
     const x = px(o.x);
     const y = py(o.y);
     const r = o.radius * u;
-    if (o.kind === 'tower') {
+    if (o.kind === 'turbine') {
+      // A wind turbine's mast, narrowing up to the nacelle; its blades and hub
+      // turn, so birds.wgsl draws them. As thick as MAST_RADIUS in common.wgsl at the top.
+      const top = u * 0.02;
+      g.beginPath();
+      g.moveTo(x - top * 0.8, y);
+      g.lineTo(x - top * 1.5, h);
+      g.lineTo(x + top * 1.5, h);
+      g.lineTo(x + top * 0.8, y);
+      g.fill();
+      g.beginPath();
+      g.roundRect(x - top * 1.2, y - top * 0.9, top * 2.4, top * 1.8, top * 0.6);
+      g.fill();
+    } else if (o.kind === 'tower') {
       // A mill chimney: a little wider at its foot, a band of brick at the top.
       g.beginPath();
       g.moveTo(x - r, y);

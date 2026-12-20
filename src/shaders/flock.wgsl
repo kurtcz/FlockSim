@@ -133,6 +133,33 @@ fn roost_steer(pos: vec3f) -> vec3f {
 // round it rather than bouncing back off it.
 const OBSTACLE_MARGIN = 0.12; // world units out from its surface, where the turn starts
 const OBSTACLE_TURN = 4.0; // of edge_turn, at its surface
+const BLADE_SHY = 0.05; // world units out from a turbine blade, where birds start to shy from it
+const BLADE_SHYNESS = 0.6; // of OBSTACLE_TURN, at the blade
+
+// Herding: a turbine blade that catches a bird flings it off ahead of the
+// blade, tumbling and in full alarm, which its neighbours catch, scattering
+// them. (Real turbines kill birds; here they only knock them about.)
+const BLADE_HIT = 0.01; // world units out from a blade that a bird is caught
+const FLING = 1.8; // times the top speed: as fast as full alarm lets it fly
+fn blade_strike(pos: ptr<function, vec3f>, vel: ptr<function, vec3f>, alarm: ptr<function, f32>) {
+  for (var k = 0u; k < MAX_OBSTACLES; k++) {
+    let o = p.obstacles[k];
+    if (o.w < 2.5) {
+      continue;
+    }
+    let blade = nearest_blade((*pos).xy, o);
+    if (length(blade.xy) >= blade.w + BLADE_HIT) {
+      continue;
+    }
+    // The blades turn clockwise: the leading side of the blade, and where it is going.
+    let point = (*pos).xy - blade.xy;
+    let spoke = normalize(point - o.xy + vec2f(1e-6, 0.0));
+    let ahead = vec2f(spoke.y, -spoke.x);
+    *pos = vec3f(point + ahead * (blade.w + BLADE_HIT * 1.5), (*pos).z);
+    *vel = vec3f(normalize(ahead + 0.4 * spoke) * p.max_speed * FLING, (*vel).z);
+    *alarm = 1.0;
+  }
+}
 fn obstacle_steer(pos: vec3f, vel: vec3f) -> vec3f {
   var turn = vec2f(0.0);
   for (var k = 0u; k < MAX_OBSTACLES; k++) {
@@ -140,13 +167,24 @@ fn obstacle_steer(pos: vec3f, vel: vec3f) -> vec3f {
     if (o.w < 0.5) {
       continue;
     }
-    let off = from_obstacle(pos.xy, o);
+    if (o.w > 2.5) {
+      // A turbine's turning blades: birds shy from one sweeping near them,
+      // but no more than that, so a flock can slip through between them.
+      let blade = nearest_blade(pos.xy, o);
+      let bd = length(blade.xy);
+      if (bd > 1e-6 && bd < blade.w + BLADE_SHY) {
+        let shy = 1.0 - max(bd - blade.w, 0.0) / BLADE_SHY;
+        turn += blade.xy / bd * shy * shy * BLADE_SHYNESS;
+      }
+    }
+    let core = from_obstacle(pos.xy, o);
+    let off = core.xy;
     let d = length(off);
-    if (d >= o.z + OBSTACLE_MARGIN || d < 1e-6) {
+    if (d >= core.z + OBSTACLE_MARGIN || d < 1e-6) {
       continue;
     }
     let out = off / d;
-    let depth = min(1.0 - (d - o.z) / OBSTACLE_MARGIN, 1.5);
+    let depth = min(1.0 - (d - core.z) / OBSTACLE_MARGIN, 1.5);
     // Sideways, the way round it the bird is nearer to going.
     var side = vec2f(-out.y, out.x);
     side *= select(-1.0, 1.0, dot(side, vel.xy) >= 0.0);
@@ -349,6 +387,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   let phase = (b.phase + wing_pace(length(vel), p.size, i) * p.dt) % 6.28318;
   var pos = b.pos + step * p.dt;
   keep_out(&pos, &vel);
+  blade_strike(&pos, &vel, &alarm);
   birds[i] = Bird(pos, phase, vel, alarm);
 }
 
@@ -401,6 +440,43 @@ const CROWD_SETTLE = 2.0; // how quickly its idea of the crowd catches up (per s
 const CROWD_SWITCH = 0.04; // how much more crowded another bird's place must look, for it to watch that one
 const CIRCLE_RADIUS = 0.35; // of the box's height: waiting, it circles about this far out
 const SUN_SIDE = 1.0; // of that radius: how far toward the sun its circle sits
+
+// How a hawk keeps clear of the things in the sky (Herding): within
+// HAWK_MARGIN of one (a turbine counts its whole sweep of blades), it stops
+// heading in toward it and turns out and round it, harder the closer it is.
+// Gives the direction it now wants (xy) and how close it came (w, 0 clear to
+// 1 at the surface).
+const HAWK_MARGIN = 0.25; // world units out from the surface, where it starts to turn off
+const HAWK_SHY_TURN = 8.0; // how hard it turns away at the surface
+const HAWK_BREAK_OFF = 0.5; // this close, an attack is given up
+fn hawk_wary(pos: vec2f, want: vec2f) -> vec4f {
+  var dir = want / max(length(want), 1e-6);
+  var near = 0.0;
+  for (var k = 0u; k < MAX_OBSTACLES; k++) {
+    let o = p.obstacles[k];
+    if (o.w < 0.5) {
+      continue;
+    }
+    var core = from_obstacle(pos, o);
+    if (o.w > 2.5 && distance(pos, o.xy) - o.z < length(core.xy) - core.z) {
+      core = vec3f(pos - o.xy, o.z); // nearer the sweep of its blades than its mast
+    }
+    let d = length(core.xy);
+    let gap = d - core.z - p.predator_size;
+    if (gap >= HAWK_MARGIN || d < 1e-6) {
+      continue;
+    }
+    let out = core.xy / d;
+    let close = clamp(1.0 - gap / HAWK_MARGIN, 0.0, 1.0);
+    near = max(near, close);
+    var side = vec2f(-out.y, out.x);
+    side *= select(-1.0, 1.0, dot(side, dir) >= 0.0);
+    // No more heading in, and out and round, the more the closer.
+    dir += out * max(-dot(dir, out), 0.0);
+    dir += (out * close + side) * close * close * 2.0;
+  }
+  return vec4f(normalize(dir + vec2f(1e-6, 0.0)), 0.0, near);
+}
 
 @compute @workgroup_size(8)
 fn hunt(@builtin(global_invocation_id) id: vec3u) {
@@ -556,6 +632,18 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
       let dir = normalize(mix(h.vel / now, path, min(ZOOM_TURN * p.dt, 1.0)) + vec3f(0.0, 1e-4, 0.0));
       want = dir * now * pow(ZOOM_SLOWING, p.dt);
       turn = 1.0 / max(p.dt, 1e-6); // exactly onto it
+    }
+  }
+  // Herding: it gives chimneys, balloons and turbines a wide berth, turning
+  // off well before it reaches one; coming close to one breaks off an attack.
+  let wary = hawk_wary(h.pos.xy, want.xy);
+  if (wary.w > 0.0) {
+    want = vec3f(wary.xy * length(want.xy), want.z);
+    turn = max(turn, HAWK_SHY_TURN * wary.w);
+    if (h.state == ATTACKING && wary.w > HAWK_BREAK_OFF) {
+      h.state = CRUISING;
+      h.timer = mix(REST_TIME.x, REST_TIME.y, random01(h.seed + 1u));
+      h.aim.y = cruise_height(h.seed);
     }
   }
   h.vel += (want - h.vel) * min(turn * p.dt, 1.0);

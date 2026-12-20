@@ -24,16 +24,18 @@ interface Level {
   drift?: number; // how fast the ring wanders, in world units a second
   stages?: number; // how many places the ring stands in, one after another (1)
   // Things in the way: `at` is how far along from the flock to the ring (0 to
-  // 1); y is a tower's top or a balloon's middle, in world units. On these
-  // levels the flock and the ring start low, across the screen from each other.
-  obstacles?: { kind: Obstacle['kind']; at: number; y: number; radius: number }[];
+  // 1); y is a tower's top, a balloon's middle or a turbine's hub, in world
+  // units; a turbine's radius is its blades' length, and spin how fast they
+  // turn (radians a second). On these levels the flock and the ring start
+  // low, across the screen from each other.
+  obstacles?: { kind: Obstacle['kind']; at: number; y: number; radius: number; spin?: number }[];
 }
 
 // The levels come in chapters of five, each bringing in one thing.
-const CHAPTERS = ['The ring', 'The moving ring', 'Chimneys and balloons'];
+const CHAPTERS = ['The ring', 'The moving ring', 'Chimneys and balloons', 'The wind farm'];
 const CHAPTER = 5;
 // The land under each chapter's sky.
-const SCENES: Scene[] = ['country', 'town', 'mill'];
+const SCENES: Scene[] = ['country', 'town', 'mill', 'farm'];
 
 // Star times from autopilot rounds (herd.demo()), which win in about 11-25 s
 // on level 1 up to 29-38 s on level 5, where it wins only half its rounds;
@@ -85,6 +87,42 @@ const LEVELS: Level[] = [
       { kind: 'tower', at: 0.3, y: 0.4, radius: 0.09 },
       { kind: 'balloon', at: 0.5, y: 0.15, radius: 0.1 },
       { kind: 'tower', at: 0.7, y: 0.4, radius: 0.09 },
+    ],
+  },
+  // The wind farm: turbines whose turning blades knock birds flying, so the
+  // flock goes over, under, or through between the blades as they pass.
+  {
+    goal: 0.6, seconds: 75, hawks: 1, ring: 0.32, roost: 0.85, hold: 2, stars: [25, 40],
+    obstacles: [{ kind: 'turbine', at: 0.5, y: 0.05, radius: 0.3, spin: 1.0 }],
+  },
+  {
+    goal: 0.65, seconds: 90, hawks: 2, ring: 0.3, roost: 0.7, hold: 2, stars: [35, 55],
+    obstacles: [
+      { kind: 'turbine', at: 0.33, y: 0.25, radius: 0.27, spin: 1.2 },
+      { kind: 'turbine', at: 0.67, y: -0.1, radius: 0.27, spin: 0.8 },
+    ],
+  },
+  {
+    goal: 0.65, seconds: 90, hawks: 2, ring: 0.3, roost: 0.7, hold: 2, stars: [35, 55],
+    obstacles: [
+      { kind: 'turbine', at: 0.5, y: 0.0, radius: 0.32, spin: 1.1 },
+      { kind: 'balloon', at: 0.5, y: 0.72, radius: 0.1 },
+    ],
+  },
+  {
+    goal: 0.7, seconds: 100, hawks: 3, ring: 0.28, roost: 0.55, hold: 3, stars: [40, 65],
+    obstacles: [
+      { kind: 'turbine', at: 0.25, y: 0.3, radius: 0.25, spin: 1.3 },
+      { kind: 'turbine', at: 0.5, y: -0.05, radius: 0.25, spin: 0.9 },
+      { kind: 'turbine', at: 0.75, y: 0.3, radius: 0.25, spin: 1.5 },
+    ],
+  },
+  {
+    goal: 0.7, seconds: 120, hawks: 3, ring: 0.28, roost: 0.4, hold: 3, stars: [45, 75],
+    obstacles: [
+      { kind: 'tower', at: 0.25, y: 0.45, radius: 0.09 },
+      { kind: 'turbine', at: 0.52, y: 0.1, radius: 0.3, spin: 1.4 },
+      { kind: 'balloon', at: 0.78, y: 0.55, radius: 0.1 },
     ],
   },
 ];
@@ -227,7 +265,16 @@ async function start(): Promise<void> {
     const x = from.fx * a;
     const y = from.fy;
     const [zx] = ringAt(L);
-    obstacles = (L.obstacles ?? []).map((o) => ({ kind: o.kind, x: x + (zx - x) * o.at, y: o.y, radius: o.radius }));
+    // Turbines are laid out for a wide screen; on a squarer one, they shrink so they still don't overlap.
+    const fit = Math.min(1, a / 1.6);
+    obstacles = (L.obstacles ?? []).map((o) => ({
+      kind: o.kind,
+      x: x + (zx - x) * o.at,
+      y: o.y,
+      radius: o.kind === 'turbine' ? o.radius * fit : o.radius,
+      spin: o.spin,
+      phase: Math.random() * Math.PI * 2,
+    }));
     stage = 0;
     heading = across(x, y);
     start = { x, y };
@@ -370,7 +417,9 @@ async function start(): Promise<void> {
       ...((L.stages ?? 1) > 1
         ? [`Once the flock has held in the ring, it jumps somewhere else: ${L.stages} rings in all, one after another.`]
         : []),
-      ...(L.obstacles?.length ? ['Chimneys and balloons stand in the way: the birds won\'t fly through them, so herd them over or round.'] : []),
+      ...(L.obstacles?.some((o) => o.kind === 'turbine')
+        ? ['Wind turbines stand in the way: their blades knock the birds they catch flying, and scatter the flock. Herd them over, under, or between the blades.']
+        : L.obstacles?.length ? ['Chimneys and balloons stand in the way: the birds won\'t fly through them, so herd them over or round.'] : []),
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
     ], [
       ['Start', play],

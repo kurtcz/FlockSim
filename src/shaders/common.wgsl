@@ -79,15 +79,47 @@ struct Params {
   zone_on: f32, // 0 with none; else how firmly it holds the birds in it, up to 1
   // Herding (2D): things in the sky that birds fly round. x, y, radius, and
   // w the kind: 0 none, 1 a ball at (x, y) (a balloon), 2 a tower standing up
-  // from below the screen, its rounded top at (x, y).
+  // from below the screen, its rounded top at (x, y), 3 to 4 a wind turbine:
+  // a mast up to its hub at (x, y), and blades `radius` long, turned to
+  // fract(w) of a full turn.
   obstacles: array<vec4f, MAX_OBSTACLES>,
 }
 
-// From the nearest point of an obstacle's middle (its centre, or its tower's
-// axis) to `at`. Its surface is `radius` (o.z) out from there.
-fn from_obstacle(at: vec2f, o: vec4f) -> vec2f {
+// A wind turbine's mast, as thick as birds find it, and its blades: TURBINE_BLADES
+// of them, as wide (each side of the middle) as BLADE_ROOT of their length at
+// the hub, narrowing to BLADE_TIP at the tip.
+const MAST_RADIUS = 0.02;
+const TURBINE_BLADES = 3u;
+const BLADE_ROOT = 0.05;
+const BLADE_TIP = 0.02;
+
+// From the nearest point of an obstacle's solid middle (its centre, or its
+// tower's or mast's axis) to `at` (xy), and how far out from there its surface
+// is (z).
+fn from_obstacle(at: vec2f, o: vec4f) -> vec3f {
   let core = select(o.xy, vec2f(o.x, min(at.y, o.y)), o.w > 1.5);
-  return at - core;
+  return vec3f(at - core, select(o.z, MAST_RADIUS, o.w > 2.5));
+}
+
+// A turbine's blade nearest `at`: the offset to `at` from the nearest point
+// on its middle line (xy), how far along the blade that point is (z, 0 at the
+// hub, 1 at the tip), and the blade's half-width there (w).
+fn nearest_blade(at: vec2f, o: vec4f) -> vec4f {
+  let turned = fract(o.w) * 6.28318;
+  let rel = at - o.xy;
+  var best = vec4f(1e9, 0.0, 0.0, 0.0);
+  for (var b = 0u; b < TURBINE_BLADES; b++) {
+    let a = turned + f32(b) * 6.28318 / f32(TURBINE_BLADES);
+    let dir = vec2f(cos(a), sin(a));
+    let along = clamp(dot(rel, dir), 0.0, o.z);
+    let off = rel - dir * along;
+    if (dot(off, off) < dot(best.xy, best.xy)) {
+      best = vec4f(off, along / o.z, 0.0);
+    }
+  }
+  // Narrowing to the tip, bellied out a little near the root.
+  best.w = o.z * mix(BLADE_ROOT, BLADE_TIP, best.z) * (1.0 + 0.4 * sin(3.14159 * min(best.z * 2.5, 1.0)));
+  return best;
 }
 
 // Puts something that has got inside an obstacle back on its surface, and
@@ -98,13 +130,14 @@ fn keep_out(pos: ptr<function, vec3f>, vel: ptr<function, vec3f>) {
     if (o.w < 0.5) {
       continue;
     }
-    let off = from_obstacle((*pos).xy, o);
+    let core = from_obstacle((*pos).xy, o);
+    let off = core.xy;
     let d = length(off);
-    if (d >= o.z) {
+    if (d >= core.z) {
       continue;
     }
     let out = select(vec2f(0.0, 1.0), off / d, d > 1e-6);
-    *pos = vec3f((*pos).xy + out * (o.z - d), (*pos).z);
+    *pos = vec3f((*pos).xy + out * (core.z - d), (*pos).z);
     *vel = vec3f((*vel).xy - out * min(dot((*vel).xy, out), 0.0), (*vel).z);
   }
 }
