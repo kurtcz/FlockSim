@@ -1,0 +1,153 @@
+/* Herding: the ring the flock is driven into, the HUD and the cards. */
+.herd-ring {
+  position: fixed;
+  box-sizing: border-box;
+  border: 3px dashed rgba(255, 255, 255, 0.55);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0.08));
+  pointer-events: none;
+  transition: border-color 0.3s;
+}
+
+.herd-ring.met {
+  border-color: rgba(140, 240, 160, 0.9);
+  border-style: solid;
+  background: radial-gradient(circle, rgba(140, 240, 160, calc(var(--hold, 0) * 0.25)) 0, rgba(140, 240, 160, 0.1));
+}
+
+.herd-hud {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 4px 16px;
+  align-items: baseline;
+  min-width: 300px;
+  padding: 8px 14px 10px;
+  border-radius: 10px;
+  background: rgba(20, 22, 40, 0.7);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+}
+
+.herd-level {
+  font-weight: 600;
+}
+
+.herd-share {
+  text-align: center;
+  opacity: 0.85;
+}
+
+.herd-time {
+  font: 600 1.25rem system-ui, sans-serif;
+}
+
+.herd-time.short {
+  color: #ff9a8a;
+}
+
+.herd-bar {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.herd-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: #cfd6ea;
+  transition: width 0.2s;
+}
+
+.herd-bar-fill.met {
+  background: #8cf0a0;
+}
+
+.herd-bar-goal {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: #fff;
+}
+
+.herd-card {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(380px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 18px 22px;
+  border-radius: 12px;
+  background: rgba(20, 22, 40, 0.88);
+  text-align: center;
+}
+
+.herd-card[hidden] {
+  display: none;
+}
+
+.herd-card h1 {
+  margin: 0 0 8px;
+  font-size: 1.4rem;
+}
+
+.herd-card p {
+  margin: 6px 0;
+}
+
+.herd-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.herd-buttons button {
+  padding: 7px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #e6e9f0;
+  color: #0b1020;
+  font: 600 0.95rem system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.herd-buttons button + button {
+  background: rgba(255, 255, 255, 0.15);
+  color: #e6e9f0;
+}
+
+.herd-home {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  color: #e6e9f0;
+  opacity: 0.6;
+  text-decoration: none;
+}
+
+.herd-home:hover {
+  opacity: 1;
+}
+
+@media (max-width: 560px) {
+  .herd-hud {
+    min-width: 0;
+    width: calc(100vw - 24px);
+    box-sizing: border-box;
+  }
+}
+
+.herd-stars {
+  margin-left: 6px;
+  color: #ffd76a;
+  letter-spacing: 1px;
+}

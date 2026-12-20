@@ -105,6 +105,13 @@ const HTML = `
     ${credit('616623', 'TRP', 'Pigeon flock fly away, wing flaps', 'pigeons')}
   </ul>
 
+  <h3>Herding</h3>
+  <p>
+    A game on the 2D sky: drive the flock into a ring before time runs out,
+    with the pointer as the bird of prey they flee. Five levels, the later
+    ones with hawks. <a href="herding.html">Play Herding</a> (or press <kbd>H</kbd>).
+  </p>
+
   <h3>Keys</h3>
   <dl class="about-keys">
     <dt><kbd>Space</kbd></dt><dd>Pause or resume</dd>
@@ -114,6 +121,7 @@ const HTML = `
     <dt><kbd>L</kbd></dt><dd>Change the landscape round the horizon (3D)</dd>
     <dt><kbd>W</kbd></dt><dd>Change the weather: a few clouds, overcast or clear (3D)</dd>
     <dt><kbd>T</kbd></dt><dd>Change the time of day: your clock, dawn, day, sunset, dusk or night</dd>
+    <dt><kbd>H</kbd></dt><dd>Play Herding</dd>
     <dt><kbd>I</kbd></dt><dd>This page</dd>
   </dl>
 

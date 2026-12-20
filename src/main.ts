@@ -169,6 +169,8 @@ async function start(): Promise<void> {
       about.open();
     } else if (e.key === 'm' || e.key === 'M') {
       toggleSound();
+    } else if (e.key === 'h' || e.key === 'H') {
+      location.href = 'herding.html';
     } else if (e.key === 'l' || e.key === 'L') {
       const at = OFFERED_LANDSCAPES.indexOf(settings.landscape);
       settings.landscape = OFFERED_LANDSCAPES[(at + 1) % OFFERED_LANDSCAPES.length];

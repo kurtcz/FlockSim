@@ -11,7 +11,7 @@ import type { Light, SkyColours } from './sky';
 import { flatView, type OrbitCamera } from './camera';
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
-const PARAMS_BYTES = 256; // see Params in common.wgsl
+const PARAMS_BYTES = 272; // see Params in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
 const PREDATOR_BYTES = 64; // see Predator in common.wgsl
 const LOOK_BYTES = 128; // 8 vec4f, see Look in birds.wgsl
@@ -152,6 +152,17 @@ export interface Hearing {
   nearest: number; // the weight of the nearest bird alone
   hawk: number; // the rush of the nearest attacking hawk, 0 when none
   hawkPan: number;
+  inZone: number; // the share of the flock inside `zone`, 0 to 1 (0 with no zone)
+  outside: [number, number] | null; // the middle of the birds outside it, while there are any
+}
+
+// Where a new flock starts: all together in a disc, flying one way (2D),
+// instead of spread over the sky.
+export interface FlockStart {
+  x: number;
+  y: number;
+  radius: number;
+  heading: number; // radians, 0 to the right
 }
 
 export class Flock {
@@ -188,11 +199,17 @@ export class Flock {
   // In 2D, the pointer while the mouse button is held (world units), which the
   // birds flee like a predator; null otherwise.
   cursor: [number, number] | null = null;
+  // In 2D, a circle (x, y, radius in world units) whose share of the flock
+  // is counted, for Herding; null otherwise.
+  zone: [number, number, number] | null = null;
+  // How firmly the ring turns birds in it back from its rim, 0 to 1.
+  roost = 1;
 
   // `settings` is read every frame, so changes to it apply live (except count).
   constructor(
     private readonly gpu: Gpu,
     readonly settings: FlockSettings,
+    start?: FlockStart,
   ) {
     const { device, format } = gpu;
     const requested = Math.round(settings.count);
@@ -220,7 +237,7 @@ export class Flock {
       this.readbacks.push(device.createBuffer({ size: STATS_BYTES, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }));
     }
     this.buffers = [this.params, this.look, birds, sorted, cellCount, cellStart, slots, predators, this.stats];
-    device.queue.writeBuffer(birds, 0, randomBirds(count, this.extent(), this.settings));
+    device.queue.writeBuffer(birds, 0, randomBirds(count, this.extent(), this.settings, start));
     device.queue.writeBuffer(predators, 0, randomPredators(this.extent()));
 
     const visibility = GPUShaderStage.COMPUTE;
@@ -416,6 +433,12 @@ export class Flock {
         this.readbacks.push(readback);
         const near = u[0] / LISTEN_SCALE;
         const mean = (k: number) => (near > 0 ? Math.min(u[k] / LISTEN_SCALE / near, 1) : 0);
+        const outside = (): [number, number] | null => {
+          const n = this.count - u[6] / LISTEN_SCALE;
+          if (!this.zone || n < 0.5) return null;
+          const [ex, ey] = this.extent();
+          return [u[11] / LISTEN_SCALE / n - ex, u[12] / LISTEN_SCALE / n - ey];
+        };
         this.onHear?.({
           near,
           speed: mean(1),
@@ -426,6 +449,8 @@ export class Flock {
           nearest: u[8] / LISTEN_SCALE,
           hawk: u[9] / LISTEN_SCALE,
           hawkPan: Math.min((u[10] & 0xffff) / LISTEN_SCALE, 1) * 2 - 1,
+          inZone: Math.min(u[6] / LISTEN_SCALE / this.count, 1),
+          outside: outside(),
         });
       },
       () => {}, // destroyed while on its way back
@@ -556,24 +581,35 @@ export class Flock {
     f(53, Math.max(FLEE, FLEE_OVER_SEPARATION * s.separation));
     f(54, HUNT_SPEED * Math.max(s.minSpeed, s.maxSpeed));
     f(55, (this.is3d ? PREDATOR_SIZE_3D : PREDATOR_SIZE) * s.birdSize);
+    const zone = this.is3d ? null : this.zone;
+    f3(64, zone ?? [0, 0, 0]);
+    f(67, zone ? Math.max(this.roost, 0.01) : 0);
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }
 
 // Birds scattered through the world, each flying a random way. In 2D (where
 // the extent's z is 0) they stay flat: z and its velocity are 0.
-function randomBirds(count: number, extent: [number, number, number], s: FlockSettings): Float32Array {
+function randomBirds(count: number, extent: [number, number, number], s: FlockSettings, start?: FlockStart): Float32Array {
   const data = new Float32Array(count * 8);
   const flat = extent[2] === 0;
   for (let i = 0; i < count; i++) {
     const speed = s.minSpeed + Math.random() * (s.maxSpeed - s.minSpeed);
-    const angle = Math.random() * Math.PI * 2;
+    const angle = start ? start.heading + (Math.random() - 0.5) * 0.6 : Math.random() * Math.PI * 2;
     // A random direction: on the circle in 2D, on the sphere in 3D.
     const z = flat ? 0 : Math.random() * 2 - 1;
     const r = Math.sqrt(1 - z * z);
     const o = i * 8;
-    data[o] = (Math.random() * 2 - 1) * extent[0];
-    data[o + 1] = (Math.random() * 2 - 1) * extent[1];
+    if (start) {
+      // Evenly over the disc.
+      const at = Math.random() * Math.PI * 2;
+      const out = start.radius * Math.sqrt(Math.random());
+      data[o] = start.x + Math.cos(at) * out;
+      data[o + 1] = start.y + Math.sin(at) * out;
+    } else {
+      data[o] = (Math.random() * 2 - 1) * extent[0];
+      data[o + 1] = (Math.random() * 2 - 1) * extent[1];
+    }
     data[o + 2] = (Math.random() * 2 - 1) * extent[2];
     data[o + 3] = Math.random() * Math.PI * 2; // wing phase
     data[o + 4] = Math.cos(angle) * r * speed;

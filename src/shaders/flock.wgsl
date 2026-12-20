@@ -110,6 +110,29 @@ fn scatter(@builtin(global_invocation_id) id: vec3u) {
 const LIFT = 0.5; // world units per second at the peak of a downstroke
 const SURGE = 0.3; // speed varies between 0.93 and 1.23 times, then back
 
+// Herding (2D): the ring is a roost. A bird inside it is turned back toward
+// its middle as it nears the rim, the way the edges turn it, so a flock driven
+// in circles there instead of flying straight out the far side.
+const ROOST_INNER = 0.55; // of the radius: the turn starts here
+const ROOST_TURN = 2.5; // of edge_turn, at the rim, at full strength (zone_on 1)
+fn roost_steer(pos: vec3f) -> vec3f {
+  if (p.zone_on <= 0.0) {
+    return vec3f(0.0);
+  }
+  let off = pos.xy - p.zone.xy;
+  let d = length(off);
+  if (d >= p.zone.z || d < ROOST_INNER * p.zone.z) {
+    return vec3f(0.0);
+  }
+  let depth = (d - ROOST_INNER * p.zone.z) / ((1.0 - ROOST_INNER) * p.zone.z);
+  return vec3f(-off / d * depth * depth * ROOST_TURN * p.zone_on * p.edge_turn, 0.0);
+}
+
+// The ring is also a refuge: hawks don't hunt birds in it, and don't fly in.
+fn sheltered(pos: vec3f) -> bool {
+  return p.zone_on > 0.0 && distance(pos.xy, p.zone.xy) < p.zone.z;
+}
+
 fn edge_steer(pos: vec3f) -> vec3f {
   let inner = p.extent - p.edge_margin;
   let depth = max(abs(pos) - inner, vec3f(0.0)) / p.edge_margin;
@@ -274,7 +297,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     alarm = 0.0;
   }
 
-  var accel = edge_steer(b.pos) + p.flee * flee.xyz;
+  var accel = edge_steer(b.pos) + roost_steer(b.pos) + p.flee * flee.xyz;
   if (n > 0u) {
     let inv = 1.0 / f32(n);
     accel += p.separation * away;
@@ -375,8 +398,9 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
     var seen_elsewhere = 0.0;
     for (var n = 0u; n < CROWD_LOOKS; n++) {
       let at = birds[hash(h.seed + 101u + n) % p.count].pos;
-      seen += select(0.0, 1.0, distance(at, watched) < p.fear_radius);
-      seen_elsewhere += select(0.0, 1.0, distance(at, elsewhere) < p.fear_radius);
+      let open = !sheltered(at);
+      seen += select(0.0, 1.0, open && distance(at, watched) < p.fear_radius);
+      seen_elsewhere += select(0.0, 1.0, open && distance(at, elsewhere) < p.fear_radius);
     }
     // Climbing to stoop, it has picked a bird in the crowd, maybe at its edge,
     // and goes by the crowd it set out for (STOOP_WAIT limits how long).
@@ -467,7 +491,7 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
     let escape = select(ESCAPE_RANGE, STOOP_RANGE * 1.3, stoop) * p.fear_radius;
     // It pulls out of a dive with room to spare above the ground.
     let past = stoop && (h.pos.y < prey.pos.y - 0.3 * p.fear_radius || h.pos.y < -0.5 * p.extent.y);
-    if (gap < p.predator_size * 1.5 || gap > escape || past || h.timer <= 0.0) {
+    if (gap < p.predator_size * 1.5 || gap > escape || past || h.timer <= 0.0 || sheltered(prey.pos)) {
       h.state = CRUISING;
       h.timer = mix(REST_TIME.x, REST_TIME.y, random01(h.seed + 1u));
       h.aim.y = cruise_height(h.seed);
@@ -507,6 +531,14 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
   }
   h.vel += (want - h.vel) * min(turn * p.dt, 1.0);
   h.pos = clamp(h.pos + h.vel * p.dt, -p.extent * 1.1, p.extent * 1.1);
+  // It keeps out of the ring, sliding round its rim.
+  if (sheltered(h.pos)) {
+    let off = h.pos.xy - p.zone.xy;
+    let d = length(off);
+    let out = select(vec2f(1.0, 0.0), off / d, d > 1e-6);
+    h.pos = vec3f(p.zone.xy + out * p.zone.z, h.pos.z);
+    h.vel = vec3f(h.vel.xy - out * min(dot(h.vel.xy, out), 0.0), h.vel.z);
+  }
   // It beats its wings slower and deeper than the flock does; cruising, slower still.
   let pace = select(0.45, 0.8, h.state == ATTACKING);
   h.phase = (h.phase + pace * wing_pace(length(h.vel), p.predator_size, k) * p.dt) % 6.28318;

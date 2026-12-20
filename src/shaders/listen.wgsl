@@ -10,7 +10,13 @@
 @group(0) @binding(7) var<storage, read_write> stats: array<atomic<u32>, 16>;
 
 const LISTEN_SCALE = 256.0;
-const LISTEN_VALUES = 6u;
+// The last three are for Herding: a plain count of the birds in the zone, and
+// the sums of where the others are (from the world's corner, so never below
+// 0), which go to stats 11 and 12; see slot().
+const LISTEN_VALUES = 9u;
+fn slot(k: u32) -> u32 {
+  return select(k, k + 4u, k >= 7u);
+}
 // In 3D a bird this far away counts 1, closer more (up to NEAR_CAP), further
 // less, as the square of the distance; in 2D each counts BIRD_2D.
 const EAR_DISTANCE = 1.0;
@@ -37,7 +43,7 @@ fn closeness(pos: vec3f) -> f32 {
 @compute @workgroup_size(64)
 fn listen(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) t: u32) {
   let i = id.x;
-  var v = array<f32, LISTEN_VALUES>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  var v = array<f32, LISTEN_VALUES>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
   if (i < p.count && p.dt > 0.0) {
     let b = birds[i];
     // The bird as it was before this frame's flight, in its cell's run.
@@ -47,6 +53,8 @@ fn listen(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_in
     let speed = length(b.vel);
     let turn = acos(clamp(dot(b.vel, was.vel) / max(speed * length(was.vel), 1e-9), -1.0, 1.0)) / p.dt;
     let beat = wing_beat(b.vel, b.phase, i, p.time, p.extent.z > 0.0);
+    let inside = p.zone_on > 0.0 && distance(b.pos.xy, p.zone.xy) < p.zone.z;
+    let out = p.zone_on > 0.0 && !inside;
     v = array<f32, LISTEN_VALUES>(
       w,
       w * min(speed / max(p.max_speed, 1e-6), 2.0) * 0.5,
@@ -54,6 +62,9 @@ fn listen(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_in
       w * min(turn / TURN_FULL, 1.0),
       w * (across(b.pos) * 0.5 + 0.5),
       w * beat.z,
+      select(0.0, 1.0, inside),
+      select(0.0, b.pos.x + p.extent.x, out),
+      select(0.0, b.pos.y + p.extent.y, out),
     );
   }
   heard[t] = v;
@@ -68,7 +79,7 @@ fn listen(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_in
   }
   if (t == 0u) {
     for (var k = 0u; k < LISTEN_VALUES; k++) {
-      atomicAdd(&stats[k], u32(heard[0][k] * LISTEN_SCALE + 0.5));
+      atomicAdd(&stats[slot(k)], u32(heard[0][k] * LISTEN_SCALE + 0.5));
     }
   }
   // The nearest bird, for the flutter of single wings; and the hawks: how

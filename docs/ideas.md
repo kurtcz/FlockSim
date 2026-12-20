@@ -108,14 +108,20 @@ best showcase of the flock splitting.
   target shape for a few seconds (heart, letter) as an Easter egg or a share card.
 - **Weather**: wind gusts that push the whole flock, rain that makes the birds
   fly lower and tighter. Wind also makes Herding harder in a readable way.
-- **Starling calls**: occasional chatter in the sound mix when the flock is calm
-  and low.
+- ~~**Starling calls**~~: done, as recordings of each bird in the Colour menu.
+  Still open: sparrows (every recording found had city noise behind it).
 
 ## Suggested order
 
 1. ~~GPU stats readback (counts, mean speed, density near the camera).~~ Done (listen.wgsl).
-2. ~~Flock sound driven by those stats.~~ Done (sound.ts); levels still to tune by ear.
-3. Herding prototype in 2D: one zone, a timer, a result screen, no panel.
+2. ~~Flock sound driven by those stats.~~ Done (sound.ts): recordings of the
+   flock's bird and gusts of wind, tuned by ear, with volumes on the Sound page.
+3. ~~Herding prototype in 2D: one zone, a timer, a result screen, no panel.~~
+   Done: its own page, herding.html (herding.ts); the flock starts together and
+   listen.wgsl counts the birds in the ring. The ring is a roost (birds in it
+   turn back from its rim) and a refuge (hawks don't hunt in it or fly in).
+   Five levels, one hawk more each (1 to 5), the ring holding 15 % less each
+   (85 % down to 25 %); stars for speed, the best kept per level.
 4. Herding levels and the daily challenge; lost birds and regathering.
 5. Playable hawk.
 6. Obstacles in the box, then Migration if the earlier modes prove fun.

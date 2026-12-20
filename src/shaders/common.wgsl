@@ -72,6 +72,10 @@ struct Params {
   flee_radius: f32, // birds flee a predator, or the pointer, this close
   sun: vec3f, // the way to the sun
   glare: f32, // how bright it is, 0 to 1: 0 in 2D, and at night
+
+  // Herding (2D): the circle whose share of the flock is counted (listen.wgsl)
+  zone: vec3f, // x, y, radius
+  zone_on: f32, // 0 with none; else how firmly it holds the birds in it, up to 1
 }
 
 // A bird's wing beat, shared by its flight (flock.wgsl) and its drawing
