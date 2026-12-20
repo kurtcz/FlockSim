@@ -50,7 +50,7 @@ fn sky_at(height: f32) -> vec3f {
 // horizon to the top colour SKY_HIGH above it, which is about the screen's
 // bottom and top as the camera first looks; below the horizon it darkens a little.
 const SKY_LOW = -0.2;
-const SKY_HIGH = 0.65;
+const SKY_HIGH = 0.78;
 const SUN_SIZE = 0.03; // radians across the disc, larger than life
 const MOON_SIZE = 0.022;
 
