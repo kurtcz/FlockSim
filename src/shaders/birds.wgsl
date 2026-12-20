@@ -57,7 +57,7 @@ const MOON_SIZE = 0.022;
 // The 3D sky seen along `d` (a unit vector). Toward the sun it glows, most of
 // all along the horizon when the sun is low, and the far side of the sky is a
 // little deeper. The moon glows far less.
-fn sky_toward(d: vec3f) -> vec3f {
+fn open_sky(d: vec3f, with_disc: bool) -> vec3f {
   let elevation = asin(clamp(d.y, -1.0, 1.0));
   var c = sky_at((elevation - SKY_LOW) / (SKY_HIGH - SKY_LOW));
   c *= 1.0 - 0.15 * smoothstep(0.0, 0.5, -d.y);
@@ -79,7 +79,61 @@ fn sky_toward(d: vec3f) -> vec3f {
   let size = select(SUN_SIZE, MOON_SIZE, moon) * 0.5;
   let disc = smoothstep(cos(size * 1.3), cos(size), k) * smoothstep(-0.004, 0.004, d.y);
   let face = select(mix(look.light.rgb, vec3f(1.0, 0.98, 0.92), 0.7) * 1.3, vec3f(0.93, 0.95, 1.0), moon);
-  return mix(c, face, disc * min(strength * 3.0, 1.0));
+  return mix(c, face, disc * min(strength * 3.0, 1.0) * select(0.0, 1.0, with_disc));
+}
+
+// Low hills on the horizon all round, in three ridges, each nearer one higher,
+// darker and less hazy. Against the sun they are silhouettes in its glow; with
+// it behind you, their faces catch a little of its light. Below the nearest
+// ridge is the land.
+const LAND_BY_DAY = vec3f(0.2, 0.22, 0.15);
+const RIDGE_EDGE = 0.0012; // radians: their outline's softness
+
+// A ridge's height along it, 0 to about 1, at azimuth `az`: a few waves of
+// whole numbers of hills round the horizon, so it closes up.
+fn ridge(az: f32, n: i32) -> f32 {
+  let s = f32(n) * 1.7;
+  var h = 0.0;
+  h += 0.50 * sin(3.0 * az + s);
+  h += 0.30 * sin(7.0 * az + 2.3 * s);
+  h += 0.18 * sin(13.0 * az + 0.7 * s);
+  h += 0.10 * sin(29.0 * az + 3.1 * s);
+  h += 0.05 * sin(61.0 * az + 1.3 * s);
+  return 0.5 + 0.5 * h;
+}
+
+// Ridge `n` over `c`: `base` and `rise` in radians above the horizon, its foot
+// and how much higher its hilltops; `haze`, how much of the air shows through.
+// The land darkens below its crest, the nearer ridges the more.
+fn over_ridge(c: vec3f, land: vec3f, air: vec3f, elevation: f32, az: f32, n: i32, base: f32, rise: f32, haze: f32) -> vec3f {
+  let top = base + rise * ridge(az, n);
+  let cover = smoothstep(top + RIDGE_EDGE, top - RIDGE_EDGE, elevation);
+  let depth = 1.0 - 0.25 * f32(n) * smoothstep(0.0, 0.4, top - elevation);
+  return mix(c, mix(land * depth, air, haze), cover);
+}
+
+fn sky_toward(d: vec3f) -> vec3f {
+  var c = open_sky(d, true);
+  let elevation = asin(clamp(d.y, -1.0, 1.0));
+  if (elevation > 0.1) {
+    return c;
+  }
+  let az = atan2(d.x, d.z);
+  let sun = look.sun.xyz;
+  let flat_d = normalize(vec3f(d.x, 0.0, d.z) + vec3f(1e-5, 0.0, 0.0));
+  let flat_sun = normalize(vec3f(sun.x, 0.0, sun.z) + vec3f(1e-5, 0.0, 0.0));
+  // The land itself: the horizon's colour, darkened, and lit a little from
+  // the sun where it faces you (away from the sun).
+  let facing = max(-dot(flat_d, flat_sun), 0.0) * max(sun.y + 0.1, 0.0);
+  // By day it is olive and earthy; toward dusk and by night it takes the sky's colour.
+  let day = select(look.light.w, 0.0, look.ray_x.w > 0.5) * smoothstep(0.0, 0.5, sun.y);
+  let land = mix(mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.6) * 0.32, LAND_BY_DAY, day) + look.light.rgb * look.light.w * 0.12 * facing;
+  // The air between, lit as the sky just above the hills.
+  let air = open_sky(normalize(vec3f(flat_d.x, 0.06, flat_d.z)), false);
+  c = over_ridge(c, land, air, elevation, az, 0, 0.03, 0.05, 0.55);
+  c = over_ridge(c, land, air, elevation, az, 1, 0.014, 0.06, 0.35);
+  c = over_ridge(c, land, air, elevation, az, 2, 0.0, 0.045, 0.16);
+  return c;
 }
 
 // The sky behind a bird: by direction in 3D, by height on the screen in 2D.
