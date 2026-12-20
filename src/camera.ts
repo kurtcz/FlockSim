@@ -1,6 +1,10 @@
 // The 3D camera: it circles the middle of the flock's box at the spin speed
 // it is given, and follows a drag (turn) or the scroll wheel and pinch (zoom).
 // Moving it calls onMove, which in the app stops the spin.
+//
+// Pressing and holding still for a moment instead makes the pointer a bird of
+// prey, until it is let go: the flock flees the line from the eye through the
+// pointer (see huntRay). onHunt tells the app when that starts and stops.
 
 export type Vec3 = [number, number, number];
 export type Mat4 = Float32Array; // column-major, as WGSL's mat4x4f
@@ -9,6 +13,8 @@ const FOV = (50 * Math.PI) / 180;
 const PITCH_LIMIT = 1.3;
 const BOX_HOLD = 1; // seconds the box outline stays after the camera stops
 const BOX_FADE = 0.8; // seconds it then takes to fade out
+const HOLD_TIME = 250; // ms a press must stay still to hunt rather than turn
+const HOLD_SLACK = 6; // px a press may wander and still count as still
 
 export class OrbitCamera {
   yaw = 0.6;
@@ -17,22 +23,45 @@ export class OrbitCamera {
   private idle = Infinity; // seconds since the camera was last moved
   private readonly pointers = new Map<number, { x: number; y: number }>();
   private pinch = 0;
+  // A single press: where it started, and whether it has turned into a
+  // turn of the camera or a hunt. Until then it is held, waiting to see.
+  private press: { x: number; y: number; timer: number; turning: boolean } | null = null;
+  private hunt: { x: number; y: number } | null = null; // the pointer, while hunting
 
   constructor(
-    canvas: HTMLCanvasElement,
+    private readonly canvas: HTMLCanvasElement,
     private readonly active: () => boolean,
     private readonly onMove: () => void,
+    private readonly onHunt: (hunting: boolean) => void = () => {},
   ) {
     canvas.addEventListener('pointerdown', (e) => {
       if (!this.active()) return;
       canvas.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       this.pinch = this.pinchSpan();
+      this.endPress();
+      if (this.pointers.size === 1) {
+        const timer = window.setTimeout(() => {
+          const at = this.pointers.get(e.pointerId);
+          if (!this.press || this.press.turning || !at) return;
+          this.hunt = { x: at.x, y: at.y };
+          this.onHunt(true);
+        }, HOLD_TIME);
+        this.press = { x: e.clientX, y: e.clientY, timer, turning: false };
+      }
     });
     canvas.addEventListener('pointermove', (e) => {
       const last = this.pointers.get(e.pointerId);
       if (!last) return;
-      if (this.pointers.size === 1) {
+      if (this.hunt) {
+        this.hunt = { x: e.clientX, y: e.clientY };
+      } else if (this.press && !this.press.turning) {
+        // A press that wanders off before it is held long enough turns the camera.
+        if (Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > HOLD_SLACK) {
+          this.press.turning = true;
+          this.turn(e.clientX - this.press.x, e.clientY - this.press.y);
+        }
+      } else if (this.pointers.size === 1) {
         this.turn(e.clientX - last.x, e.clientY - last.y);
       }
       last.x = e.clientX;
@@ -46,6 +75,7 @@ export class OrbitCamera {
     const release = (e: PointerEvent) => {
       this.pointers.delete(e.pointerId);
       this.pinch = this.pinchSpan();
+      this.endPress();
     };
     canvas.addEventListener('pointerup', release);
     canvas.addEventListener('pointercancel', release);
@@ -61,15 +91,16 @@ export class OrbitCamera {
   }
 
   // `spin` is in degrees per second.
+  // It keeps spinning while the pointer hunts, but not while it is held to turn.
   update(dt: number, spin: number): void {
     this.idle += dt;
-    if (this.pointers.size === 0) this.yaw += ((spin * Math.PI) / 180) * dt;
+    if (this.pointers.size === 0 || this.hunt) this.yaw += ((spin * Math.PI) / 180) * dt;
   }
 
   // How strongly to outline the box: fully while the camera is being moved,
   // then fading out.
   get boxAlpha(): number {
-    if (this.pointers.size > 0) return 1;
+    if (this.pointers.size > 0 && this.press?.turning !== false) return 1;
     return Math.min(1, Math.max(0, 1 - (this.idle - BOX_HOLD) / BOX_FADE));
   }
 
@@ -86,6 +117,33 @@ export class OrbitCamera {
     const far = this.distance + 6;
     const near = Math.max(0.05, this.distance - 4);
     return multiply(perspective(FOV, aspect, near, far), lookAt(this.eye, [0, 0, 0], [0, 1, 0]));
+  }
+
+  // While the pointer hunts, the line from the eye through it, as a unit
+  // direction (the eye is where it starts); null otherwise.
+  huntRay(aspect: number): Vec3 | null {
+    if (!this.hunt) return null;
+    const r = this.canvas.getBoundingClientRect();
+    const ndcX = ((this.hunt.x - r.left) / r.width) * 2 - 1;
+    const ndcY = 1 - ((this.hunt.y - r.top) / r.height) * 2;
+    // Undo perspective() and lookAt(): the view's axes in the world.
+    const f = Math.min(1, aspect) / Math.tan(FOV / 2);
+    const z = normalize(this.eye);
+    const x = normalize(cross([0, 1, 0], z));
+    const y = cross(z, x);
+    const across = (ndcX * aspect) / f;
+    const up = ndcY / f;
+    return normalize([0, 1, 2].map((k) => x[k] * across + y[k] * up - z[k]) as Vec3);
+  }
+
+  // A press is over, or has become a pinch: it neither turns nor hunts now.
+  private endPress(): void {
+    if (this.press) window.clearTimeout(this.press.timer);
+    this.press = null;
+    if (this.hunt) {
+      this.hunt = null;
+      this.onHunt(false);
+    }
   }
 
   private turn(dx: number, dy: number): void {

@@ -10,7 +10,7 @@ import type { SkyColours } from './sky';
 import { flatView, type OrbitCamera } from './camera';
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
-const PARAMS_BYTES = 224; // see Params in common.wgsl
+const PARAMS_BYTES = 240; // see Params in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
 const PREDATOR_BYTES = 64; // see Predator in common.wgsl
 const LOOK_BYTES = 48; // 3 vec4f, see Look in birds.wgsl
@@ -406,9 +406,13 @@ export class Flock {
     }
 
     u(47, this.predators());
+    // The pointer, while it hunts: in 2D a point, in 3D the line of sight
+    // from the eye through it.
     const cursor = !this.is3d && this.cursor;
-    f3(48, cursor ? [cursor[0], cursor[1], 0] : [0, 0, 0]);
-    f(51, cursor ? 1 : 0);
+    const ray = this.is3d ? camera.huntRay(aspect) : null;
+    f3(48, ray ? camera.eye : cursor ? [cursor[0], cursor[1], 0] : [0, 0, 0]);
+    f(51, ray || cursor ? 1 : 0);
+    f3(56, ray ?? [0, 0, 0]);
     f(52, this.is3d ? FEAR_RADIUS_3D : FEAR_RADIUS);
     f(53, Math.max(FLEE, FLEE_OVER_SEPARATION * s.separation));
     f(54, HUNT_SPEED * Math.max(s.minSpeed, s.maxSpeed));

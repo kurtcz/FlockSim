@@ -206,7 +206,10 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     flee = vec4f(flee.xyz + f.xyz, max(flee.w, f.w));
   }
   if (p.cursor_on > 0.0) {
-    let f = fear_of(b.pos, p.cursor);
+    // In 3D the pointer stands for the whole line of sight through it, so a
+    // bird flees the nearest point on it, opening a hole under the pointer.
+    let along = max(dot(b.pos - p.cursor, p.cursor_ray), 0.0);
+    let f = fear_of(b.pos, p.cursor + p.cursor_ray * along);
     flee = vec4f(flee.xyz + f.xyz, max(flee.w, f.w));
   }
   let in3d = select(0u, 1u, p.extent.z > 0.0);

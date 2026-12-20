@@ -62,12 +62,14 @@ struct Params {
 
   // Birds of prey
   predators: u32, // how many hunt, up to MAX_PREDATORS
-  cursor: vec3f, // in 2D, the pointer while the mouse button is held: one more predator
-  cursor_on: f32, // 1 while it is held
+  cursor: vec3f, // the pointer, while it hunts: one more predator (in 3D, the eye)
+  cursor_on: f32, // 1 while it hunts
   fear_radius: f32, // birds flee a predator this close
   flee: f32, // how hard they steer away
   hunt_speed: f32, // a predator's top speed in a chase
   predator_size: f32,
+  cursor_ray: vec3f, // in 3D, the way from the eye through the pointer; 0 in 2D
+  _pad: f32,
 }
 
 // A bird's wing beat, shared by its flight (flock.wgsl) and its drawing

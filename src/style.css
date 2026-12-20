@@ -20,11 +20,12 @@ body {
   touch-action: none;
 }
 
-#view.orbit:active {
+#view.orbit:active:not(.hunting) {
   cursor: grabbing;
 }
 
-/* In 2D, the pointer is a bird of prey while the mouse button is held. */
+/* The pointer is a bird of prey: in 2D while the mouse button is held, in 3D
+   while a press is held still. */
 #view {
   touch-action: none;
 }

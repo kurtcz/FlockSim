@@ -48,16 +48,16 @@ const HTML = `
     for one in the thick of them, flapping hard, or in 3D, more often, climbs
     over it, folds its wings and stoops on it from above, and swings back up.
     Birds near one flee, opening a hole about it, and the alarm passes from
-    bird to bird, so a dark wave of panic runs through the flock. In 2D, hold
-    the mouse button
-    down to be a hawk yourself. Nobody gets caught.
+    bird to bird, so a dark wave of panic runs through the flock. To be a
+    hawk yourself, hold the mouse button (or a finger) down: in 3D, hold it
+    still for a moment first, then move it. Nobody gets caught.
   </p>
 
   <h3>2D and 3D</h3>
   <p>
     In 2D you look up at a flat sky. In 3D the same rules run in a box of air,
     and the camera circles it: drag to look around, scroll or pinch to come
-    closer. Each mode keeps its own settings.
+    closer, press and hold still to hunt. Each mode keeps its own settings.
   </p>
 
   <h3>The sky</h3>

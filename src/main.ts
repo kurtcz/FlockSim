@@ -35,6 +35,8 @@ async function start(): Promise<void> {
       panel.refresh();
       saveSettings(settings, STORAGE_KEY);
     },
+    // Held still, the pointer hunts the flock instead (see huntRay).
+    (hunting) => canvas.classList.toggle('hunting', hunting),
   );
 
   const restart = () => {
@@ -46,9 +48,11 @@ async function start(): Promise<void> {
   canvas.classList.toggle('orbit', flock.is3d);
 
   // In 2D, holding the mouse button down (or a finger) makes the pointer a
-  // bird of prey that the flock flees. In 3D dragging turns the camera instead.
+  // bird of prey that the flock flees. In 3D the camera sees to it: there a
+  // drag turns the camera, and a press held still hunts.
   const hunt = (e: PointerEvent) => {
-    if (flock.is3d || !(e.buttons & 1)) {
+    if (flock.is3d) return;
+    if (!(e.buttons & 1)) {
       flock.cursor = null;
       canvas.classList.remove('hunting');
       return;
@@ -65,6 +69,7 @@ async function start(): Promise<void> {
   canvas.addEventListener('pointermove', hunt);
   for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
     canvas.addEventListener(end, () => {
+      if (flock.is3d) return;
       flock.cursor = null;
       canvas.classList.remove('hunting');
     });
