@@ -125,7 +125,11 @@ best showcase of the flock splitting.
    has a charge (4 s of scaring) that refills, in 4 s, only while the
    button is up. Levels 6-10, the moving ring: it drifts, then jumps
    elsewhere once the flock has held in it (up to three rings); a level-select
-   screen with the stars won, levels opening one by one.
+   screen with the stars won, levels opening one by one. Scenery along the
+   bottom of the sky (scenery.ts, drawn as masks the sky shader colours from
+   the time of day): countryside with a church for the first chapter, a town
+   with wind turbines for the second; under a ring that stays put, the reed
+   bed it stands for. Next: obstacles, as a third chapter.
 4. Herding levels and the daily challenge; lost birds and regathering.
 5. Playable hawk.
 6. Obstacles in the box, then Migration if the earlier modes prove fun.

@@ -6,6 +6,7 @@ import { OrbitCamera } from './camera';
 import { BIRD_COLOURS, loadSettings } from './panel';
 import { clockHour, rgbFromNumber, skyAt } from './sky';
 import { FlockSound } from './sound';
+import { paintScenery, type Scene } from './scenery';
 
 // Herding: a game on the 2D sky. The flock starts together in one corner;
 // holding the mouse button (or a finger) down makes the pointer a bird of
@@ -27,6 +28,8 @@ interface Level {
 // The levels come in chapters of five, each bringing in one thing.
 const CHAPTERS = ['The ring', 'The moving ring'];
 const CHAPTER = 5;
+// The land under each chapter's sky.
+const SCENES: Scene[] = ['country', 'town'];
 
 // Star times from autopilot rounds (herd.demo()), which win in about 11-25 s
 // on level 1 up to 29-38 s on level 5, where it wins only half its rounds;
@@ -201,8 +204,31 @@ async function start(): Promise<void> {
     hudLevelText.data = `Level ${level + 1}`;
     barGoal.style.left = percent(L.goal).replace(' ', '');
     outside = null;
+    paintLand();
     if (import.meta.env.DEV) Object.assign(window, { flock, sound });
   };
+
+  // The land along the bottom of the sky, the same for a level each time it
+  // is played. Where the ring stands still, a reed bed under it: the roost
+  // the flock is brought home to.
+  const mask = document.createElement('canvas');
+  const paintLand = () => {
+    if (!flock) return;
+    const L = LEVELS[level];
+    const scale = Math.min(devicePixelRatio || 1, 2);
+    mask.width = Math.max(1, Math.min(4096, Math.round(canvas.clientWidth * scale)));
+    mask.height = Math.max(1, Math.min(4096, Math.round(canvas.clientHeight * scale)));
+    const still = !L.drift && (L.stages ?? 1) === 1;
+    const a = aspect();
+    const roost = still ? { x: 0.5 + ringAt(L)[0] / (2 * a), width: (L.ring * 2.4) / (2 * a) } : null;
+    paintScenery(mask, SCENES[Math.min(Math.floor(level / CHAPTER), SCENES.length - 1)], level + 1, roost);
+    flock.setLand(mask);
+  };
+  let repaint = 0;
+  addEventListener('resize', () => {
+    clearTimeout(repaint);
+    repaint = window.setTimeout(paintLand, 150);
+  });
 
   const show = (title: string, lines: string[], buttons: [string, () => void][]) => {
     card.classList.remove('wide');
@@ -355,14 +381,14 @@ async function start(): Promise<void> {
     }
   });
 
-  levels();
-
   // The ring's centre in world units, kept wholly on the screen.
   const room = (L: Level): [number, number] => [aspect() - L.ring - 0.04, 1 - L.ring - 0.04];
   const ringAt = (L: Level): [number, number] => {
     const [hx, hy] = room(L);
     return [Math.max(-hx, Math.min(hx, zone.x)), Math.max(-hy, Math.min(hy, zone.y))];
   };
+
+  levels();
 
   // The ring wanders: its heading turns a little at random, and it bounces
   // off the edges of the room it has.

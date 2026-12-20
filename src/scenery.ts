@@ -1,0 +1,182 @@
+// Scenery for Herding's levels: a skyline along the bottom of the 2D sky,
+// painted as masks for Flock.setLand. Red marks the far hills, green what
+// stands nearer, blue the roost; the GPU colours each from the sky, so they
+// only need shapes here. Painted additively on black, a layer's channel holds
+// how much of each pixel it covers, soft edges and all.
+
+export type Scene = 'country' | 'town';
+
+export interface Roost {
+  x: number; // its middle, as a share of the width
+  width: number; // as a share of the width
+}
+
+// The same level always gets the same skyline.
+const seeded = (seed: number) => {
+  let a = seed * 2654435761 + 1;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
+const FAR = '#f00';
+const NEAR = '#0f0';
+const ROOST = '#00f';
+
+export function paintScenery(mask: HTMLCanvasElement, scene: Scene, seed: number, roost: Roost | null): void {
+  const g = mask.getContext('2d')!;
+  const w = mask.width;
+  const h = mask.height;
+  const u = h / 2; // pixels to a world unit: the sky is 2 tall
+  const rnd = seeded(seed);
+  const between = (a: number, b: number) => a + (b - a) * rnd();
+  const ground = (x: number) => h - x; // from a height above the bottom to a canvas y
+
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'lighter';
+
+  // A ridge line: a few waves of random length and phase over a base height.
+  const ridge = (base: number, swell: number) => {
+    const waves = [0, 1, 2].map((k) => ({ len: between(0.6, 1.4) * u * (1.2 - k * 0.35), phase: between(0, 6.3), size: swell / (k + 1) }));
+    return (x: number) => u * base + waves.reduce((s, v) => s + v.size * u * Math.sin(x / v.len + v.phase), 0);
+  };
+  const fillRidge = (height: (x: number) => number, colour: string) => {
+    g.fillStyle = colour;
+    g.beginPath();
+    g.moveTo(0, h);
+    for (let x = 0; x <= w; x += 4) g.lineTo(x, ground(height(x)));
+    g.lineTo(w, h);
+    g.fill();
+  };
+
+  // The far hills, in the haze.
+  const hills = ridge(scene === 'town' ? 0.17 : 0.2, 0.07);
+  fillRidge(hills, FAR);
+
+  // Nearer: fields with trees and a church, or a town.
+  const fields = ridge(0.06, 0.02);
+  fillRidge(fields, NEAR);
+  const reeds = roost ? { from: (roost.x - roost.width / 2) * w, to: (roost.x + roost.width / 2) * w } : null;
+  const clear = (x: number, half: number) => !reeds || x + half < reeds.from - u * 0.05 || x - half > reeds.to + u * 0.05;
+
+  g.fillStyle = NEAR;
+  if (scene === 'country') {
+    // A church with a spire, somewhere off the roost.
+    let cx = between(0.1, 0.9) * w;
+    for (let k = 0; k < 8 && !clear(cx, u * 0.12); k++) cx = between(0.1, 0.9) * w;
+    if (clear(cx, u * 0.12)) {
+      const base = ground(fields(cx)) + u * 0.01;
+      g.fillRect(cx - u * 0.1, base - u * 0.07, u * 0.13, u * 0.07); // the nave
+      g.beginPath(); // its roof
+      g.moveTo(cx - u * 0.105, base - u * 0.07);
+      g.lineTo(cx - u * 0.035, base - u * 0.105);
+      g.lineTo(cx + u * 0.035, base - u * 0.07);
+      g.fill();
+      g.fillRect(cx + u * 0.03, base - u * 0.13, u * 0.045, u * 0.13); // the tower
+      g.beginPath(); // the spire
+      g.moveTo(cx + u * 0.025, base - u * 0.13);
+      g.lineTo(cx + u * 0.0525, base - u * 0.24);
+      g.lineTo(cx + u * 0.08, base - u * 0.13);
+      g.fill();
+    }
+    // Trees, alone and in hedgerows.
+    const trees = Math.round(w / (u * 0.09));
+    for (let k = 0; k < trees; k++) {
+      const x = between(0, 1) * w;
+      const r = between(0.018, 0.045) * u;
+      if (!clear(x, r * 1.5) || rnd() < 0.3) continue;
+      const base = ground(fields(x)) + u * 0.005;
+      const trunk = r * between(0.8, 1.4);
+      g.fillRect(x - r * 0.12, base - trunk, r * 0.24, trunk);
+      for (let b = 0; b < 3; b++) {
+        g.beginPath();
+        g.arc(x + between(-0.5, 0.5) * r, base - trunk - r * between(0.3, 0.9), r * between(0.7, 1), 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  } else {
+    // Rooftops along the middle of the screen, a spire among them.
+    let x = between(0.15, 0.3) * w;
+    const end = between(0.7, 0.85) * w;
+    const spire = between(0.3, 0.7) * w;
+    let spired = false;
+    while (x < end) {
+      const bw = between(0.05, 0.14) * u;
+      const bh = between(0.05, 0.13) * u;
+      const base = ground(fields(x + bw / 2)) + u * 0.01;
+      g.fillRect(x, base - bh, bw + 1, bh);
+      if (rnd() < 0.6) {
+        g.beginPath(); // a gable
+        g.moveTo(x, base - bh);
+        g.lineTo(x + bw / 2, base - bh - bw * between(0.3, 0.5));
+        g.lineTo(x + bw, base - bh);
+        g.fill();
+      }
+      if (rnd() < 0.5) g.fillRect(x + bw * between(0.15, 0.75), base - bh - u * 0.035, u * 0.012, u * 0.035); // a chimney
+      if (!spired && x > spire) {
+        spired = true;
+        g.fillRect(x + bw / 2 - u * 0.025, base - u * 0.2, u * 0.05, u * 0.2);
+        g.beginPath();
+        g.moveTo(x + bw / 2 - u * 0.03, base - u * 0.2);
+        g.lineTo(x + bw / 2, base - u * 0.34);
+        g.lineTo(x + bw / 2 + u * 0.03, base - u * 0.2);
+        g.fill();
+      }
+      x += bw;
+    }
+    // Wind turbines on the far hills.
+    g.fillStyle = FAR;
+    g.strokeStyle = FAR;
+    const turbines = 2 + Math.floor(rnd() * 3);
+    for (let k = 0; k < turbines; k++) {
+      const tx = (k < turbines / 2 ? between(0.02, 0.15) : between(0.85, 0.98)) * w;
+      const base = ground(hills(tx)) + u * 0.01;
+      const tall = between(0.16, 0.22) * u;
+      g.fillRect(tx - u * 0.004, base - tall, u * 0.008, tall);
+      const turn = between(0, Math.PI * 2);
+      g.lineWidth = u * 0.008;
+      g.lineCap = 'round';
+      for (let b = 0; b < 3; b++) {
+        const a = turn + (b * Math.PI * 2) / 3;
+        g.beginPath();
+        g.moveTo(tx, base - tall);
+        g.lineTo(tx + Math.cos(a) * tall * 0.45, base - tall + Math.sin(a) * tall * 0.45);
+        g.stroke();
+      }
+    }
+  }
+
+  // The roost: a reed bed by water, where the flock comes down for the night.
+  if (roost && reeds) {
+    g.fillStyle = ROOST;
+    g.strokeStyle = ROOST;
+    g.lineCap = 'round';
+    const width = reeds.to - reeds.from;
+    const count = Math.round(width / (u * 0.006));
+    for (let k = 0; k < count; k++) {
+      const t = k / count;
+      // Taller in the middle of the bed, lower at its ends.
+      const edge = Math.sin(Math.PI * t);
+      const x = reeds.from + width * t + between(-1, 1) * u * 0.004;
+      const tall = u * (0.05 + 0.08 * Math.sqrt(edge)) * between(0.75, 1.15);
+      const lean = between(-0.25, 0.25) * tall;
+      g.lineWidth = u * between(0.003, 0.006);
+      g.beginPath();
+      g.moveTo(x, h);
+      g.quadraticCurveTo(x, h - tall * 0.6, x + lean, h - tall);
+      g.stroke();
+      if (rnd() < 0.35) {
+        // A seed head.
+        g.beginPath();
+        g.ellipse(x + lean, h - tall, u * 0.005, u * 0.016, lean / tall, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }
+  g.globalCompositeOperation = 'source-over';
+}

@@ -176,6 +176,7 @@ export class Flock {
   private readonly drawPipeline: GPURenderPipeline;
   private readonly drawGroup: GPUBindGroup;
   private readonly skyPipeline: GPURenderPipeline;
+  private readonly drawModule: GPUShaderModule;
   private readonly skyGroup: GPUBindGroup;
   private readonly glarePipeline: GPURenderPipeline; // looking into the sun (3D)
   private readonly glareGroup: GPUBindGroup;
@@ -206,6 +207,9 @@ export class Flock {
   zone: [number, number, number] | null = null;
   // How firmly the ring turns birds in it back from its rim, 0 to 1.
   roost = 1;
+  // Scenery along the bottom of the 2D sky (Herding): masks, see setLand.
+  private land: { texture: GPUTexture; group: GPUBindGroup } | null = null;
+  private landPipeline: GPURenderPipeline | null = null;
 
   // `settings` is read every frame, so changes to it apply live (except count).
   constructor(
@@ -270,7 +274,7 @@ export class Flock {
     ];
     this.listenPipeline = pipeline('listen');
 
-    const drawModule = device.createShaderModule({ code: common + birdsCode });
+    const drawModule = (this.drawModule = device.createShaderModule({ code: common + birdsCode }));
     this.drawPipeline = device.createRenderPipeline({
       layout: 'auto',
       vertex: { module: drawModule, entryPoint: 'vs' },
@@ -399,8 +403,13 @@ export class Flock {
         depthStoreOp: 'discard',
       },
     });
-    render.setPipeline(this.skyPipeline);
-    render.setBindGroup(0, this.skyGroup);
+    if (this.land && !this.is3d) {
+      render.setPipeline(this.landPipeline!);
+      render.setBindGroup(0, this.land.group);
+    } else {
+      render.setPipeline(this.skyPipeline);
+      render.setBindGroup(0, this.skyGroup);
+    }
     render.draw(3);
     render.setPipeline(this.drawPipeline);
     render.setBindGroup(0, this.drawGroup);
@@ -506,6 +515,39 @@ export class Flock {
     this.destroyed = true;
     for (const buffer of [...this.buffers, ...this.readbacks]) buffer.destroy();
     this.depth?.destroy();
+    this.land?.texture.destroy();
+  }
+
+  // Scenery for the 2D sky, painted by the page over the whole screen: red
+  // marks the far hills, green what stands nearer, blue the roost (fs_land
+  // colours them from the sky). null takes it away.
+  setLand(mask: HTMLCanvasElement | OffscreenCanvas | null): void {
+    const { device } = this.gpu;
+    this.land?.texture.destroy();
+    this.land = null;
+    if (!mask) return;
+    this.landPipeline ??= device.createRenderPipeline({
+      layout: 'auto',
+      vertex: { module: this.drawModule, entryPoint: 'vs_sky' },
+      fragment: { module: this.drawModule, entryPoint: 'fs_land', targets: [{ format: this.gpu.format }] },
+      primitive: { topology: 'triangle-list' },
+      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'always' },
+    });
+    const texture = device.createTexture({
+      size: [mask.width, mask.height],
+      format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    device.queue.copyExternalImageToTexture({ source: mask }, { texture }, [mask.width, mask.height]);
+    const group = device.createBindGroup({
+      layout: this.landPipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 2, resource: { buffer: this.look } },
+        { binding: 4, resource: texture.createView() },
+        { binding: 5, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }) },
+      ],
+    });
+    this.land = { texture, group };
   }
 
   // Field order must match Params in common.wgsl.

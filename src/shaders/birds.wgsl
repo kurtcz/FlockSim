@@ -1300,6 +1300,33 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
   return vec4f(c + dither(in.pos.xy), 1.0);
 }
 
+// --- Land (2D, Herding): scenery along the bottom of the sky, drawn with it.
+// The page paints it as masks, one layer to a channel: red the far hills,
+// green what stands nearer, blue the roost. Each takes its colour from the
+// sky behind it, darker the nearer it is, so it darkens with dusk and night.
+
+@group(0) @binding(4) var land_mask: texture_2d<f32>;
+@group(0) @binding(5) var land_sampler: sampler;
+
+const LAND_FAR = 0.62; // of the sky's brightness, through the haze
+const LAND_NEAR = 0.32;
+const LAND_ROOST = 0.26;
+
+@fragment
+fn fs_land(in: SkyOut) -> @location(0) vec4f {
+  let sky = sky_at(in.height);
+  let m = textureSample(land_mask, land_sampler, vec2f(in.ndc.x * 0.5 + 0.5, 0.5 - in.ndc.y * 0.5));
+  // The hills take the low sky's colour, a little bluer with distance.
+  let low = sky_at(0.0);
+  let far = mix(low, look.sky_top.rgb, 0.35) * LAND_FAR;
+  let near = mix(low, look.sky_top.rgb, 0.15) * LAND_NEAR;
+  let roost = mix(low, look.sky_top.rgb, 0.1) * LAND_ROOST;
+  var c = mix(sky, far, m.r);
+  c = mix(c, near, m.g);
+  c = mix(c, roost, m.b);
+  return vec4f(c + dither(in.pos.xy), 1.0);
+}
+
 // --- Glare: looking into the sun, as a camera lens sees it, added over
 // everything: a starburst and a halo round the sun, and coloured ghosts of it
 // along the line from the sun through the middle of the screen. ---
