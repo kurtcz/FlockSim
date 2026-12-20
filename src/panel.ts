@@ -397,7 +397,7 @@ function createSkyControls(settings: FlockSettings, handlers: PanelHandlers) {
   const CUSTOM = 'custom';
   const HOUR_STEPS = 24 * 4; // quarter hours
 
-  const menuRow = el('label', { title: 'Follow your local time, or pick a time of day' });
+  const menuRow = el('label', { title: 'Follow your local time, or pick a time of day (S)' });
   const menuName = el('span');
   menuName.textContent = 'Sky';
   const menu = el('select');

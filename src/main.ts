@@ -3,7 +3,7 @@ import { initGpu } from './gpu';
 import { Flock, LANDSCAPES, MODE_2D, OFFERED_LANDSCAPES, offeredLandscape, MODE_3D, MODE_KEYS, defaultSettings, defaultsFor } from './flock';
 import { OrbitCamera } from './camera';
 import { createPanel, loadSettings, saveSettings } from './panel';
-import { clockHour, rgbFromNumber, skyAt } from './sky';
+import { PRESETS, clockHour, rgbFromNumber, skyAt } from './sky';
 import { createAbout } from './about';
 
 const STORAGE_KEY = 'flocksim.settings';
@@ -144,6 +144,22 @@ async function start(): Promise<void> {
       panel.refresh();
       saveSettings(settings, STORAGE_KEY);
       showToast(`Landscape: ${LANDSCAPES[settings.landscape]}`);
+    } else if (e.key === 's' || e.key === 'S') {
+      // Clock, then each named sky in the menu's order, then Clock again; a
+      // custom time steps on to the first named sky after it.
+      const at = settings.followClock ? -1 : PRESETS.findIndex((p) => p.hour === settings.hour);
+      const next = at >= 0 || settings.followClock
+        ? at + 1
+        : PRESETS.findIndex((p) => (p.hour || 24) > settings.hour);
+      if (next < 0 || next >= PRESETS.length) {
+        settings.followClock = 1;
+      } else {
+        settings.followClock = 0;
+        settings.hour = PRESETS[next].hour;
+      }
+      panel.refresh();
+      saveSettings(settings, STORAGE_KEY);
+      showToast(`Sky: ${settings.followClock ? 'Clock' : PRESETS[next].name}`);
     }
   });
 
