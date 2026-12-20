@@ -75,8 +75,8 @@ export const defaultSettings: FlockSettings = {
   viewRadius: 0.045,
   separationRadius: 0.025,
   separation: 2.5,
-  alignment: 1.5,
-  cohesion: 1.5,
+  alignment: 2.5,
+  cohesion: 3.44,
   minSpeed: 0.14,
   maxSpeed: 0.3,
   edgeMargin: 0.2,
@@ -94,7 +94,7 @@ export const defaultSettings: FlockSettings = {
 const defaults3d: Partial<FlockSettings> = {
   count: 3_200,
   viewRadius: 0.09,
-  separationRadius: 0.05,
+  separationRadius: 0.045,
   separation: 7.5,
   birdSize: 0.03,
 };
