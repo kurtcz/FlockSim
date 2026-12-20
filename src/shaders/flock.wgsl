@@ -127,16 +127,20 @@ fn limit_speed(vel: vec3f, alarm: f32) -> vec3f {
   return vel / speed * clamp(speed, low, high);
 }
 
+// How far birds flee the pointer in 3D, as a share of how far they flee a hawk.
+const POINTER_REACH_3D = 0.7;
+
 // Fleeing a threat (a predator) at `threat`: away from it, the harder the closer it is
-// (xyz), and how frightening it is, 0 at fear_radius to 1 on top of it (w).
+// (xyz), and how frightening it is, 0 at `reach` (flee_radius, for a hawk) to 1
+// on top of it (w).
 // In 3D the push falls off more gently, so birds clear a wide hole about it.
-fn fear_of(pos: vec3f, threat: vec3f) -> vec4f {
+fn fear_of(pos: vec3f, threat: vec3f, reach: f32) -> vec4f {
   let d = pos - threat;
   let dist = length(d);
-  if (dist >= p.fear_radius || dist < 1e-6) {
+  if (dist >= reach || dist < 1e-6) {
     return vec4f(0.0);
   }
-  let t = 1.0 - dist / p.fear_radius;
+  let t = 1.0 - dist / reach;
   let push = select(t * t, t, p.extent.z > 0.0);
   return vec4f(d / dist * push, t);
 }
@@ -202,14 +206,16 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   // and care less about keeping to the middle of them.
   var flee = vec4f(0.0);
   for (var k = 0u; k < min(p.predators, MAX_PREDATORS); k++) {
-    let f = fear_of(b.pos, predators[k].pos);
+    let f = fear_of(b.pos, predators[k].pos, p.flee_radius);
     flee = vec4f(flee.xyz + f.xyz, max(flee.w, f.w));
   }
   if (p.cursor_on > 0.0) {
     // In 3D the pointer stands for the whole line of sight through it, so a
-    // bird flees the nearest point on it, opening a hole under the pointer.
+    // bird flees the nearest point on it, opening a tunnel under the pointer,
+    // a little narrower than a hawk's reach.
     let along = max(dot(b.pos - p.cursor, p.cursor_ray), 0.0);
-    let f = fear_of(b.pos, p.cursor + p.cursor_ray * along);
+    let reach = p.flee_radius * select(1.0, POINTER_REACH_3D, p.extent.z > 0.0);
+    let f = fear_of(b.pos, p.cursor + p.cursor_ray * along, reach);
     flee = vec4f(flee.xyz + f.xyz, max(flee.w, f.w));
   }
   let in3d = select(0u, 1u, p.extent.z > 0.0);

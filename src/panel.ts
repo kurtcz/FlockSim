@@ -51,6 +51,7 @@ const GROUPS: { title: string; only3d?: boolean; controls: Control[] }[] = [
     title: 'Predators',
     controls: [
       { key: 'predators', label: 'Birds of prey', hint: 'Hawks that hunt the flock. You can hunt too: press and hold on the sky and move the pointer, and the birds flee it. In 3D, keep still after pressing until the pointer turns into a crosshair, then move.', min: 0, max: 5, digits: 0 },
+      { key: 'fearRadius', label: 'Fear radius', hint: 'Birds flee a hawk, or your hunting pointer, this close (in 3D the pointer reaches a little less far)', min: 0.05, max: 1.2, digits: 2 },
     ],
   },
   {
@@ -85,7 +86,8 @@ export interface Panel {
 }
 
 export function createPanel(settings: FlockSettings, handlers: PanelHandlers): Panel {
-  const root = el('aside', { id: 'panel' });
+  // Folded away at first, so the flock has the whole screen; Controls (or H) opens it.
+  const root = el('aside', { id: 'panel', className: 'closed' });
   const header = el('div', { className: 'panel-header' });
   const toggle = el('button', { className: 'panel-toggle', title: 'Show or hide the controls (H)' });
   toggle.textContent = 'Controls';

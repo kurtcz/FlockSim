@@ -30,8 +30,9 @@ const WING_BEAT_2D = 1.6;
 const BIRD_VERTICES = 150 + 51; // as in birds.wgsl
 const HAWK_VERTICES = 321 + 57; // as in birds.wgsl
 
-// Birds of prey, relative to the flock: how far away birds flee one (in each
-// mode's world units), how hard, how fast it chases (times the birds' top
+// Birds of prey, relative to the flock: the scale of a hawk's hunt (the crowd
+// it looks for, how close it strikes from; in each mode's world units; birds
+// flee it as far as the fearRadius setting), how hard birds flee, how fast it chases (times the birds' top
 // speed) and how big it is (times a bird). Birds flee at least FLEE_OVER_SEPARATION
 // times as hard as they keep apart, so fear wins over crowding.
 const FEAR_RADIUS = 0.22;
@@ -61,6 +62,7 @@ export interface FlockSettings {
   edgeTurn: number; // and are pushed this hard at the edge itself
   birdSize: number;
   predators: number; // birds of prey hunting the flock, 0 to MAX_PREDATORS
+  fearRadius: number; // birds flee a hawk, or the hunting pointer, this close
   cameraSpin: number; // degrees per second the 3D camera circles the flock; 0 holds it still
   birdColour: number; // 0xRRGGBB, or -1 to take the colour that goes with the sky
   // Sky (read by main.ts, not by the flock)
@@ -83,6 +85,7 @@ export const defaultSettings: FlockSettings = {
   edgeTurn: 2,
   birdSize: 0.02,
   predators: 1,
+  fearRadius: FEAR_RADIUS,
   cameraSpin: 3,
   birdColour: -1,
   followClock: 1,
@@ -97,6 +100,7 @@ const defaults3d: Partial<FlockSettings> = {
   separationRadius: 0.045,
   separation: 7.5,
   birdSize: 0.03,
+  fearRadius: FEAR_RADIUS_3D,
 };
 
 // The settings that each mode keeps for itself; the sky and bird colour are shared.
@@ -413,6 +417,7 @@ export class Flock {
     f3(48, ray ? camera.eye : cursor ? [cursor[0], cursor[1], 0] : [0, 0, 0]);
     f(51, ray || cursor ? 1 : 0);
     f3(56, ray ?? [0, 0, 0]);
+    f(59, s.fearRadius);
     f(52, this.is3d ? FEAR_RADIUS_3D : FEAR_RADIUS);
     f(53, Math.max(FLEE, FLEE_OVER_SEPARATION * s.separation));
     f(54, HUNT_SPEED * Math.max(s.minSpeed, s.maxSpeed));

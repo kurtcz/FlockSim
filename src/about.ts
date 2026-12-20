@@ -57,6 +57,12 @@ const HTML = `
     the camera, press and keep still for a moment, until the pointer turns
     into a crosshair, then move it.
   </p>
+  <p>
+    How close a hawk, or your pointer, can come before the birds flee is the
+    Fear radius in the controls: turn it up and they scatter wide, turn it
+    down and they dodge only at the last moment. In 3D your pointer’s reach
+    is a little shorter than a hawk’s, so the tunnel it opens stays narrow.
+  </p>
 
   <h3>2D and 3D</h3>
   <p>
