@@ -83,6 +83,10 @@ struct Params {
   // a mast up to its hub at (x, y), and blades `radius` long, turned to
   // fract(w) of a full turn.
   obstacles: array<vec4f, MAX_OBSTACLES>,
+  // Herding (2D): the wind, which carries birds and hawks along with the air
+  // (xy, world units a second), and how far the air has moved in all (zw),
+  // for the streaks that show it.
+  wind: vec4f,
 }
 
 // A wind turbine's mast, as thick as birds find it, and its blades: TURBINE_BLADES

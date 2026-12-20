@@ -6,7 +6,7 @@
 
 import type { Obstacle } from './flock';
 
-export type Scene = 'country' | 'town' | 'mill' | 'farm' | 'fair';
+export type Scene = 'country' | 'town' | 'mill' | 'farm' | 'fair' | 'coast';
 
 export interface Roost {
   x: number; // its middle, as a share of the width
@@ -63,7 +63,8 @@ export function paintScenery(
   };
 
   // The far hills, in the haze.
-  const hills = ridge(scene === 'town' ? 0.17 : 0.2, 0.07);
+  // On the coast, the far haze is the sea, flat to the horizon.
+  const hills = scene === 'coast' ? () => u * 0.13 : ridge(scene === 'town' ? 0.17 : 0.2, 0.07);
   fillRidge(hills, FAR);
 
   // Nearer: fields with trees and a church, or a town.
@@ -247,6 +248,85 @@ export function paintScenery(
       g.fillRect(bx - r * 0.2, by + r * 1.55, r * 0.4, r * 0.3);
     }
     g.fillStyle = NEAR;
+  } else if (scene === 'coast') {
+    // A windy coast: a lighthouse out on a headland, sails on the sea, and
+    // along the shore beach huts and trees bent over by the wind.
+    g.fillStyle = FAR;
+    const left = rnd() < 0.5;
+    // The headland, rising from the sea at one side.
+    g.beginPath();
+    const side = left ? 0 : w;
+    const tip = left ? w * 0.3 : w * 0.7;
+    g.moveTo(side, ground(u * 0.13));
+    g.lineTo(side, ground(u * 0.25));
+    g.quadraticCurveTo((side + tip) / 2, ground(u * 0.26), tip, ground(u * 0.13));
+    g.fill();
+    // The lighthouse near its tip.
+    const lx = side + (tip - side) * 0.7;
+    const lb = ground(u * 0.2);
+    const lt = lb - u * 0.12;
+    g.beginPath();
+    g.moveTo(lx - u * 0.016, lb);
+    g.lineTo(lx - u * 0.01, lt);
+    g.lineTo(lx + u * 0.01, lt);
+    g.lineTo(lx + u * 0.016, lb);
+    g.fill();
+    g.fillRect(lx - u * 0.013, lt - u * 0.02, u * 0.026, u * 0.02);
+    g.beginPath();
+    g.moveTo(lx - u * 0.015, lt - u * 0.02);
+    g.lineTo(lx, lt - u * 0.035);
+    g.lineTo(lx + u * 0.015, lt - u * 0.02);
+    g.fill();
+    // Sails on the sea.
+    const sails = 2 + Math.floor(rnd() * 3);
+    for (let k = 0; k < sails; k++) {
+      const sx = left ? between(0.4, 0.95) * w : between(0.05, 0.6) * w;
+      const sy = ground(u * 0.13) + u * 0.003;
+      const tall = between(0.02, 0.035) * u;
+      g.beginPath();
+      g.moveTo(sx, sy - tall);
+      g.lineTo(sx + tall * 0.55, sy - u * 0.004);
+      g.lineTo(sx, sy - u * 0.004);
+      g.fill();
+      g.fillRect(sx - tall * 0.3, sy - u * 0.004, tall * 0.9, u * 0.004);
+    }
+    g.fillStyle = NEAR;
+    // Beach huts in a row, and trees leaning away from the sea.
+    const hutsFrom = between(0.1, 0.6) * w;
+    const huts = hutsFrom + between(0.1, 0.25) * w;
+    let x = hutsFrom;
+    while (x < huts) {
+      const hw = u * 0.03;
+      if (clear(x + hw / 2, hw)) {
+        const base = ground(fields(x + hw / 2)) + u * 0.01;
+        g.fillRect(x, base - u * 0.03, hw, u * 0.03);
+        g.beginPath();
+        g.moveTo(x - u * 0.003, base - u * 0.03);
+        g.lineTo(x + hw / 2, base - u * 0.045);
+        g.lineTo(x + hw + u * 0.003, base - u * 0.03);
+        g.fill();
+      }
+      x += u * 0.04;
+    }
+    const lean = left ? 1 : -1; // away from the headland's side, as if the wind came off the sea there
+    const trees = 4 + Math.floor(rnd() * 4);
+    for (let k = 0; k < trees; k++) {
+      const tx = ((k + between(0.1, 0.9)) / trees) * w;
+      if (!clear(tx, u * 0.06) || (tx > hutsFrom - u * 0.08 && tx < huts + u * 0.08)) continue;
+      const base = ground(fields(tx)) + u * 0.01;
+      const tall = between(0.06, 0.1) * u;
+      g.strokeStyle = NEAR;
+      g.lineWidth = u * 0.008;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(tx, base);
+      g.quadraticCurveTo(tx, base - tall * 0.6, tx + lean * tall * 0.4, base - tall);
+      g.stroke();
+      // The crown, swept out one way.
+      g.beginPath();
+      g.ellipse(tx + lean * tall * 0.55, base - tall, tall * 0.45, tall * 0.2, lean * 0.25, 0, Math.PI * 2);
+      g.fill();
+    }
   } else if (scene === 'mill') {
     // Mill sheds with saw-tooth roofs all along, and a gasholder or two.
     let x = 0;

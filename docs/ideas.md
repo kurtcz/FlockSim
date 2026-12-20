@@ -138,7 +138,10 @@ best showcase of the flock splitting.
    (hawk_wary) and break off an attack that comes close to one. Levels 21-25,
    the balloon festival: balloons drift across on the wind, bobbing, and
    float round from one side to the other; balloons are drawn in fs_land now,
-   where they are, not in the land mask. Typing
+   where they are, not in the land mask. Levels 26-30, into the wind: a
+   headwind from the ring toward the flock, gusting, carries birds and hawks
+   along with the air (Params.wind); streaks in the sky move with it, and
+   balloons go with it. Typing
    "unlock" on the page opens every level.
 4. Herding levels and the daily challenge; lost birds and regathering.
 5. Playable hawk.

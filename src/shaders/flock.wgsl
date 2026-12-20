@@ -385,7 +385,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     step.y += LIFT * pulse;
   }
   let phase = (b.phase + wing_pace(length(vel), p.size, i) * p.dt) % 6.28318;
-  var pos = b.pos + step * p.dt;
+  var pos = b.pos + (step + vec3f(p.wind.xy, 0.0)) * p.dt;
   keep_out(&pos, &vel);
   blade_strike(&pos, &vel, &alarm);
   birds[i] = Bird(pos, phase, vel, alarm);
@@ -647,7 +647,7 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
     }
   }
   h.vel += (want - h.vel) * min(turn * p.dt, 1.0);
-  h.pos = clamp(h.pos + h.vel * p.dt, -p.extent * 1.1, p.extent * 1.1);
+  h.pos = clamp(h.pos + (h.vel + vec3f(p.wind.xy, 0.0)) * p.dt, -p.extent * 1.1, p.extent * 1.1);
   // It keeps out of the ring, sliding round its rim.
   if (sheltered(h.pos)) {
     let off = h.pos.xy - p.zone.xy;

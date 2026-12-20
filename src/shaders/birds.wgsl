@@ -1321,7 +1321,8 @@ fn fs_land(in: SkyOut) -> @location(0) vec4f {
   let far = mix(low, look.sky_top.rgb, 0.35) * LAND_FAR;
   let near = mix(low, look.sky_top.rgb, 0.15) * LAND_NEAR;
   let roost = mix(low, look.sky_top.rgb, 0.1) * LAND_ROOST;
-  var c = mix(sky, far, m.r);
+  var c = mix(sky, look.sky_top.rgb + 0.35, wind_streaks(in.ndc) * 0.6);
+  c = mix(c, far, m.r);
   c = mix(c, near, m.g + in_the_sky(in.ndc) * (1.0 - m.g));
   c = mix(c, roost, m.b);
   return vec4f(c + dither(in.pos.xy), 1.0);
@@ -1350,6 +1351,43 @@ fn in_the_sky(ndc: vec2f) -> f32 {
     cover = max(cover, 1.0 - smoothstep(HUB * o.z - px, HUB * o.z + px, distance(at, o.xy)));
   }
   return cover;
+}
+
+// Faint streaks across the sky, carried along with the air, showing which way
+// the wind blows and how hard: more and longer streaks, the stronger it is.
+const STREAK_CELL = vec2f(0.5, 0.06); // world units, along the wind and across it
+const STREAK_FULL = 0.15; // a wind this strong (world units a second) shows them all
+fn wind_streaks(ndc: vec2f) -> f32 {
+  let speed = length(p.wind.xy);
+  if (speed < 1e-3) {
+    return 0.0;
+  }
+  let at = vec2f(ndc.x * p.extent.x, ndc.y);
+  let px = max(fwidth(at.y), 1e-5);
+  let along = p.wind.xy / speed;
+  let across = vec2f(-along.y, along.x);
+  // In the frame of the moving air.
+  let air = at - p.wind.zw;
+  let w = vec2f(dot(air, along), dot(air, across));
+  let row = floor(w.y / STREAK_CELL.y);
+  // Each row of cells slides along by its own amount, so the streaks don't line up.
+  let shift = fract(sin(row * 12.9898) * 43758.5453) * STREAK_CELL.x;
+  let cell = floor((w.x + shift) / STREAK_CELL.x);
+  let seed = fract(sin(dot(vec2f(cell, row), vec2f(127.1, 311.7))) * 43758.5453);
+  let strength = clamp(speed / STREAK_FULL, 0.0, 1.0);
+  if (seed > 0.35 * strength) {
+    return 0.0;
+  }
+  // A thin line, part of the way along its cell, fading at both ends.
+  let u = fract((w.x + shift) / STREAK_CELL.x);
+  let len = mix(0.3, 0.8, strength);
+  let t = u / len;
+  if (t > 1.0) {
+    return 0.0;
+  }
+  let v = abs(fract(w.y / STREAK_CELL.y) - 0.5) * STREAK_CELL.y;
+  let line = 1.0 - smoothstep(px * 0.6, px * 1.8, v);
+  return line * sin(3.14159 * t) * mix(0.5, 1.0, strength);
 }
 
 // A hot-air balloon at `at` from its middle, `r` its envelope's radius (all

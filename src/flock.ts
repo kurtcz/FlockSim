@@ -11,7 +11,7 @@ import type { Light, SkyColours } from './sky';
 import { flatView, type OrbitCamera } from './camera';
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
-const PARAMS_BYTES = 400; // see Params in common.wgsl
+const PARAMS_BYTES = 416; // see Params in common.wgsl
 export const MAX_OBSTACLES = 8; // as in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
 const PREDATOR_BYTES = 64; // see Predator in common.wgsl
@@ -210,6 +210,9 @@ export class Flock {
   roost = 1;
   // Things in the 2D sky that birds fly round (Herding), up to MAX_OBSTACLES.
   obstacles: Obstacle[] = [];
+  // The wind in the 2D sky (Herding), world units a second, and how far the air has moved in all.
+  wind: [number, number] = [0, 0];
+  private aired: [number, number] = [0, 0];
   // Scenery along the bottom of the 2D sky (Herding): masks, see setLand.
   private land: { texture: GPUTexture; group: GPUBindGroup } | null = null;
   private landPipeline: GPURenderPipeline | null = null;
@@ -367,6 +370,8 @@ export class Flock {
   frame(dt: number, sky: SkyColours, camera: OrbitCamera): void {
     const { device, context } = this.gpu;
     this.time += dt;
+    this.aired[0] += this.wind[0] * dt;
+    this.aired[1] += this.wind[1] * dt;
     this.writeParams(dt, camera, sky.light);
     this.writeLook(sky, camera);
 
@@ -637,6 +642,11 @@ export class Flock {
       f3(68 + k * 4, o ? [o.x, o.y, o.radius] : [0, 0, 0]);
       f(71 + k * 4, o ? KIND[o.kind] + (o.kind === 'turbine' ? turbineTurn(o, this.time) : 0) : 0);
     }
+    const wind = this.is3d ? [0, 0] : this.wind;
+    f(100, wind[0]);
+    f(101, wind[1]);
+    f(102, this.aired[0]);
+    f(103, this.aired[1]);
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }

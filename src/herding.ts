@@ -30,13 +30,17 @@ interface Level {
   // wind, `drift` world units a second, all of a level's the same way. On these
   // levels the flock and the ring start low, across the screen from each other.
   obstacles?: { kind: Obstacle['kind']; at: number; y: number; radius: number; spin?: number; drift?: number }[];
+  // A headwind, blowing from the ring toward where the flock starts: always
+  // `speed`, gusting up to `gust` more (world units a second; birds fly at
+  // most 0.3). Balloons on these levels drift with it.
+  wind?: { speed: number; gust: number };
 }
 
 // The levels come in chapters of five, each bringing in one thing.
-const CHAPTERS = ['The ring', 'The moving ring', 'Chimneys and balloons', 'The wind farm', 'The balloon festival'];
+const CHAPTERS = ['The ring', 'The moving ring', 'Chimneys and balloons', 'The wind farm', 'The balloon festival', 'Into the wind'];
 const CHAPTER = 5;
 // The land under each chapter's sky.
-const SCENES: Scene[] = ['country', 'town', 'mill', 'farm', 'fair'];
+const SCENES: Scene[] = ['country', 'town', 'mill', 'farm', 'fair', 'coast'];
 
 // Star times from autopilot rounds (herd.demo()), which win in about 11-25 s
 // on level 1 up to 29-38 s on level 5, where it wins only half its rounds;
@@ -164,6 +168,30 @@ const LEVELS: Level[] = [
       { kind: 'balloon', at: 0.7, y: 0.7, radius: 0.09, drift: 0.07 },
     ],
   },
+  // Into the wind: a gusting headwind carries the flock back the way it came.
+  { goal: 0.6, seconds: 75, hawks: 1, ring: 0.32, roost: 0.85, hold: 2, stars: [25, 40], wind: { speed: 0.05, gust: 0.07 } },
+  { goal: 0.65, seconds: 90, hawks: 2, ring: 0.3, roost: 0.7, hold: 2, stars: [30, 50], wind: { speed: 0.07, gust: 0.1 } },
+  {
+    goal: 0.65, seconds: 90, hawks: 2, ring: 0.3, roost: 0.7, hold: 2, stars: [30, 55],
+    drift: 0.1, wind: { speed: 0.06, gust: 0.1 },
+  },
+  {
+    goal: 0.7, seconds: 100, hawks: 3, ring: 0.28, roost: 0.55, hold: 3, stars: [40, 65],
+    wind: { speed: 0.06, gust: 0.1 },
+    obstacles: [
+      { kind: 'balloon', at: 0.3, y: 0.3, radius: 0.1, drift: 1 },
+      { kind: 'balloon', at: 0.7, y: -0.25, radius: 0.1, drift: 1 },
+    ],
+  },
+  {
+    goal: 0.7, seconds: 120, hawks: 3, ring: 0.28, roost: 0.55, hold: 3, stars: [50, 80],
+    wind: { speed: 0.07, gust: 0.1 },
+    obstacles: [
+      { kind: 'tower', at: 0.3, y: 0.0, radius: 0.09 },
+      { kind: 'turbine', at: 0.65, y: 0.05, radius: 0.27, spin: 1.6 },
+      { kind: 'balloon', at: 0.5, y: 0.7, radius: 0.09, drift: 1 },
+    ],
+  },
 ];
 // While the ring wanders, its heading turns this much at most a second.
 const DRIFT_TURN = 1.2;
@@ -279,6 +307,19 @@ async function start(): Promise<void> {
   // The balloons on the wind: each one's speed (signed: the wind's way), the
   // height it floats at, and where it is in its slow bob up and down.
   let floating: { o: Obstacle; speed: number; y: number; bob: number }[] = [];
+  // The wind: the way it blows (a unit vector) and where its gusts are up to.
+  let windWay: [number, number] = [0, 0];
+  let gustClock = 0;
+  const gustSeed = [0, 0, 0];
+  const windNow = (L: Level): [number, number] => {
+    if (!L.wind) return [0, 0];
+    // Gusts come and go, a few seconds each, at no steady beat.
+    const t = gustClock;
+    const n = (Math.sin(t * 0.9 + gustSeed[0]) + 0.7 * Math.sin(t * 2.3 + gustSeed[1]) + 0.8 * Math.sin(t * 0.37 + gustSeed[2])) / 2.5;
+    const gust = Math.max(n, 0) ** 1.5 / 0.75 ** 1.5;
+    const speed = L.wind.speed + L.wind.gust * Math.min(gust, 1);
+    return [windWay[0] * speed, windWay[1] * speed];
+  };
   const BOB = 0.03; // world units up and down
   const BOB_PACE = 0.5; // radians a second
   // Moves the balloons on, carrying one that floats off one side of the screen round to the other.
@@ -286,7 +327,9 @@ async function start(): Promise<void> {
     const a = aspect();
     for (const f of floating) {
       f.bob += BOB_PACE * dt;
-      f.o.x += f.speed * dt;
+      // With a wind, balloons go with it, if slowly when it blows mostly up or down.
+      const wx = flock?.wind[0] ?? 0;
+      f.o.x += (LEVELS[level].wind ? Math.sign(wx || 1) * Math.max(Math.abs(wx), 0.04) : f.speed) * dt;
       f.o.y = f.y + BOB * Math.sin(f.bob);
       const out = a + f.o.radius * 2;
       if (f.o.x > out) f.o.x -= 2 * out;
@@ -335,6 +378,11 @@ async function start(): Promise<void> {
     floating = (L.obstacles ?? []).flatMap((o, k) =>
       o.drift ? [{ o: obstacles[k], speed: wind * o.drift, y: o.y, bob: Math.random() * Math.PI * 2 }] : [],
     );
+    // The wind blows from the ring toward the flock, a little off the straight line.
+    const back = Math.atan2(y - zone.y, x - zone.x) + (Math.random() - 0.5) * 0.4;
+    windWay = [Math.cos(back), Math.sin(back)];
+    gustClock = 0;
+    for (let k = 0; k < 3; k++) gustSeed[k] = Math.random() * Math.PI * 2;
     stage = 0;
     heading = across(x, y);
     start = { x, y };
@@ -477,7 +525,10 @@ async function start(): Promise<void> {
       ...((L.stages ?? 1) > 1
         ? [`Once the flock has held in the ring, it jumps somewhere else: ${L.stages} rings in all, one after another.`]
         : []),
-      ...(L.obstacles?.some((o) => o.drift)
+      ...(L.wind
+        ? ['The wind blows from the ring, in gusts, carrying the birds back: the streaks in the sky show it. Push hardest between the gusts.']
+        : []),
+      ...(L.obstacles?.some((o) => o.drift) && !L.wind
         ? ['Hot-air balloons drift across on the wind, and the birds won\'t fly through them: watch for the way through opening and closing.']
         : []),
       ...(L.obstacles?.some((o) => o.kind === 'turbine')
@@ -635,11 +686,13 @@ async function start(): Promise<void> {
         else won();
       } else if (left <= 0) lost();
       drift(L, dt);
+      gustClock += dt;
       float(dt);
     }
     const [zx, zy] = ringAt(L);
     if (flock) {
       flock.zone = [zx, zy, L.ring];
+      flock.wind = windNow(L);
       flock.roost = L.roost;
       const scaring = playing && aim !== null && !spent;
       flock.cursor = scaring ? aim : null;
