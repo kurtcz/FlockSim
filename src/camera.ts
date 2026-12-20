@@ -13,9 +13,9 @@ const FOV = (50 * Math.PI) / 180;
 const PITCH_UP = -1.3; // looking up at the flock from below, as far as it goes
 // Always looking up a little: the land is a painted backdrop round the
 // horizon, not ground to look down on, and the flock reads best against the
-// sky; so land keeps to the bottom of the view (the horizon about 22% up a
-// wide screen at most, a little more on a phone held upright).
-const PITCH_DOWN = -0.25;
+// sky; so the camera tilts no lower than it starts, with the horizon about
+// 11% up a wide screen (a little more on a phone held upright).
+const PITCH_DOWN = -0.35;
 const BOX_HOLD = 1; // seconds the box outline stays after the camera stops
 const BOX_FADE = 0.8; // seconds it then takes to fade out
 const HOLD_TIME = 250; // ms a press must stay still to hunt rather than turn
@@ -23,7 +23,7 @@ const HOLD_SLACK = 6; // px a press may wander and still count as still
 
 export class OrbitCamera {
   yaw = 0.6;
-  pitch = -0.35; // below the flock, looking up at it: land fills only the bottom of the view
+  pitch = PITCH_DOWN; // below the flock, looking up at it: land fills only the bottom of the view
   distance = 3.4; // close enough that the flock fills most of the screen
   private idle = Infinity; // seconds since the camera was last moved
   private readonly pointers = new Map<number, { x: number; y: number }>();
