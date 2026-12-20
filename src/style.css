@@ -361,6 +361,13 @@ body {
   font-size: 13px;
 }
 
+#about .about-sounds {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  color: rgb(230 233 240 / 0.75);
+  font-size: 13px;
+}
+
 #about .about-more {
   margin-top: 6px;
   padding: 6px 12px;

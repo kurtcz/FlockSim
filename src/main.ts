@@ -2,10 +2,11 @@ import './style.css';
 import { initGpu } from './gpu';
 import { Flock, LANDSCAPES, MODE_2D, OFFERED_LANDSCAPES, offeredLandscape, MODE_3D, MODE_KEYS, defaultSettings, defaultsFor } from './flock';
 import { OrbitCamera } from './camera';
-import { createPanel, loadSettings, saveSettings } from './panel';
+import { BIRD_COLOURS, createPanel, loadSettings, saveSettings } from './panel';
 import { CLOUDS, PRESETS, clockHour, rgbFromNumber, skyAt, underClouds } from './sky';
 import { createAbout } from './about';
 import { FlockSound } from './sound';
+import { createTuner, tuning } from './tuning';
 
 const STORAGE_KEY = 'flocksim.settings';
 // Each mode keeps its own flock settings while the other one is showing.
@@ -52,6 +53,9 @@ async function start(): Promise<void> {
   );
 
   const sound = new FlockSound();
+  // The sound is of the bird whose colour the flock has.
+  const soundBird = () => sound.setBird(BIRD_COLOURS.find(({ colour }) => colour === settings.birdColour)?.name);
+  soundBird();
   const listen = () => {
     flock.onHear = sound.on ? (h) => sound.hear(h) : null;
   };
@@ -120,11 +124,13 @@ async function start(): Promise<void> {
         setMode(mode);
         return;
       }
+      if (key === 'birdColour') soundBird();
       saveSettings(settings, STORAGE_KEY);
     },
     onRestart: restart,
     onReset() {
       Object.assign(settings, defaultsFor(settings.mode));
+      soundBird();
       panel.refresh();
       saveSettings(settings, STORAGE_KEY);
       restart();
@@ -140,7 +146,9 @@ async function start(): Promise<void> {
   listen();
 
   // In development, `flock.settings` can also be tuned from the console.
-  if (import.meta.env.DEV) Object.assign(window, { flock, camera });
+  if (import.meta.env.DEV) Object.assign(window, { flock, camera, sound, tuning });
+  // In development, T opens a panel to tune the sound by ear.
+  const tuner = import.meta.env.DEV ? createTuner() : null;
 
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || about.isOpen) return;
@@ -155,6 +163,8 @@ async function start(): Promise<void> {
       about.open();
     } else if (e.key === 'm' || e.key === 'M') {
       toggleSound();
+    } else if (tuner && (e.key === 't' || e.key === 'T')) {
+      tuner.toggle();
     } else if (e.key === 'l' || e.key === 'L') {
       const at = OFFERED_LANDSCAPES.indexOf(settings.landscape);
       settings.landscape = OFFERED_LANDSCAPES[(at + 1) % OFFERED_LANDSCAPES.length];

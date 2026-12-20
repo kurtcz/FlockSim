@@ -4,6 +4,13 @@ import { version } from '../package.json';
 
 const REPO = 'https://github.com/kurtcz/FlockSim';
 
+// A recording's credit: its title and author linked to Freesound, and its licence.
+function credit(id: string, author: string, title: string, of: string, licence = 'CC0'): string {
+  const page = `https://freesound.org/people/${encodeURIComponent(author)}/sounds/${id}/`;
+  const terms = licence === 'CC0' ? 'CC0' : `<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">${licence}</a>`;
+  return `<li>The ${of}: <a href="${page}" target="_blank" rel="noopener">${title}</a> by ${author} (${terms})</li>`;
+}
+
 const HTML = `
   <form method="dialog" class="about-close-form">
     <button class="about-close" aria-label="Close" title="Close (Esc)">×</button>
@@ -81,12 +88,21 @@ const HTML = `
 
   <h3>Sound</h3>
   <p>
-    Turn it on with the speaker beside the About button, or M. Nothing is
-    recorded: the sound is made as it plays from what the flock is doing near
-    you. The rush of wings grows as more birds come close, a roar swells as
-    the flock turns or takes fright, a bird flying past flutters, a hawk's
-    attack tears by, and a calm flock chatters.
+    Turn it on with the speaker beside the About button, or M. You hear the
+    birds whose colour the flock has (starlings for any other colour), louder
+    and clearer the nearer the flock, and soft gusts of wind made up as it
+    plays. Pigeons take off with a clatter of wings now and then, and when
+    the flock takes fright. The recordings, here trimmed, levelled and
+    looped, are shared on Freesound:
   </p>
+  <ul class="about-sounds">
+    ${credit('523896', 'steffcaffrey', 'One Thousand Birds', 'starlings')}
+    ${credit('855714', 'Shuhmi', 'AmbBird_Rookery Breeding Season Urban Background', 'rooks', 'CC BY 4.0')}
+    ${credit('612814', 'GeniusKevin', 'Group of jackdaw', 'jackdaws')}
+    ${credit('478455', 'Kinoton', 'Isolated Swift Calls', 'swifts')}
+    ${credit('554806', 'Tom Corax', 'Colony Blackheaded Gulls Zwillbrock', 'gulls')}
+    ${credit('616623', 'TRP', 'Pigeon flock fly away, wing flaps', 'pigeons')}
+  </ul>
 
   <h3>Keys</h3>
   <dl class="about-keys">

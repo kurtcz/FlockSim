@@ -369,7 +369,7 @@ function createCloudsControl(settings: FlockSettings, handlers: PanelHandlers) {
 }
 
 // Colours of real birds that flock, for the Colour menu.
-const BIRD_COLOURS: { name: string; colour: number }[] = [
+export const BIRD_COLOURS: { name: string; colour: number }[] = [
   { name: 'Starling', colour: 0x1f2428 },
   { name: 'Rook', colour: 0x141417 },
   { name: 'Jackdaw', colour: 0x34363d },
