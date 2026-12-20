@@ -9,6 +9,7 @@ export interface SkyColours {
   horizon: Rgb;
   bird: Rgb;
   light: Light; // the sun, or the moon at night (drawn in 3D only)
+  cover: number; // how much of the sky cloud covers: 0 clear to 1 overcast (3D)
 }
 
 // The light in the sky: which way it is (a unit vector, y up), its colour, how
@@ -105,7 +106,34 @@ export function skyAt(hour: number): SkyColours {
     horizon: mix(hex(a.horizon), hex(b.horizon), t),
     bird: mix(hex(a.bird), hex(b.bird), t),
     light: lightAt(h),
+    cover: 0,
   };
+}
+
+// The cloud settings (3D), and how much of the sky each covers.
+export const CLOUDS = ['Clear', 'A few clouds', 'Overcast'];
+const COVER = [0, 0.42, 1];
+
+// The sky under `clouds` (an index into CLOUDS). Overcast, it turns grey, a
+// little lighter overhead than at the horizon, as a thick deck of cloud is,
+// and the sun behind it lights things dimly and from no one side, so nothing
+// glints or casts a glare.
+export function underClouds(sky: SkyColours, clouds: number): SkyColours {
+  const cover = COVER[clouds] ?? COVER[1];
+  const grey = smooth((cover - 0.6) / 0.4);
+  if (grey <= 0) return { ...sky, cover };
+  const level = luminance(sky.horizon) * 0.85;
+  return {
+    ...sky,
+    top: mix(sky.top, [level * 0.92, level * 0.95, level], 0.85 * grey),
+    horizon: mix(sky.horizon, [level * 0.86, level * 0.88, level * 0.9], 0.75 * grey),
+    light: { ...sky.light, strength: sky.light.strength * (1 - 0.7 * grey) },
+    cover,
+  };
+}
+
+function luminance(c: Rgb): number {
+  return 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
 }
 
 export function formatHour(hour: number): string {

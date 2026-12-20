@@ -3,7 +3,7 @@ import { initGpu } from './gpu';
 import { Flock, LANDSCAPES, MODE_2D, OFFERED_LANDSCAPES, offeredLandscape, MODE_3D, MODE_KEYS, defaultSettings, defaultsFor } from './flock';
 import { OrbitCamera } from './camera';
 import { createPanel, loadSettings, saveSettings } from './panel';
-import { PRESETS, clockHour, rgbFromNumber, skyAt } from './sky';
+import { CLOUDS, PRESETS, clockHour, rgbFromNumber, skyAt, underClouds } from './sky';
 import { createAbout } from './about';
 
 const STORAGE_KEY = 'flocksim.settings';
@@ -144,6 +144,11 @@ async function start(): Promise<void> {
       panel.refresh();
       saveSettings(settings, STORAGE_KEY);
       showToast(`Landscape: ${LANDSCAPES[settings.landscape]}`);
+    } else if (e.key === 'k' || e.key === 'K') {
+      settings.clouds = (settings.clouds + 1) % CLOUDS.length;
+      panel.refresh();
+      saveSettings(settings, STORAGE_KEY);
+      showToast(`Clouds: ${CLOUDS[settings.clouds]}`);
     } else if (e.key === 's' || e.key === 'S') {
       // Clock, then each named sky in the menu's order, then Clock again; a
       // custom time steps on to the first named sky after it.
@@ -171,7 +176,8 @@ async function start(): Promise<void> {
     last = now;
     const hour = settings.followClock ? clockHour() : settings.hour;
     if (flock.is3d) camera.update(dt, settings.cameraSpin);
-    const sky = skyAt(hour);
+    // Clouds are drawn in 3D only; in 2D the sky stays clear.
+    const sky = underClouds(skyAt(hour), flock.is3d ? settings.clouds : 0);
     if (settings.birdColour >= 0) sky.bird = rgbFromNumber(settings.birdColour);
     flock.frame(paused ? 0 : dt, sky, camera);
 

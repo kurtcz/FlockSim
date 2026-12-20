@@ -86,6 +86,7 @@ const HTML = `
     <dt><kbd>C</kbd></dt><dd>Show or hide the controls</dd>
     <dt><kbd>M</kbd></dt><dd>Switch between 2D and 3D</dd>
     <dt><kbd>L</kbd></dt><dd>Change the landscape round the horizon (3D)</dd>
+    <dt><kbd>K</kbd></dt><dd>Change the clouds: a few, overcast or clear (3D)</dd>
     <dt><kbd>S</kbd></dt><dd>Change the sky: your clock, dawn, day, sunset, dusk or night</dd>
     <dt><kbd>I</kbd></dt><dd>This page</dd>
   </dl>

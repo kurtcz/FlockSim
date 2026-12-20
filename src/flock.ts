@@ -14,6 +14,7 @@ const PARAMS_BYTES = 256; // see Params in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
 const PREDATOR_BYTES = 64; // see Predator in common.wgsl
 const LOOK_BYTES = 128; // 8 vec4f, see Look in birds.wgsl
+const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
 const WORKGROUP = 64;
 // Grid cells are at least the view radius; on very wide or tall screens, or
 // in 3D with a small view radius, they grow so the grid stays within this many.
@@ -65,6 +66,7 @@ export interface FlockSettings {
   fearRadius: number; // birds flee a hawk, or the hunting pointer, this close
   cameraSpin: number; // degrees per second the 3D camera circles the flock; 0 holds it still
   landscape: number; // what lies round the 3D horizon: an index into LANDSCAPES
+  clouds: number; // the 3D sky's clouds: an index into CLOUDS (sky.ts)
   birdColour: number; // 0xRRGGBB, or -1 to take the colour that goes with the sky
   // Sky (read by main.ts, not by the flock)
   followClock: number; // 1: the sky follows the local time; 0: it shows `hour`
@@ -89,6 +91,7 @@ export const defaultSettings: FlockSettings = {
   fearRadius: FEAR_RADIUS,
   cameraSpin: 3,
   landscape: 4, // None, for now
+  clouds: 1, // a few
   birdColour: -1,
   followClock: 1,
   hour: 19,
@@ -105,8 +108,8 @@ const defaults3d: Partial<FlockSettings> = {
   fearRadius: FEAR_RADIUS_3D,
 };
 
-// The settings that each mode keeps for itself; the sky, bird colour and landscape are shared.
-const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'followClock', 'hour', 'birdColour', 'landscape'];
+// The settings that each mode keeps for itself; the sky, clouds, bird colour and landscape are shared.
+const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'followClock', 'hour', 'birdColour', 'landscape', 'clouds'];
 export const MODE_KEYS = (Object.keys(defaultSettings) as (keyof FlockSettings)[]).filter(
   (k) => !SHARED_KEYS.includes(k),
 );
@@ -360,8 +363,8 @@ export class Flock {
     const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
     const [x, y, ahead] = this.is3d ? camera.viewRays(aspect) : [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
     this.lookData.set([
-      ...sky.top, 1,
-      ...sky.horizon, 1,
+      ...sky.top, sky.cover,
+      ...sky.horizon, (performance.now() / 1000) % CLOUD_PERIOD, // the clouds' clock
       ...sky.bird, 1,
       ...light.dir, this.is3d ? 1 : 0,
       ...light.colour, light.strength,

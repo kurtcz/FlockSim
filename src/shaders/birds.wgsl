@@ -1,7 +1,7 @@
 // Mirrors writeLook() in flock.ts.
 struct Look {
-  sky_top: vec4f,
-  sky_horizon: vec4f,
+  sky_top: vec4f, // w: how much of the sky cloud covers (3D)
+  sky_horizon: vec4f, // w: the clouds' clock, seconds
   bird: vec4f,
   sun: vec4f, // xyz: the way to the sun (or moon); w: 1 in 3D, where it is drawn, 0 in 2D
   light: vec4f, // rgb: its colour; w: how strong it is, 0 to 1
@@ -82,6 +82,148 @@ fn open_sky(d: vec3f, with_disc: bool) -> vec3f {
   return mix(c, face, disc * min(strength * 3.0, 1.0) * select(0.0, 1.0, with_disc));
 }
 
+// --- Clouds (3D): fair-weather cumulus on a deck high above, drifting
+// slowly. They keep to the lower sky, so the flock overhead is seen against
+// clear sky; toward the horizon they crowd together and fade into the haze,
+// a soft bank of cloud where the sky meets the land or the sea. How much of
+// the deck they cover is the Clouds setting, in look.sky_top.w: 0 is a clear
+// sky; overcast (1), the deck closes over the whole sky, a mottled grey. ---
+
+const CLOUD_TOP = 0.5; // radians: they thin out from half this high, and are gone by it
+const CLOUD_SCALE = 0.4; // how many clouds to a deck height, about
+const CLOUD_DRIFT = vec2f(0.022, 0.009); // cloud widths per second: one passes overhead in under a minute
+const CLOUD_FAR = 30.0; // deck heights: by here, too small to make out, they are a bank of haze
+// As they drift, the clouds change shape: each octave of their noise slides
+// its own way through the others, this many of its own widths per second
+// (the finer octaves, being smaller, change faster). A cloud swells, breaks
+// up or melts away over a minute or two.
+const CLOUD_CHURN = 0.012;
+// Their clock (look.sky_horizon.w, seconds) starts again every CLOUD_PERIOD;
+// over its last CLOUD_SEAM seconds the clouds fade into how they will be once
+// it has, so they never jump.
+const CLOUD_PERIOD = 3600.0;
+const CLOUD_SEAM = 60.0;
+
+// Cloud density at `q` on the deck at time `t`, about 0 to 1, from five
+// octaves of noise; `fine` (0 to 1) drops the finer ones, far off, where they
+// would only shimmer.
+fn cloud_density(q: vec2f, fine: f32, t: f32) -> f32 {
+  var h = 0.0;
+  var a = 0.5;
+  var p = q + CLOUD_DRIFT * t;
+  for (var o = 0; o < 5; o++) {
+    let keep = select(1.0, fine, o >= 2);
+    let way = f32(o) * 2.4 + 0.7; // each octave its own way
+    let churn = vec2f(cos(way), sin(way)) * CLOUD_CHURN * t;
+    h += a * mix(0.5, pnoise(p + churn, NO_WRAP), keep);
+    p = p * 2.03 + vec2f(1.7, 9.2);
+    a *= 0.5;
+  }
+  return h;
+}
+
+// The clouds' density at `q` now, seamless as their clock starts again.
+fn cloud_field(q: vec2f, fine: f32) -> f32 {
+  let t = look.sky_horizon.w;
+  let n = cloud_density(q, fine, t);
+  let seam = smoothstep(CLOUD_PERIOD - CLOUD_SEAM, CLOUD_PERIOD, t);
+  if (seam <= 0.0) {
+    return n;
+  }
+  return mix(n, cloud_density(q, fine, t - CLOUD_PERIOD), seam);
+}
+
+// How much sun reaches the ground at `p` (eye heights from below the eye,
+// as the landscapes lay it out), 1 in the open to 0 under a cloud: look from
+// there toward the sun, up to the deck, and see what cloud is in the way.
+// The shadows slide over the land as the clouds drift and change as they
+// do. `fp` is a pixel's footprint there, in eye heights: far off, the
+// cloud's finer detail is left out of its shadow.
+const CLOUD_DECK = 4.0; // eye heights the deck is above the eye (low, for shadows the land's size)
+fn sun_through(p: vec2f, fp: f32) -> f32 {
+  let cover = look.sky_top.w;
+  if (cover <= 0.001) {
+    return 1.0;
+  }
+  let sun = look.sun.xyz;
+  let deck = (p + sun.xz / max(sun.y, 0.12) * (CLOUD_DECK + 1.0)) / CLOUD_DECK;
+  let n = cloud_field(deck * CLOUD_SCALE, 1.0 - smoothstep(1.5, 6.0, fp));
+  // Softer-edged than the clouds themselves: the sun is not a point.
+  let edge = 1.0 - cover;
+  let shadow = smoothstep(edge - 0.05, edge + 0.1, n);
+  // Overcast, the whole deck glows: the light comes from all over the sky,
+  // not from the sun, so it is dim but not gone.
+  let glow = 0.6 * smoothstep(0.6, 1.0, cover);
+  return 1.0 - shadow * (1.0 - glow);
+}
+
+// `c`, the sky along `d`, with any cloud in front of it.
+fn with_clouds(c: vec3f, d: vec3f) -> vec3f {
+  return clouds_over(c, d, true);
+}
+
+// The same, `detailed` or not: without detail, the clouds are only their
+// average, as if far off, which is cheap. A bird fading into the distance
+// needs no more, and there are many birds to a pixel.
+fn clouds_over(c: vec3f, d: vec3f, detailed: bool) -> vec3f {
+  let cover = look.sky_top.w;
+  if (cover <= 0.001) {
+    return c;
+  }
+  let overcast = smoothstep(0.6, 1.0, cover);
+  let elevation = asin(clamp(d.y, -1.0, 1.0));
+  let low = 1.0 - (1.0 - overcast) * smoothstep(0.5 * CLOUD_TOP, CLOUD_TOP, elevation);
+  let up = smoothstep(-0.002, 0.004, elevation) * low;
+  if (up <= 0.0) {
+    return c;
+  }
+  let at = d.xz / max(d.y, 0.003); // where the ray meets the deck, in deck heights
+  let far = length(at);
+  let blur = select(1.0, smoothstep(0.3 * CLOUD_FAR, CLOUD_FAR, far), detailed);
+  let q = at * CLOUD_SCALE;
+  // (Branches, not select(), which would work out the noise either way.)
+  var n = 0.5;
+  if (detailed) {
+    n = cloud_field(q, 1.0 - blur);
+  }
+  // Far off, many clouds to a pixel: what shows is their cover, a haze.
+  let edge = 1.0 - cover;
+  let fill = mix(smoothstep(edge - 0.03, edge + 0.07, n), cover * mix(0.8, 1.0, overcast), blur);
+
+  // Lit from the side the sun is on: denser toward the sun is in shade.
+  let sun = look.sun.xyz;
+  let moon = look.ray_x.w > 0.5;
+  let flat_sun = normalize(sun.xz + vec2f(1e-5, 0.0));
+  var shade = 0.5;
+  if (detailed) {
+    shade = cloud_field(q + flat_sun * 0.12, 1.0 - blur);
+  }
+  let lit = clamp(0.55 + (n - shade) * 5.0, 0.0, 1.0);
+  let strength = look.light.w * select(1.0, 0.35, moon);
+  let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.45) * 0.8;
+  var col = ambient + look.light.rgb * strength * (0.25 + 0.6 * lit);
+  // Seen from below, a cloud's near edge is its flat underside, in its own
+  // shadow: grey along the bottom of each, white up its sunlit flanks.
+  let toward_eye = -normalize(at + vec2f(1e-5, 0.0)) * 0.05 * (1.0 + 0.1 * far);
+  var below = 1.0;
+  if (detailed) {
+    below = smoothstep(edge - 0.03, edge + 0.07, cloud_field(q + toward_eye, 1.0 - blur));
+  }
+  col *= mix(0.7, 1.0, below) * (1.0 - blur) + blur;
+  // Overcast, the deck is one sheet: thicker patches darker, thinner paler.
+  col *= mix(1.0, 0.7 + 0.6 * n, overcast * (1.0 - blur));
+  // Toward the sun: thick cloud stands dark against it, thin edges glow.
+  // Behind a closed deck the sun is only a paler patch.
+  let toward = pow(max(dot(d, sun), 0.0), 6.0) * (1.0 - 0.7 * overcast);
+  col *= 1.0 - 0.45 * toward * smoothstep(0.3, 1.0, fill) * look.light.w;
+  col += look.light.rgb * strength * toward * (1.0 - fill) * fill * 2.5;
+
+  // The further off, the more air between: they pale into the sky behind.
+  let haze = 1.0 - exp(-far / CLOUD_FAR * 1.6);
+  col = mix(col, c, haze * 0.75);
+  return mix(c, col, fill * up);
+}
+
 // Low hills on the horizon all round, in three ridges, each nearer one higher,
 // darker and less hazy. Against the sun they are silhouettes in its glow; with
 // it behind you, their faces catch a little of its light. Below the nearest
@@ -115,7 +257,13 @@ fn over_ridge(c: vec3f, land: vec3f, air: vec3f, elevation: f32, az: f32, n: i32
 }
 
 fn sky_toward(d: vec3f) -> vec3f {
-  var c = open_sky(d, true);
+  return sky_seen(d, true);
+}
+
+// The sky and what lies round the horizon along `d`; its clouds `detailed`
+// or only their average (see clouds_over).
+fn sky_seen(d: vec3f, detailed: bool) -> vec3f {
+  var c = clouds_over(open_sky(d, true), d, detailed);
   let elevation = asin(clamp(d.y, -1.0, 1.0));
   let kind = i32(look.ahead.w + 0.5);
   if (elevation > select(select(0.1, 0.2, kind == CITY), 0.32, kind == MOUNTAINS) || kind == NO_HORIZON) {
@@ -134,7 +282,8 @@ fn sky_toward(d: vec3f) -> vec3f {
   // The air between, lit as the sky just above the horizon.
   let air = open_sky(normalize(vec3f(flat_d.x, 0.06, flat_d.z)), false);
   if (kind == SEA) {
-    return sea(c, d, elevation, air);
+    // The sea fades into the sky right at the horizon, so they meet in a haze.
+    return sea(c, d, elevation, open_sky(normalize(vec3f(flat_d.x, 0.003, flat_d.z)), false));
   }
   if (kind == MOUNTAINS) {
     // Range behind range, each nearer one darker, mist in the valleys between.
@@ -319,9 +468,17 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   ground *= 1.0 - 0.6 * wooded * (1.0 - crowns);
   ground = mix(ground, MEADOW, clearing);
   ground = mix(ground, SNOW, snowy);
-  // Lit by the sun, and in shade by the blue sky.
+  // Lit by the sun, and in shade by the blue sky. Clouds' shadows fall on it
+  // as on level ground this range's distance off (each nearer range about
+  // half as far), or, below the horizon, where you look down on the ground.
   let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.4;
-  let daylit = ground * (look.light.rgb * 1.1 * sunlit + ambient);
+  let range_dist = 180.0 * pow(0.5, k);
+  var on_ground = toward.xz * range_dist;
+  if (elevation < 0.0) {
+    on_ground = mix(on_ground, d.xz / max(-d.y, 0.0005), smoothstep(0.0, 0.03, -elevation));
+  }
+  let shade = sun_through(on_ground, PIXEL_ANGLE * range_dist * 3.0);
+  let daylit = ground * (look.light.rgb * 1.1 * sunlit * shade + ambient);
   let land_here = mix(land, daylit, day);
 
   // Mist in the valley in front: a band below its crest, then the next
@@ -539,13 +696,15 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
     sun_in = 1.0 - 0.7 * lone.y;
   }
   let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.4;
+  sun_in *= sun_through(p, fp);
   let daylit = ground * (look.light.rgb * 1.1 * max(look.sun.y, 0.0) * sun_in + ambient);
   var here = mix(land, daylit, day);
 
   // The water: the sky mirrored, more so at a glancing angle, over dark water;
   // a faint ripple breaks the reflection up.
   let ripple = (fine(pnoise(p * vec2f(1.5, 6.0) + look.ray_y.w * vec2f(0.0, 0.4), NO_WRAP), 0.15, fp) - 0.5) * 0.06;
-  let mirrored = open_sky(normalize(vec3f(d.x, below + ripple, d.z)), false);
+  let mirror = normalize(vec3f(d.x, below + ripple, d.z));
+  let mirrored = with_clouds(open_sky(mirror, false), mirror);
   let fresnel = 0.03 + 0.97 * pow(1.0 - below, 6.0);
   let water = mix(vec3f(0.02, 0.05, 0.06) * (0.3 + 0.7 * day), mirrored, fresnel * 0.9);
   here = mix(here, water, lake);
@@ -579,7 +738,8 @@ fn over_hills(c: vec3f, land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i3
   let depth_in = ground_top - elevation;
   // Its face laid out as if on the ground, `dist` away and nearer further
   // down, so the fields run on unbroken all the way round.
-  let p = way * dist * (1.0 - 5.0 * depth_in) + vec2f(0.0, k * 37.0);
+  let on_ground = way * dist * (1.0 - 5.0 * depth_in);
+  let p = on_ground + vec2f(0.0, k * 37.0);
   let fp = PIXEL_ANGLE * dist * 3.0;
 
   // The lie of the land: the crest's slope, and swells across the face.
@@ -601,7 +761,7 @@ fn over_hills(c: vec3f, land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i3
     f = vec4f(TREES, 0.8); // the crest's trees against the sky
   }
   let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.4;
-  let daylit = f.rgb * (look.light.rgb * 1.25 * sunlit * f.a + ambient);
+  let daylit = f.rgb * (look.light.rgb * 1.25 * sunlit * f.a * sun_through(on_ground, fp) + ambient);
   let depth = 1.0 - 0.25 * k * smoothstep(0.0, 0.4, depth_in);
   let here = mix(land * depth, daylit, day);
   return mix(c, mix(here, mist, haze), cover);
@@ -870,7 +1030,7 @@ fn city_ground(c: vec3f, land: vec3f, air: vec3f, d: vec3f, elevation: f32, day:
   let dist = length(p);
   let fp = PIXEL_ANGLE * (1.0 + dist * dist);
   let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.45;
-  let light = look.light.rgb * 1.15;
+  let light = look.light.rgb * 1.15 * sun_through(p, fp);
   let sun = look.sun.xyz;
 
   // Looking down between the buildings: step down the ray from rooftop
@@ -988,7 +1148,8 @@ fn city_ground(c: vec3f, land: vec3f, air: vec3f, d: vec3f, elevation: f32, day:
   let soft = max(0.01, fp);
   var water = smoothstep(RIVER + soft, RIVER - soft, r) * (1.0 - bridge);
   let ripple = (fine(pnoise(p * vec2f(1.5, 8.0) + look.ray_y.w * vec2f(0.0, 0.5), NO_WRAP), 0.12, fp) - 0.5) * 0.05;
-  let mirrored = open_sky(normalize(vec3f(d.x, below + ripple, d.z)), false);
+  let mirror = normalize(vec3f(d.x, below + ripple, d.z));
+  let mirrored = with_clouds(open_sky(mirror, false), mirror);
   let fresnel = 0.03 + 0.97 * pow(1.0 - below, 6.0);
   let river = mix(vec3f(0.1, 0.16, 0.17) * (ambient * 2.0 + light * max(sun.y, 0.0) * 0.3), mirrored, 0.25 + 0.6 * fresnel);
   colour = mix(colour, river, water);
@@ -1073,10 +1234,13 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   var r = reflect(view, n);
   r = normalize(vec3f(r.x, max(r.y, 0.002), r.z));
   let fresnel = 0.02 + 0.98 * pow(1.0 - clamp(-dot(view, n), 0.0, 1.0), 5.0);
-  let deep = mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.3) * vec3f(0.22, 0.34, 0.38);
-  var water = mix(deep, open_sky(r, false) * 0.6, fresnel);
-  // A thin haze where it meets the sky.
-  let haze = exp(-down * 60.0) * 0.6;
+  // Under a cloud's shadow the water is darker (less sun lights it from
+  // within) and the sun's glints are gone: dark patches on the path of light.
+  let sunshine = sun_through(at, footprint);
+  let deep = mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.3) * vec3f(0.22, 0.34, 0.38) * mix(0.7, 1.15, sunshine * look.light.w);
+  var water = mix(deep, with_clouds(open_sky(r, false), r) * 0.6, fresnel);
+  // A haze where it meets the sky, thickest along the horizon.
+  let haze = exp(-down * 25.0) * 0.9;
   water = mix(water, air, haze);
   // The sun on it: the waves that face halfway between the sun and the eye
   // send it into the eye. How many of them do, out of the slopes we see plus
@@ -1111,14 +1275,16 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   let up = smoothstep(-0.05, 0.02, look.sun.y) * select(1.0, 0.3, look.ray_x.w > 0.5);
   // Saturated toward gold where it is brightest, as film and eyes see it.
   let gold = mix(look.light.rgb, look.light.rgb * look.light.rgb * vec3f(1.1, 0.85, 0.5) * 1.6, smoothstep(0.3, 2.5, glint) * (1.0 - day_sun()));
-  water += gold * look.light.w * glint * up * (1.0 - 0.5 * haze);
+  // Overcast, the sun is hidden: no glitter path.
+  let hidden = smoothstep(0.6, 1.0, look.sky_top.w);
+  water += gold * look.light.w * glint * up * (1.0 - 0.5 * haze) * (1.0 - hidden) * mix(0.1, 1.0, sunshine);
   return mix(c, water, smoothstep(0.0005, -0.0005, elevation));
 }
 
 // The sky behind a bird: by direction in 3D, by height on the screen in 2D.
 fn sky_behind(view: vec3f, height: f32) -> vec3f {
   if (look.sun.w > 0.5) {
-    return sky_toward(normalize(view));
+    return sky_seen(normalize(view), false);
   }
   return sky_at(height);
 }
@@ -1174,6 +1340,9 @@ fn fs_glare(in: SkyOut) -> @location(0) vec4f {
   let r = length(q);
   // How much of it you see: in the frame, and not set behind the land.
   let framed = smoothstep(1.25, 0.95, max(abs(at.x), abs(at.y)));
+  if (look.light.w * framed * GLARE < 0.002) {
+    return vec4f(0.0);
+  }
   let clear = smoothstep(0.6, 0.95, luminance(sky_toward(sun)) / max(luminance(open_sky(sun, true)), 1e-4));
   let power = look.light.w * framed * clear * GLARE;
   if (power < 0.002) {
