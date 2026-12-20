@@ -129,6 +129,7 @@ fn limit_speed(vel: vec3f, alarm: f32) -> vec3f {
 
 // Fleeing a threat (a predator) at `threat`: away from it, the harder the closer it is
 // (xyz), and how frightening it is, 0 at fear_radius to 1 on top of it (w).
+// In 3D the push falls off more gently, so birds clear a wide hole about it.
 fn fear_of(pos: vec3f, threat: vec3f) -> vec4f {
   let d = pos - threat;
   let dist = length(d);
@@ -136,14 +137,16 @@ fn fear_of(pos: vec3f, threat: vec3f) -> vec4f {
     return vec4f(0.0);
   }
   let t = 1.0 - dist / p.fear_radius;
-  return vec4f(d / dist * t * t, t);
+  let push = select(t * t, t, p.extent.z > 0.0);
+  return vec4f(d / dist * push, t);
 }
 
 // How quickly alarm fades in a bird, and how much of a neighbour's it takes
 // on. Taken on fresh each frame, it runs through the flock as a wave, as a
-// startle does through a real murmuration.
-const ALARM_HALF_LIFE = 0.3; // seconds
-const ALARM_PASSED_ON = 0.85;
+// startle does through a real murmuration. In 3D, where the flock is deeper,
+// it lasts longer and carries further.
+const ALARM_HALF_LIFE = vec2f(0.3, 1.0); // seconds, in 2D and 3D
+const ALARM_PASSED_ON = vec2f(0.85, 0.93);
 
 @compute @workgroup_size(64)
 fn fly(@builtin(global_invocation_id) id: vec3u) {
@@ -206,8 +209,9 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     let f = fear_of(b.pos, p.cursor);
     flee = vec4f(flee.xyz + f.xyz, max(flee.w, f.w));
   }
-  let fading = b.alarm * exp2(-p.dt / ALARM_HALF_LIFE);
-  var alarm = max(flee.w, max(fading, heard * ALARM_PASSED_ON));
+  let in3d = select(0u, 1u, p.extent.z > 0.0);
+  let fading = b.alarm * exp2(-p.dt / ALARM_HALF_LIFE[in3d]);
+  var alarm = max(flee.w, max(fading, heard * ALARM_PASSED_ON[in3d]));
   if (alarm < 0.02) {
     alarm = 0.0;
   }
@@ -237,34 +241,51 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
 
 // --- Birds of prey ---
 
-// A predator cruises about the flock, gliding level and keeping an eye on the
-// nearest bird it has seen. It attacks in one of two ways, chosen while it
-// rests between attacks:
-//  - CHASE: when that bird comes within ATTACK_RANGE (in fear radii) it goes
-//    for it level, flapping hard, turning hard, heading for where the bird is
-//    going.
-//  - STOOP, its usual way in 3D: it glides out over its prey and, once the bird
-//    is steeply below it and within STOOP_RANGE, folds its wings and dives.
-//    A dive is fast but hard to turn, so it may well miss.
+// A predator circles high over the flock, gliding, with its eye on a bird in
+// the thick of it. It attacks only where the flock is crowded, so the flock is
+// seen to scatter: when it may attack and the birds about its prey number at
+// least CROWD_START of the flock, it sets out; if they thin out below
+// CROWD_KEEP, it gives up and waits again. It attacks in one of two ways,
+// chosen while it rests between attacks:
+//  - CHASE: it flies down at its prey and, once within ATTACK_RANGE (in fear
+//    radii), goes for it, flapping hard, turning hard, heading for where the
+//    bird is going.
+//  - STOOP, its usual way in 3D: it climbs hard, flapping, to get well above
+//    its prey and, once the bird is steeply below it and within STOOP_RANGE,
+//    folds its wings and dives. A dive is fast but hard to turn, so it may
+//    well miss; after it, it swings back up on its speed.
 // It breaks off when it strikes (birds are never caught), when the bird gets
-// away, when it dives past it, or when the attack runs too long, and climbs
-// back to cruise a while before it may attack again.
+// away, when it dives past it, or when the attack runs too long, and glides
+// slowly about, above the flock, a while before it may attack again.
 const ATTACK_RANGE = 1.0; // close enough that the bird has seen it too
 const ESCAPE_RANGE = 2.5;
 const STOOP_RANGE = 2.5; // how far below it a bird may be, to stoop on it
 const STOOP_STEEP = 1.2; // how much further below than out to the side
+const STOOP_DROP = 1.0; // it dives from at least this far above (in fear radii), unseen until it does
+const STOOP_FLOOR = -0.3; // of the box's height: not at a bird too near the ground to pull out
 const STOOP_CHANCE = 0.75; // in 3D, the share of attacks that are stoops
-const STOOP_WAIT = 8.0; // seconds it will wait to get above a bird, before it chases instead
+const STOOP_WAIT = 5.0; // seconds it will wait to get above a bird, before it chases instead
 const ATTACK_TIME = vec2f(3.0, 5.0); // seconds before it gives up, at least and at most
-const REST_TIME = vec2f(2.5, 5.0); // seconds cruising before it may attack again
+const REST_TIME = vec2f(1.5, 3.0); // seconds cruising before it may attack again
 const ATTACK_TURN = 3.0; // how quickly it turns toward its prey (per second)
 const STOOP_TURN = 1.8; // diving, it turns less sharply
 const ATTACK_SPEED = 1.5; // of hunt_speed: faster than a fleeing bird, so it closes in
 const STOOP_SPEED = 2.2; // of hunt_speed, at the steepest of a dive
 const CRUISE_TURN = 1.2;
-const CRUISE_SPEED = 0.5; // of hunt_speed
-const CRUISE_CLIMB = 0.25; // cruising, it climbs and sinks no steeper than this
-const LOOKS = 32u; // birds it glances at each step, for one nearer than its prey
+const CRUISE_SPEED = 0.32; // of hunt_speed: a slow, heavy glide, slower than the flock
+const CRUISE_CLIMB = vec2f(0.45, 0.25); // cruising, it climbs and sinks no steeper than this
+const MOUNT_SPEED = 0.6; // of hunt_speed, setting out: closing on its prey, or climbing above it to stoop
+const MOUNT_CLIMB = 0.7;
+const MOUNT_TURN = 2.0;
+const ZOOM_TURN = 3.0; // out of a dive, how quickly it pulls up
+const ZOOM_SLOWING = 0.5; // and how much of its speed it keeps each second, the while
+const LOOKS = 32u; // birds it glances at each step, for one steeper below it to stoop on
+const CROWD_LOOKS = 64u; // birds it glances at each step, to tell how crowded it is about its prey
+const CROWD_START = 0.15; // of the flock within a fear radius of its prey, for it to set out
+const CROWD_KEEP = 0.09; // and below which it gives up
+const CROWD_SETTLE = 2.0; // how quickly its idea of the crowd catches up (per second)
+const CROWD_SWITCH = 0.04; // how much more crowded another bird's place must look, for it to watch that one
+const CIRCLE_RADIUS = 0.35; // of the box's height: waiting, it circles about this far out
 
 @compute @workgroup_size(8)
 fn hunt(@builtin(global_invocation_id) id: vec3u) {
@@ -282,39 +303,77 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
   }
 
   if (h.state == CRUISING) {
-    // It looks about for a nearer bird than the one it is watching.
-    var near = distance(h.pos, birds[h.prey].pos);
-    for (var n = 0u; n < LOOKS; n++) {
-      let j = hash(h.seed + n) % p.count;
-      let d = distance(h.pos, birds[j].pos);
-      if (d < near) {
-        near = d;
-        h.prey = j;
+    // How crowded it is about its prey, from a glance at a few birds each
+    // step, and about another bird it might watch instead.
+    let watched = birds[h.prey].pos;
+    let other = hash(h.seed + 977u) % p.count;
+    let elsewhere = birds[other].pos;
+    var seen = 0.0;
+    var seen_elsewhere = 0.0;
+    for (var n = 0u; n < CROWD_LOOKS; n++) {
+      let at = birds[hash(h.seed + 101u + n) % p.count].pos;
+      seen += select(0.0, 1.0, distance(at, watched) < p.fear_radius);
+      seen_elsewhere += select(0.0, 1.0, distance(at, elsewhere) < p.fear_radius);
+    }
+    // Climbing to stoop, it has picked a bird in the crowd, maybe at its edge,
+    // and goes by the crowd it set out for (STOOP_WAIT limits how long).
+    if (!(h.timer < 0.0 && h.style == STOOP)) {
+      h.crowd = mix(h.crowd, seen / f32(CROWD_LOOKS), min(CROWD_SETTLE * p.dt, 1.0));
+    }
+
+    // Once it may attack, it sets out only over a crowd, and gives up if the
+    // crowd thins out; until then it waits, the timer held at 0.
+    let out_for = -h.timer;
+    let enough = select(CROWD_START, CROWD_KEEP, out_for > 1.5 * p.dt); // (the timer has already counted this step down)
+    if (h.timer <= 0.0 && h.crowd < enough) {
+      h.timer = 0.0;
+    }
+    let setting_out = h.timer < 0.0;
+
+    if (!setting_out) {
+      // Resting or waiting, it keeps its eye on the most crowded place it sees.
+      let crowd_elsewhere = seen_elsewhere / f32(CROWD_LOOKS);
+      if (crowd_elsewhere > h.crowd + CROWD_SWITCH) {
+        h.prey = other;
+        h.crowd = crowd_elsewhere;
+      }
+    } else if (h.style == STOOP) {
+      // Ready to stoop, it looks for a bird in the same crowd, steeper below it.
+      let centre = birds[h.prey].pos;
+      var best = prey_score(h.pos, centre);
+      for (var n = 0u; n < LOOKS; n++) {
+        let j = hash(h.seed + n) % p.count;
+        let at = birds[j].pos;
+        let score = prey_score(h.pos, at);
+        if (score < best && distance(at, centre) < p.fear_radius) {
+          best = score;
+          h.prey = j;
+        }
       }
     }
+
     let prey = birds[h.prey].pos;
+    let near = distance(h.pos, prey);
     let below = h.pos.y - prey.y;
     let aside = length((prey - h.pos).xz);
     if (h.style == STOOP && h.timer < -STOOP_WAIT) {
       h.style = CHASE; // it could not get above a bird; it will chase one instead
     }
-    if (h.timer > 0.0) {
-      if (distance(h.pos, h.aim) < 0.3 * p.extent.y) {
-        h.aim = cruise_to(h.seed, prey);
-      }
+    if (!setting_out) {
+      h.aim = circle_over(h, prey, k);
     } else if (h.style == STOOP) {
-      if (near < STOOP_RANGE * p.fear_radius && below > STOOP_STEEP * aside && below > 0.3 * p.fear_radius) {
+      if (near < STOOP_RANGE * p.fear_radius && below > STOOP_STEEP * aside && below > STOOP_DROP * p.fear_radius && prey.y > STOOP_FLOOR * p.extent.y) {
         h.state = ATTACKING;
         h.timer = mix(ATTACK_TIME.x, ATTACK_TIME.y, random01(h.seed));
       } else {
-        // It glides out over its prey, well above it.
+        // It climbs out over its prey, well above it.
         h.aim = vec3f(prey.x, min(prey.y + STOOP_RANGE * p.fear_radius * 0.7, 0.9 * p.extent.y), prey.z);
       }
     } else if (near < ATTACK_RANGE * p.fear_radius) {
       h.state = ATTACKING;
       h.timer = mix(ATTACK_TIME.x, ATTACK_TIME.y, random01(h.seed));
-    } else if (distance(h.pos, h.aim) < 0.3 * p.extent.y) {
-      h.aim = cruise_to(h.seed, prey);
+    } else {
+      h.aim = prey; // it flies down at the crowd
     }
   }
 
@@ -334,26 +393,45 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
     // A strike, an escape, a dive past its prey or an attack run too long: it
     // breaks off. It strikes at a bird within reach of its talons.
     let escape = select(ESCAPE_RANGE, STOOP_RANGE * 1.3, stoop) * p.fear_radius;
-    let past = stoop && h.pos.y < prey.pos.y - 0.3 * p.fear_radius;
+    // It pulls out of a dive with room to spare above the ground.
+    let past = stoop && (h.pos.y < prey.pos.y - 0.3 * p.fear_radius || h.pos.y < -0.5 * p.extent.y);
     if (gap < p.predator_size * 1.5 || gap > escape || past || h.timer <= 0.0) {
       h.state = CRUISING;
       h.timer = mix(REST_TIME.x, REST_TIME.y, random01(h.seed + 1u));
-      h.aim = cruise_to(h.seed, vec3f(0.0));
+      h.aim.y = cruise_height(h.seed);
       h.style = select(CHASE, STOOP, is3d && random01(h.seed + 6u) < STOOP_CHANCE);
     }
   }
 
+  if (h.state == CRUISING && h.timer < 0.0) {
+    // Setting out, it flies faster, and turns and climbs (or sinks) harder.
+    speed = p.hunt_speed * MOUNT_SPEED;
+    turn = MOUNT_TURN;
+  }
   let to = aim - h.pos;
   var want = to / max(length(to), 1e-6) * speed;
   if (h.state == CRUISING && is3d) {
     // Cruising, it glides more or less level, climbing or sinking gently,
     // always going forward: with its aim right above or below it, it keeps
     // on its way and turns back, and so climbs or sinks in wide circles.
+    let climb = select(CRUISE_CLIMB, vec2f(MOUNT_CLIMB), h.timer < 0.0);
     let across = vec3f(to.x, 0.0, to.z);
     let ahead = vec3f(h.vel.x, 0.0, h.vel.z) + vec3f(1e-6, 0.0, 0.0);
     let heading = normalize(select(ahead, across, length(across) > 0.1 * p.extent.y));
     want = heading * speed;
-    want.y = clamp(to.y * 2.0, -CRUISE_CLIMB * speed, CRUISE_CLIMB * speed);
+    want.y = clamp(to.y * 2.0, -climb.y * speed, climb.x * speed);
+    // Out of a dive, still fast, it swings back up on its speed, slowing as
+    // it climbs, and levels out near the top of the box.
+    // It turns its flight path round, rather than braking, so it keeps its
+    // speed through the turn.
+    let now = length(h.vel);
+    if (now > speed * 1.2) {
+      let rise = select(0.8, 0.0, h.pos.y > 0.8 * p.extent.y);
+      let path = normalize(vec3f(heading.x, rise, heading.z));
+      let dir = normalize(mix(h.vel / now, path, min(ZOOM_TURN * p.dt, 1.0)) + vec3f(0.0, 1e-4, 0.0));
+      want = dir * now * pow(ZOOM_SLOWING, p.dt);
+      turn = 1.0 / max(p.dt, 1e-6); // exactly onto it
+    }
   }
   h.vel += (want - h.vel) * min(turn * p.dt, 1.0);
   h.pos = clamp(h.pos + h.vel * p.dt, -p.extent * 1.1, p.extent * 1.1);
@@ -363,11 +441,41 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
   predators[k] = h;
 }
 
-fn cruise_to(seed: u32, near: vec3f) -> vec3f {
-  let r = vec3f(random01(seed + 2u), random01(seed + 3u), random01(seed + 4u)) * 2.0 - 1.0;
-  var at = mix(r * 0.8 * p.extent, near, 0.5);
-  if (p.extent.z > 0.0) {
-    at.y = mix(0.6, 0.85, random01(seed + 5u)) * p.extent.y;
+// How much a predator ready to stoop wants the bird at `at`: lower is better,
+// the one most steeply below it within reach.
+fn prey_score(pos: vec3f, at: vec3f) -> f32 {
+  let d = distance(pos, at);
+  let below = pos.y - at.y;
+  if (below <= 0.0 || d > STOOP_RANGE * p.fear_radius || at.y < STOOP_FLOOR * p.extent.y) {
+    return 100.0 + d; // none below it within reach: the nearest, then
   }
-  return at;
+  return length((at - pos).xz) - 0.5 * below;
+}
+
+// Where a predator resting or waiting flies to next: round a circle high over
+// its prey (in 2D, near the top of the sky over it), each its own way round.
+fn circle_over(h: Predator, prey: vec3f, k: u32) -> vec3f {
+  let is3d = p.extent.z > 0.0;
+  let r = CIRCLE_RADIUS * p.extent.y;
+  let height = select(h.aim.y, cruise_height(h.seed), h.aim.y < 0.5 * p.extent.y);
+  // The circle is level in 3D; in 2D it stands in the plane of the sky.
+  var centre = vec3f(prey.x, height, prey.z);
+  centre = clamp(centre, -p.extent + r, p.extent - r);
+  if (!is3d) {
+    centre = vec3f(clamp(prey.x, -p.extent.x + r, p.extent.x - r), p.extent.y - 1.2 * r, 0.0);
+  }
+  let offset = h.pos - centre;
+  let flat = select(vec2f(offset.x, offset.y), vec2f(offset.x, offset.z), is3d);
+  let way = select(1.0, -1.0, k % 2u == 1u);
+  let angle = atan2(flat.y, flat.x) + way * 0.9; // a little way on round it
+  let on = vec2f(cos(angle), sin(angle)) * r;
+  if (is3d) {
+    return vec3f(centre.x + on.x, height, centre.z + on.y);
+  }
+  return vec3f(centre.x + on.x, centre.y + on.y, 0.0);
+}
+
+// How high a predator circles, in 3D: near the top of the box.
+fn cruise_height(seed: u32) -> f32 {
+  return mix(0.6, 0.85, random01(seed + 5u)) * p.extent.y;
 }

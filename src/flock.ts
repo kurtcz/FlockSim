@@ -32,12 +32,15 @@ const HAWK_VERTICES = 321 + 57; // as in birds.wgsl
 
 // Birds of prey, relative to the flock: how far away birds flee one (in each
 // mode's world units), how hard, how fast it chases (times the birds' top
-// speed) and how big it is (times a bird).
+// speed) and how big it is (times a bird). Birds flee at least FLEE_OVER_SEPARATION
+// times as hard as they keep apart, so fear wins over crowding.
 const FEAR_RADIUS = 0.22;
-const FEAR_RADIUS_3D = 0.4;
+const FEAR_RADIUS_3D = 0.7;
 const FLEE = 6;
+const FLEE_OVER_SEPARATION = 1.5;
 const HUNT_SPEED = 1.8;
 const PREDATOR_SIZE = 2.0;
+const PREDATOR_SIZE_3D = 3.0; // in perspective a near bird looks as big as a far hawk
 
 export const MODE_2D = 0;
 export const MODE_3D = 1;
@@ -65,20 +68,21 @@ export interface FlockSettings {
   hour: number; // 0-24
 }
 
+// The 2D settings; a first visit opens in 3D, with defaults3d on top.
 export const defaultSettings: FlockSettings = {
-  mode: MODE_2D,
-  count: 10_000,
+  mode: MODE_3D,
+  count: 2_000,
   viewRadius: 0.045,
-  separationRadius: 0.012,
+  separationRadius: 0.025,
   separation: 2.5,
   alignment: 1.5,
   cohesion: 1.5,
-  minSpeed: 0.1,
-  maxSpeed: 0.22,
+  minSpeed: 0.14,
+  maxSpeed: 0.3,
   edgeMargin: 0.2,
   edgeTurn: 2,
-  birdSize: 0.012,
-  predators: 0,
+  birdSize: 0.02,
+  predators: 1,
   cameraSpin: 3,
   birdColour: -1,
   followClock: 1,
@@ -88,12 +92,11 @@ export const defaultSettings: FlockSettings = {
 // Birds spread through a volume are much sparser than on a plane, so in 3D
 // they see further to keep about as many neighbours, and are drawn bigger.
 const defaults3d: Partial<FlockSettings> = {
-  count: 20_000,
+  count: 3_200,
   viewRadius: 0.09,
-  separationRadius: 0.025,
-  minSpeed: 0.14,
-  maxSpeed: 0.3,
-  birdSize: 0.022,
+  separationRadius: 0.05,
+  separation: 7.5,
+  birdSize: 0.03,
 };
 
 // The settings that each mode keeps for itself; the sky and bird colour are shared.
@@ -103,7 +106,7 @@ export const MODE_KEYS = (Object.keys(defaultSettings) as (keyof FlockSettings)[
 );
 
 export function defaultsFor(mode: number): FlockSettings {
-  return mode === MODE_3D ? { ...defaultSettings, ...defaults3d, mode } : { ...defaultSettings };
+  return mode === MODE_3D ? { ...defaultSettings, ...defaults3d, mode } : { ...defaultSettings, mode };
 }
 
 export class Flock {
@@ -205,7 +208,7 @@ export class Flock {
     this.predatorPipeline = device.createRenderPipeline({
       layout: 'auto',
       vertex: { module: drawModule, entryPoint: 'vs_predator' },
-      fragment: { module: drawModule, entryPoint: 'fs', targets: [{ format }] },
+      fragment: { module: drawModule, entryPoint: 'fs_predator', targets: [{ format }] },
       primitive: { topology: 'triangle-list' },
       depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less-equal' },
     });
@@ -407,9 +410,9 @@ export class Flock {
     f3(48, cursor ? [cursor[0], cursor[1], 0] : [0, 0, 0]);
     f(51, cursor ? 1 : 0);
     f(52, this.is3d ? FEAR_RADIUS_3D : FEAR_RADIUS);
-    f(53, FLEE);
+    f(53, Math.max(FLEE, FLEE_OVER_SEPARATION * s.separation));
     f(54, HUNT_SPEED * Math.max(s.minSpeed, s.maxSpeed));
-    f(55, PREDATOR_SIZE * s.birdSize);
+    f(55, (this.is3d ? PREDATOR_SIZE_3D : PREDATOR_SIZE) * s.birdSize);
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }

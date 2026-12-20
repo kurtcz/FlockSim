@@ -90,7 +90,11 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   const toggle = el('button', { className: 'panel-toggle', title: 'Show or hide the controls (H)' });
   toggle.textContent = 'Controls';
   const stats = el('span', { className: 'panel-stats' });
-  header.append(toggle, stats);
+  // About lives up here, so it is there with the controls folded away too.
+  const info = button('i', 'About FlockSim, and the keys (A)', handlers.onAbout);
+  info.className = 'panel-about';
+  info.setAttribute('aria-label', 'About FlockSim');
+  header.append(toggle, stats, info);
 
   const body = el('div', { className: 'panel-body' });
   const mode = createModeControl(settings, handlers);
@@ -151,7 +155,6 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     pause,
     button('Restart', 'Scatter the birds and start again (R)', handlers.onRestart),
     button('Defaults', 'Put every setting back to its default', handlers.onReset),
-    button('About', 'What FlockSim is, and the keys (A)', handlers.onAbout),
   );
   body.append(buttons);
   root.append(header, body);
@@ -227,51 +230,60 @@ function createModeControl(settings: FlockSettings, handlers: PanelHandlers) {
   };
 }
 
-// The birds' colour: the one that goes with the sky (pale at night, dark by
-// day), or one of your own. Picking a colour switches to Custom.
+// Colours of real birds that flock, for the Colour menu.
+const BIRD_COLOURS: { name: string; colour: number }[] = [
+  { name: 'Starling', colour: 0x1f2428 },
+  { name: 'Rook', colour: 0x141417 },
+  { name: 'Jackdaw', colour: 0x34363d },
+  { name: 'Swift', colour: 0x2e2621 },
+  { name: 'Sparrow', colour: 0x6b5340 },
+  { name: 'Pigeon', colour: 0x737885 },
+  { name: 'Gull', colour: 0xe4e4de },
+];
+
+// The birds' colour: the one that goes with the sky (dark by day, pale at
+// night), or one of a few real birds' colours. The swatch shows the colour.
 function createColourControl(settings: FlockSettings, handlers: PanelHandlers) {
   const SKY = 'sky';
-  const CUSTOM = 'custom';
-  const row = el('label', { title: 'The colour that goes with the sky, or one of your own' });
+  const row = el('label', { title: 'The colour that goes with the sky, or the colour of a real bird' });
   row.classList.add('wide');
   const name = el('span');
   name.textContent = 'Colour';
   const controls = el('div', { className: 'colour-controls' });
   const menu = el('select');
   menu.setAttribute('aria-label', 'Bird colour');
-  for (const [value, text] of [
-    [SKY, 'Match sky'],
-    [CUSTOM, 'Custom'],
-  ]) {
+  const option = (value: string, text: string) => {
     const o = el('option', { value });
     o.textContent = text;
     menu.append(o);
-  }
-  const picker = el('input', { type: 'color' });
-  picker.setAttribute('aria-label', 'Pick a bird colour');
-  controls.append(menu, picker);
+    return o;
+  };
+  option(SKY, 'Match sky');
+  for (const { name, colour } of BIRD_COLOURS) option(String(colour), name);
+  // A colour saved from before there was this list keeps its own entry.
+  const own = option('', 'Your colour');
+  const swatch = el('span', { className: 'colour-swatch' });
+  swatch.setAttribute('aria-hidden', 'true');
+  controls.append(menu, swatch);
   row.append(name, controls);
 
   menu.addEventListener('change', () => {
-    // Custom starts from the colour showing now, so nothing jumps.
-    settings.birdColour = menu.value === SKY ? -1 : parseInt(picker.value.slice(1), 16);
+    settings.birdColour = menu.value === SKY ? -1 : Number(menu.value);
     refresh();
-    handlers.onChange('birdColour');
-  });
-  picker.addEventListener('input', () => {
-    settings.birdColour = parseInt(picker.value.slice(1), 16);
-    menu.value = CUSTOM;
     handlers.onChange('birdColour');
   });
 
   function refresh(): void {
+    const listed = BIRD_COLOURS.some(({ colour }) => colour === settings.birdColour);
+    own.hidden = settings.birdColour < 0 || listed;
+    own.value = String(settings.birdColour);
     if (settings.birdColour >= 0) {
-      menu.value = CUSTOM;
-      picker.value = '#' + settings.birdColour.toString(16).padStart(6, '0');
+      menu.value = String(settings.birdColour);
+      swatch.style.background = '#' + settings.birdColour.toString(16).padStart(6, '0');
     } else {
       menu.value = SKY;
       const hour = settings.followClock ? clockHour() : settings.hour;
-      picker.value = rgbToHex(skyAt(hour).bird);
+      swatch.style.background = rgbToHex(skyAt(hour).bird);
     }
   }
 

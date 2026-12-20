@@ -1,5 +1,7 @@
 // The About dialog: what FlockSim is, how the flocking works, and the keys.
 
+import { version } from '../package.json';
+
 const REPO = 'https://github.com/kurtcz/FlockSim';
 
 const HTML = `
@@ -9,7 +11,7 @@ const HTML = `
   <div class="about-head">
     <img class="about-icon" src="/icon.svg" alt="" width="64" height="64" />
     <div>
-      <h2>FlockSim</h2>
+      <h2>FlockSim <span class="about-version">${version}</span></h2>
       <p class="about-credits">
         © 2026 Tomáš Němec<br />
         <a href="${REPO}" target="_blank" rel="noopener">Source on GitHub</a> · MIT license
@@ -40,12 +42,14 @@ const HTML = `
 
   <h3>Birds of prey</h3>
   <p>
-    Add up to five hawks in the controls. They glide about the flock,
-    watching the nearest bird; when one comes close they chase it, flapping
-    hard, and break off if it gets away. In 3D they usually hunt from above
-    instead: a hawk glides out over a bird, folds its wings and stoops on it.
-    Birds close to one flee, and the alarm passes from bird to bird,
-    so a wave of panic runs through the flock. In 2D, hold the mouse button
+    Add up to five hawks in the controls, the dark brown birds. A hawk does
+    not bother with a straggler or a small party: it circles high over the
+    flock, gliding, and waits for the birds to crowd together. Then it goes
+    for one in the thick of them, flapping hard, or in 3D, more often, climbs
+    over it, folds its wings and stoops on it from above, and swings back up.
+    Birds near one flee, opening a hole about it, and the alarm passes from
+    bird to bird, so a dark wave of panic runs through the flock. In 2D, hold
+    the mouse button
     down to be a hawk yourself. Nobody gets caught.
   </p>
 
@@ -60,7 +64,8 @@ const HTML = `
   <p>
     The sky follows your local time: a pale flock under the night sky, dark
     silhouettes against dawn, day, sunset and dusk. Pick a time in the controls
-    to stay on one, or a bird colour of your own.
+    to stay on one. The flock can also take the colour of a real bird:
+    starlings, rooks, pigeons, gulls and others.
   </p>
 
   <h3>Keys</h3>

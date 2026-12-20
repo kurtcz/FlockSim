@@ -76,11 +76,15 @@ body {
 .panel-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 6px;
 }
 
 .panel-stats {
+  margin-left: auto;
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: rgb(230 233 240 / 0.6);
   font-variant-numeric: tabular-nums;
 }
@@ -129,6 +133,19 @@ body {
   cursor: pointer;
 }
 
+#panel button.panel-toggle {
+  padding: 4px 8px;
+}
+
+#panel button.panel-about {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  flex: none;
+  font: italic 600 13px/1 Georgia, 'Times New Roman', serif;
+  border-radius: 50%;
+}
+
 #panel button:hover {
   background: rgb(230 233 240 / 0.16);
 }
@@ -169,14 +186,13 @@ body {
   flex: 1;
 }
 
-#panel input[type='color'] {
-  width: 48px;
+.colour-swatch {
+  width: 24px;
   height: 24px;
-  padding: 0;
-  background: none;
+  flex: none;
+  box-sizing: border-box;
   border: 1px solid rgb(230 233 240 / 0.18);
-  border-radius: 4px;
-  cursor: pointer;
+  border-radius: 50%;
 }
 
 #about {
@@ -271,6 +287,14 @@ body {
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
 }
 
+#about .about-version {
+  margin-left: 4px;
+  color: rgb(230 233 240 / 0.55);
+  font-size: 14px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
 #about .about-credits {
   white-space: nowrap;
   color: rgb(230 233 240 / 0.75);
@@ -319,8 +343,4 @@ body {
 
 .about-close:hover {
   background: rgb(230 233 240 / 0.12);
-}
-
-.panel-buttons {
-  flex-wrap: wrap;
 }

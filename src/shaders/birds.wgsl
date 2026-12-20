@@ -50,6 +50,7 @@ struct VOut {
   @location(0) shade: f32, // 1 on the body, less toward the wing tips and tail
   @location(1) fog: f32,
   @location(2) height: f32, // on screen, as for the sky
+  @location(3) alarm: f32, // a bird's alarm, darkening it as a wave of panic passes
 }
 
 const BIRD_VERTICES = 150u + 51u; // seen from above, then its body from the side
@@ -275,8 +276,8 @@ const HAWK_VERTICES = 321u + 57u; // seen from above, then its body from the sid
 // A bird of prey, seen from above, in the same units as SHAPE but built
 // differently: long broad wings with a ragged trailing edge ending in five
 // splayed primaries ("fingers"), a short head with a hooked beak, a heavy
-// body and a broad fanned tail. Drawn as a solid silhouette, in the flock's
-// own colour: its shape and size give it away.
+// body and a broad fanned tail. Drawn as a solid silhouette, dark brown (see
+// fs_predator).
 var<private> HAWK: array<vec2f, 321> = array<vec2f, 321>(
   vec2f(0.860, 0.000),
   vec2f(0.800, 0.040),
@@ -669,11 +670,15 @@ var<private> HAWK_SIDE: array<vec2f, 57> = array<vec2f, 57>(
 fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
   let b = birds[i];
   let w = wing_beat(b.vel, b.phase, i, p.time, p.extent.z > 0.0);
+  var out: VOut;
   if (v < 150u) {
-    return bird_vertex(SHAPE[v], 0.0, WING_ROOT, 1.0, b.pos, b.vel, w, p.size);
+    out = bird_vertex(SHAPE[v], 0.0, WING_ROOT, 1.0, b.pos, b.vel, w, p.size);
+  } else {
+    let s = SIDE[v - 150u];
+    out = bird_vertex(vec3f(s.x, 0.0, s.z), s.y, WING_ROOT, 1.0, b.pos, b.vel, w, p.size);
   }
-  let s = SIDE[v - 150u];
-  return bird_vertex(vec3f(s.x, 0.0, s.z), s.y, WING_ROOT, 1.0, b.pos, b.vel, w, p.size);
+  out.alarm = b.alarm;
+  return out;
 }
 
 // Birds of prey, in their own shape. Those not hunting are not drawn.
@@ -748,6 +753,7 @@ fn bird_vertex(shape: vec3f, height: f32, root: f32, beat: f32, pos: vec3f, vel:
   out.height = out.pos.y / out.pos.w * 0.5 + 0.5;
   out.shade = shape.z;
   out.fog = p.fog * smoothstep(p.fog_start, p.fog_end, distance(world, p.eye));
+  out.alarm = 0.0;
   return out;
 }
 
@@ -756,7 +762,22 @@ fn fs(in: VOut) -> @location(0) vec4f {
   // The head is the bird colour; the tail fades a little toward the sky, and
   // distant birds (in 3D) fade into the sky behind them.
   let tail = mix(look.bird.rgb, look.sky_horizon.rgb, 0.25);
-  let colour = mix(tail, look.bird.rgb, in.shade);
+  var colour = mix(tail, look.bird.rgb, in.shade);
+  // Alarmed, a bird banks and shows its darker side: a wave of panic runs
+  // dark through the flock.
+  colour *= 1.0 - 0.45 * smoothstep(0.0, 0.6, in.alarm);
+  return vec4f(mix(colour, sky_at(in.height), in.fog), 1.0);
+}
+
+// A bird of prey is dark brown. At night, when the flock is pale in the
+// moonlight, it is lit a little too, or it would be lost in the dark sky.
+const HAWK_BROWN = vec3f(0.24, 0.14, 0.07);
+
+@fragment
+fn fs_predator(in: VOut) -> @location(0) vec4f {
+  let lum = dot(look.bird.rgb, vec3f(0.3, 0.59, 0.11));
+  let lit = mix(1.0, 1.9, smoothstep(0.25, 0.5, lum));
+  let colour = HAWK_BROWN * lit * mix(0.8, 1.0, in.shade);
   return vec4f(mix(colour, sky_at(in.height), in.fog), 1.0);
 }
 

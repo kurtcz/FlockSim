@@ -66,7 +66,7 @@ function mix(a: Rgb, b: Rgb, t: number): Rgb {
 }
 
 // Colours as numbers (0xRRGGBB), as the settings keep them, and as #rrggbb,
-// as a colour input shows them.
+// as CSS takes them.
 export function rgbFromNumber(n: number): Rgb {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }

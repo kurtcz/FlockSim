@@ -21,10 +21,10 @@ struct Predator {
   timer: f32, // attacking: seconds before it gives up; cruising: before it may attack again
   aim: vec3f, // where it is cruising to
   state: f32, // ATTACKING or CRUISING
-  prey: u32, // the bird it has its eye on (the nearest it has seen) or is attacking
+  prey: u32, // the bird it has its eye on, in the thick of the flock, or is attacking
   seed: u32, // for its random choices
   style: u32, // CHASE or STOOP: how it will attack next, or is attacking
-  _pad: u32,
+  crowd: f32, // the share of the flock about its prey, as near as it can tell
 }
 
 // Mirrors writeParams() in flock.ts, field for field.

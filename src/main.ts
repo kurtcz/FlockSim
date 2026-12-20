@@ -1,6 +1,6 @@
 import './style.css';
 import { initGpu } from './gpu';
-import { Flock, MODE_2D, MODE_3D, MODE_KEYS, defaultsFor } from './flock';
+import { Flock, MODE_2D, MODE_3D, MODE_KEYS, defaultSettings, defaultsFor } from './flock';
 import { OrbitCamera } from './camera';
 import { createPanel, loadSettings, saveSettings } from './panel';
 import { clockHour, rgbFromNumber, skyAt } from './sky';
@@ -21,7 +21,7 @@ async function start(): Promise<void> {
   const gpu = await initGpu(canvas);
   gpu.device.lost.then((info) => showMessage(`The GPU device was lost: ${info.message}`));
 
-  const saved = loadSettings(defaultsFor(MODE_2D), STORAGE_KEY);
+  const saved = loadSettings(defaultsFor(defaultSettings.mode), STORAGE_KEY);
   const settings = loadSettings(defaultsFor(saved.mode), STORAGE_KEY);
   let flock = new Flock(gpu, settings);
   let paused = false;
@@ -141,8 +141,7 @@ async function start(): Promise<void> {
     if (now - since >= 500) {
       const fps = Math.round((frames * 1000) / (now - since));
       if (settings.followClock) panel.showHour(hour);
-      const mode = flock.is3d ? '3D' : '2D';
-      panel.setStats(`${mode} · ${flock.count.toLocaleString('en-US')} birds · ${fps} fps`);
+      panel.setStats(`${flock.count.toLocaleString('en-US')} birds · ${fps} fps`);
       frames = 0;
       since = now;
     }
