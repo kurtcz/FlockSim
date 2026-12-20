@@ -1,0 +1,123 @@
+# Ideas and future plans
+
+Notes from an outside review (Gemini, December 2026), checked against the code as
+of 738ef0c, plus ideas of our own. Nothing here is decided; it is a list to pick from.
+
+## The review's main claim: "a screensaver, not a game"
+
+True as a description: there is no goal, no loss, no score. But being a
+screensaver is not the defect the review makes it. Watching a murmuration is the
+point of FlockSim, the same way it is for Snowflakes, and a lot of the recent work
+(sky following the clock, clouds, landscapes, camera spin, nothing running in a
+hidden tab) serves exactly that. So:
+
+- **Keep the simulation as it is** as the default experience.
+- **Add play as a separate mode** (a "Play" entry next to 2D/3D, or a game
+  menu), with its own clean screen, instead of turning the whole app into a game.
+
+Also, "3 200 birds at 60 fps" undersells it: 3 200 is only the 3D default; the
+slider goes to 200 000.
+
+## What every game idea needs first
+
+1. **Reading results back from the GPU.** Today nothing comes back to the CPU:
+   no `mapAsync` anywhere. Any score (birds in a zone, birds lost, birds near the
+   camera) needs a small compute pass that counts with atomics into a buffer,
+   copied to a mappable buffer and read asynchronously. A frame or two of
+   latency is fine for a score. The same stats feed sound (below).
+2. **Birds that can leave the flock.** Birds are never caught (by design, see
+   `flock.wgsl` and About: "Nobody gets caught"). Losing birds needs a per-bird
+   state: active / lost (and maybe a respawn). We can keep the gentle tone by
+   making a "lost" bird one that has strayed and flies off the screen, not one
+   that is killed.
+3. **Obstacles the birds avoid.** The landscapes are only backdrop round the
+   horizon; the birds fly in a box of air and never meet them. "Use the
+   mountains as walls" needs real obstacle avoidance in the shader (a few
+   spheres/capsules or a coarse signed distance field), which is new work.
+
+## The three game concepts
+
+### 1. Herding ("Honák"): drive the flock into a target zone. **Do this first.**
+
+The best fit: the pointer already scares birds (hold and move), the fear radius
+exists, hawks already break the flock up. Goal: get X % of the flock into a zone
+before time runs out; pushing too hard splits the flock and costs time.
+
+- Start in **2D**: a zone on a flat sky is easy to read and to aim at. In 3D the
+  zone has depth, and the pointer hunts only after a press-and-hold, which is
+  awkward for a game. 3D can come later with a camera that follows the flock.
+- Hawks as the disrupting element, at a level-chosen count, are free.
+- Levels: zone size and position, time, hawks, wind, then obstacles (needs
+  item 3 above), a moving zone, two zones to split the flock between.
+- Needs: zone counting (item 1), a timer and a result screen. No lost birds
+  required.
+
+### 2. Migration: escort the flock through a journey. **Later, borrow parts.**
+
+Emotionally the strongest, but the most work: a world that scrolls or a camera
+that travels, losing birds (item 2), obstacles (item 3), level design.
+
+- Worth keeping: **the falling bird count as the score**, and **gathering a lost
+  party back** into the flock — a good moment, and it also fits Herding.
+- Questionable: the night "flashlight cone" fights the night sky we already have
+  (a pale flock under the stars). If night is a hazard, rather make the birds
+  scatter more and the hawks see better at dusk.
+- The sea → hills → mountains order as stages is a nice frame once the rest
+  exists.
+
+### 3. Falcon: play the hawk. **Medium; a good second mode.**
+
+We are half-way: the pointer already acts as a hawk, and the AI hawk already
+has a stoop (climb, fold, dive, swing up). A playable hawk with inertia that
+cannot turn on the spot, scoring by isolating birds, could be fun and is the
+best showcase of the flock splitting.
+
+- Rather than killing birds, a "touched" bird could be marked (flash, change
+  colour) and drop out of the count, keeping the tone.
+- Controls: steer with the pointer as a target the hawk turns toward, a key or
+  long press to stoop. Keyboard/gamepad later.
+
+## The review's critique
+
+1. **The panel takes too much attention.** Partly valid. The controls already
+   start folded and C hides them; for the sandbox that is right. For a game mode,
+   yes: no panel at all, only a minimal HUD.
+2. **No sound.** Valid, and the **cheapest big win**, also for the screensaver.
+   A wing/wind rush (filtered noise) whose loudness and brightness follow the
+   flock: how many birds are near the camera, how fast they fly, how sharply
+   they turn; a swell when a panic wave passes. Needs the stats readback (item
+   1). Off by default or behind a Sound toggle, like Snowflakes.
+3. **Flat, static sea.** Mostly done already: drifting clouds with shadows on
+   land and sea, a hazy sea horizon, a sky that changes with the time, camera
+   spin. Still open: sun and moon glitter on the water, a little swell. Small.
+
+## Our own ideas
+
+- **Share links**, as in Snowflakes: settings (mode, sky, landscape, colour,
+  counts, rules) in the URL fragment, so a nice set-up can be sent.
+- **Auto / screensaver mode**: slowly cycle time of day, landscape and clouds;
+  a desktop screensaver from the Tauri build (macOS `.saver` / Windows `.scr`
+  wrapper) is the natural home for the app as it is now.
+- **Daily challenge** for Herding: the same seeded level for everyone that day,
+  best time in local storage. Cheap replay value without a server.
+- **Zen herding**: no timer, no score; just a zone that softly glows as birds
+  fly in it. A bridge between screensaver and game.
+- **Photo mode**: freeze, free camera, save a high-resolution PNG (Snowflakes
+  already has the code path for this kind of save).
+- **Murmuration shapes**: very hard with pure boids, but a weak attraction to a
+  target shape for a few seconds (heart, letter) as an Easter egg or a share card.
+- **Weather**: wind gusts that push the whole flock, rain that makes the birds
+  fly lower and tighter. Wind also makes Herding harder in a readable way.
+- **Starling calls**: occasional chatter in the sound mix when the flock is calm
+  and low.
+
+## Suggested order
+
+1. GPU stats readback (counts, mean speed, density near the camera).
+2. Flock sound driven by those stats.
+3. Herding prototype in 2D: one zone, a timer, a result screen, no panel.
+4. Herding levels and the daily challenge; lost birds and regathering.
+5. Playable hawk.
+6. Obstacles in the box, then Migration if the earlier modes prove fun.
+
+Alongside, as time allows: share links, auto mode, sea glitter.
