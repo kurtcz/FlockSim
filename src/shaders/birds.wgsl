@@ -118,7 +118,7 @@ fn sky_toward(d: vec3f) -> vec3f {
   var c = open_sky(d, true);
   let elevation = asin(clamp(d.y, -1.0, 1.0));
   let kind = i32(look.ahead.w + 0.5);
-  if (elevation > select(0.1, 0.32, kind == MOUNTAINS) || kind == NO_HORIZON) {
+  if (elevation > select(select(0.1, 0.2, kind == CITY), 0.32, kind == MOUNTAINS) || kind == NO_HORIZON) {
     return c;
   }
   let az = atan2(d.x, d.z);
@@ -144,17 +144,23 @@ fn sky_toward(d: vec3f) -> vec3f {
     c = over_range(c, land, mist, d, elevation, az, 1, 0.01, 0.2, 0.3, day);
     c = over_range(c, land, mist, d, elevation, az, 2, -0.005, 0.12, 0.18, day);
     c = over_range(c, land, mist, d, elevation, az, 3, -0.025, 0.07, 0.12, day);
-    // the nearest, a dark wooded foreground below everything
-    return over_range(c, land * 0.6, mist, d, elevation, az, 4, -0.05, 0.05, 0.03, day);
+    // the nearest, a dark wooded foreground, and the valley floor below it
+    c = over_range(c, land * 0.6, mist, d, elevation, az, 4, -0.05, 0.05, 0.03, day);
+    return valley_floor(c, land * 0.6, mist, d, elevation, az, day, -0.06, false);
   }
   if (kind == CITY) {
     c = over_ridge(c, land, air, elevation, az, 0, 0.004, 0.012, 0.55);
-    c = over_city(c, land, air, elevation, az, 1, 0.22, day);
+    c = over_city(c, land, air, elevation, az, 1, 0.4, day);
+    c = over_oldtown(c, land, air, elevation, az, day);
     return city_ground(c, land, air, d, elevation, day);
   }
-  c = over_ridge(c, land, air, elevation, az, 0, 0.03, 0.05, 0.55);
-  c = over_ridge(c, land, air, elevation, az, 1, 0.014, 0.06, 0.35);
-  return over_ridge(c, land, air, elevation, az, 2, 0.0, 0.045, 0.16);
+  // Rolling farmland: ridge behind ridge, the haze paling the far ones.
+  let mist = mix(air, mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.7), 0.4) * 0.9;
+  c = over_hills(c, land, mist, elevation, az, 0, 0.012, 0.045, 0.6, 220.0, day);
+  c = over_hills(c, land, mist, elevation, az, 1, 0.002, 0.055, 0.42, 90.0, day);
+  c = over_hills(c, land, mist, elevation, az, 2, -0.015, 0.06, 0.24, 45.0, day);
+  c = over_hills(c, land, mist, elevation, az, 3, -0.04, 0.065, 0.1, 25.0, day);
+  return valley_floor(c, land, mist, d, elevation, az, day, -0.06, true);
 }
 
 // The horizons (look.ahead.w).
@@ -211,8 +217,11 @@ fn pnoise(p: vec2f, period: f32) -> f32 {
   let i = floor(p);
   let f = fract(p);
   let u = f * f * (3.0 - 2.0 * f);
-  let x0 = i.x - period * floor(i.x / period);
-  let x1 = x0 + 1.0 - period * step(period - 0.5, x0);
+  // On open ground (NO_WRAP) leave x as it is: wrapped, negative x would turn
+  // into numbers near a million, too big for the hash to stay accurate.
+  let wraps = period < NO_WRAP;
+  let x0 = select(i.x, i.x - period * floor(i.x / period), wraps);
+  let x1 = select(x0 + 1.0, x0 + 1.0 - period * step(period - 0.5, x0), wraps);
   return mix(
     mix(hash2(vec2f(x0, i.y)), hash2(vec2f(x1, i.y)), u.x),
     mix(hash2(vec2f(x0, i.y + 1.0)), hash2(vec2f(x1, i.y + 1.0)), u.x),
@@ -244,11 +253,25 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   var top = base + rise * crest;
   let forested = n >= 3;
   if (forested) {
-    // Conifers along the crest: narrow triangles of varied height.
-    let w = select(0.0035, 0.007, n == 4);
-    let tree = floor(az / w);
-    let across = fract(az / w);
-    top += w * (1.2 + 1.6 * hash1(tree + k * 91.0)) * max(1.0 - abs(2.0 * across - 1.0) * 1.15, 0.0);
+    // Conifers along the crest, standing out of the forest's mass: spaced,
+    // sized and leaning a little at random, some overlapping, some missing,
+    // taller in some stretches than others.
+    let trees = select(1796.0, 898.0, n == 4); // a whole number round the horizon
+    let w = 6.2831853 / trees;
+    let at = (az + 3.14159265) / w; // counted from behind, so the row closes up
+    let way = vec2f(sin(az), cos(az));
+    let stretch = 0.55 + 0.9 * pnoise(way * 9.0 + vec2f(k * 13.0, 0.0), NO_WRAP);
+    var crown = w * 0.5 * (0.8 + 0.4 * pnoise(way * 60.0 + vec2f(0.0, k * 5.0), NO_WRAP)); // the mass
+    for (var o = -1; o <= 1; o++) {
+      let t = floor(at) + f32(o);
+      let id = t - trees * floor(t / trees) + k * 3001.0;
+      let centre = t + 0.5 + (hash1(id) - 0.5) * 0.9;
+      let half = 0.4 + 0.45 * hash1(id + 0.37);
+      let tall = (0.9 + 2.0 * pow(hash1(id + 0.71), 1.5)) * stretch * step(0.15, hash1(id + 0.53));
+      let x = abs(at - centre) / half;
+      crown = max(crown, w * tall * (1.0 - x));
+    }
+    top += crown;
   }
   let cover = smoothstep(top + RIDGE_EDGE, top - RIDGE_EDGE, elevation);
   if (cover <= 0.0) {
@@ -308,31 +331,322 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   return mix(c, mix(land_here, mist, thick), cover);
 }
 
-// A city: towers of whole-number widths round its stretch of the horizon,
-// their windows lighting up as the day fades.
-const CITY_SPAN = 1.4; // radians of horizon it covers, centred on the camera's first view
-const BLOCKS = 420.0; // building plots round the whole horizon
+// Detail of `size` (eye heights across) fades to its mean as a pixel's
+// footprint on the ground grows past it.
+fn fine(n: f32, size: f32, footprint: f32) -> f32 {
+  return mix(n, 0.5, smoothstep(0.25, 1.0, footprint / size));
+}
+
+const NO_WRAP = 1.0e6; // a period for pnoise on ground that doesn't wrap
+const TREES = vec3f(0.12, 0.22, 0.07); // broadleaf crowns, seen from above
+
+// Where the sun casts a shadow from: the way toward it along the ground, and
+// how far a tree of eye height `tall` throws its shadow.
+fn toward_sun() -> vec2f {
+  return normalize(look.sun.xz + vec2f(1e-4, 0.0));
+}
+fn shadow_reach(tall: f32) -> f32 {
+  return clamp(tall / max(look.sun.y, 0.08), 0.0, 2.5);
+}
+
+// A lone tree at `p` (eye heights on the ground), one in every `density` of
+// a grid of plots: how much its crown covers, and where on it (-1 to 1).
+fn tree_dot(p: vec2f, density: f32) -> vec3f {
+  let g = p * 2.5;
+  let cell = floor(g);
+  let size = 0.13 + 0.1 * hash2(cell + 5.0);
+  let spot = fract(g) - 0.5 - (vec2f(hash2(cell), hash2(cell + 17.0)) - 0.5) * 0.5;
+  let cover = step(hash2(cell + 41.0), density) * smoothstep(size, size * 0.7, length(spot));
+  return vec3f(cover, spot / size);
+}
+
+// A wood's canopy seen from above at `p` (eye heights on the ground): round
+// crowns, each a dome lit on its sunny side, crowding one another, with dark
+// gaps between. x, how bright, about 1 on average; y and z, how much of a
+// crown has turned gold and rust. Far off it evens out to the average.
+fn canopy(p: vec2f, fp: f32) -> vec3f {
+  let spacing = 0.22; // eye heights between crowns
+  let g = p / spacing;
+  let cell = floor(g);
+  // Of the crowns round about, the one standing highest here shows.
+  var top = 0.0;
+  var spot = vec2f(0.0);
+  var id = vec2f(0.0);
+  for (var j = -1; j <= 1; j++) {
+    for (var i = -1; i <= 1; i++) {
+      let c = cell + vec2f(f32(i), f32(j));
+      let centre = c + 0.5 + (vec2f(hash2(c + 3.0), hash2(c + 11.0)) - 0.5) * 0.8;
+      let size = 0.5 + 0.35 * hash2(c + 29.0);
+      let off = (g - centre) / size;
+      let h = size * (0.7 + 0.3 * hash2(c + 37.0)) * sqrt(max(1.0 - dot(off, off), 0.0));
+      if (h > top) {
+        top = h;
+        spot = off;
+        id = c;
+      }
+    }
+  }
+  let r2 = min(dot(spot, spot), 1.0);
+  let inside = smoothstep(0.0, 0.06, top);
+  // Its leafy surface: a dome, lumpy, lit on the sunny side.
+  let lump = vec2f(pnoise(p * 28.0 + id * 7.0, NO_WRAP), pnoise(p * 28.0 + id * 7.0 + vec2f(5.2, 1.3), NO_WRAP)) - 0.5;
+  let up = sqrt(1.0 - r2);
+  let normal = normalize(vec3f(spot.x + lump.x * 0.9, up + 0.2, spot.y + lump.y * 0.9));
+  let lit = max(dot(normal, look.sun.xyz), 0.0);
+  let rim = 1.0 - 0.35 * smoothstep(0.5, 1.0, r2); // darker toward its edge, where it meets the next
+  var shade = mix(0.3, (0.45 + 0.8 * lit) * rim * (0.85 + 0.3 * hash2(id + 41.0)), inside);
+  // Autumn: now and then a crown turning, more of them in some stretches.
+  let season = smoothstep(0.55, 0.8, pnoise(p * 0.25 + vec2f(8.0, 1.0), NO_WRAP));
+  let turning = 0.025 + 0.1 * season;
+  let turned = step(hash2(id + 53.0), turning) * inside;
+  let rust = step(0.65, hash2(id + 67.0));
+  let far = smoothstep(0.15, 0.5, fp / spacing);
+  let distant = 0.85 * (0.85 + 0.3 * fine(pnoise(p * 1.2 + vec2f(2.0, 9.0), NO_WRAP), 0.8, fp));
+  shade = mix(shade, distant, far);
+  return vec3f(shade, mix(turned * (1.0 - rust), turning * 0.65, far), mix(turned * rust, turning * 0.35, far));
+}
+
+// Lone trees: x, a crown's cover; y, its shadow's; z, how sunlit the crown is.
+fn lone_trees(p: vec2f, fp: f32, density: f32) -> vec3f {
+  let sun_way = toward_sun();
+  let t = tree_dot(p, density);
+  let s = tree_dot(p + sun_way * shadow_reach(0.25), density).x * (1.0 - t.x);
+  let lit = clamp(0.55 + 0.45 * dot(t.yz, sun_way), 0.15, 1.0);
+  let far = smoothstep(0.08, 0.3, fp);
+  let mean = density * 0.12;
+  return vec3f(mix(t.x, mean, far), mix(s, mean, far), mix(lit, 0.6, far));
+}
+
+// Crops, picked by chance: mostly green, some ripe, some ploughed, some vines.
+var<private> CROPS: array<vec3f, 7> = array<vec3f, 7>(
+  vec3f(0.30, 0.50, 0.11), // young wheat
+  vec3f(0.25, 0.42, 0.10), // pasture
+  vec3f(0.38, 0.55, 0.15), // fresh grass
+  vec3f(0.62, 0.55, 0.25), // ripe wheat
+  vec3f(0.76, 0.70, 0.14), // rape in flower
+  vec3f(0.40, 0.31, 0.20), // ploughed
+  vec3f(0.36, 0.42, 0.20), // vines
+);
+
+struct Field {
+  cell: vec2f,  // which field
+  local: vec2f, // where in it, eye heights
+  edge: f32,    // how far to a hedged edge, eye heights
+}
+
+// Fields at `p`: rows of fields of varied widths, gently curving, some edges hedged.
+fn field_at(p: vec2f) -> Field {
+  let q = p + (vec2f(pnoise(p * 0.04, NO_WRAP), pnoise(p * 0.04 + vec2f(9.3, 0.0), NO_WRAP)) - 0.5) * 10.0;
+  let tall = 3.0;
+  let row = floor(q.y / tall);
+  let wide = 2.5 + 4.5 * hash1(row * 1.7 + 3.0);
+  let x = q.x + hash1(row) * 20.0;
+  let col = floor(x / wide);
+  let local = vec2f(x - col * wide, q.y - row * tall);
+  let cell = vec2f(col, row);
+  let bottom = select(1.0e3, local.y, hash1(row * 3.1 + 9.0) < 0.75);
+  let top = select(1.0e3, tall - local.y, hash1((row + 1.0) * 3.1 + 9.0) < 0.75);
+  let left = select(1.0e3, local.x, hash2(cell + 23.0) < 0.6);
+  let right = select(1.0e3, wide - local.x, hash2(cell + vec2f(1.0, 23.0)) < 0.6);
+  return Field(cell, local, min(min(bottom, top), min(left, right)));
+}
+
+// How much of `p` is under trees: hedgerows (with gaps) and woods, `woods`
+// 0 to 1 how wooded the country is.
+fn hedges_and_woods(p: vec2f, f: Field, fp: f32, woods: f32) -> f32 {
+  let width = 0.08 + 0.1 * pnoise(p * 3.0, NO_WRAP);
+  let gaps = smoothstep(0.2, 0.3, pnoise(p * 0.9 + vec2f(3.0, 0.0), NO_WRAP));
+  var hedge = smoothstep(width, width * 0.5, f.edge) * gaps;
+  hedge = mix(hedge, 0.07, smoothstep(0.04, 0.25, fp));
+  let stands = pnoise(p * 0.07 + vec2f(1.0, 5.0), NO_WRAP) * 0.6 + pnoise(p * 0.25, NO_WRAP) * 0.3 + pnoise(p * 0.9, NO_WRAP) * 0.1;
+  let wooded = smoothstep(0.64 - woods * 0.3, 0.67 - woods * 0.3, stands);
+  return max(hedge, wooded);
+}
+
+// Farmland at `p`: rgb, its colour; a, how much of the sun reaches it.
+fn farmland(p: vec2f, fp: f32, woods: f32) -> vec4f {
+  let f = field_at(p);
+  let pick = hash2(f.cell + 61.0);
+  let i = select(select(select(select(select(i32(pick / 0.6 * 3.0), 3, pick >= 0.6), 4, pick >= 0.74), 5, pick >= 0.8), 6, pick >= 0.9), 0, false);
+  var crop = CROPS[min(i, 6)] * (0.85 + 0.3 * hash2(f.cell + 7.0));
+  crop *= 0.88 + 0.24 * fine(pnoise(p * 0.7 + vec2f(2.0, 0.0), NO_WRAP), 1.4, fp);
+  // Rows of vines; tractor lines in the rest.
+  let vine = 0.5 + 0.5 * sin(f.local.x * 6.2831853 * 6.0);
+  crop = mix(crop, crop * 0.55, select(0.0, 0.6 * fine(vine, 0.16, fp), i == 6));
+  crop *= 1.0 - 0.08 * fine(0.5 + 0.5 * sin(f.local.y * 6.2831853 * 2.5), 0.4, fp);
+
+  var trees = hedges_and_woods(p, f, fp, woods);
+  let cano = canopy(p, fp);
+  let crowns = clamp(cano.x * 0.6, 0.0, 1.0);
+  let lone = lone_trees(p, fp, 0.04 + 0.06 * woods);
+  // Broadleaf woods, some crowns turning gold and rust.
+  var leaves = mix(TREES, vec3f(0.36, 0.33, 0.09), cano.y * 0.6);
+  leaves = mix(leaves, vec3f(0.34, 0.18, 0.07), cano.z * 0.6);
+  var colour = mix(crop, leaves * cano.x, trees);
+  colour = mix(colour, TREES * 1.6 * (0.6 + 0.8 * lone.z), lone.x);
+
+  // Hedges and woods throw long shadows when the sun is low.
+  let source = p + toward_sun() * shadow_reach(0.35);
+  let shade_trees = hedges_and_woods(source, field_at(source), fp, woods);
+  let in_shadow = max(shade_trees * (1.0 - trees), lone.y);
+  let sun_in = (1.0 - 0.6 * in_shadow) * mix(1.0, 0.75 + 0.25 * crowns, max(trees, lone.x));
+  return vec4f(colour, sun_in);
+}
+
+// The ground in front of the nearest ridge, seen from above: with `farm`,
+// fields, hedges and woods and the odd pond; else alpine meadows, stands of
+// conifers and lakes. `edge`, the elevation it starts below.
+fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, day: f32, edge_at: f32, farm: bool) -> vec3f {
+  let edge = edge_at + 0.012 * sin(3.0 * az + 1.3) + 0.006 * sin(11.0 * az + 0.4);
+  let cover = smoothstep(edge + 0.003, edge - 0.003, elevation);
+  if (cover <= 0.0) {
+    return c;
+  }
+  let below = max(-d.y, 0.001);
+  let p = d.xz / below; // where on the ground, in eye heights
+  let dist = length(p);
+  let fp = PIXEL_ANGLE * (1.0 + dist * dist); // a pixel's footprint there
+
+  // Toward the hills the trees close in; water lies out in the open.
+  let foot = smoothstep(edge - 0.035, edge, elevation);
+  let lake_n = pnoise(p * 0.045 + vec2f(3.1, 1.7), NO_WRAP) * 0.7 + pnoise(p * 0.14 + vec2f(7.7, 2.3), NO_WRAP) * 0.3;
+  let lake_level = select(0.33, 0.24, farm) - 0.12 * foot;
+  let soft = max(0.012, fp * 0.04);
+  let lake = smoothstep(lake_level + soft, lake_level - soft, lake_n);
+  let shore = smoothstep(lake_level + 0.05, lake_level, lake_n);
+
+  var ground: vec3f;
+  var sun_in = 1.0;
+  if (farm) {
+    let f = farmland(p, fp, 0.15 + 0.5 * foot);
+    ground = f.rgb;
+    sun_in = f.a;
+  } else {
+    let stands = pnoise(p * 0.33 + vec2f(5.3, 9.1), NO_WRAP) * 0.55 + pnoise(p * 0.9, NO_WRAP) * 0.3 + pnoise(p * 2.6, NO_WRAP) * 0.15;
+    var wooded = smoothstep(0.5, 0.54, stands + foot * 0.45 - shore * 0.15);
+    wooded = mix(wooded, 0.45 + 0.4 * foot, smoothstep(0.3, 1.0, fp / 2.0));
+    // Meadow: grass in sunlit swathes and darker hollows, paler at the shore.
+    let fields = fine(pnoise(p * 0.18 + vec2f(4.4, 8.8), NO_WRAP), 5.0, fp);
+    let swathe = fine(pnoise(p * 0.8 + vec2f(1.9, 0.0), NO_WRAP), 1.2, fp);
+    let tuft = fine(pnoise(p * 6.0, NO_WRAP), 0.17, fp);
+    var meadow = MEADOW * (0.65 + 0.3 * fields + 0.4 * swathe + 0.2 * tuft);
+    meadow = mix(meadow, vec3f(0.46, 0.44, 0.22), smoothstep(0.6, 0.8, fields) * 0.5); // drier, yellower grass
+    meadow = mix(meadow, vec3f(0.42, 0.42, 0.28), shore * 0.5);
+    // Forest: crowns and the gaps between them, in shade.
+    ground = mix(meadow, FOREST * canopy(p, fp).x, wooded);
+    let lone = lone_trees(p, fp, 0.12 * (1.0 - shore) * (1.0 - wooded));
+    ground = mix(ground, FOREST * (1.1 + 1.0 * lone.z), lone.x);
+    sun_in = 1.0 - 0.7 * lone.y;
+  }
+  let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.4;
+  let daylit = ground * (look.light.rgb * 1.1 * max(look.sun.y, 0.0) * sun_in + ambient);
+  var here = mix(land, daylit, day);
+
+  // The water: the sky mirrored, more so at a glancing angle, over dark water;
+  // a faint ripple breaks the reflection up.
+  let ripple = (fine(pnoise(p * vec2f(1.5, 6.0) + look.ray_y.w * vec2f(0.0, 0.4), NO_WRAP), 0.15, fp) - 0.5) * 0.06;
+  let mirrored = open_sky(normalize(vec3f(d.x, below + ripple, d.z)), false);
+  let fresnel = 0.03 + 0.97 * pow(1.0 - below, 6.0);
+  let water = mix(vec3f(0.02, 0.05, 0.06) * (0.3 + 0.7 * day), mirrored, fresnel * 0.9);
+  here = mix(here, water, lake);
+
+  // The air between, thicker far off.
+  let thick = 0.04 * smoothstep(0.0, 20.0, dist);
+  return mix(c, mix(here, mist, thick), cover);
+}
+
+// Rolling hills, ridge behind ridge, `dist` eye heights away: fields over
+// their faces, hedges and woods, trees along the crests (and now and then a
+// tall cypress), the further off the paler and bluer. Silhouettes at dusk.
+fn over_hills(c: vec3f, land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i32, base: f32, rise: f32, haze: f32, dist: f32, day: f32) -> vec3f {
+  let k = f32(n);
+  let ground_top = base + rise * ridge(az, n);
+  // Trees on the crest: in clumps, round, and the odd cypress.
+  // A whole number of trees round the horizon, so the row closes up.
+  let w = 6.2831853 / round(6.2831853 * dist / 0.35); // a tree's width, radians
+  let cell = floor((az + 3.14159265) / w);
+  let x = fract((az + 3.14159265) / w) * 2.0 - 1.0;
+  let way = vec2f(sin(az), cos(az));
+  let clump = smoothstep(0.5, 0.56, pnoise(way * dist * 0.34 + vec2f(k * 7.0, 0.0), NO_WRAP));
+  let r = hash1(cell + k * 53.0);
+  let round_tree = clump * step(0.25, r) * sqrt(max(1.0 - x * x, 0.0)) * w * (0.7 + 0.6 * hash1(cell + 7.0));
+  let cypress = step(0.96, r) * max(1.0 - abs(x) * 1.8, 0.0) * w * (1.7 + 0.5 * hash1(cell + 3.0)); // tall, but not towering
+  let top = ground_top + max(round_tree, cypress);
+  let cover = smoothstep(top + RIDGE_EDGE, top - RIDGE_EDGE, elevation);
+  if (cover <= 0.0) {
+    return c;
+  }
+  let depth_in = ground_top - elevation;
+  // Its face laid out as if on the ground, `dist` away and nearer further
+  // down, so the fields run on unbroken all the way round.
+  let p = way * dist * (1.0 - 5.0 * depth_in) + vec2f(0.0, k * 37.0);
+  let fp = PIXEL_ANGLE * dist * 3.0;
+
+  // The lie of the land: the crest's slope, and swells across the face.
+  let e = 0.01;
+  let steep = (ridge(az + e, n) - ridge(az - e, n)) / (2.0 * e) * rise;
+  let near_top = 1.0 - smoothstep(0.0, rise * 0.8, depth_in);
+  let swell = p * 0.05;
+  let u0 = pnoise(swell, NO_WRAP);
+  let ux = pnoise(swell + vec2f(0.3, 0.0), NO_WRAP) - u0;
+  let uy = pnoise(swell + vec2f(0.0, 0.3), NO_WRAP) - u0;
+  let toward = vec3f(sin(az), 0.0, cos(az));
+  let aside = vec3f(cos(az), 0.0, -sin(az));
+  let normal = normalize(-toward * (0.8 + uy * 4.0) - aside * (steep * 8.0 * near_top + ux * 4.0) + vec3f(0.0, 1.0, 0.0));
+  let sunlit = max(dot(normal, look.sun.xyz), 0.0);
+
+  let woods = 0.1 + 0.6 * near_top * hash1(k * 3.0 + 1.0);
+  var f = farmland(p, fp, woods);
+  if (depth_in < 0.0) {
+    f = vec4f(TREES, 0.8); // the crest's trees against the sky
+  }
+  let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.4;
+  let daylit = f.rgb * (look.light.rgb * 1.25 * sunlit * f.a + ambient);
+  let depth = 1.0 - 0.25 * k * smoothstep(0.0, 0.4, depth_in);
+  let here = mix(land * depth, daylit, day);
+  return mix(c, mix(here, mist, haze), cover);
+}
+
+// A city, as European cities are: an old town of pitched roofs under church
+// spires, towers and domes all along the skyline, and off to one side a
+// cluster of modern towers, their windows lighting up as the day fades.
+const CITY_FACING = 0.6 + 3.14159265; // the azimuth the camera first looks along
+const CITY_SPAN = 1.4; // radians of horizon the old town's landmarks cover
+const MODERN_AT = CITY_FACING + 0.3; // where the modern towers stand
+const MODERN_SPAN = 0.45;
+const BLOCKS = 420.0; // tower plots round the whole horizon
+
+// How dark it is, for lit windows and street lamps (at night look.sun is the moon).
+fn city_dark() -> f32 {
+  return select(1.0 - smoothstep(-0.05, 0.25, look.sun.y), 1.0, look.ray_x.w > 0.5);
+}
+
+// Angle from `centre` round to `az`, either way.
+fn off_from(az: f32, centre: f32) -> f32 {
+  return abs(atan2(sin(az - centre), cos(az - centre)));
+}
+
+// The modern towers: glass, concrete and brick, one side of each in the sun.
 fn over_city(c: vec3f, land: vec3f, air: vec3f, elevation: f32, az: f32, n: i32, haze: f32, day: f32) -> vec3f {
-  // Centred on yaw 0.6 as first seen (looking from the camera toward the flock).
-  let from_centre = abs(atan2(sin(az - CITY_FACING), cos(az - CITY_FACING)));
-  let edge = smoothstep(CITY_SPAN * 0.5, CITY_SPAN * 0.2, from_centre);
+  let edge = smoothstep(MODERN_SPAN * 0.5, MODERN_SPAN * 0.15, off_from(az, MODERN_AT));
   let plot = floor(az / 6.2831853 * BLOCKS);
   let r = hash1(plot + f32(n) * 17.0);
-  let tall = select(1.0, 2.6, r > 0.92) * (0.3 + 0.7 * hash1(plot * 1.31));
-  let top = 0.004 + 0.07 * tall * edge * (0.6 + 0.4 * hash1(floor(plot / 9.0)));
+  let tall = select(1.0, 2.2, r > 0.85) * (0.3 + 0.7 * hash1(plot * 1.31));
+  let top = 0.004 + 0.0375 * tall * edge * step(0.25, hash1(plot * 0.71)) * (0.6 + 0.4 * hash1(floor(plot / 9.0)));
   let cover = smoothstep(top + RIDGE_EDGE * 0.5, top - RIDGE_EDGE * 0.5, elevation) * step(0.0004, top - 0.004);
+  if (cover <= 0.0) {
+    return c;
+  }
   // Windows: a grid on each tower, some lit, more of them as it grows dark.
   let across = fract(az / 6.2831853 * BLOCKS) * 4.0;
   let up = elevation / 0.0022;
   let pane = step(0.35, fract(across)) * step(0.4, fract(up)) * step(0.004, elevation);
-  // At night look.sun is the moon, so go by the moon flag then.
-  let dark = select(1.0 - smoothstep(-0.05, 0.25, look.sun.y), 1.0, look.ray_x.w > 0.5);
+  let dark = city_dark();
   let lit = step(1.0 - 0.45 * dark, hash1(floor(across) + 7.0 * floor(up) + plot * 3.7));
   let glow = vec3f(1.0, 0.8, 0.5) * pane * lit * dark * 0.9;
-  // By day: concrete, brick or glass, one side of each tower in the sun.
   let tone = hash1(plot * 2.17 + 5.0);
-  var wall = select(vec3f(0.6, 0.57, 0.52), vec3f(0.58, 0.42, 0.33), tone > 0.65);
-  let glass = tone < 0.3;
+  var wall = select(vec3f(0.6, 0.57, 0.52), vec3f(0.58, 0.42, 0.33), tone > 0.75);
+  let glass = tone < 0.45;
   wall = select(wall, air * 0.85 + vec3f(0.03, 0.05, 0.07), glass);
   let toward = vec3f(sin(az), 0.0, cos(az));
   let aside = vec3f(cos(az), 0.0, -sin(az));
@@ -344,44 +658,362 @@ fn over_city(c: vec3f, land: vec3f, air: vec3f, elevation: f32, az: f32, n: i32,
   let face = mix(land * 0.8, daylit, day) + glow;
   return mix(c, mix(face, air, haze * (1.0 - 0.6 * pane * lit * dark)), cover);
 }
-const CITY_FACING = 0.6 + 3.14159265;
 
-// The town below the skyline, seen from above: blocks of roofs and the odd
-// park between streets, blurring into an even tone far off; by night, the
-// streets lit.
-const STREETS = 9.0; // blocks per eye height
-fn city_ground(c: vec3f, land: vec3f, air: vec3f, d: vec3f, elevation: f32, day: f32) -> vec3f {
-  let cover = smoothstep(RIDGE_EDGE * 0.5, -RIDGE_EDGE * 0.5, elevation);
+// The old town's skyline: houses of four or five storeys, gables and long
+// roofs, pastel fronts and tiled or slate roofs, with churches above them:
+// towers with spires, domes, twin towers. Floodlit at night.
+const HOUSES = 520.0; // houses round the whole horizon
+const OLDTOWN_SCALE = 1.25; // how much nearer the old town is than its plan was drawn
+const LANDMARKS = 30.0; // places for a church round the whole horizon
+var<private> FRONTS: array<vec3f, 5> = array<vec3f, 5>(
+  vec3f(0.86, 0.79, 0.62), // cream
+  vec3f(0.82, 0.63, 0.38), // ochre
+  vec3f(0.82, 0.62, 0.56), // pink
+  vec3f(0.87, 0.86, 0.82), // white
+  vec3f(0.62, 0.66, 0.68), // grey
+);
+fn over_oldtown(c: vec3f, land: vec3f, air: vec3f, seen: f32, az: f32, day: f32) -> vec3f {
+  let elevation = seen / OLDTOWN_SCALE;
+  let off = off_from(az, CITY_FACING);
+  let town = smoothstep(CITY_SPAN * 0.75, CITY_SPAN * 0.35, off); // fading into suburbs
+  let g = az / 6.2831853 * HOUSES;
+  let plot = floor(g);
+  let x = fract(g);
+  let w = 6.2831853 / HOUSES / OLDTOWN_SCALE; // a house's width, in heights as drawn
+  let eaves = (0.009 + 0.006 * hash1(plot * 1.7)) * mix(0.35, 1.0, town);
+  let gable = hash1(plot * 3.3) > 0.6;
+  let roof_rise = w * (0.5 + 0.4 * hash1(plot * 5.1));
+  let roof = select(roof_rise * 0.75, roof_rise * (1.0 - abs(2.0 * x - 1.0)), gable);
+  let chimney = step(0.7, hash1(plot * 9.1)) * step(abs(x - 0.3), 0.06) * w * 0.4;
+  var top = eaves + max(roof, roof_rise * 0.5 + chimney);
+
+  // A church, now and then: a tower with a spire, a dome on a drum, or twin towers.
+  let lg = az / 6.2831853 * LANDMARKS;
+  let lc = floor(lg);
+  let lx = fract(lg) * 2.0 - 1.0;
+  let lw = 6.2831853 / LANDMARKS * 0.5 / OLDTOWN_SCALE; // radians from a landmark's middle to its plot's edge
+  let church = step(hash1(lc * 7.7 + 1.0), 0.3 + 0.5 * smoothstep(CITY_SPAN * 0.5, CITY_SPAN * 0.2, off));
+  let kind = hash1(lc * 2.9);
+  let offset = (hash1(lc * 4.3) - 0.5) * 0.6;
+  let cx = lx - offset;
+  let body = 0.018 + 0.01 * hash1(lc * 6.1);
+  var mark = 0.0;
+  if (kind < 0.5) {
+    // tower and spire
+    let tw = 0.07;
+    let th = body + 0.008;
+    mark = select(0.0, th + 0.04 * max(1.0 - abs(cx) / tw, 0.0) + 0.004 * step(abs(cx), 0.012), abs(cx) < tw);
+  } else if (kind < 0.8) {
+    // nave and dome
+    let dr = 0.3;
+    let drum = body + 0.008;
+    let dome = sqrt(max(1.0 - (cx / dr) * (cx / dr), 0.0)) * dr * lw;
+    mark = select(0.0, drum + dome, abs(cx) < dr);
+    mark = max(mark, select(0.0, drum + dr * lw + 0.006 * (1.0 - abs(cx) / 0.025), abs(cx) < 0.025)); // lantern
+    mark = max(mark, select(0.0, body, abs(cx) < 0.45));
+  } else {
+    // twin towers with spires
+    let tx = abs(abs(cx) - 0.16);
+    mark = select(0.0, body + 0.016 + 0.028 * max(1.0 - tx / 0.07, 0.0), tx < 0.07);
+    mark = max(mark, select(0.0, body + 0.004, abs(cx) < 0.16));
+  }
+  mark *= church;
+  let is_mark = mark > top;
+  top = max(top, mark);
+  let cover = smoothstep(top + RIDGE_EDGE * 0.2, top - RIDGE_EDGE * 0.2, elevation);
   if (cover <= 0.0) {
     return c;
   }
-  let down = max(-d.y, 0.0005);
-  let at = d.xz / down * STREETS;
-  let cell = floor(at);
-  let f = fract(at);
-  let footprint = PIXEL_ANGLE * (1.0 + dot(d.xz, d.xz) / (down * down)) * STREETS;
-  let blur = smoothstep(0.15, 0.6, footprint);
-  let street = 1.0 - step(0.1, f.x) * step(0.1, f.y);
-  // Each block a few buildings, in a district of its own character.
-  let lot = floor(f * vec2f(2.0 + floor(hash1(cell.x * 5.7 + cell.y) * 3.0), 3.0));
-  let h = hash1(cell.x * 13.1 + cell.y * 71.7 + lot.x * 3.1 + lot.y * 8.9);
-  let district = hash1(floor(cell.x / 5.0) * 17.3 + floor(cell.y / 5.0) * 4.1);
-  var roof = select(vec3f(0.46, 0.45, 0.43), vec3f(0.33, 0.33, 0.34), h > 0.5);
-  roof = select(roof, vec3f(0.55, 0.36, 0.28), h > 0.8);
-  roof = select(roof, vec3f(0.24, 0.34, 0.18), hash1(cell.x * 2.9 + cell.y * 41.3) < 0.08);
-  roof *= 0.85 + 0.3 * hash1(cell.x * 3.3 - cell.y * 9.1);
-  let near = mix(roof, vec3f(0.3, 0.3, 0.3), street);
-  let average = vec3f(0.39, 0.38, 0.35) * (0.85 + 0.3 * district);
-  let ground = mix(near * (0.85 + 0.3 * district), average, blur) * (0.6 + 0.5 * max(look.sun.y, 0.0)) * mix(vec3f(1.0), look.light.rgb, 0.4);
+
+  let toward = vec3f(sin(az), 0.0, cos(az));
+  let front_lit = max(dot(-toward, look.sun.xyz), 0.0);
+  let roof_lit = max(dot(normalize(-toward * 0.7 + vec3f(0.0, 1.0, 0.0)), look.sun.xyz), 0.0);
+  let light = mix(vec3f(1.0), look.light.rgb, 0.5);
+  let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.45;
+  var colour: vec3f;
+  let dark = city_dark();
+  var glow = vec3f(0.0);
+  if (is_mark) {
+    // stone below, verdigris or slate above where it narrows
+    let stone = vec3f(0.74, 0.7, 0.62) * (0.9 + 0.2 * hash1(lc));
+    let copper = select(vec3f(0.3, 0.32, 0.35), vec3f(0.4, 0.6, 0.52), hash1(lc * 3.7) > 0.4);
+    let high = elevation > body + 0.008 + select(0.0, -0.004, kind >= 0.5 && kind < 0.8);
+    let courses = 1.0 - 0.18 * step(0.9, fract(elevation / 0.006)) - 0.3 * step(0.6, fract(cx * 12.0)) * step(0.5, fract(elevation / 0.012));
+    colour = select(stone * courses * (front_lit * 1.1 + ambient * 1.4), copper * (roof_lit * 1.1 + ambient * 1.4), high) * light;
+    glow = vec3f(1.0, 0.75, 0.45) * 0.35 * dark; // floodlit
+  } else if (elevation > eaves) {
+    let tile = select(vec3f(0.62, 0.31, 0.2), vec3f(0.33, 0.34, 0.37), hash1(plot * 8.3) > 0.7);
+    colour = tile * (0.85 + 0.3 * hash1(plot * 2.2)) * (roof_lit * 1.1 + ambient * 1.4) * light;
+  } else {
+    var front = FRONTS[min(i32(hash1(plot * 4.7) * 5.0), 4)];
+    // windows in rows, a storey apart
+    let storey = elevation / 0.0024;
+    let pane = step(0.35, fract(x * 5.0)) * step(0.35, fract(storey));
+    front = mix(front, vec3f(0.12, 0.13, 0.15), pane * 0.8);
+    colour = front * (front_lit * 1.0 + ambient * 1.4) * light;
+    let lit = step(1.0 - 0.4 * dark, hash1(floor(x * 5.0) + 7.0 * floor(storey) + plot * 3.7));
+    glow = vec3f(1.0, 0.78, 0.45) * pane * lit * dark * 0.7;
+  }
+  let face = mix(land * 0.85, colour, day) + glow;
+  let low = smoothstep(0.004, -0.02, seen); // lower down, more streets and air between
+  return mix(c, mix(face * (1.0 - 0.25 * low), air, (0.22 + 0.25 * low) * (1.0 - min(length(glow), 1.0) * 0.5)), cover);
+}
+
+// The city below the skyline, seen from above. The old town: houses round
+// courtyards under tiled roofs, crooked streets, squares with a church in the
+// middle; newer districts: slabs and towers standing in plazas. A river winds
+// through with bridges across, there are parks and avenues of trees, and the
+// buildings throw their shadows into the streets. Far off it all blurs into
+// an even tone; by night the streets are lit.
+const BLOCK = 0.45; // a city block, eye heights across
+const STREET = 0.035; // half a street's width
+const U_STREET = 0;
+const U_HOUSE = 1;
+const U_YARD = 2;
+const U_PARK = 3;
+const U_SQUARE = 4;
+const U_TREE = 5;
+
+struct Urban {
+  kind: i32,
+  id: vec2f,     // which block, and which house in it
+  pitch: vec2f,  // the way its roof slopes down, along the ground; 0 if flat
+  face: vec2f,   // the way its nearest wall faces
+  tall: f32,     // eye heights
+  modern: f32,   // 1 in the newer districts
+}
+
+// How far from the river's middle, in eye heights; it is 0.6 eye heights wide.
+fn river_at(p: vec2f) -> f32 {
+  let y = -6.0 + 3.0 * sin(p.x * 0.07 + 1.0) + 1.5 * sin(p.x * 0.19 + 2.0);
+  return abs(p.y - y) / sqrt(1.0 + pow(0.21 * cos(p.x * 0.07 + 1.0) + 0.285 * cos(p.x * 0.19 + 2.0), 2.0));
+}
+const RIVER = 0.3;
+// The heights a ray is tested at, coming down among the buildings.
+var<private> CITY_LEVELS: array<f32, 11> = array<f32, 11>(0.26, 0.2, 0.15, 0.11, 0.08, 0.06, 0.045, 0.036, 0.028, 0.015, 0.0);
+
+fn urban_at(p: vec2f) -> Urban {
+  let modern = smoothstep(0.55, 0.65, pnoise(p * 0.05 + vec2f(2.0, 6.0), NO_WRAP));
+  let none = vec2f(0.0);
+  // Embankments along the river, with a row of trees.
+  let r = river_at(p);
+  if (r < RIVER + 0.14) {
+    let row = abs(r - RIVER - 0.09) < 0.035 && fract(p.x * 9.0) < 0.7;
+    return Urban(select(U_STREET, U_TREE, row), none, none, none, 0.0, modern);
+  }
+  // Streets crook in the old town, run straight in the new.
+  let q = p + (vec2f(pnoise(p * 0.35, NO_WRAP), pnoise(p * 0.35 + vec2f(4.0, 0.0), NO_WRAP)) - 0.5) * mix(0.6, 0.08, modern);
+  let g = q / BLOCK;
+  let cell = floor(g);
+  let u = fract(g);
+  let side = vec4f(u.x, 1.0 - u.x, u.y, 1.0 - u.y) * BLOCK;
+  let to_edge = min(min(side.x, side.y), min(side.z, side.w));
+  // Every fourth street an avenue, wider, with trees down both sides.
+  let avenue = cell.x - 4.0 * floor(cell.x / 4.0) == 0.0;
+  let street = STREET + select(0.0, 0.04, avenue && side.x < STREET + 0.04);
+  if (to_edge < street) {
+    let tree = avenue && side.x < street && abs(side.x - STREET - 0.012) < 0.017 && fract(q.y * 16.0) < 0.75;
+    return Urban(select(U_STREET, U_TREE, tree), cell, none, none, 0.0, modern);
+  }
+  let inside = to_edge - street;
+  let h = hash2(cell + 11.0);
+  if (h < 0.07) {
+    return Urban(U_PARK, cell, none, none, 0.0, modern);
+  }
+  if (modern > 0.5) {
+    // A slab or a tower standing in its plaza.
+    let half = vec2f(0.15 + 0.2 * hash2(cell + 3.0), 0.12 + 0.25 * hash2(cell + 4.0));
+    let du = (u - 0.5) / half;
+    if (all(abs(du) < vec2f(1.0))) {
+      let face = select(vec2f(0.0, sign(du.y)), vec2f(sign(du.x), 0.0), abs(du.x) > abs(du.y));
+      return Urban(U_HOUSE, cell, none, face, 0.06 + 0.2 * hash2(cell + 5.0), modern);
+    }
+    return Urban(select(U_SQUARE, U_PARK, hash2(cell + 6.0) < 0.25), cell, none, none, 0.0, modern);
+  }
+  // The way out to the nearest street.
+  var out = vec2f(-1.0, 0.0);
+  var along = u.y;
+  if (side.y == to_edge) { out = vec2f(1.0, 0.0); }
+  if (side.z == to_edge) { out = vec2f(0.0, -1.0); along = u.x; }
+  if (side.w == to_edge) { out = vec2f(0.0, 1.0); along = u.x; }
+  if (h < 0.12) {
+    // A square with its church.
+    let ch = abs(u - 0.5);
+    let du = ch / vec2f(0.12, 0.26);
+    if (du.x < 1.0 && du.y < 1.0) {
+      let face = select(vec2f(0.0, sign(u.y - 0.5)), vec2f(sign(u.x - 0.5), 0.0), du.x > du.y);
+      return Urban(U_HOUSE, cell + vec2f(0.0, 0.5), vec2f(sign(u.x - 0.5), 0.0), face, 0.09, modern);
+    }
+    return Urban(U_SQUARE, cell, none, none, 0.0, modern);
+  }
+  // Houses round a courtyard, roofs pitched from a ridge along the middle.
+  let deep = 0.07 + 0.035 * hash2(cell + 8.0);
+  if (inside < deep) {
+    let house = floor(along * BLOCK / 0.055);
+    let pitch = select(-out, out, inside < deep * 0.5);
+    let id = cell * 13.0 + vec2f(house, out.x + 3.0 * out.y);
+    let face = select(-out, out, inside < deep * 0.5);
+    return Urban(U_HOUSE, id, pitch, face, 0.028 + 0.016 * hash2(id + 0.5), modern);
+  }
+  let yard_tree = pnoise(q * 22.0, NO_WRAP) > 0.62;
+  return Urban(select(U_YARD, U_TREE, yard_tree), cell, none, none, 0.0, modern);
+}
+
+fn city_ground(c: vec3f, land: vec3f, air: vec3f, d: vec3f, elevation: f32, day: f32) -> vec3f {
+  // The old town's skyline stands on the near city's far edge, hiding the blur of what lies between.
+  let cover = smoothstep(-0.025, -0.0375, elevation);
+  if (cover <= 0.0) {
+    return c;
+  }
+  let below = max(-d.y, 0.0005);
+  let p = d.xz / below;
+  let dist = length(p);
+  let fp = PIXEL_ANGLE * (1.0 + dist * dist);
+  let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.45;
+  let light = look.light.rgb * 1.15;
+  let sun = look.sun.xyz;
+
+  // Looking down between the buildings: step down the ray from rooftop
+  // height; the first building it is inside hides the rest, and it went in
+  // through the roof if the roof lies below the step before, else a wall.
+  var here = urban_at(p);
+  var at = p;
+  var wall = false;
+  var wall_z = 0.0;
+  if (fp < 0.12) {
+    var prev = 0.4;
+    for (var i = 0; i < 11; i++) {
+      let z = CITY_LEVELS[i];
+      let u = urban_at(p * (1.0 - z));
+      if (u.kind == U_HOUSE && u.tall >= z) {
+        // Narrow it down between the step outside and the step inside.
+        var out_z = prev;
+        var in_z = z;
+        var hit = u;
+        for (var j = 0; j < 5; j++) {
+          let m = 0.5 * (out_z + in_z);
+          let v = urban_at(p * (1.0 - m));
+          if (v.kind == U_HOUSE && v.tall >= m) {
+            in_z = m;
+            hit = v;
+          } else {
+            out_z = m;
+          }
+        }
+        here = hit;
+        wall = hit.tall > out_z + 0.002;
+        wall_z = select(hit.tall, in_z, wall);
+        at = p * (1.0 - wall_z);
+        break;
+      }
+      prev = z;
+    }
+  }
+  let tone = hash2(here.id + 2.0);
+  var albedo: vec3f;
+  var normal = vec3f(0.0, 1.0, 0.0);
+  var mid: vec3f; // the block's colour on average, for further off
+  if (wall) {
+    // A wall: pastel fronts with rows of windows in the old town, glass or
+    // concrete in the new; stone for a church.
+    var face = here.face;
+    if (dot(face, p) > 0.0) {
+      face = -face;
+    }
+    normal = vec3f(face.x, 0.0, face.y);
+    let across = dot(at, vec2f(-face.y, face.x));
+    let storey = wall_z / 0.0075;
+    let pane = step(0.4, fract(across * 90.0)) * step(0.35, fract(storey));
+    if (here.modern > 0.5) {
+      albedo = select(vec3f(0.62, 0.6, 0.56) * (1.0 - 0.5 * step(0.55, fract(storey))), mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.5 + vec3f(0.04), tone < 0.5);
+    } else if (here.tall > 0.08) {
+      albedo = vec3f(0.74, 0.7, 0.62) * (1.0 - 0.6 * pane * step(0.6, fract(storey * 0.25)));
+    } else {
+      albedo = FRONTS[min(i32(hash2(here.id + 9.0) * 5.0), 4)] * (1.0 - 0.75 * pane);
+    }
+  } else if (here.kind == U_HOUSE) {
+    if (here.modern > 0.5) {
+      albedo = select(vec3f(0.6, 0.6, 0.58), vec3f(0.36, 0.37, 0.39), tone > 0.6);
+      let plant = fract(at * 40.0);
+      albedo *= 1.0 - 0.15 * step(0.8, plant.x) * step(0.8, plant.y); // rooftop plant
+    } else if (here.tall > 0.1) {
+      albedo = select(vec3f(0.32, 0.33, 0.36), vec3f(0.4, 0.58, 0.5), tone > 0.5); // church roof
+    } else {
+      albedo = mix(vec3f(0.64, 0.32, 0.2), vec3f(0.52, 0.34, 0.25), tone);
+      albedo = select(albedo, vec3f(0.34, 0.35, 0.38), tone > 0.88);
+      albedo *= 0.88 + 0.24 * hash2(here.id * 1.7);
+    }
+    normal = normalize(vec3f(here.pitch.x * 0.8, 1.0, here.pitch.y * 0.8));
+  } else if (here.kind == U_STREET) {
+    albedo = select(vec3f(0.44, 0.41, 0.37), vec3f(0.3, 0.3, 0.31), here.modern > 0.5);
+  } else if (here.kind == U_SQUARE) {
+    albedo = vec3f(0.62, 0.58, 0.52) * (0.92 + 0.08 * step(0.5, fract((p.x + p.y) * 30.0)));
+  } else if (here.kind == U_PARK) {
+    let crowns = fine(pnoise(p * 9.0, NO_WRAP), 0.11, fp);
+    let path = step(abs(fract(dot(p, vec2f(0.7, 0.7)) * 3.0) - 0.5), 0.03);
+    albedo = mix(vec3f(0.3, 0.46, 0.15), TREES * (0.7 + 0.8 * crowns), smoothstep(0.45, 0.55, crowns));
+    albedo = mix(albedo, vec3f(0.6, 0.56, 0.48), path);
+  } else if (here.kind == U_TREE) {
+    albedo = TREES * 1.4;
+  } else {
+    albedo = vec3f(0.3, 0.31, 0.27); // courtyard
+  }
+  // Shadows: is there a building toward the sun tall enough to hide it?
+  var shadow = 0.0;
+  if (here.kind != U_HOUSE || wall) {
+    // from the foot of a wall, or the ground
+    let way = toward_sun();
+    let base = at + way * shadow_reach(wall_z);
+    let low = urban_at(base + way * shadow_reach(0.025));
+    let high = urban_at(base + way * shadow_reach(0.1));
+    shadow = max(select(0.0, 1.0, low.kind == U_HOUSE && low.tall >= 0.025 + wall_z), select(0.0, 1.0, high.kind == U_HOUSE && high.tall >= 0.1 + wall_z));
+  }
+  let detail = albedo * (light * max(dot(normal, sun), 0.0) * (1.0 - 0.8 * shadow) + ambient);
+  // Further off, the parts of each block blur into its own tone, then into the town's.
+  mid = select(select(vec3f(0.5, 0.33, 0.26), vec3f(0.5, 0.5, 0.49), here.modern > 0.5), vec3f(0.22, 0.34, 0.13), here.kind == U_PARK);
+  mid *= select(0.8 + 0.4 * tone, 0.45, here.kind == U_STREET); // streets in the shade of their houses
+  // far off: old roofs, grey new districts, the green of parks, in patches
+  let patches = pnoise(p * 0.12 + vec2f(9.0, 3.0), NO_WRAP);
+  var tone_far = mix(vec3f(0.42, 0.31, 0.26), vec3f(0.43, 0.43, 0.43), smoothstep(0.45, 0.65, patches + 0.3 * here.modern));
+  tone_far = mix(tone_far, vec3f(0.22, 0.32, 0.14), 0.6 * smoothstep(0.62, 0.72, pnoise(p * 0.2 + vec2f(1.0, 7.0), NO_WRAP)));
+  tone_far *= 0.85 + 0.3 * fine(pnoise(p * 2.0, NO_WRAP), 0.5, fp);
+  let flat = light * max(sun.y, 0.0) * 0.8 + ambient;
+  var ground = mix(detail, mid * flat, smoothstep(0.06, 0.12, fp));
+  ground = mix(ground, tone_far * flat, smoothstep(0.1, 0.25, fp));
   var colour = mix(land * 0.8, ground, day);
-  // Street lights, more of them as it gets dark.
-  let dark = select(1.0 - smoothstep(-0.05, 0.25, look.sun.y), 1.0, look.ray_x.w > 0.5);
-  let lamps = mix(street * step(0.6, hash1(floor(at.x * 3.0) * 7.1 + floor(at.y * 3.0) * 3.9)), 0.12, blur);
-  colour += vec3f(1.0, 0.7, 0.4) * lamps * dark * 0.6;
+
+  // The river: the sky mirrored, over dark water, with bridges across.
+  let r = river_at(p);
+  let bridge = step(abs(fract(p.x / 4.0) - 0.5) * 4.0, 0.06);
+  let soft = max(0.01, fp);
+  var water = smoothstep(RIVER + soft, RIVER - soft, r) * (1.0 - bridge);
+  let ripple = (fine(pnoise(p * vec2f(1.5, 8.0) + look.ray_y.w * vec2f(0.0, 0.5), NO_WRAP), 0.12, fp) - 0.5) * 0.05;
+  let mirrored = open_sky(normalize(vec3f(d.x, below + ripple, d.z)), false);
+  let fresnel = 0.03 + 0.97 * pow(1.0 - below, 6.0);
+  let river = mix(vec3f(0.1, 0.16, 0.17) * (ambient * 2.0 + light * max(sun.y, 0.0) * 0.3), mirrored, 0.25 + 0.6 * fresnel);
+  colour = mix(colour, river, water);
+
+  // Street lamps, more of them as it gets dark, and their light on the water.
+  let dark = city_dark();
+  if (wall) {
+    let across = dot(at, vec2f(-here.face.y, here.face.x));
+    let storey = wall_z / 0.0075;
+    let pane = step(0.4, fract(across * 90.0)) * step(0.35, fract(storey));
+    colour += vec3f(1.0, 0.78, 0.45) * pane * step(1.0 - 0.4 * dark, hash2(floor(vec2f(across * 90.0, storey)) + here.id)) * dark * 0.8;
+  }
+  // each lamp a point, with a pool of light round it on the street
+  let lamp_cell = p * 14.0;
+  let to_lamp = length(fract(lamp_cell) - 0.5) / 14.0;
+  let on_street = select(0.0, 1.0, here.kind == U_STREET && !wall) * (1.0 - water);
+  let point = smoothstep(0.004 + fp, 0.0, to_lamp) * step(0.3, hash2(floor(lamp_cell)));
+  let pool = 0.25 * smoothstep(0.03, 0.0, to_lamp);
+  let lamps = mix(on_street * (point * 2.0 + pool + 0.08), 0.18, smoothstep(0.02, 0.1, fp));
+  colour += vec3f(1.0, 0.72, 0.4) * lamps * dark * 0.7;
+  colour += vec3f(1.0, 0.72, 0.4) * water * dark * 0.12 * fine(pnoise(p * vec2f(3.0, 20.0), NO_WRAP), 0.05, fp);
   // Haze toward the horizon.
-  let haze = exp(-down * 18.0) * 0.75;
+  let haze = exp(-below * 30.0) * 0.7;
   return mix(c, mix(colour, air, haze), cover);
-} // the azimuth the camera first looks along
+}
 
 // The sea: waves reflecting the sky and the sun. Each wave's slope tilts the
 // reflection; low sun on them makes the path of light, narrow far off and

@@ -1,6 +1,6 @@
 // The control panel: a slider for each setting, grouped, with its value beside it.
 
-import { LANDSCAPES, type FlockSettings } from './flock';
+import { LANDSCAPES, OFFERED_LANDSCAPES, type FlockSettings } from './flock';
 import { PRESETS, clockHour, formatHour, rgbToHex, skyAt } from './sky';
 
 type Key = keyof FlockSettings;
@@ -89,11 +89,11 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   // Folded away at first, so the flock has the whole screen; Controls (or H) opens it.
   const root = el('aside', { id: 'panel', className: 'closed' });
   const header = el('div', { className: 'panel-header' });
-  const toggle = el('button', { className: 'panel-toggle', title: 'Show or hide the controls (H)' });
+  const toggle = el('button', { className: 'panel-toggle', title: 'Show or hide the controls (C)' });
   toggle.textContent = 'Controls';
   const stats = el('span', { className: 'panel-stats' });
   // About lives up here, so it is there with the controls folded away too.
-  const info = button('i', 'About FlockSim, and the keys (A)', handlers.onAbout);
+  const info = button('i', 'About FlockSim, and the keys (I)', handlers.onAbout);
   info.className = 'panel-about';
   info.setAttribute('aria-label', 'About FlockSim');
   header.append(toggle, stats, info);
@@ -243,9 +243,9 @@ function createLandscapeControl(settings: FlockSettings, handlers: PanelHandlers
   name.textContent = 'Landscape';
   const menu = el('select');
   menu.setAttribute('aria-label', 'Landscape');
-  LANDSCAPES.forEach((text, i) => {
+  OFFERED_LANDSCAPES.forEach((i) => {
     const o = el('option', { value: String(i) });
-    o.textContent = text;
+    o.textContent = LANDSCAPES[i];
     menu.append(o);
   });
   row.append(name, menu);

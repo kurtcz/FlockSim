@@ -88,7 +88,7 @@ export const defaultSettings: FlockSettings = {
   predators: 1,
   fearRadius: FEAR_RADIUS,
   cameraSpin: 3,
-  landscape: 0,
+  landscape: 4, // None, for now
   birdColour: -1,
   followClock: 1,
   hour: 19,
@@ -113,6 +113,15 @@ export const MODE_KEYS = (Object.keys(defaultSettings) as (keyof FlockSettings)[
 
 // What lies round the 3D horizon, in the order sky_toward() numbers them.
 export const LANDSCAPES = ['Hills', 'Sea', 'Mountains', 'City', 'None'];
+// The landscapes on offer: the city is still being worked on, so only dev builds show it.
+// The order the menu and the L key offer them in: None, then from sea level up.
+// (The indices stay as they are: they are saved in settings and the shader's.)
+const LANDSCAPE_ORDER = ['None', 'Sea', 'Hills', 'Mountains', 'City'];
+export const OFFERED_LANDSCAPES = LANDSCAPE_ORDER.map((name) => LANDSCAPES.indexOf(name)).filter((i) => import.meta.env.DEV || LANDSCAPES[i] !== 'City');
+// A landscape on offer: the one asked for, else the first.
+export function offeredLandscape(i: number): number {
+  return OFFERED_LANDSCAPES.includes(i) ? i : OFFERED_LANDSCAPES[0];
+}
 
 export function defaultsFor(mode: number): FlockSettings {
   return mode === MODE_3D ? { ...defaultSettings, ...defaults3d, mode } : { ...defaultSettings, mode };

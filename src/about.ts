@@ -83,10 +83,10 @@ const HTML = `
   <dl class="about-keys">
     <dt><kbd>Space</kbd></dt><dd>Pause or resume</dd>
     <dt><kbd>R</kbd></dt><dd>Scatter the birds and start again</dd>
-    <dt><kbd>H</kbd></dt><dd>Hide or show the controls</dd>
+    <dt><kbd>C</kbd></dt><dd>Show or hide the controls</dd>
     <dt><kbd>M</kbd></dt><dd>Switch between 2D and 3D</dd>
     <dt><kbd>L</kbd></dt><dd>Change the landscape round the horizon (3D)</dd>
-    <dt><kbd>A</kbd></dt><dd>This page</dd>
+    <dt><kbd>I</kbd></dt><dd>This page</dd>
   </dl>
 
   <h3>Under the hood</h3>
