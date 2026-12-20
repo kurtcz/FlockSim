@@ -17,8 +17,9 @@ interface Control {
 }
 
 // The panel's pages, one tab each, so no page needs scrolling: the flock and
-// its rules; how the birds fly (speed, the edges, hawks); and what is seen.
-const TABS = ['Flock', 'Flight', 'Scene'] as const;
+// its rules; how the birds fly (speed, the edges, hawks); what is seen; and
+// what is heard.
+const TABS = ['Flock', 'Flight', 'Scene', 'Sound'] as const;
 type Tab = (typeof TABS)[number];
 
 // Rows that are not sliders, placed by name in their group.
@@ -83,6 +84,14 @@ const GROUPS: { tab: Tab; title: string; only3d?: boolean; first?: Extra[]; cont
     title: 'Birds',
     first: ['colour'],
     controls: [{ key: 'birdSize', label: 'Bird size', hint: 'Length of each bird', min: 0.003, max: 0.04, digits: 3 }],
+  },
+  {
+    tab: 'Sound',
+    title: 'Volume',
+    controls: [
+      { key: 'birdVolume', label: 'Bird calls', hint: 'How loud the birds are; turn the sound on with the speaker above, or M', min: 0, max: 100, digits: 0 },
+      { key: 'windVolume', label: 'Wind', hint: 'How loud the gusts of wind are', min: 0, max: 100, digits: 0 },
+    ],
   },
 ];
 
@@ -344,7 +353,7 @@ function createLandscapeControl(settings: FlockSettings, handlers: PanelHandlers
 
 // How cloudy the 3D sky is.
 function createCloudsControl(settings: FlockSettings, handlers: PanelHandlers) {
-  const row = el('label', { title: 'A clear sky, a few clouds, or overcast (K)' });
+  const row = el('label', { title: 'A clear sky, a few clouds, or overcast (W)' });
   row.classList.add('wide');
   const name = el('span');
   name.textContent = 'Clouds';
@@ -435,7 +444,7 @@ function createSkyControls(settings: FlockSettings, handlers: PanelHandlers) {
   const CUSTOM = 'custom';
   const HOUR_STEPS = 24 * 4; // quarter hours
 
-  const menuRow = el('label', { title: 'Follow your local time, or pick a time of day (S)' });
+  const menuRow = el('label', { title: 'Follow your local time, or pick a time of day (T)' });
   const menuName = el('span');
   menuName.textContent = 'Sky';
   const menu = el('select');

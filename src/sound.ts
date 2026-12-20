@@ -10,7 +10,16 @@
 // a gale. An early version is in the git history (644cdd4).
 
 import type { Hearing } from './flock';
-import { tuning as T } from './tuning';
+
+// The two volumes are settings, 0 to 100 (see setVolumes); at 100 they are
+// these gains.
+const BIRDS_FULL = 0.6;
+const WIND_FULL = 0.04;
+// The wind's gusts, tuned by ear.
+const GUST_EVERY = 3; // seconds between gusts, on average
+const GUST_LENGTH = 10; // seconds a gust lasts, about
+const WIND_CALM = 0.12; // the air between gusts, as a share of a gust
+const WIND_TONE = 350; // Hz, the wind's low-pass at rest
 
 const MASTER = 0.9;
 const STORAGE_KEY = 'flocksim.sound';
@@ -38,6 +47,7 @@ export class FlockSound {
   private ctx: AudioContext | null = null;
   private nodes: ReturnType<typeof buildGraph> | null = null;
   private wanted = false;
+  private startedAt = -Infinity; // when the first click or key started sound left on
   private nextGust = 0; // audio time of the next gust
   private blowing = false; // whether the air between gusts is up
   private bird = DEFAULT_BIRD;
@@ -46,6 +56,8 @@ export class FlockSound {
   private nextTakeOff = 0; // audio time of the next take-off, unless the flock takes fright first
   private lastTakeOff = -Infinity;
   private frightened = false;
+  private birdVolume = 0; // gains, from the volume settings
+  private windVolume = 0;
   private readonly recordings = new Map<string, Promise<AudioBuffer | null>>();
 
   constructor() {
@@ -58,7 +70,10 @@ export class FlockSound {
     // it starts with the first one.
     if (this.wanted) {
       const start = () => {
-        if (this.wanted) this.start();
+        if (this.wanted) {
+          this.start();
+          this.startedAt = performance.now();
+        }
         removeEventListener('pointerdown', start, true);
         removeEventListener('keydown', start, true);
       };
@@ -81,13 +96,36 @@ export class FlockSound {
     if (this.ctx) void this.playBird();
   }
 
+  // The volume settings, 0 to 100 each.
+  setVolumes(birds: number, wind: number): void {
+    this.birdVolume = BIRDS_FULL * Math.max(0, birds) / 100;
+    this.windVolume = WIND_FULL * Math.max(0, wind) / 100;
+    if (this.ctx && this.nodes) this.nodes.windVolume.gain.setTargetAtTime(this.windVolume, this.ctx.currentTime, 0.1);
+  }
+
   get on(): boolean {
     return this.wanted;
   }
 
+  // Whether it is heard: on, and let play by the browser, which holds sound
+  // back until the page's first click or key press.
+  get playing(): boolean {
+    return this.wanted && this.ctx?.state === 'running';
+  }
+
+  // Whether the click or key being handled just now is the one that started
+  // sound left on, so a press of the speaker or M then leaves it on.
+  get justStarted(): boolean {
+    return performance.now() - this.startedAt < 600;
+  }
+
+  // Called when `playing` may have changed.
+  onPlaying: (() => void) | null = null;
+
   // Call from a click or a key press, so the browser lets it play.
   setOn(on: boolean): void {
     this.wanted = on;
+    this.onPlaying?.();
     try {
       localStorage.setItem(STORAGE_KEY, on ? '1' : '0');
     } catch {
@@ -106,7 +144,9 @@ export class FlockSound {
   private start(): void {
     if (!this.ctx) {
       this.ctx = new AudioContext();
+      this.ctx.addEventListener('statechange', () => this.onPlaying?.());
       this.nodes = buildGraph(this.ctx);
+      this.nodes.windVolume.gain.value = this.windVolume;
       void this.playBird();
     }
     void this.ctx.resume();
@@ -130,7 +170,7 @@ export class FlockSound {
 
     // The birds: a far flock a quiet, dull murmur, a near one louder and clearer.
     const level = 1 - Math.exp(-h.near / NEAR_REF);
-    n.birds.gain.setTargetAtTime(T.birdVolume * (0.25 + 0.75 * level), t, 0.5);
+    n.birds.gain.setTargetAtTime(this.birdVolume * (0.25 + 0.75 * level), t, 0.5);
     n.birdTone.frequency.setTargetAtTime(1500 + 14000 * level * level, t, 0.5);
     n.birdPan.pan.setTargetAtTime(h.pan * 0.6, t, 0.5);
     this.takeOffs(h, t);
@@ -138,22 +178,22 @@ export class FlockSound {
     if (!this.blowing) {
       this.blowing = true;
       n.wind.gain.cancelScheduledValues(t);
-      n.wind.gain.setTargetAtTime(T.windVolume * T.windCalm, t, 1.5);
-      if (this.nextGust < t) this.nextGust = t + 2 + Math.random() * T.gustEvery;
+      n.wind.gain.setTargetAtTime(WIND_CALM, t, 1.5);
+      if (this.nextGust < t) this.nextGust = t + 2 + Math.random() * GUST_EVERY;
     }
     if (t < this.nextGust) return;
 
     // A gust: it rises over a second or so, holds a moment, then falls away
     // more slowly; stronger gusts are brighter, and each leans to one side.
     const strength = 0.4 + 0.6 * Math.random();
-    const rise = T.gustLength * (0.25 + 0.2 * Math.random());
-    const hold = T.gustLength * 0.15 * Math.random();
-    const fall = T.gustLength * (0.4 + 0.3 * Math.random());
-    const calm = T.windVolume * T.windCalm;
-    const peak = Math.max(calm, T.windVolume * strength);
+    const rise = GUST_LENGTH * (0.25 + 0.2 * Math.random());
+    const hold = GUST_LENGTH * 0.15 * Math.random();
+    const fall = GUST_LENGTH * (0.4 + 0.3 * Math.random());
+    const calm = WIND_CALM;
+    const peak = Math.max(calm, strength);
     const ramps: [AudioParam, number, number][] = [
       [n.wind.gain, calm, peak],
-      [n.tone.frequency, T.windTone, T.windTone * (1.6 + 1.4 * strength)],
+      [n.tone.frequency, WIND_TONE, WIND_TONE * (1.6 + 1.4 * strength)],
     ];
     for (const [param, from, to] of ramps) {
       param.cancelScheduledValues(t);
@@ -162,8 +202,8 @@ export class FlockSound {
     }
     n.pan.pan.setTargetAtTime((Math.random() - 0.5) * 0.8, t, rise / 2);
     // The next comes once this one has passed, at random: on average about
-    // `gustEvery` seconds later.
-    this.nextGust = t + rise + hold + fall + T.gustEvery * (0.3 - 0.7 * Math.log(1 - Math.random()));
+    // GUST_EVERY seconds later.
+    this.nextGust = t + rise + hold + fall + GUST_EVERY * (0.3 - 0.7 * Math.log(1 - Math.random()));
   }
 
   // A bird that takes off does so when the flock takes fright, and otherwise
@@ -238,10 +278,11 @@ function buildGraph(ctx: AudioContext) {
   // gust: the low hush of moving air, a little brighter as it blows harder.
   const source = new AudioBufferSourceNode(ctx, { buffer: noise, loop: true });
   const rumbleCut = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 60, Q: 0.7 });
-  const tone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: T.windTone, Q: 1.5 });
-  const wind = new GainNode(ctx, { gain: 0 });
+  const tone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: WIND_TONE, Q: 1.5 });
+  const wind = new GainNode(ctx, { gain: 0 }); // the gusts
+  const windVolume = new GainNode(ctx, { gain: 0 }); // the setting
   const pan = new StereoPannerNode(ctx);
-  source.connect(rumbleCut).connect(tone).connect(wind).connect(pan).connect(master);
+  source.connect(rumbleCut).connect(tone).connect(wind).connect(windVolume).connect(pan).connect(master);
   source.start(0, Math.random() * noise.duration);
 
   // The birds, through a low-pass that dulls them when the flock is far.
@@ -250,7 +291,7 @@ function buildGraph(ctx: AudioContext) {
   const birdPan = new StereoPannerNode(ctx);
   birds.connect(birdTone).connect(birdPan).connect(master);
 
-  return { master, tone, wind, pan, birds, birdTone, birdPan };
+  return { master, tone, wind, windVolume, pan, birds, birdTone, birdPan };
 }
 
 // The recording with its last `fade` seconds crossfaded (at equal power) into

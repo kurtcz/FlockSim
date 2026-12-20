@@ -6,7 +6,6 @@ import { BIRD_COLOURS, createPanel, loadSettings, saveSettings } from './panel';
 import { CLOUDS, PRESETS, clockHour, rgbFromNumber, skyAt, underClouds } from './sky';
 import { createAbout } from './about';
 import { FlockSound } from './sound';
-import { createTuner, tuning } from './tuning';
 
 const STORAGE_KEY = 'flocksim.settings';
 // Each mode keeps its own flock settings while the other one is showing.
@@ -32,11 +31,11 @@ async function start(): Promise<void> {
   const toast = document.createElement('div');
   toast.id = 'toast';
   document.body.append(toast);
-  const showToast = (text: string) => {
+  const showToast = (text: string, seconds = 1.5) => {
     toast.textContent = text;
     toast.classList.add('shown');
     clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => toast.classList.remove('shown'), 1500);
+    toastTimer = window.setTimeout(() => toast.classList.remove('shown'), seconds * 1000);
   };
   // Moving the camera by hand stops its spin; the panel shows that.
   const camera = new OrbitCamera(
@@ -55,15 +54,19 @@ async function start(): Promise<void> {
   const sound = new FlockSound();
   // The sound is of the bird whose colour the flock has.
   const soundBird = () => sound.setBird(BIRD_COLOURS.find(({ colour }) => colour === settings.birdColour)?.name);
+  const soundVolumes = () => sound.setVolumes(settings.birdVolume, settings.windVolume);
   soundBird();
+  soundVolumes();
   const listen = () => {
     flock.onHear = sound.on ? (h) => sound.hear(h) : null;
   };
+  // The speaker shows what is heard: while the browser still holds sound
+  // back, it shows off, and pressing it (or M) turns sound on.
   const toggleSound = () => {
-    sound.setOn(!sound.on);
+    const on = sound.justStarted || !sound.playing;
+    sound.setOn(on);
     listen();
-    panel.showSound(sound.on);
-    showToast(`Sound: ${sound.on ? 'On' : 'Off'}`);
+    showToast(`Sound: ${on ? 'On' : 'Off'}`);
   };
 
   const restart = () => {
@@ -125,12 +128,14 @@ async function start(): Promise<void> {
         return;
       }
       if (key === 'birdColour') soundBird();
+      if (key === 'birdVolume' || key === 'windVolume') soundVolumes();
       saveSettings(settings, STORAGE_KEY);
     },
     onRestart: restart,
     onReset() {
       Object.assign(settings, defaultsFor(settings.mode));
       soundBird();
+      soundVolumes();
       panel.refresh();
       saveSettings(settings, STORAGE_KEY);
       restart();
@@ -142,13 +147,14 @@ async function start(): Promise<void> {
     onAbout: () => about.open(),
     onSound: toggleSound,
   });
-  panel.showSound(sound.on);
+  sound.onPlaying = () => panel.showSound(sound.playing);
+  panel.showSound(sound.playing);
+  // Sound left on last time waits for a click or a key.
+  if (sound.on && !sound.playing) showToast('Click anywhere for sound', 4);
   listen();
 
   // In development, `flock.settings` can also be tuned from the console.
-  if (import.meta.env.DEV) Object.assign(window, { flock, camera, sound, tuning });
-  // In development, T opens a panel to tune the sound by ear.
-  const tuner = import.meta.env.DEV ? createTuner() : null;
+  if (import.meta.env.DEV) Object.assign(window, { flock, camera, sound });
 
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || about.isOpen) return;
@@ -163,20 +169,18 @@ async function start(): Promise<void> {
       about.open();
     } else if (e.key === 'm' || e.key === 'M') {
       toggleSound();
-    } else if (tuner && (e.key === 't' || e.key === 'T')) {
-      tuner.toggle();
     } else if (e.key === 'l' || e.key === 'L') {
       const at = OFFERED_LANDSCAPES.indexOf(settings.landscape);
       settings.landscape = OFFERED_LANDSCAPES[(at + 1) % OFFERED_LANDSCAPES.length];
       panel.refresh();
       saveSettings(settings, STORAGE_KEY);
       showToast(`Landscape: ${LANDSCAPES[settings.landscape]}`);
-    } else if (e.key === 'k' || e.key === 'K') {
+    } else if (e.key === 'w' || e.key === 'W') {
       settings.clouds = (settings.clouds + 1) % CLOUDS.length;
       panel.refresh();
       saveSettings(settings, STORAGE_KEY);
       showToast(`Clouds: ${CLOUDS[settings.clouds]}`);
-    } else if (e.key === 's' || e.key === 'S') {
+    } else if (e.key === 't' || e.key === 'T') {
       // Clock, then each named sky in the menu's order, then Clock again; a
       // custom time steps on to the first named sky after it.
       const at = settings.followClock ? -1 : PRESETS.findIndex((p) => p.hour === settings.hour);

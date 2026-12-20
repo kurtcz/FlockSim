@@ -88,7 +88,8 @@ const HTML = `
 
   <h3>Sound</h3>
   <p>
-    Turn it on with the speaker beside the About button, or M. You hear the
+    Turn it on with the speaker beside the About button, or M, and set how
+    loud the birds and the wind are on the Sound page of the controls. You hear the
     birds whose colour the flock has (starlings for any other colour), louder
     and clearer the nearer the flock, and soft gusts of wind made up as it
     plays. Pigeons take off with a clatter of wings now and then, and when
@@ -111,8 +112,8 @@ const HTML = `
     <dt><kbd>C</kbd></dt><dd>Show or hide the controls</dd>
     <dt><kbd>M</kbd></dt><dd>Sound on or off (mute)</dd>
     <dt><kbd>L</kbd></dt><dd>Change the landscape round the horizon (3D)</dd>
-    <dt><kbd>K</kbd></dt><dd>Change the clouds: a few, overcast or clear (3D)</dd>
-    <dt><kbd>S</kbd></dt><dd>Change the sky: your clock, dawn, day, sunset, dusk or night</dd>
+    <dt><kbd>W</kbd></dt><dd>Change the weather: a few clouds, overcast or clear (3D)</dd>
+    <dt><kbd>T</kbd></dt><dd>Change the time of day: your clock, dawn, day, sunset, dusk or night</dd>
     <dt><kbd>I</kbd></dt><dd>This page</dd>
   </dl>
 

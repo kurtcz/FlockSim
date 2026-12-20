@@ -75,6 +75,9 @@ export interface FlockSettings {
   // Sky (read by main.ts, not by the flock)
   followClock: number; // 1: the sky follows the local time; 0: it shows `hour`
   hour: number; // 0-24
+  // Sound (read by main.ts, not by the flock): volumes, 0 to 100
+  birdVolume: number;
+  windVolume: number;
 }
 
 // The 2D settings; a first visit opens in 3D, with defaults3d on top.
@@ -99,6 +102,8 @@ export const defaultSettings: FlockSettings = {
   birdColour: -1,
   followClock: 1,
   hour: 19,
+  birdVolume: 50,
+  windVolume: 50,
 };
 
 // Birds spread through a volume are much sparser than on a plane, so in 3D
