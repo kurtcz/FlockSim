@@ -6,7 +6,7 @@
 
 import type { Obstacle } from './flock';
 
-export type Scene = 'country' | 'town' | 'mill' | 'farm';
+export type Scene = 'country' | 'town' | 'mill' | 'farm' | 'fair';
 
 export interface Roost {
   x: number; // its middle, as a share of the width
@@ -183,6 +183,70 @@ export function paintScenery(
     }
     const many = 4 + Math.floor(rnd() * 3);
     farTurbines(Array.from({ length: many }, (_, k) => (k + between(0.2, 0.8)) / many));
+  } else if (scene === 'fair') {
+    // A balloon festival's field: marquees with pennants on their poles, strung
+    // with bunting, and far off, balloons already up, small in the haze.
+    const tents: { x: number; top: number }[] = [];
+    let x = between(0.02, 0.1) * w;
+    while (x < w) {
+      const tw = between(0.08, 0.16) * u;
+      if (clear(x + tw / 2, tw / 2)) {
+        const base = ground(fields(x + tw / 2)) + u * 0.01;
+        const wall = between(0.025, 0.035) * u;
+        const top = base - wall - tw * between(0.35, 0.5);
+        g.fillRect(x, base - wall, tw, wall);
+        g.beginPath(); // the roof, peaked over a pole
+        g.moveTo(x - u * 0.005, base - wall);
+        g.lineTo(x + tw / 2, top);
+        g.lineTo(x + tw + u * 0.005, base - wall);
+        g.fill();
+        g.fillRect(x + tw / 2 - u * 0.002, top - u * 0.03, u * 0.004, u * 0.03); // the pole
+        g.beginPath(); // its pennant
+        g.moveTo(x + tw / 2, top - u * 0.03);
+        g.lineTo(x + tw / 2 + u * 0.025, top - u * 0.022);
+        g.lineTo(x + tw / 2, top - u * 0.014);
+        g.fill();
+        tents.push({ x: x + tw / 2, top: top - u * 0.02 });
+      }
+      x += tw + between(0.03, 0.25) * u;
+    }
+    // Bunting from pole to pole, sagging, with little flags hung along it.
+    g.strokeStyle = NEAR;
+    g.lineWidth = Math.max(1, u * 0.002);
+    for (let k = 0; k + 1 < tents.length; k++) {
+      const a = tents[k];
+      const b = tents[k + 1];
+      if (b.x - a.x > u * 0.4) continue;
+      const sag = (b.x - a.x) * 0.15;
+      const at = (t: number) => [a.x + (b.x - a.x) * t, a.top + (b.top - a.top) * t + sag * 4 * t * (1 - t)];
+      g.beginPath();
+      for (let t = 0; t <= 1.001; t += 0.05) g.lineTo(at(t)[0], at(t)[1]);
+      g.stroke();
+      const flags = Math.floor((b.x - a.x) / (u * 0.015));
+      for (let f = 1; f < flags; f++) {
+        const [fx, fy] = at(f / flags);
+        g.beginPath();
+        g.moveTo(fx - u * 0.004, fy);
+        g.lineTo(fx, fy + u * 0.009);
+        g.lineTo(fx + u * 0.004, fy);
+        g.fill();
+      }
+    }
+    // Far-off balloons, up in the haze.
+    g.fillStyle = FAR;
+    const far = 3 + Math.floor(rnd() * 4);
+    for (let k = 0; k < far; k++) {
+      const bx = ((k + between(0.2, 0.8)) / far) * w;
+      const by = between(0.35, 0.9) * h;
+      const r = between(0.012, 0.022) * u;
+      g.beginPath();
+      g.arc(bx, by, r, Math.PI * 0.8, Math.PI * 0.2);
+      g.lineTo(bx + r * 0.25, by + r * 1.35);
+      g.lineTo(bx - r * 0.25, by + r * 1.35);
+      g.fill();
+      g.fillRect(bx - r * 0.2, by + r * 1.55, r * 0.4, r * 0.3);
+    }
+    g.fillStyle = NEAR;
   } else if (scene === 'mill') {
     // Mill sheds with saw-tooth roofs all along, and a gasholder or two.
     let x = 0;
@@ -274,24 +338,8 @@ export function paintScenery(
       g.arc(x, y, r, 0, Math.PI, true);
       g.fill();
       g.fillRect(x - r * 1.1, y - r * 0.15, r * 2.2, r * 0.35);
-    } else {
-      // A hot-air balloon: the envelope, narrowing to the burner, and the basket hung under it.
-      g.beginPath();
-      g.arc(x, y, r, Math.PI * 0.8, Math.PI * 0.2);
-      g.quadraticCurveTo(x + r * 0.55, y + r * 1.1, x + r * 0.22, y + r * 1.35);
-      g.lineTo(x - r * 0.22, y + r * 1.35);
-      g.quadraticCurveTo(x - r * 0.55, y + r * 1.1, x - r * Math.cos(Math.PI * 0.2), y + r * Math.sin(Math.PI * 0.2));
-      g.fill();
-      g.lineWidth = Math.max(1, r * 0.04);
-      g.strokeStyle = NEAR;
-      g.beginPath();
-      g.moveTo(x - r * 0.2, y + r * 1.35);
-      g.lineTo(x - r * 0.14, y + r * 1.62);
-      g.moveTo(x + r * 0.2, y + r * 1.35);
-      g.lineTo(x + r * 0.14, y + r * 1.62);
-      g.stroke();
-      g.fillRect(x - r * 0.17, y + r * 1.6, r * 0.34, r * 0.24);
     }
+    // Balloons drift, so birds.wgsl draws them, where they are.
   }
 
   // The roost: a reed bed by water, where the flock comes down for the night.

@@ -1322,21 +1322,26 @@ fn fs_land(in: SkyOut) -> @location(0) vec4f {
   let near = mix(low, look.sky_top.rgb, 0.15) * LAND_NEAR;
   let roost = mix(low, look.sky_top.rgb, 0.1) * LAND_ROOST;
   var c = mix(sky, far, m.r);
-  c = mix(c, near, m.g + turbine_blades(in.ndc) * (1.0 - m.g));
+  c = mix(c, near, m.g + in_the_sky(in.ndc) * (1.0 - m.g));
   c = mix(c, roost, m.b);
   return vec4f(c + dither(in.pos.xy), 1.0);
 }
 
-// How much of this point the turning blades of the wind turbines cover (their
-// masts are in the land mask), drawn here, where they turn: exactly where they
-// strike birds, and a hub over their roots.
+// How much of this point the things that move in the sky cover, drawn here
+// where they are now (the land mask has what stands still): the turning blades
+// of the wind turbines, exactly where they strike birds, with a hub over their
+// roots (their masts are in the mask), and hot-air balloons, which drift.
 const HUB = 0.09; // of the blade length
-fn turbine_blades(ndc: vec2f) -> f32 {
+fn in_the_sky(ndc: vec2f) -> f32 {
   let at = vec2f(ndc.x * p.extent.x, ndc.y);
   let px = max(fwidth(at.y), 1e-5); // a pixel, in world units
   var cover = 0.0;
   for (var k = 0u; k < MAX_OBSTACLES; k++) {
     let o = p.obstacles[k];
+    if (o.w > 0.5 && o.w < 1.5) {
+      cover = max(cover, balloon(at - o.xy, o.z, px));
+      continue;
+    }
     if (o.w < 2.5) {
       continue;
     }
@@ -1345,6 +1350,29 @@ fn turbine_blades(ndc: vec2f) -> f32 {
     cover = max(cover, 1.0 - smoothstep(HUB * o.z - px, HUB * o.z + px, distance(at, o.xy)));
   }
   return cover;
+}
+
+// A hot-air balloon at `at` from its middle, `r` its envelope's radius (all
+// birds find solid): the envelope, narrowing under it to the burner, two
+// ropes, and the basket hung below.
+fn balloon(at: vec2f, r: f32, px: f32) -> f32 {
+  let x = abs(at.x);
+  let down = -at.y / r; // radii below the middle
+  // The envelope, and its narrowing skirt, from where it leaves the circle down to the burner.
+  var edge = length(at) - r;
+  if (down > 0.59 && down < 1.35) {
+    let t = (down - 0.59) / 0.76;
+    edge = min(edge, x - r * (0.81 - 0.59 * t * t));
+  }
+  // The ropes, from the burner down to the basket.
+  if (down > 1.3 && down < 1.65) {
+    let t = (down - 1.35) / 0.27;
+    edge = min(edge, abs(x - r * mix(0.2, 0.14, t)) - max(r * 0.02, px * 0.5));
+  }
+  // The basket.
+  let box = abs(vec2f(x, (down - 1.72) * r)) - vec2f(r * 0.17, r * 0.12);
+  edge = min(edge, max(box.x, box.y));
+  return 1.0 - smoothstep(-px, px, edge);
 }
 
 // --- Glare: looking into the sun, as a camera lens sees it, added over

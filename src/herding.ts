@@ -26,16 +26,17 @@ interface Level {
   // Things in the way: `at` is how far along from the flock to the ring (0 to
   // 1); y is a tower's top, a balloon's middle or a turbine's hub, in world
   // units; a turbine's radius is its blades' length, and spin how fast they
-  // turn (radians a second). On these levels the flock and the ring start
-  // low, across the screen from each other.
-  obstacles?: { kind: Obstacle['kind']; at: number; y: number; radius: number; spin?: number }[];
+  // turn (radians a second); a balloon may drift across the screen on the
+  // wind, `drift` world units a second, all of a level's the same way. On these
+  // levels the flock and the ring start low, across the screen from each other.
+  obstacles?: { kind: Obstacle['kind']; at: number; y: number; radius: number; spin?: number; drift?: number }[];
 }
 
 // The levels come in chapters of five, each bringing in one thing.
-const CHAPTERS = ['The ring', 'The moving ring', 'Chimneys and balloons', 'The wind farm'];
+const CHAPTERS = ['The ring', 'The moving ring', 'Chimneys and balloons', 'The wind farm', 'The balloon festival'];
 const CHAPTER = 5;
 // The land under each chapter's sky.
-const SCENES: Scene[] = ['country', 'town', 'mill', 'farm'];
+const SCENES: Scene[] = ['country', 'town', 'mill', 'farm', 'fair'];
 
 // Star times from autopilot rounds (herd.demo()), which win in about 11-25 s
 // on level 1 up to 29-38 s on level 5, where it wins only half its rounds;
@@ -123,6 +124,44 @@ const LEVELS: Level[] = [
       { kind: 'tower', at: 0.25, y: 0.45, radius: 0.09 },
       { kind: 'turbine', at: 0.52, y: 0.1, radius: 0.3, spin: 1.4 },
       { kind: 'balloon', at: 0.78, y: 0.55, radius: 0.1 },
+    ],
+  },
+  // The balloon festival: balloons drift across on the wind, so the way
+  // through keeps changing. Each floats at its own height, clear of the others.
+  {
+    goal: 0.6, seconds: 75, hawks: 1, ring: 0.32, roost: 0.85, hold: 2, stars: [25, 40],
+    obstacles: [{ kind: 'balloon', at: 0.5, y: 0.0, radius: 0.12, drift: 0.08 }],
+  },
+  {
+    goal: 0.65, seconds: 90, hawks: 2, ring: 0.3, roost: 0.7, hold: 2, stars: [35, 55],
+    obstacles: [
+      { kind: 'balloon', at: 0.35, y: 0.35, radius: 0.1, drift: 0.1 },
+      { kind: 'balloon', at: 0.65, y: -0.2, radius: 0.1, drift: 0.06 },
+    ],
+  },
+  {
+    goal: 0.65, seconds: 90, hawks: 2, ring: 0.3, roost: 0.7, hold: 2, stars: [35, 55],
+    obstacles: [
+      { kind: 'tower', at: 0.5, y: 0.0, radius: 0.09 },
+      { kind: 'balloon', at: 0.25, y: 0.4, radius: 0.1, drift: 0.09 },
+      { kind: 'balloon', at: 0.75, y: 0.75, radius: 0.09, drift: 0.13 },
+    ],
+  },
+  {
+    goal: 0.7, seconds: 100, hawks: 3, ring: 0.28, roost: 0.55, hold: 3, stars: [40, 65],
+    obstacles: [
+      { kind: 'tower', at: 0.3, y: -0.1, radius: 0.09 },
+      { kind: 'tower', at: 0.7, y: -0.1, radius: 0.09 },
+      { kind: 'balloon', at: 0.2, y: 0.25, radius: 0.1, drift: 0.12 },
+      { kind: 'balloon', at: 0.8, y: 0.62, radius: 0.09, drift: 0.08 },
+    ],
+  },
+  {
+    goal: 0.7, seconds: 120, hawks: 3, ring: 0.28, roost: 0.4, hold: 3, stars: [45, 75],
+    obstacles: [
+      { kind: 'turbine', at: 0.5, y: -0.15, radius: 0.25, spin: 1.4 },
+      { kind: 'balloon', at: 0.3, y: 0.35, radius: 0.1, drift: 0.11 },
+      { kind: 'balloon', at: 0.7, y: 0.7, radius: 0.09, drift: 0.07 },
     ],
   },
 ];
@@ -237,6 +276,23 @@ async function start(): Promise<void> {
   let heading = 0; // the way it wanders, on levels where it drifts
   let stage = 0; // the place it stands in, on levels where it moves on
   let obstacles: Obstacle[] = []; // in world units, placed for the round by setUp
+  // The balloons on the wind: each one's speed (signed: the wind's way), the
+  // height it floats at, and where it is in its slow bob up and down.
+  let floating: { o: Obstacle; speed: number; y: number; bob: number }[] = [];
+  const BOB = 0.03; // world units up and down
+  const BOB_PACE = 0.5; // radians a second
+  // Moves the balloons on, carrying one that floats off one side of the screen round to the other.
+  const float = (dt: number) => {
+    const a = aspect();
+    for (const f of floating) {
+      f.bob += BOB_PACE * dt;
+      f.o.x += f.speed * dt;
+      f.o.y = f.y + BOB * Math.sin(f.bob);
+      const out = a + f.o.radius * 2;
+      if (f.o.x > out) f.o.x -= 2 * out;
+      if (f.o.x < -out) f.o.x += 2 * out;
+    }
+  };
 
   // A wandering ring sets off across the way the flock must come from (x, y),
   // not toward it, which would bring it to the birds.
@@ -275,6 +331,10 @@ async function start(): Promise<void> {
       spin: o.spin,
       phase: Math.random() * Math.PI * 2,
     }));
+    const wind = Math.random() < 0.5 ? -1 : 1;
+    floating = (L.obstacles ?? []).flatMap((o, k) =>
+      o.drift ? [{ o: obstacles[k], speed: wind * o.drift, y: o.y, bob: Math.random() * Math.PI * 2 }] : [],
+    );
     stage = 0;
     heading = across(x, y);
     start = { x, y };
@@ -417,9 +477,14 @@ async function start(): Promise<void> {
       ...((L.stages ?? 1) > 1
         ? [`Once the flock has held in the ring, it jumps somewhere else: ${L.stages} rings in all, one after another.`]
         : []),
+      ...(L.obstacles?.some((o) => o.drift)
+        ? ['Hot-air balloons drift across on the wind, and the birds won\'t fly through them: watch for the way through opening and closing.']
+        : []),
       ...(L.obstacles?.some((o) => o.kind === 'turbine')
         ? ['Wind turbines stand in the way: their blades knock the birds they catch flying, and scatter the flock. Herd them over, under, or between the blades.']
-        : L.obstacles?.length ? ['Chimneys and balloons stand in the way: the birds won\'t fly through them, so herd them over or round.'] : []),
+        : L.obstacles?.length && !L.obstacles.some((o) => o.drift)
+          ? ['Chimneys and balloons stand in the way: the birds won\'t fly through them, so herd them over or round.']
+          : []),
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
     ], [
       ['Start', play],
@@ -570,6 +635,7 @@ async function start(): Promise<void> {
         else won();
       } else if (left <= 0) lost();
       drift(L, dt);
+      float(dt);
     }
     const [zx, zy] = ringAt(L);
     if (flock) {

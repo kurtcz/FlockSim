@@ -135,7 +135,10 @@ best showcase of the flock splitting.
    the wind farm: turbines whose masts are solid and whose turning blades
    (drawn in fs_land, where they strike) fling and alarm the birds they catch
    rather than killing them. Hawks give every obstacle a wide berth
-   (hawk_wary) and break off an attack that comes close to one. Typing
+   (hawk_wary) and break off an attack that comes close to one. Levels 21-25,
+   the balloon festival: balloons drift across on the wind, bobbing, and
+   float round from one side to the other; balloons are drawn in fs_land now,
+   where they are, not in the land mask. Typing
    "unlock" on the page opens every level.
 4. Herding levels and the daily challenge; lost birds and regathering.
 5. Playable hawk.
