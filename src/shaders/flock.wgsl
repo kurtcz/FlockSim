@@ -154,6 +154,41 @@ fn fear_of(pos: vec3f, threat: vec3f, reach: f32) -> vec4f {
   return vec4f(d / dist * push, t);
 }
 
+// A calm bird (3D) never flies steeply down: it comes down on a shallow glide,
+// no steeper than DESCENT_SLOPE (the sine of the angle), turning as it goes,
+// all the same way round, so the flock descends in wide, slow circles (of
+// radius speed / DESCENT_TURN, some 0.3 to 0.6 world units). Alarmed,
+// by a hawk or the pointer, it may dive as steeply as it likes.
+// Calm, it climbs no steeper than CLIMB_SLOPE either: were it free to climb
+// but slow to come down, every swerve would ratchet the flock up to the top.
+const DESCENT_SLOPE = 0.15; // about 9 degrees
+const CLIMB_SLOPE = 0.2; // about 12 degrees
+const DESCENT_TURN = 0.5; // radians per second, gliding down at the steepest
+const DESCENT_ALARM = 0.25; // alarm at which the limit is gone
+
+fn calm_descent(vel: vec3f, was: vec3f, alarm: f32) -> vec3f {
+  let calm = 1.0 - smoothstep(0.0, DESCENT_ALARM, alarm);
+  let speed = length(vel);
+  if (calm <= 0.0 || speed < 1e-6) {
+    return vel;
+  }
+  // The steepest it may go: from the slopes above calm, to straight up or down alarmed.
+  let y = clamp(vel.y, -mix(1.0, DESCENT_SLOPE, calm) * speed, mix(1.0, CLIMB_SLOPE, calm) * speed);
+  var flat = vel.xz;
+  if (length(flat) < 1e-4) {
+    flat = was.xz + vec2f(1e-4, 0.0);
+  }
+  // It keeps its speed: what it no longer drops, it flies forward.
+  flat = normalize(flat) * sqrt(max(speed * speed - y * y, 0.0));
+  // Gliding down, it banks round; the closer to the steepest glide, the harder.
+  let turning = calm * smoothstep(0.4 * DESCENT_SLOPE, 0.9 * DESCENT_SLOPE, -y / speed);
+  let a = DESCENT_TURN * turning * p.dt;
+  let c = cos(a);
+  let s = sin(a);
+  flat = vec2f(c * flat.x - s * flat.y, s * flat.x + c * flat.y);
+  return vec3f(flat.x, y, flat.y);
+}
+
 // How quickly alarm fades in a bird, and how much of a neighbour's it takes
 // on. Taken on fresh each frame, it runs through the flock as a wave, as a
 // startle does through a real murmuration. In 3D, where the flock is deeper,
@@ -247,10 +282,13 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     accel += p.cohesion * (1.0 - 0.7 * alarm) * (sum_pos * inv - b.pos);
   }
 
-  let vel = limit_speed(b.vel + accel * p.dt, alarm);
+  var vel = limit_speed(b.vel + accel * p.dt, alarm);
   // A gliding bird keeps its height and speed. In 2D (seen from below) lift
   // would move birds toward you, so they stay flat and birds.wgsl shows it.
   let is3d = p.extent.z > 0.0;
+  if (is3d) {
+    vel = calm_descent(vel, b.vel, alarm);
+  }
   let w = wing_beat(b.vel, b.phase, i, p.time, is3d);
   let push = max(-w.y, 0.0);
   let pulse = w.z * (push * push - 0.25);
