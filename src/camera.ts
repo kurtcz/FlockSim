@@ -13,9 +13,9 @@ const FOV = (50 * Math.PI) / 180;
 const PITCH_UP = -1.3; // looking up at the flock from below, as far as it goes
 // Always looking up a little: the land is a painted backdrop round the
 // horizon, not ground to look down on, and the flock reads best against the
-// sky; so land keeps to the bottom of the view (about 30% at most on a wide
-// screen, a little more on a phone held upright).
-const PITCH_DOWN = -0.2;
+// sky; so land keeps to the bottom of the view (the horizon about 22% up a
+// wide screen at most, a little more on a phone held upright).
+const PITCH_DOWN = -0.25;
 const BOX_HOLD = 1; // seconds the box outline stays after the camera stops
 const BOX_FADE = 0.8; // seconds it then takes to fade out
 const HOLD_TIME = 250; // ms a press must stay still to hunt rather than turn
