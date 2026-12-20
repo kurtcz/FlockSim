@@ -85,6 +85,7 @@ const HTML = `
     <dt><kbd>R</kbd></dt><dd>Scatter the birds and start again</dd>
     <dt><kbd>H</kbd></dt><dd>Hide or show the controls</dd>
     <dt><kbd>M</kbd></dt><dd>Switch between 2D and 3D</dd>
+    <dt><kbd>L</kbd></dt><dd>Change the landscape round the horizon (3D)</dd>
     <dt><kbd>A</kbd></dt><dd>This page</dd>
   </dl>
 

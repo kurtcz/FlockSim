@@ -345,3 +345,21 @@ body {
 .about-close:hover {
   background: rgb(230 233 240 / 0.12);
 }
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: 2rem;
+  transform: translateX(-50%);
+  padding: 0.4rem 0.9rem;
+  border-radius: 0.5rem;
+  background: rgba(20, 22, 40, 0.75);
+  color: #fff;
+  font: 500 0.9rem system-ui, sans-serif;
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+}
+#toast.shown {
+  opacity: 1;
+}

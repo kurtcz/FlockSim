@@ -64,6 +64,7 @@ export interface FlockSettings {
   predators: number; // birds of prey hunting the flock, 0 to MAX_PREDATORS
   fearRadius: number; // birds flee a hawk, or the hunting pointer, this close
   cameraSpin: number; // degrees per second the 3D camera circles the flock; 0 holds it still
+  landscape: number; // what lies round the 3D horizon: an index into LANDSCAPES
   birdColour: number; // 0xRRGGBB, or -1 to take the colour that goes with the sky
   // Sky (read by main.ts, not by the flock)
   followClock: number; // 1: the sky follows the local time; 0: it shows `hour`
@@ -87,6 +88,7 @@ export const defaultSettings: FlockSettings = {
   predators: 1,
   fearRadius: FEAR_RADIUS,
   cameraSpin: 3,
+  landscape: 0,
   birdColour: -1,
   followClock: 1,
   hour: 19,
@@ -103,11 +105,14 @@ const defaults3d: Partial<FlockSettings> = {
   fearRadius: FEAR_RADIUS_3D,
 };
 
-// The settings that each mode keeps for itself; the sky and bird colour are shared.
-const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'followClock', 'hour', 'birdColour'];
+// The settings that each mode keeps for itself; the sky, bird colour and landscape are shared.
+const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'followClock', 'hour', 'birdColour', 'landscape'];
 export const MODE_KEYS = (Object.keys(defaultSettings) as (keyof FlockSettings)[]).filter(
   (k) => !SHARED_KEYS.includes(k),
 );
+
+// What lies round the 3D horizon, in the order sky_toward() numbers them.
+export const LANDSCAPES = ['Hills', 'Sea', 'Mountains', 'City', 'None'];
 
 export function defaultsFor(mode: number): FlockSettings {
   return mode === MODE_3D ? { ...defaultSettings, ...defaults3d, mode } : { ...defaultSettings, mode };
@@ -125,6 +130,8 @@ export class Flock {
   private readonly drawGroup: GPUBindGroup;
   private readonly skyPipeline: GPURenderPipeline;
   private readonly skyGroup: GPUBindGroup;
+  private readonly glarePipeline: GPURenderPipeline; // looking into the sun (3D)
+  private readonly glareGroup: GPUBindGroup;
   private readonly boxPipeline: GPURenderPipeline;
   private readonly boxGroup: GPUBindGroup;
   private showBox = false;
@@ -235,6 +242,21 @@ export class Flock {
       layout: this.skyPipeline.getBindGroupLayout(0),
       entries: [{ binding: 2, resource: { buffer: this.look } }],
     });
+    this.glarePipeline = device.createRenderPipeline({
+      layout: 'auto',
+      vertex: { module: drawModule, entryPoint: 'vs_sky' },
+      fragment: {
+        module: drawModule,
+        entryPoint: 'fs_glare',
+        targets: [{ format, blend: { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }],
+      },
+      primitive: { topology: 'triangle-list' },
+      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'always' },
+    });
+    this.glareGroup = device.createBindGroup({
+      layout: this.glarePipeline.getBindGroupLayout(0),
+      entries: [{ binding: 2, resource: { buffer: this.look } }],
+    });
     this.boxPipeline = device.createRenderPipeline({
       layout: 'auto',
       vertex: { module: drawModule, entryPoint: 'vs_box' },
@@ -312,6 +334,11 @@ export class Flock {
       render.setBindGroup(0, this.boxGroup);
       render.draw(24);
     }
+    if (this.is3d) {
+      render.setPipeline(this.glarePipeline);
+      render.setBindGroup(0, this.glareGroup);
+      render.draw(3);
+    }
     render.end();
 
     device.queue.submit([encoder.finish()]);
@@ -330,8 +357,8 @@ export class Flock {
       ...light.dir, this.is3d ? 1 : 0,
       ...light.colour, light.strength,
       ...x, light.moon ? 1 : 0,
-      ...y, 0,
-      ...ahead, 0,
+      ...y, (performance.now() / 1000) % 1000,
+      ...ahead, this.settings.landscape,
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }

@@ -1,6 +1,6 @@
 import './style.css';
 import { initGpu } from './gpu';
-import { Flock, MODE_2D, MODE_3D, MODE_KEYS, defaultSettings, defaultsFor } from './flock';
+import { Flock, LANDSCAPES, MODE_2D, MODE_3D, MODE_KEYS, defaultSettings, defaultsFor } from './flock';
 import { OrbitCamera } from './camera';
 import { createPanel, loadSettings, saveSettings } from './panel';
 import { clockHour, rgbFromNumber, skyAt } from './sky';
@@ -25,6 +25,16 @@ async function start(): Promise<void> {
   const settings = loadSettings(defaultsFor(saved.mode), STORAGE_KEY);
   let flock = new Flock(gpu, settings);
   let paused = false;
+  let toastTimer = 0;
+  const toast = document.createElement('div');
+  toast.id = 'toast';
+  document.body.append(toast);
+  const showToast = (text: string) => {
+    toast.textContent = text;
+    toast.classList.add('shown');
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => toast.classList.remove('shown'), 1500);
+  };
   // Moving the camera by hand stops its spin; the panel shows that.
   const camera = new OrbitCamera(
     canvas,
@@ -127,6 +137,11 @@ async function start(): Promise<void> {
       about.open();
     } else if (e.key === 'm' || e.key === 'M') {
       setMode(settings.mode === MODE_3D ? MODE_2D : MODE_3D);
+    } else if (e.key === 'l' || e.key === 'L') {
+      settings.landscape = (settings.landscape + 1) % LANDSCAPES.length;
+      panel.refresh();
+      saveSettings(settings, STORAGE_KEY);
+      showToast(`Landscape: ${LANDSCAPES[settings.landscape]}`);
     }
   });
 

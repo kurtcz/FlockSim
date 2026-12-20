@@ -1,6 +1,6 @@
 // The control panel: a slider for each setting, grouped, with its value beside it.
 
-import type { FlockSettings } from './flock';
+import { LANDSCAPES, type FlockSettings } from './flock';
 import { PRESETS, clockHour, formatHour, rgbToHex, skyAt } from './sky';
 
 type Key = keyof FlockSettings;
@@ -59,7 +59,7 @@ const GROUPS: { title: string; only3d?: boolean; controls: Control[] }[] = [
     controls: [{ key: 'birdSize', label: 'Bird size', hint: 'Length of each bird', min: 0.003, max: 0.04, digits: 3 }],
   },
   {
-    title: 'Camera',
+    title: 'Scene',
     only3d: true,
     controls: [
       { key: 'cameraSpin', label: 'Spin', hint: 'How fast the camera circles the flock, in degrees per second; 0 holds it still. Moving the camera yourself stops it.', min: 0, max: 20, digits: 1 },
@@ -100,6 +100,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
 
   const body = el('div', { className: 'panel-body' });
   const mode = createModeControl(settings, handlers);
+  const landscape = createLandscapeControl(settings, handlers);
   const colour = createColourControl(settings, handlers);
   // A new time of day can bring a new bird colour, which the swatch shows.
   const sky = createSkyControls(settings, {
@@ -118,6 +119,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     legend.textContent = group.title;
     fieldset.append(legend);
     if (group.title === 'Flock') fieldset.append(mode.row);
+    if (group.title === 'Scene') fieldset.append(landscape.row);
     for (const control of group.controls) {
       const label = el('label', { title: control.hint });
       const name = el('span');
@@ -176,6 +178,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     refresh() {
       sky.refresh();
       mode.refresh();
+      landscape.refresh();
       colour.refresh();
       for (const fieldset of only3d) fieldset.hidden = settings.mode !== 1;
       for (const { input, output, control } of rows.values()) {
@@ -228,6 +231,32 @@ function createModeControl(settings: FlockSettings, handlers: PanelHandlers) {
     row,
     refresh() {
       menu.value = String(settings.mode);
+    },
+  };
+}
+
+// What lies round the horizon in 3D.
+function createLandscapeControl(settings: FlockSettings, handlers: PanelHandlers) {
+  const row = el('label', { title: 'What lies round the horizon (L)' });
+  row.classList.add('wide');
+  const name = el('span');
+  name.textContent = 'Landscape';
+  const menu = el('select');
+  menu.setAttribute('aria-label', 'Landscape');
+  LANDSCAPES.forEach((text, i) => {
+    const o = el('option', { value: String(i) });
+    o.textContent = text;
+    menu.append(o);
+  });
+  row.append(name, menu);
+  menu.addEventListener('change', () => {
+    settings.landscape = +menu.value;
+    handlers.onChange('landscape');
+  });
+  return {
+    row,
+    refresh() {
+      menu.value = String(settings.landscape);
     },
   };
 }

@@ -109,13 +109,16 @@ fn over_ridge(c: vec3f, land: vec3f, air: vec3f, elevation: f32, az: f32, n: i32
   let top = base + rise * ridge(az, n);
   let cover = smoothstep(top + RIDGE_EDGE, top - RIDGE_EDGE, elevation);
   let depth = 1.0 - 0.25 * f32(n) * smoothstep(0.0, 0.4, top - elevation);
-  return mix(c, mix(land * depth, air, haze), cover);
+  // The nearer the ground (the further below the horizon), the less air between.
+  let thin = haze * mix(1.0, 0.25, smoothstep(0.0, 0.25, top - elevation));
+  return mix(c, mix(land * depth, air, thin), cover);
 }
 
 fn sky_toward(d: vec3f) -> vec3f {
   var c = open_sky(d, true);
   let elevation = asin(clamp(d.y, -1.0, 1.0));
-  if (elevation > 0.1) {
+  let kind = i32(look.ahead.w + 0.5);
+  if (elevation > select(0.1, 0.32, kind == MOUNTAINS) || kind == NO_HORIZON) {
     return c;
   }
   let az = atan2(d.x, d.z);
@@ -128,12 +131,356 @@ fn sky_toward(d: vec3f) -> vec3f {
   // By day it is olive and earthy; toward dusk and by night it takes the sky's colour.
   let day = select(look.light.w, 0.0, look.ray_x.w > 0.5) * smoothstep(0.0, 0.5, sun.y);
   let land = mix(mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.6) * 0.32, LAND_BY_DAY, day) + look.light.rgb * look.light.w * 0.12 * facing;
-  // The air between, lit as the sky just above the hills.
+  // The air between, lit as the sky just above the horizon.
   let air = open_sky(normalize(vec3f(flat_d.x, 0.06, flat_d.z)), false);
+  if (kind == SEA) {
+    return sea(c, d, elevation, air);
+  }
+  if (kind == MOUNTAINS) {
+    // Range behind range, each nearer one darker, mist in the valleys between.
+    // The haze is a little darker than the sky behind, so even the farthest range shows.
+    let mist = mix(air, mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.7), 0.45) * 0.82;
+    c = over_range(c, land, mist, d, elevation, az, 0, 0.02, 0.26, 0.5, day);
+    c = over_range(c, land, mist, d, elevation, az, 1, 0.01, 0.2, 0.3, day);
+    c = over_range(c, land, mist, d, elevation, az, 2, -0.005, 0.12, 0.18, day);
+    c = over_range(c, land, mist, d, elevation, az, 3, -0.025, 0.07, 0.12, day);
+    // the nearest, a dark wooded foreground below everything
+    return over_range(c, land * 0.6, mist, d, elevation, az, 4, -0.05, 0.05, 0.03, day);
+  }
+  if (kind == CITY) {
+    c = over_ridge(c, land, air, elevation, az, 0, 0.004, 0.012, 0.55);
+    c = over_city(c, land, air, elevation, az, 1, 0.22, day);
+    return city_ground(c, land, air, d, elevation, day);
+  }
   c = over_ridge(c, land, air, elevation, az, 0, 0.03, 0.05, 0.55);
   c = over_ridge(c, land, air, elevation, az, 1, 0.014, 0.06, 0.35);
-  c = over_ridge(c, land, air, elevation, az, 2, 0.0, 0.045, 0.16);
-  return c;
+  return over_ridge(c, land, air, elevation, az, 2, 0.0, 0.045, 0.16);
+}
+
+// The horizons (look.ahead.w).
+const HILLS = 0;
+const SEA = 1;
+const MOUNTAINS = 2;
+const CITY = 3;
+const NO_HORIZON = 4;
+
+fn hash1(x: f32) -> f32 {
+  return fract(sin(x * 127.1 + 311.7) * 43758.5453);
+}
+
+// Mountains: range behind range, as seen through the air. The far ones are
+// tall and jagged, with snow on the highest peaks; the near ones lower and
+// wooded, their crests toothed with conifers. By day their faces take the
+// sun or lie in shade, scored by spurs and gullies running down from the
+// crest; the further away, the more the haze flattens them toward its own
+// pale colour. Toward dusk and at night they are silhouettes.
+const ROCK = vec3f(0.6, 0.56, 0.5);
+const SNOW = vec3f(0.95, 0.96, 1.0);
+const FOREST = vec3f(0.11, 0.18, 0.08);
+const MEADOW = vec3f(0.3, 0.37, 0.16);
+
+// A range's crest, 0 to 1, at azimuth `az`: rounded (`jag` 0) or jagged
+// (`jag` 1). Whole and half-whole frequencies (as |sin| repeats every half
+// turn), so it closes up round the horizon.
+fn range_height(az: f32, n: i32, jag: f32) -> f32 {
+  let s = f32(n) * 2.3 + 0.4;
+  var h = 0.0;
+  h += 0.40 * (1.0 - abs(sin(1.5 * az + s)));
+  h += 0.25 * (1.0 - abs(sin(3.5 * az + 1.9 * s)));
+  h += 0.20 * sin(9.0 * az + 0.6 * s);
+  h += 0.08 * sin(21.0 * az + 2.7 * s);
+  h += 0.04 * sin(47.0 * az + 1.1 * s);
+  h += 0.015 * sin(113.0 * az + 0.3 * s);
+  let rounded = clamp(0.25 + 0.75 * h, 0.0, 1.0);
+  var r = 0.0;
+  r += 0.45 * pow(1.0 - abs(sin(2.5 * az + s)), 1.5);
+  r += 0.3 * pow(1.0 - abs(sin(5.5 * az + 1.7 * s)), 2.0);
+  r += 0.17 * pow(1.0 - abs(sin(12.5 * az + 0.9 * s)), 2.0);
+  r += 0.09 * pow(1.0 - abs(sin(27.5 * az + 2.3 * s)), 2.0);
+  r += 0.035 * (1.0 - abs(sin(60.5 * az + 1.3 * s)));
+  let jagged = clamp(r * 1.1 - 0.05, 0.0, 1.0);
+  return mix(rounded, jagged, jag);
+}
+
+fn hash2(p: vec2f) -> f32 {
+  return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453);
+}
+
+// Value noise that repeats every `period` in x, so it closes round the horizon.
+fn pnoise(p: vec2f, period: f32) -> f32 {
+  let i = floor(p);
+  let f = fract(p);
+  let u = f * f * (3.0 - 2.0 * f);
+  let x0 = i.x - period * floor(i.x / period);
+  let x1 = x0 + 1.0 - period * step(period - 0.5, x0);
+  return mix(
+    mix(hash2(vec2f(x0, i.y)), hash2(vec2f(x1, i.y)), u.x),
+    mix(hash2(vec2f(x0, i.y + 1.0)), hash2(vec2f(x1, i.y + 1.0)), u.x),
+    u.y,
+  );
+}
+
+// The spurs and gullies on a face: ridged noise, stretched to run downhill.
+fn faces(q: vec2f, period: f32) -> f32 {
+  var h = 0.0;
+  var a = 0.5;
+  var p = q;
+  var per = period;
+  for (var o = 0; o < 4; o++) {
+    h += a * (1.0 - abs(2.0 * pnoise(p, per) - 1.0));
+    p = p * 2.0 + vec2f(0.0, 1.7);
+    per *= 2.0;
+    a *= 0.5;
+  }
+  return h;
+}
+
+// Range `n` over `c`: `base` and `rise` in radians above the horizon, its foot
+// and how much higher its crest; `haze`, how much of the air lies between.
+fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, n: i32, base: f32, rise: f32, haze: f32, day: f32) -> vec3f {
+  let k = f32(n);
+  let jag = clamp(1.0 - k * 0.3, 0.0, 1.0);
+  let crest = range_height(az, n, jag);
+  var top = base + rise * crest;
+  let forested = n >= 3;
+  if (forested) {
+    // Conifers along the crest: narrow triangles of varied height.
+    let w = select(0.0035, 0.007, n == 4);
+    let tree = floor(az / w);
+    let across = fract(az / w);
+    top += w * (1.2 + 1.6 * hash1(tree + k * 91.0)) * max(1.0 - abs(2.0 * across - 1.0) * 1.15, 0.0);
+  }
+  let cover = smoothstep(top + RIDGE_EDGE, top - RIDGE_EDGE, elevation);
+  if (cover <= 0.0) {
+    return c;
+  }
+  let depth_in = top - elevation;
+  let down = depth_in / rise; // how far down the face, in crest heights
+
+  // Its faces: the crest's own slope near the top, spurs and gullies all over.
+  let period = round(70.0 * (1.0 + (4.0 - k) * 0.6));
+  let scale = period / 6.2831853;
+  let q = vec2f(az * scale, depth_in * scale * 0.8);
+  let e = 0.15;
+  let h0 = faces(q, period);
+  let dx = (faces(q + vec2f(e, 0.0), period) - h0) / e;
+  let dy = (faces(q + vec2f(0.0, e), period) - h0) / e;
+  let e2 = 0.02;
+  let steep = (range_height(az + e2, n, jag) - range_height(az - e2, n, jag)) / (2.0 * e2) * rise;
+  let near_top = 1.0 - smoothstep(0.0, 0.9, down);
+  let tilt = (steep * 3.5 * near_top + dx * 0.9 * mix(0.2, 1.0, jag)) * select(1.0, 0.4, forested);
+  let toward = vec3f(sin(az), 0.0, cos(az));
+  let aside = vec3f(cos(az), 0.0, -sin(az));
+  // Far below the horizon you look down on level ground.
+  let level = select(0.0, smoothstep(0.0, 0.08, -elevation), n == 4);
+  let normal = normalize(mix(-toward - aside * tilt + vec3f(0.0, 0.45 + 0.15 * dy, 0.0), vec3f(0.0, 1.0, 0.0), level));
+  let sunlit = max(dot(normal, look.sun.xyz), 0.0);
+
+  // What covers it: forest up to a treeline (all over the near ranges), some
+  // clearings, bare rock above, snow on the highest peaks.
+  let treeline = select(mix(0.8, 0.45, k * 0.5), -1.0, forested);
+  let wooded = smoothstep(treeline - 0.08, treeline + 0.08, down + (h0 - 0.5) * 0.3);
+  let clearing = smoothstep(0.62, 0.78, pnoise(q * 0.5 + vec2f(0.0, 7.0), period * 0.5)) * wooded * select(0.0, 1.0, n >= 2 && n <= 3);
+  let snowy = select(0.0, 1.0, n <= 1) * smoothstep(0.62, 0.8, crest) * smoothstep(0.25, 0.05, down + (0.5 - h0) * 0.5);
+  var ground = mix(ROCK * (0.8 + 0.4 * h0), FOREST, wooded);
+  // Tree crowns: on the slopes, and below the horizon, the forest seen from
+  // above, in perspective, blurring to an even tone far off.
+  var crowns = pnoise(q * 6.0, period * 6.0);
+  if (elevation < 0.0) {
+    let below = max(-d.y, 0.0005);
+    let at = d.xz / below * 60.0;
+    let footprint = PIXEL_ANGLE * (1.0 + dot(d.xz, d.xz) / (below * below)) * 60.0;
+    let canopy = mix(pnoise(at, 1.0e6) * 0.6 + pnoise(at * 2.3, 1.0e6) * 0.4, 0.5, smoothstep(0.2, 0.8, footprint));
+    crowns = mix(crowns, canopy, smoothstep(0.0, 0.03, -elevation));
+  }
+  ground *= 1.0 - 0.6 * wooded * (1.0 - crowns);
+  ground = mix(ground, MEADOW, clearing);
+  ground = mix(ground, SNOW, snowy);
+  // Lit by the sun, and in shade by the blue sky.
+  let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.4;
+  let daylit = ground * (look.light.rgb * 1.1 * sunlit + ambient);
+  let land_here = mix(land, daylit, day);
+
+  // Mist in the valley in front: a band below its crest, then the next
+  // range's slopes hide the rest.
+  let valley = smoothstep(0.0, 0.5, down) * smoothstep(1.2, 0.6, down) * select(1.0, 0.0, n == 4);
+  let thick = mix(haze, haze + (1.0 - haze) * 0.4, valley);
+  return mix(c, mix(land_here, mist, thick), cover);
+}
+
+// A city: towers of whole-number widths round its stretch of the horizon,
+// their windows lighting up as the day fades.
+const CITY_SPAN = 1.4; // radians of horizon it covers, centred on the camera's first view
+const BLOCKS = 420.0; // building plots round the whole horizon
+fn over_city(c: vec3f, land: vec3f, air: vec3f, elevation: f32, az: f32, n: i32, haze: f32, day: f32) -> vec3f {
+  // Centred on yaw 0.6 as first seen (looking from the camera toward the flock).
+  let from_centre = abs(atan2(sin(az - CITY_FACING), cos(az - CITY_FACING)));
+  let edge = smoothstep(CITY_SPAN * 0.5, CITY_SPAN * 0.2, from_centre);
+  let plot = floor(az / 6.2831853 * BLOCKS);
+  let r = hash1(plot + f32(n) * 17.0);
+  let tall = select(1.0, 2.6, r > 0.92) * (0.3 + 0.7 * hash1(plot * 1.31));
+  let top = 0.004 + 0.07 * tall * edge * (0.6 + 0.4 * hash1(floor(plot / 9.0)));
+  let cover = smoothstep(top + RIDGE_EDGE * 0.5, top - RIDGE_EDGE * 0.5, elevation) * step(0.0004, top - 0.004);
+  // Windows: a grid on each tower, some lit, more of them as it grows dark.
+  let across = fract(az / 6.2831853 * BLOCKS) * 4.0;
+  let up = elevation / 0.0022;
+  let pane = step(0.35, fract(across)) * step(0.4, fract(up)) * step(0.004, elevation);
+  // At night look.sun is the moon, so go by the moon flag then.
+  let dark = select(1.0 - smoothstep(-0.05, 0.25, look.sun.y), 1.0, look.ray_x.w > 0.5);
+  let lit = step(1.0 - 0.45 * dark, hash1(floor(across) + 7.0 * floor(up) + plot * 3.7));
+  let glow = vec3f(1.0, 0.8, 0.5) * pane * lit * dark * 0.9;
+  // By day: concrete, brick or glass, one side of each tower in the sun.
+  let tone = hash1(plot * 2.17 + 5.0);
+  var wall = select(vec3f(0.6, 0.57, 0.52), vec3f(0.58, 0.42, 0.33), tone > 0.65);
+  let glass = tone < 0.3;
+  wall = select(wall, air * 0.85 + vec3f(0.03, 0.05, 0.07), glass);
+  let toward = vec3f(sin(az), 0.0, cos(az));
+  let aside = vec3f(cos(az), 0.0, -sin(az));
+  let left = across < 1.0 + 2.0 * hash1(plot * 0.77);
+  let normal = normalize(-toward + aside * select(0.9, -0.9, left));
+  let sunlit = max(dot(normal, look.sun.xyz), 0.0);
+  let rows = step(0.45, fract(up)) * 0.18 * select(1.0, 0.5, glass);
+  let daylit = wall * (0.4 + 0.9 * sunlit) * (1.0 - rows) * mix(vec3f(1.0), look.light.rgb, 0.4);
+  let face = mix(land * 0.8, daylit, day) + glow;
+  return mix(c, mix(face, air, haze * (1.0 - 0.6 * pane * lit * dark)), cover);
+}
+const CITY_FACING = 0.6 + 3.14159265;
+
+// The town below the skyline, seen from above: blocks of roofs and the odd
+// park between streets, blurring into an even tone far off; by night, the
+// streets lit.
+const STREETS = 9.0; // blocks per eye height
+fn city_ground(c: vec3f, land: vec3f, air: vec3f, d: vec3f, elevation: f32, day: f32) -> vec3f {
+  let cover = smoothstep(RIDGE_EDGE * 0.5, -RIDGE_EDGE * 0.5, elevation);
+  if (cover <= 0.0) {
+    return c;
+  }
+  let down = max(-d.y, 0.0005);
+  let at = d.xz / down * STREETS;
+  let cell = floor(at);
+  let f = fract(at);
+  let footprint = PIXEL_ANGLE * (1.0 + dot(d.xz, d.xz) / (down * down)) * STREETS;
+  let blur = smoothstep(0.15, 0.6, footprint);
+  let street = 1.0 - step(0.1, f.x) * step(0.1, f.y);
+  // Each block a few buildings, in a district of its own character.
+  let lot = floor(f * vec2f(2.0 + floor(hash1(cell.x * 5.7 + cell.y) * 3.0), 3.0));
+  let h = hash1(cell.x * 13.1 + cell.y * 71.7 + lot.x * 3.1 + lot.y * 8.9);
+  let district = hash1(floor(cell.x / 5.0) * 17.3 + floor(cell.y / 5.0) * 4.1);
+  var roof = select(vec3f(0.46, 0.45, 0.43), vec3f(0.33, 0.33, 0.34), h > 0.5);
+  roof = select(roof, vec3f(0.55, 0.36, 0.28), h > 0.8);
+  roof = select(roof, vec3f(0.24, 0.34, 0.18), hash1(cell.x * 2.9 + cell.y * 41.3) < 0.08);
+  roof *= 0.85 + 0.3 * hash1(cell.x * 3.3 - cell.y * 9.1);
+  let near = mix(roof, vec3f(0.3, 0.3, 0.3), street);
+  let average = vec3f(0.39, 0.38, 0.35) * (0.85 + 0.3 * district);
+  let ground = mix(near * (0.85 + 0.3 * district), average, blur) * (0.6 + 0.5 * max(look.sun.y, 0.0)) * mix(vec3f(1.0), look.light.rgb, 0.4);
+  var colour = mix(land * 0.8, ground, day);
+  // Street lights, more of them as it gets dark.
+  let dark = select(1.0 - smoothstep(-0.05, 0.25, look.sun.y), 1.0, look.ray_x.w > 0.5);
+  let lamps = mix(street * step(0.6, hash1(floor(at.x * 3.0) * 7.1 + floor(at.y * 3.0) * 3.9)), 0.12, blur);
+  colour += vec3f(1.0, 0.7, 0.4) * lamps * dark * 0.6;
+  // Haze toward the horizon.
+  let haze = exp(-down * 18.0) * 0.75;
+  return mix(c, mix(colour, air, haze), cover);
+} // the azimuth the camera first looks along
+
+// The sea: waves reflecting the sky and the sun. Each wave's slope tilts the
+// reflection; low sun on them makes the path of light, narrow far off and
+// broader near, broken into streaks along the crests. Waves too fine to see
+// at a distance blur into a rougher, wider sheen instead.
+// Per wave: direction (radians), wavenumber (per eye height), slope, phase.
+var<private> SEA_WAVES: array<vec4f, 12> = array<vec4f, 12>(
+  vec4f(0.3, 1.7, 0.05, 0.0),
+  vec4f(1.1, 2.6, 0.05, 1.7),
+  vec4f(-0.5, 3.9, 0.06, 4.1),
+  vec4f(2.3, 5.3, 0.06, 2.3),
+  vec4f(-1.2, 7.7, 0.07, 5.2),
+  vec4f(0.7, 10.6, 0.07, 0.9),
+  vec4f(-2.4, 14.9, 0.07, 3.3),
+  vec4f(1.7, 20.3, 0.07, 1.1),
+  vec4f(-0.1, 28.1, 0.08, 4.7),
+  vec4f(2.9, 38.7, 0.1, 2.6),
+  vec4f(-1.9, 53.0, 0.12, 0.4),
+  vec4f(0.9, 73.0, 0.13, 3.8),
+);
+const PIXEL_ANGLE = 0.0012; // radians a pixel spans, roughly
+const GLINT_SUN = 0.4; // the sun's brightness × its size in the sky, for its glints
+const SPARKLES = 4.0; // how bright a sun sparkle is
+const SEA_SCALE = 4.0; // how much finer the waves are than the table says
+
+// 1 with the sun well up, 0 toward sunset.
+fn day_sun() -> f32 {
+  return select(smoothstep(0.15, 0.5, look.sun.y), 0.0, look.ray_x.w > 0.5);
+}
+
+fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
+  if (elevation > 0.0005) {
+    return c;
+  }
+  let down = max(-d.y, 0.0005);
+  let at = d.xz / down; // where the ray meets the sea, in heights of the eye
+  let t = look.ray_y.w;
+  // A pixel's footprint on the water, along the view (in eye heights).
+  let footprint = PIXEL_ANGLE * (1.0 + dot(at, at));
+  var slope = vec2f(0.0);
+  var unseen = 0.0; // the slope variance of waves finer than a pixel
+  for (var i = 0; i < 12; i++) {
+    let w = SEA_WAVES[i];
+    let dir = vec2f(cos(w.x), sin(w.x));
+    let shows = smoothstep(3.0, 1.0, w.y * SEA_SCALE * footprint);
+    let k = w.y * SEA_SCALE;
+    let phase = dot(dir, at) * k + 1.4 * sqrt(k) * t + w.w;
+    // Short crests: each wave swells and fades along its length and in time,
+    // so the pattern breaks up and keeps changing.
+    let along = vec2f(-dir.y, dir.x);
+    let swell = 0.55 + 0.45 * sin(dot(along, at) * k * 0.21 + dot(dir, at) * k * 0.07 + t * (0.5 + 0.05 * f32(i)) + 2.1 * f32(i));
+    slope += dir * w.z * cos(phase) * shows * swell * 1.25;
+    unseen += 0.5 * w.z * w.z * (1.0 - shows);
+  }
+  let n = normalize(vec3f(-slope.x, 1.0, -slope.y));
+  let view = normalize(vec3f(d.x, -down, d.z));
+  var r = reflect(view, n);
+  r = normalize(vec3f(r.x, max(r.y, 0.002), r.z));
+  let fresnel = 0.02 + 0.98 * pow(1.0 - clamp(-dot(view, n), 0.0, 1.0), 5.0);
+  let deep = mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.3) * vec3f(0.22, 0.34, 0.38);
+  var water = mix(deep, open_sky(r, false) * 0.6, fresnel);
+  // A thin haze where it meets the sky.
+  let haze = exp(-down * 60.0) * 0.6;
+  water = mix(water, air, haze);
+  // The sun on it: the waves that face halfway between the sun and the eye
+  // send it into the eye. How many of them do, out of the slopes we see plus
+  // the spread of those too fine to see, makes the glints near and the
+  // smoother path far off; it brightens toward the horizon, where you see more
+  // sea in a pixel.
+  let between = normalize(look.sun.xyz - view);
+  let needed = vec2f(-between.x, -between.z) / max(between.y, 0.05);
+  let spread = 0.0004 + 0.2 * unseen; // (less than all of it: streakier far off)
+  let miss = needed - slope;
+  // Plus the chop: a few steep little facets everywhere, which let even a
+  // high sun glint off it, as a faint sheen toward the sun.
+  let chop = 0.12;
+  let tilt = pow(max(between.y, 0.05), 4.0);
+  // where the chop's facets happen to face right, flickering
+  let grid = at * SEA_SCALE * 9.0;
+  let cell = floor(grid);
+  let id = cell.x * 3.1 + cell.y * 17.7 + floor(t * 5.0 + hash1(cell.x + cell.y * 1.3) * 7.0);
+  // a point of light at a random spot in the cell, now and then
+  let spot = vec2f(hash1(id * 1.7), hash1(id * 2.3)) * 0.6 + 0.2;
+  let point = smoothstep(0.16, 0.04, length(fract(grid) - spot));
+  let flicker = point * step(0.9, hash1(id));
+  // Far off, too small to see one by one, they add up to a sheen.
+  let sparkle = mix(0.012, flicker, smoothstep(0.03, 0.008, footprint));
+  let facing = (exp(-dot(miss, miss) / (2.0 * spread)) / spread * 0.85
+    + exp(-dot(miss, miss) / (2.0 * chop)) / chop * 0.15) / (6.2831853 * tilt);
+  let catches = 0.02 + 0.98 * pow(1.0 - clamp(dot(between, -view), 0.0, 1.0), 5.0);
+  // The chop's sparkles: the sun is far brighter than the sky, so even the
+  // little a high sun leaves in them dazzles.
+  let sparkles = SPARKLES * sparkle * exp(-dot(miss, miss) / (2.0 * 0.15));
+  let glint = min(GLINT_SUN * facing * catches / (4.0 * max(down, 0.02)) + sparkles, 2.5);
+  let up = smoothstep(-0.05, 0.02, look.sun.y) * select(1.0, 0.3, look.ray_x.w > 0.5);
+  // Saturated toward gold where it is brightest, as film and eyes see it.
+  let gold = mix(look.light.rgb, look.light.rgb * look.light.rgb * vec3f(1.1, 0.85, 0.5) * 1.6, smoothstep(0.3, 2.5, glint) * (1.0 - day_sun()));
+  water += gold * look.light.w * glint * up * (1.0 - 0.5 * haze);
+  return mix(c, water, smoothstep(0.0005, -0.0005, elevation));
 }
 
 // The sky behind a bird: by direction in 3D, by height on the screen in 2D.
@@ -153,6 +500,66 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
     c = sky_at(in.height);
   }
   return vec4f(c + dither(in.pos.xy), 1.0);
+}
+
+// --- Glare: looking into the sun, as a camera lens sees it, added over
+// everything: a starburst and a halo round the sun, and coloured ghosts of it
+// along the line from the sun through the middle of the screen. ---
+
+const GLARE = 0.9;
+// Ghosts: where along the line (1 is the sun, 0 the middle), size (radians), colour.
+var<private> GHOSTS: array<vec4f, 5> = array<vec4f, 5>(
+  vec4f(0.55, 0.025, 0.0, 0.0),
+  vec4f(-0.25, 0.05, 1.0, 0.0),
+  vec4f(-0.6, 0.08, 2.0, 0.0),
+  vec4f(-0.85, 0.035, 0.0, 0.0),
+  vec4f(-1.2, 0.11, 1.0, 0.0),
+);
+var<private> GHOST_TINTS: array<vec3f, 3> = array<vec3f, 3>(
+  vec3f(1.0, 0.45, 0.2),
+  vec3f(1.0, 0.25, 0.12),
+  vec3f(0.9, 0.6, 0.25),
+);
+
+fn luminance(c: vec3f) -> f32 {
+  return dot(c, vec3f(0.3, 0.59, 0.11));
+}
+
+@fragment
+fn fs_glare(in: SkyOut) -> @location(0) vec4f {
+  let sun = look.sun.xyz;
+  let rx = look.ray_x.xyz;
+  let ry = look.ray_y.xyz;
+  let fwd = look.ahead.xyz;
+  let depth = dot(sun, fwd) / dot(fwd, fwd);
+  if (look.sun.w < 0.5 || look.ray_x.w > 0.5 || depth < 0.05) {
+    return vec4f(0.0);
+  }
+  // Where the sun is on the screen, and from it to this pixel in radians.
+  let at = vec2f(dot(sun, rx) / dot(rx, rx), dot(sun, ry) / dot(ry, ry)) / depth;
+  let scale = vec2f(length(rx), length(ry)) / length(fwd);
+  let q = (in.ndc - at) * scale;
+  let r = length(q);
+  // How much of it you see: in the frame, and not set behind the land.
+  let framed = smoothstep(1.25, 0.95, max(abs(at.x), abs(at.y)));
+  let clear = smoothstep(0.6, 0.95, luminance(sky_toward(sun)) / max(luminance(open_sky(sun, true)), 1e-4));
+  let power = look.light.w * framed * clear * GLARE;
+  if (power < 0.002) {
+    return vec4f(0.0);
+  }
+  // The starburst: six long rays and six short ones between, and a halo.
+  let a = atan2(q.y, q.x) + 0.3;
+  let rays = pow(abs(cos(a * 3.0)), 80.0) * exp(-r * 5.0) + 0.5 * pow(abs(cos(a * 3.0 + 0.5236)), 160.0) * exp(-r * 9.0);
+  let halo = exp(-r * 30.0) * 0.6 + exp(-r * 6.0) * 0.12;
+  var c = look.light.rgb * (rays * 0.7 + halo);
+  // The ghosts: soft discs, brighter at the rim.
+  for (var i = 0; i < 5; i++) {
+    let g = GHOSTS[i];
+    let d = length((in.ndc - at * g.x) * scale) / g.y;
+    let disc = smoothstep(1.0, 0.8, d) * (0.3 + 0.7 * d * d);
+    c += GHOST_TINTS[i32(g.z)] * look.light.rgb * disc * 0.14;
+  }
+  return vec4f(c * power, 0.0);
 }
 
 // --- Birds: a bird outline pointing along its velocity, its wings beating. ---
