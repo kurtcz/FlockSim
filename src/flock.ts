@@ -11,7 +11,8 @@ import type { Light, SkyColours } from './sky';
 import { flatView, type OrbitCamera } from './camera';
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
-const PARAMS_BYTES = 272; // see Params in common.wgsl
+const PARAMS_BYTES = 400; // see Params in common.wgsl
+export const MAX_OBSTACLES = 8; // as in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
 const PREDATOR_BYTES = 64; // see Predator in common.wgsl
 const LOOK_BYTES = 128; // 8 vec4f, see Look in birds.wgsl
@@ -207,6 +208,8 @@ export class Flock {
   zone: [number, number, number] | null = null;
   // How firmly the ring turns birds in it back from its rim, 0 to 1.
   roost = 1;
+  // Things in the 2D sky that birds fly round (Herding), up to MAX_OBSTACLES.
+  obstacles: Obstacle[] = [];
   // Scenery along the bottom of the 2D sky (Herding): masks, see setLand.
   private land: { texture: GPUTexture; group: GPUBindGroup } | null = null;
   private landPipeline: GPURenderPipeline | null = null;
@@ -628,8 +631,22 @@ export class Flock {
     const zone = this.is3d ? null : this.zone;
     f3(64, zone ?? [0, 0, 0]);
     f(67, zone ? Math.max(this.roost, 0.01) : 0);
+    for (let k = 0; k < MAX_OBSTACLES; k++) {
+      const o = this.is3d ? undefined : this.obstacles[k];
+      f3(68 + k * 4, o ? [o.x, o.y, o.radius] : [0, 0, 0]);
+      f(71 + k * 4, o ? (o.kind === 'balloon' ? 1 : 2) : 0);
+    }
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
+}
+
+// Something in the 2D sky that birds fly round: a balloon, a ball at (x, y),
+// or a tower standing up from below the screen, its rounded top at (x, y).
+export interface Obstacle {
+  kind: 'balloon' | 'tower';
+  x: number;
+  y: number;
+  radius: number;
 }
 
 // Birds scattered through the world, each flying a random way. In 2D (where

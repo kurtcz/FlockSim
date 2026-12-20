@@ -128,6 +128,33 @@ fn roost_steer(pos: vec3f) -> vec3f {
   return vec3f(-off / d * depth * depth * ROOST_TURN * p.zone_on * p.edge_turn, 0.0);
 }
 
+// Herding: a bird nearing an obstacle turns away from it, harder the closer
+// it gets, and a little to the side it is already going, so the flock flows
+// round it rather than bouncing back off it.
+const OBSTACLE_MARGIN = 0.12; // world units out from its surface, where the turn starts
+const OBSTACLE_TURN = 4.0; // of edge_turn, at its surface
+fn obstacle_steer(pos: vec3f, vel: vec3f) -> vec3f {
+  var turn = vec2f(0.0);
+  for (var k = 0u; k < MAX_OBSTACLES; k++) {
+    let o = p.obstacles[k];
+    if (o.w < 0.5) {
+      continue;
+    }
+    let off = from_obstacle(pos.xy, o);
+    let d = length(off);
+    if (d >= o.z + OBSTACLE_MARGIN || d < 1e-6) {
+      continue;
+    }
+    let out = off / d;
+    let depth = min(1.0 - (d - o.z) / OBSTACLE_MARGIN, 1.5);
+    // Sideways, the way round it the bird is nearer to going.
+    var side = vec2f(-out.y, out.x);
+    side *= select(-1.0, 1.0, dot(side, vel.xy) >= 0.0);
+    turn += (out + 0.6 * side) * depth * depth;
+  }
+  return vec3f(turn * OBSTACLE_TURN * p.edge_turn, 0.0);
+}
+
 // The ring is also a refuge: hawks don't hunt birds in it, and don't fly in.
 fn sheltered(pos: vec3f) -> bool {
   return p.zone_on > 0.0 && distance(pos.xy, p.zone.xy) < p.zone.z;
@@ -297,7 +324,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     alarm = 0.0;
   }
 
-  var accel = edge_steer(b.pos) + roost_steer(b.pos) + p.flee * flee.xyz;
+  var accel = edge_steer(b.pos) + roost_steer(b.pos) + obstacle_steer(b.pos, b.vel) + p.flee * flee.xyz;
   if (n > 0u) {
     let inv = 1.0 / f32(n);
     accel += p.separation * away;
@@ -320,7 +347,9 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     step.y += LIFT * pulse;
   }
   let phase = (b.phase + wing_pace(length(vel), p.size, i) * p.dt) % 6.28318;
-  birds[i] = Bird(b.pos + step * p.dt, phase, vel, alarm);
+  var pos = b.pos + step * p.dt;
+  keep_out(&pos, &vel);
+  birds[i] = Bird(pos, phase, vel, alarm);
 }
 
 // --- Birds of prey ---
@@ -539,6 +568,11 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
     h.pos = vec3f(p.zone.xy + out * p.zone.z, h.pos.z);
     h.vel = vec3f(h.vel.xy - out * min(dot(h.vel.xy, out), 0.0), h.vel.z);
   }
+  var hp = h.pos;
+  var hv = h.vel;
+  keep_out(&hp, &hv);
+  h.pos = hp;
+  h.vel = hv;
   // It beats its wings slower and deeper than the flock does; cruising, slower still.
   let pace = select(0.45, 0.8, h.state == ATTACKING);
   h.phase = (h.phase + pace * wing_pace(length(h.vel), p.predator_size, k) * p.dt) % 6.28318;

@@ -129,7 +129,10 @@ best showcase of the flock splitting.
    bottom of the sky (scenery.ts, drawn as masks the sky shader colours from
    the time of day): countryside with a church for the first chapter, a town
    with wind turbines for the second; under a ring that stays put, the reed
-   bed it stands for. Next: obstacles, as a third chapter.
+   bed it stands for. Levels 11-15, chimneys and balloons: obstacles the
+   birds steer round and can't pass (Params.obstacles, keep_out in
+   common.wgsl), between a flock and a ring that start low. Typing "unlock"
+   on the page opens every level.
 4. Herding levels and the daily challenge; lost birds and regathering.
 5. Playable hawk.
 6. Obstacles in the box, then Migration if the earlier modes prove fun.

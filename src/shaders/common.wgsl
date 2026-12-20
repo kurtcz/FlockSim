@@ -10,6 +10,7 @@ struct Bird {
 // A bird of prey. It cruises about the flock, and attacks a bird that comes
 // close enough (see hunt in flock.wgsl).
 const MAX_PREDATORS = 5u;
+const MAX_OBSTACLES = 8u;
 const ATTACKING = 0.0;
 const CRUISING = 1.0;
 const CHASE = 0u; // how it attacks: level and flapping, straight at its prey
@@ -76,6 +77,36 @@ struct Params {
   // Herding (2D): the circle whose share of the flock is counted (listen.wgsl)
   zone: vec3f, // x, y, radius
   zone_on: f32, // 0 with none; else how firmly it holds the birds in it, up to 1
+  // Herding (2D): things in the sky that birds fly round. x, y, radius, and
+  // w the kind: 0 none, 1 a ball at (x, y) (a balloon), 2 a tower standing up
+  // from below the screen, its rounded top at (x, y).
+  obstacles: array<vec4f, MAX_OBSTACLES>,
+}
+
+// From the nearest point of an obstacle's middle (its centre, or its tower's
+// axis) to `at`. Its surface is `radius` (o.z) out from there.
+fn from_obstacle(at: vec2f, o: vec4f) -> vec2f {
+  let core = select(o.xy, vec2f(o.x, min(at.y, o.y)), o.w > 1.5);
+  return at - core;
+}
+
+// Puts something that has got inside an obstacle back on its surface, and
+// takes away the part of its velocity that went in.
+fn keep_out(pos: ptr<function, vec3f>, vel: ptr<function, vec3f>) {
+  for (var k = 0u; k < MAX_OBSTACLES; k++) {
+    let o = p.obstacles[k];
+    if (o.w < 0.5) {
+      continue;
+    }
+    let off = from_obstacle((*pos).xy, o);
+    let d = length(off);
+    if (d >= o.z) {
+      continue;
+    }
+    let out = select(vec2f(0.0, 1.0), off / d, d > 1e-6);
+    *pos = vec3f((*pos).xy + out * (o.z - d), (*pos).z);
+    *vel = vec3f((*vel).xy - out * min(dot((*vel).xy, out), 0.0), (*vel).z);
+  }
 }
 
 // A bird's wing beat, shared by its flight (flock.wgsl) and its drawing

@@ -1,7 +1,7 @@
 import './style.css';
 import './herding.css';
 import { initGpu } from './gpu';
-import { Flock, MODE_2D, defaultsFor, type FlockSettings } from './flock';
+import { Flock, MODE_2D, defaultsFor, type FlockSettings, type Obstacle } from './flock';
 import { OrbitCamera } from './camera';
 import { BIRD_COLOURS, loadSettings } from './panel';
 import { clockHour, rgbFromNumber, skyAt } from './sky';
@@ -23,13 +23,17 @@ interface Level {
   stars: [number, number]; // seconds within which a round wins three stars, and two
   drift?: number; // how fast the ring wanders, in world units a second
   stages?: number; // how many places the ring stands in, one after another (1)
+  // Things in the way: `at` is how far along from the flock to the ring (0 to
+  // 1); y is a tower's top or a balloon's middle, in world units. On these
+  // levels the flock and the ring start low, across the screen from each other.
+  obstacles?: { kind: Obstacle['kind']; at: number; y: number; radius: number }[];
 }
 
 // The levels come in chapters of five, each bringing in one thing.
-const CHAPTERS = ['The ring', 'The moving ring'];
+const CHAPTERS = ['The ring', 'The moving ring', 'Chimneys and balloons'];
 const CHAPTER = 5;
 // The land under each chapter's sky.
-const SCENES: Scene[] = ['country', 'town'];
+const SCENES: Scene[] = ['country', 'town', 'mill'];
 
 // Star times from autopilot rounds (herd.demo()), which win in about 11-25 s
 // on level 1 up to 29-38 s on level 5, where it wins only half its rounds;
@@ -47,6 +51,42 @@ const LEVELS: Level[] = [
   { goal: 0.65, seconds: 90, hawks: 2, ring: 0.3, roost: 0.7, hold: 2, stars: [30, 55], stages: 2 },
   { goal: 0.7, seconds: 100, hawks: 3, ring: 0.28, roost: 0.55, hold: 2, stars: [35, 65], drift: 0.1, stages: 2 },
   { goal: 0.7, seconds: 150, hawks: 4, ring: 0.28, roost: 0.4, hold: 2, stars: [80, 115], drift: 0.12, stages: 3 },
+  // Chimneys and balloons: the flock must be herded over and round them.
+  {
+    goal: 0.6, seconds: 75, hawks: 1, ring: 0.32, roost: 0.85, hold: 2, stars: [25, 40],
+    obstacles: [{ kind: 'tower', at: 0.5, y: 0.15, radius: 0.08 }],
+  },
+  {
+    goal: 0.65, seconds: 90, hawks: 2, ring: 0.3, roost: 0.7, hold: 2, stars: [35, 55],
+    obstacles: [
+      { kind: 'tower', at: 0.35, y: 0.3, radius: 0.08 },
+      { kind: 'tower', at: 0.65, y: 0.0, radius: 0.08 },
+    ],
+  },
+  {
+    goal: 0.65, seconds: 90, hawks: 2, ring: 0.3, roost: 0.7, hold: 2, stars: [35, 55],
+    obstacles: [
+      { kind: 'tower', at: 0.5, y: 0.3, radius: 0.09 },
+      { kind: 'balloon', at: 0.5, y: 0.85, radius: 0.1 },
+    ],
+  },
+  {
+    goal: 0.7, seconds: 100, hawks: 3, ring: 0.28, roost: 0.55, hold: 3, stars: [40, 65],
+    obstacles: [
+      { kind: 'balloon', at: 0.3, y: 0.35, radius: 0.1 },
+      { kind: 'balloon', at: 0.45, y: -0.25, radius: 0.09 },
+      { kind: 'balloon', at: 0.55, y: 0.6, radius: 0.1 },
+      { kind: 'balloon', at: 0.7, y: 0.05, radius: 0.09 },
+    ],
+  },
+  {
+    goal: 0.7, seconds: 120, hawks: 3, ring: 0.28, roost: 0.4, hold: 3, stars: [45, 75],
+    obstacles: [
+      { kind: 'tower', at: 0.3, y: 0.4, radius: 0.09 },
+      { kind: 'balloon', at: 0.5, y: 0.15, radius: 0.1 },
+      { kind: 'tower', at: 0.7, y: 0.4, radius: 0.09 },
+    ],
+  },
 ];
 // While the ring wanders, its heading turns this much at most a second.
 const DRIFT_TURN = 1.2;
@@ -158,6 +198,7 @@ async function start(): Promise<void> {
   let zone = { x: 0, y: 0 }; // the ring's centre, in world units (ringAt keeps it on screen)
   let heading = 0; // the way it wanders, on levels where it drifts
   let stage = 0; // the place it stands in, on levels where it moves on
+  let obstacles: Obstacle[] = []; // in world units, placed for the round by setUp
 
   // A wandering ring sets off across the way the flock must come from (x, y),
   // not toward it, which would bring it to the birds.
@@ -173,13 +214,20 @@ async function start(): Promise<void> {
     const L = LEVELS[level];
     // Along the longer side of the screen: across it, or up and down on a phone held upright.
     const a = aspect();
-    const wide = a >= 1;
+    // With things in the way, always across, and both low, so the flock has to go over or round them.
+    const blocked = !!L.obstacles?.length;
+    const wide = a >= 1 || blocked;
     const side = Math.random() < 0.5 ? -1 : 1;
-    const along = (Math.random() - 0.5) * 0.8;
+    const low = () => -0.15 - Math.random() * 0.3;
+    const along = blocked ? low() : (Math.random() - 0.5) * 0.8;
     zone = wide ? { x: side * 0.55 * a, y: along } : { x: along * a, y: side * 0.55 };
-    const from = wide ? { fx: -side * 0.55, fy: (Math.random() - 0.5) * 0.8 } : { fx: (Math.random() - 0.5) * 0.8, fy: -side * 0.55 };
+    const from = wide
+      ? { fx: -side * 0.55, fy: blocked ? low() : (Math.random() - 0.5) * 0.8 }
+      : { fx: (Math.random() - 0.5) * 0.8, fy: -side * 0.55 };
     const x = from.fx * a;
     const y = from.fy;
+    const [zx] = ringAt(L);
+    obstacles = (L.obstacles ?? []).map((o) => ({ kind: o.kind, x: x + (zx - x) * o.at, y: o.y, radius: o.radius }));
     stage = 0;
     heading = across(x, y);
     start = { x, y };
@@ -191,6 +239,7 @@ async function start(): Promise<void> {
       // Away from the ring, more or less.
       heading: Math.atan2(y - zone.y, x - zone.x) + (Math.random() - 0.5) * 0.8,
     });
+    flock.obstacles = obstacles;
     flock.onHear = (h) => {
       if (sound.on) sound.hear(h);
       share = h.inZone;
@@ -221,7 +270,7 @@ async function start(): Promise<void> {
     const still = !L.drift && (L.stages ?? 1) === 1;
     const a = aspect();
     const roost = still ? { x: 0.5 + ringAt(L)[0] / (2 * a), width: (L.ring * 2.4) / (2 * a) } : null;
-    paintScenery(mask, SCENES[Math.min(Math.floor(level / CHAPTER), SCENES.length - 1)], level + 1, roost);
+    paintScenery(mask, SCENES[Math.min(Math.floor(level / CHAPTER), SCENES.length - 1)], level + 1, roost, obstacles);
     flock.setLand(mask);
   };
   let repaint = 0;
@@ -247,10 +296,26 @@ async function start(): Promise<void> {
   };
   // The levels, chapter by chapter, with the stars won on each; those not yet
   // open are locked.
+  // Typing "unlock" anywhere on the page opens every level (for trying them out).
+  const CHEAT = 'unlock';
+  let typed = '';
+  addEventListener('keydown', (e) => {
+    if (e.key.length !== 1) return;
+    typed = (typed + e.key.toLowerCase()).slice(-CHEAT.length);
+    if (typed !== CHEAT) return;
+    try {
+      localStorage.setItem(BEST_KEY, String(LEVELS.length - 1));
+    } catch {
+      // private browsing: open for this visit only
+    }
+    unlocked = true;
+    if (card.classList.contains('wide')) levels();
+  });
+  let unlocked = false;
   const levels = () => {
     setUp();
     const stars = loadStars();
-    const open = opened();
+    const open = unlocked ? LEVELS.length - 1 : opened();
     const total = stars.reduce((a, n) => a + (n || 0), 0);
     card.replaceChildren(el('h1', '', 'Herding'), el('p', 'herd-total', `${total} of ${3 * LEVELS.length} ★`));
     let focus: HTMLButtonElement | null = null;
@@ -305,6 +370,7 @@ async function start(): Promise<void> {
       ...((L.stages ?? 1) > 1
         ? [`Once the flock has held in the ring, it jumps somewhere else: ${L.stages} rings in all, one after another.`]
         : []),
+      ...(L.obstacles?.length ? ['Chimneys and balloons stand in the way: the birds won\'t fly through them, so herd them over or round.'] : []),
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
     ], [
       ['Start', play],
@@ -571,7 +637,7 @@ async function start(): Promise<void> {
     if (document.hidden) {
       cancelAnimationFrame(frame);
       frame = 0;
-      if (playing) show('Paused', [`${clock(left)} left.`], [['Go on', play], ['Start over', brief], ['Levels', levels]]);
+      if (playing && !auto) show('Paused', [`${clock(left)} left.`], [['Go on', play], ['Start over', brief], ['Levels', levels]]);
     } else if (frame === 0) {
       last = performance.now();
       frame = requestAnimationFrame(tick);

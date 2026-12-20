@@ -4,7 +4,9 @@
 // only need shapes here. Painted additively on black, a layer's channel holds
 // how much of each pixel it covers, soft edges and all.
 
-export type Scene = 'country' | 'town';
+import type { Obstacle } from './flock';
+
+export type Scene = 'country' | 'town' | 'mill';
 
 export interface Roost {
   x: number; // its middle, as a share of the width
@@ -26,7 +28,13 @@ const FAR = '#f00';
 const NEAR = '#0f0';
 const ROOST = '#00f';
 
-export function paintScenery(mask: HTMLCanvasElement, scene: Scene, seed: number, roost: Roost | null): void {
+export function paintScenery(
+  mask: HTMLCanvasElement,
+  scene: Scene,
+  seed: number,
+  roost: Roost | null,
+  obstacles: readonly Obstacle[] = [],
+): void {
   const g = mask.getContext('2d')!;
   const w = mask.width;
   const h = mask.height;
@@ -99,6 +107,31 @@ export function paintScenery(mask: HTMLCanvasElement, scene: Scene, seed: number
         g.fill();
       }
     }
+  } else if (scene === 'mill') {
+    // Mill sheds with saw-tooth roofs all along, and a gasholder or two.
+    let x = 0;
+    while (x < w) {
+      const bw = between(0.15, 0.35) * u;
+      const bh = between(0.04, 0.08) * u;
+      const base = ground(fields(x + bw / 2)) + u * 0.01;
+      if (rnd() < 0.2) {
+        // A gasholder: a squat drum.
+        g.fillRect(x + bw * 0.2, base - bh * 1.6, bw * 0.6, bh * 1.6);
+        x += bw;
+        continue;
+      }
+      g.fillRect(x, base - bh, bw + 1, bh);
+      const teeth = Math.max(2, Math.round(bw / (u * 0.04)));
+      const tooth = bw / teeth;
+      g.beginPath();
+      g.moveTo(x, base - bh);
+      for (let t = 0; t < teeth; t++) {
+        g.lineTo(x + t * tooth, base - bh - tooth * 0.6);
+        g.lineTo(x + (t + 1) * tooth, base - bh);
+      }
+      g.fill();
+      x += bw + between(0, 0.05) * u;
+    }
   } else {
     // Rooftops along the middle of the screen, a spire among them.
     let x = between(0.15, 0.3) * w;
@@ -148,6 +181,44 @@ export function paintScenery(mask: HTMLCanvasElement, scene: Scene, seed: number
         g.lineTo(tx + Math.cos(a) * tall * 0.45, base - tall + Math.sin(a) * tall * 0.45);
         g.stroke();
       }
+    }
+  }
+
+  // The things in the way, drawn just as large as the birds find them.
+  const px = (x: number) => w / 2 + x * u;
+  const py = (y: number) => h / 2 - y * u;
+  g.fillStyle = NEAR;
+  for (const o of obstacles) {
+    const x = px(o.x);
+    const y = py(o.y);
+    const r = o.radius * u;
+    if (o.kind === 'tower') {
+      // A mill chimney: a little wider at its foot, a band of brick at the top.
+      g.beginPath();
+      g.moveTo(x - r, y);
+      g.lineTo(x - r * 1.25, h);
+      g.lineTo(x + r * 1.25, h);
+      g.lineTo(x + r, y);
+      g.arc(x, y, r, 0, Math.PI, true);
+      g.fill();
+      g.fillRect(x - r * 1.1, y - r * 0.15, r * 2.2, r * 0.35);
+    } else {
+      // A hot-air balloon: the envelope, narrowing to the burner, and the basket hung under it.
+      g.beginPath();
+      g.arc(x, y, r, Math.PI * 0.8, Math.PI * 0.2);
+      g.quadraticCurveTo(x + r * 0.55, y + r * 1.1, x + r * 0.22, y + r * 1.35);
+      g.lineTo(x - r * 0.22, y + r * 1.35);
+      g.quadraticCurveTo(x - r * 0.55, y + r * 1.1, x - r * Math.cos(Math.PI * 0.2), y + r * Math.sin(Math.PI * 0.2));
+      g.fill();
+      g.lineWidth = Math.max(1, r * 0.04);
+      g.strokeStyle = NEAR;
+      g.beginPath();
+      g.moveTo(x - r * 0.2, y + r * 1.35);
+      g.lineTo(x - r * 0.14, y + r * 1.62);
+      g.moveTo(x + r * 0.2, y + r * 1.35);
+      g.lineTo(x + r * 0.14, y + r * 1.62);
+      g.stroke();
+      g.fillRect(x - r * 0.17, y + r * 1.6, r * 0.34, r * 0.24);
     }
   }
 
