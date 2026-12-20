@@ -5,6 +5,7 @@ import { OrbitCamera } from './camera';
 import { createPanel, loadSettings, saveSettings } from './panel';
 import { CLOUDS, PRESETS, clockHour, rgbFromNumber, skyAt, underClouds } from './sky';
 import { createAbout } from './about';
+import { FlockSound } from './sound';
 
 const STORAGE_KEY = 'flocksim.settings';
 // Each mode keeps its own flock settings while the other one is showing.
@@ -50,9 +51,21 @@ async function start(): Promise<void> {
     (hunting) => canvas.classList.toggle('hunting', hunting),
   );
 
+  const sound = new FlockSound();
+  const listen = () => {
+    flock.onHear = sound.on ? (h) => sound.hear(h) : null;
+  };
+  const toggleSound = () => {
+    sound.setOn(!sound.on);
+    listen();
+    panel.showSound(sound.on);
+    showToast(`Sound: ${sound.on ? 'On' : 'Off'}`);
+  };
+
   const restart = () => {
     flock.destroy();
     flock = new Flock(gpu, settings);
+    listen();
     canvas.classList.toggle('orbit', flock.is3d);
     if (import.meta.env.DEV) Object.assign(window, { flock, camera });
   };
@@ -118,9 +131,13 @@ async function start(): Promise<void> {
     },
     onPause(value) {
       paused = value;
+      if (paused) sound.quiet();
     },
     onAbout: () => about.open(),
+    onSound: toggleSound,
   });
+  panel.showSound(sound.on);
+  listen();
 
   // In development, `flock.settings` can also be tuned from the console.
   if (import.meta.env.DEV) Object.assign(window, { flock, camera });
@@ -137,7 +154,7 @@ async function start(): Promise<void> {
     } else if ('iIaA'.includes(e.key) && e.key.length === 1) { // I, as on its button; A still works too
       about.open();
     } else if (e.key === 'm' || e.key === 'M') {
-      setMode(settings.mode === MODE_3D ? MODE_2D : MODE_3D);
+      toggleSound();
     } else if (e.key === 'l' || e.key === 'L') {
       const at = OFFERED_LANDSCAPES.indexOf(settings.landscape);
       settings.landscape = OFFERED_LANDSCAPES[(at + 1) % OFFERED_LANDSCAPES.length];

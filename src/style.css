@@ -187,7 +187,10 @@ body {
   padding: 4px 8px;
 }
 
-#panel button.panel-about {
+#panel button.panel-about,
+#panel button.panel-sound {
+  display: grid;
+  place-items: center;
   width: 22px;
   height: 22px;
   padding: 0;
@@ -445,7 +448,8 @@ body {
     min-height: 34px;
   }
 
-  #panel button.panel-about {
+  #panel button.panel-about,
+  #panel button.panel-sound {
     width: 30px;
     height: 30px;
     min-height: 0;

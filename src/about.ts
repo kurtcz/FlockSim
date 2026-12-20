@@ -79,12 +79,21 @@ const HTML = `
     starlings, rooks, pigeons, gulls and others.
   </p>
 
+  <h3>Sound</h3>
+  <p>
+    Turn it on with the speaker beside the About button, or M. Nothing is
+    recorded: the sound is made as it plays from what the flock is doing near
+    you. The rush of wings grows as more birds come close, a roar swells as
+    the flock turns or takes fright, a bird flying past flutters, a hawk's
+    attack tears by, and a calm flock chatters.
+  </p>
+
   <h3>Keys</h3>
   <dl class="about-keys">
     <dt><kbd>Space</kbd></dt><dd>Pause or resume</dd>
     <dt><kbd>R</kbd></dt><dd>Scatter the birds and start again</dd>
     <dt><kbd>C</kbd></dt><dd>Show or hide the controls</dd>
-    <dt><kbd>M</kbd></dt><dd>Switch between 2D and 3D</dd>
+    <dt><kbd>M</kbd></dt><dd>Sound on or off (mute)</dd>
     <dt><kbd>L</kbd></dt><dd>Change the landscape round the horizon (3D)</dd>
     <dt><kbd>K</kbd></dt><dd>Change the clouds: a few, overcast or clear (3D)</dd>
     <dt><kbd>S</kbd></dt><dd>Change the sky: your clock, dawn, day, sunset, dusk or night</dd>

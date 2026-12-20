@@ -113,8 +113,8 @@ best showcase of the flock splitting.
 
 ## Suggested order
 
-1. GPU stats readback (counts, mean speed, density near the camera).
-2. Flock sound driven by those stats.
+1. ~~GPU stats readback (counts, mean speed, density near the camera).~~ Done (listen.wgsl).
+2. ~~Flock sound driven by those stats.~~ Done (sound.ts); levels still to tune by ear.
 3. Herding prototype in 2D: one zone, a timer, a result screen, no panel.
 4. Herding levels and the daily challenge; lost birds and regathering.
 5. Playable hawk.

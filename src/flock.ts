@@ -6,6 +6,7 @@ import type { Gpu } from './gpu';
 import common from './shaders/common.wgsl?raw';
 import flockCode from './shaders/flock.wgsl?raw';
 import birdsCode from './shaders/birds.wgsl?raw';
+import listenCode from './shaders/listen.wgsl?raw';
 import type { Light, SkyColours } from './sky';
 import { flatView, type OrbitCamera } from './camera';
 
@@ -16,6 +17,9 @@ const PREDATOR_BYTES = 64; // see Predator in common.wgsl
 const LOOK_BYTES = 128; // 8 vec4f, see Look in birds.wgsl
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
 const WORKGROUP = 64;
+const STATS_BYTES = 64; // 16 u32, see listen.wgsl
+const LISTEN_SCALE = 256; // as in listen.wgsl
+const READBACKS = 3; // buffers in flight back from the GPU; with none free a frame is not heard
 // Grid cells are at least the view radius; on very wide or tall screens, or
 // in 3D with a small view radius, they grow so the grid stays within this many.
 const MAX_CELLS = 1 << 16;
@@ -130,6 +134,21 @@ export function defaultsFor(mode: number): FlockSettings {
   return mode === MODE_3D ? { ...defaultSettings, ...defaults3d, mode } : { ...defaultSettings, mode };
 }
 
+// What the flock sounds like from where you are, from listen.wgsl, a frame or
+// two late. The sums weigh each bird by how close it is; the others are
+// averages over those weights, 0 to 1.
+export interface Hearing {
+  near: number; // the sum of the weights: how much flock there is to hear
+  speed: number; // 0.5 at the birds' top speed
+  alarm: number;
+  turn: number; // how sharply they turn
+  pan: number; // where the sound is across the screen, -1 left to 1 right
+  flapping: number; // the share beating their wings rather than gliding
+  nearest: number; // the weight of the nearest bird alone
+  hawk: number; // the rush of the nearest attacking hawk, 0 when none
+  hawkPan: number;
+}
+
 export class Flock {
   readonly count: number;
   readonly is3d: boolean;
@@ -154,6 +173,13 @@ export class Flock {
   private depth?: GPUTexture;
   private readonly predatorPipeline: GPURenderPipeline;
   private readonly predatorGroup: GPUBindGroup;
+  private readonly stats: GPUBuffer;
+  private readonly listenPipeline: GPUComputePipeline;
+  private readonly readbacks: GPUBuffer[] = [];
+  private destroyed = false;
+  // While set, each frame also works out what the flock sounds like and hands
+  // it here once it is back from the GPU (see Hearing).
+  onHear: ((hearing: Hearing) => void) | null = null;
   // In 2D, the pointer while the mouse button is held (world units), which the
   // birds flee like a predator; null otherwise.
   cursor: [number, number] | null = null;
@@ -181,7 +207,14 @@ export class Flock {
     const slots = storage(count * 8);
     const predators = storage(MAX_PREDATORS * PREDATOR_BYTES);
     this.look = device.createBuffer({ size: LOOK_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.buffers = [this.params, this.look, birds, sorted, cellCount, cellStart, slots, predators];
+    this.stats = device.createBuffer({
+      size: STATS_BYTES,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
+    });
+    for (let k = 0; k < READBACKS; k++) {
+      this.readbacks.push(device.createBuffer({ size: STATS_BYTES, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }));
+    }
+    this.buffers = [this.params, this.look, birds, sorted, cellCount, cellStart, slots, predators, this.stats];
     device.queue.writeBuffer(birds, 0, randomBirds(count, this.extent(), this.settings));
     device.queue.writeBuffer(predators, 0, randomPredators(this.extent()));
 
@@ -189,17 +222,17 @@ export class Flock {
     const layout = device.createBindGroupLayout({
       entries: [
         { binding: 0, visibility, buffer: { type: 'uniform' } },
-        ...[1, 2, 3, 4, 5, 6].map((binding) => ({ binding, visibility, buffer: { type: 'storage' as const } })),
+        ...[1, 2, 3, 4, 5, 6, 7].map((binding) => ({ binding, visibility, buffer: { type: 'storage' as const } })),
       ],
     });
     this.computeGroup = device.createBindGroup({
       layout,
-      entries: [this.params, birds, sorted, cellCount, cellStart, slots, predators].map((buffer, binding) => ({
+      entries: [this.params, birds, sorted, cellCount, cellStart, slots, predators, this.stats].map((buffer, binding) => ({
         binding,
         resource: { buffer },
       })),
     });
-    const module = device.createShaderModule({ code: common + flockCode });
+    const module = device.createShaderModule({ code: common + flockCode + listenCode });
     const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout] });
     const pipeline = (entryPoint: string) =>
       device.createComputePipeline({ layout: pipelineLayout, compute: { module, entryPoint } });
@@ -211,6 +244,7 @@ export class Flock {
       { pipeline: pipeline('fly'), size: 'birds' },
       { pipeline: pipeline('hunt'), size: 'one' },
     ];
+    this.listenPipeline = pipeline('listen');
 
     const drawModule = device.createShaderModule({ code: common + birdsCode });
     this.drawPipeline = device.createRenderPipeline({
@@ -314,6 +348,17 @@ export class Flock {
       compute.dispatchWorkgroups(size === 'one' ? 1 : Math.ceil(threads / WORKGROUP));
     }
     compute.end();
+    // Listening: only while someone wants to hear, and a buffer is free to bring it back.
+    const readback = this.onHear && dt > 0 ? this.readbacks.pop() : undefined;
+    if (readback) {
+      encoder.clearBuffer(this.stats);
+      const listen = encoder.beginComputePass();
+      listen.setBindGroup(0, this.computeGroup);
+      listen.setPipeline(this.listenPipeline);
+      listen.dispatchWorkgroups(Math.ceil(this.count / WORKGROUP));
+      listen.end();
+      encoder.copyBufferToBuffer(this.stats, 0, readback, 0, STATS_BYTES);
+    }
 
     const render = encoder.beginRenderPass({
       colorAttachments: [
@@ -354,6 +399,32 @@ export class Flock {
     render.end();
 
     device.queue.submit([encoder.finish()]);
+    if (readback) this.hear(readback);
+  }
+
+  private hear(readback: GPUBuffer): void {
+    readback.mapAsync(GPUMapMode.READ).then(
+      () => {
+        const u = new Uint32Array(readback.getMappedRange().slice(0));
+        readback.unmap();
+        if (this.destroyed) return;
+        this.readbacks.push(readback);
+        const near = u[0] / LISTEN_SCALE;
+        const mean = (k: number) => (near > 0 ? Math.min(u[k] / LISTEN_SCALE / near, 1) : 0);
+        this.onHear?.({
+          near,
+          speed: mean(1),
+          alarm: mean(2),
+          turn: mean(3),
+          pan: near > 0 ? mean(4) * 2 - 1 : 0,
+          flapping: mean(5),
+          nearest: u[8] / LISTEN_SCALE,
+          hawk: u[9] / LISTEN_SCALE,
+          hawkPan: Math.min((u[10] & 0xffff) / LISTEN_SCALE, 1) * 2 - 1,
+        });
+      },
+      () => {}, // destroyed while on its way back
+    );
   }
 
   // Field order must match Look in birds.wgsl. The sun (or moon) and the
@@ -400,7 +471,8 @@ export class Flock {
   }
 
   destroy(): void {
-    for (const buffer of this.buffers) buffer.destroy();
+    this.destroyed = true;
+    for (const buffer of [...this.buffers, ...this.readbacks]) buffer.destroy();
     this.depth?.destroy();
   }
 

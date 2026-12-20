@@ -96,6 +96,7 @@ export interface PanelHandlers {
   onReset(): void;
   onPause(paused: boolean): void;
   onAbout(): void;
+  onSound(): void;
 }
 
 export interface Panel {
@@ -104,6 +105,7 @@ export interface Panel {
   showHour(hour: number): void; // the time the sky is showing, while it follows the clock
   togglePause(): void;
   toggleOpen(): void;
+  showSound(on: boolean): void;
 }
 
 export function createPanel(settings: FlockSettings, handlers: PanelHandlers): Panel {
@@ -117,7 +119,10 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   const info = button('i', 'About FlockSim, and the keys (I)', handlers.onAbout);
   info.className = 'panel-about';
   info.setAttribute('aria-label', 'About FlockSim');
-  header.append(toggle, stats, info);
+  // Sound too: a speaker, struck through while off.
+  const sound = button('', 'Sound on or off (M)', handlers.onSound);
+  sound.className = 'panel-sound';
+  header.append(toggle, stats, sound, info);
 
   const body = el('div', { className: 'panel-body' });
   // The tabs, and a page for each.
@@ -272,6 +277,11 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     toggleOpen() {
       root.classList.toggle('closed');
     },
+    showSound(on) {
+      sound.innerHTML = speaker(on);
+      sound.setAttribute('aria-label', on ? 'Sound on' : 'Sound off');
+      sound.setAttribute('aria-pressed', String(on));
+    },
   };
   panel.refresh();
   return panel;
@@ -279,7 +289,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
 
 // 2D (the sky seen from below) or 3D (a flock in a box, seen by an orbiting camera).
 function createModeControl(settings: FlockSettings, handlers: PanelHandlers) {
-  const row = el('label', { title: 'Flat sky or a flock in space (M)' });
+  const row = el('label', { title: 'Flat sky or a flock in space' });
   row.classList.add('wide');
   const name = el('span');
   name.textContent = 'Mode';
@@ -522,6 +532,13 @@ function el<K extends keyof HTMLElementTagNameMap>(
   props: Partial<HTMLElementTagNameMap[K]> = {},
 ): HTMLElementTagNameMap[K] {
   return Object.assign(document.createElement(tag), props);
+}
+
+function speaker(on: boolean): string {
+  const waves = on
+    ? '<path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.5 6.5 0 0 1 0 9" />'
+    : '<path d="M10.5 5.5l4 5M14.5 5.5l-4 5" />';
+  return `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="currentColor" />${waves}</svg>`;
 }
 
 function button(text: string, title: string, onClick: () => void): HTMLButtonElement {
