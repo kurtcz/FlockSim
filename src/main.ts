@@ -167,9 +167,23 @@ async function start(): Promise<void> {
       frames = 0;
       since = now;
     }
-    requestAnimationFrame(tick);
+    frame = document.hidden ? 0 : requestAnimationFrame(tick);
   };
-  requestAnimationFrame(tick);
+  // Nothing runs while the page is hidden (another tab, a minimised window,
+  // a phone with the app in the background): browsers only slow the frames
+  // down there, some not even that, so the loop stops itself and starts again
+  // when the page shows, without counting the time away.
+  let frame = requestAnimationFrame(tick);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    } else if (frame === 0) {
+      last = since = performance.now();
+      frames = 0;
+      frame = requestAnimationFrame(tick);
+    }
+  });
 }
 
 start().catch((err: unknown) => showMessage(err instanceof Error ? err.message : String(err)));
