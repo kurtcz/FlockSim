@@ -249,6 +249,14 @@ body {
   background: rgb(230 233 240 / 0.12);
 }
 
+.panel-games-head {
+  padding: 4px 8px 2px;
+  color: rgb(230 233 240 / 0.5);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .panel-games-menu small {
   color: rgb(230 233 240 / 0.6);
   font-size: 11px;
@@ -465,6 +473,31 @@ body {
 
 .about-close:hover {
   background: rgb(230 233 240 / 0.12);
+}
+
+/* The game: bottom right, clear of the panel above and the messages in the
+   middle, and in the panel's glass. */
+#play {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  padding: 8px 16px;
+  color: #e6e9f0;
+  font: 500 15px/1.4 system-ui, sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+  background: rgb(11 16 32 / 0.5);
+  border: 1px solid rgb(230 233 240 / 0.18);
+  border-radius: 10px;
+  backdrop-filter: blur(2px);
+}
+
+#play:hover,
+#play:focus-visible {
+  background: rgb(11 16 32 / 0.65);
+  border-color: rgb(230 233 240 / 0.35);
+  outline: none;
 }
 
 #toast {

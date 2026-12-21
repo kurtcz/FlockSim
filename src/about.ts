@@ -32,6 +32,16 @@ const HTML = `
     Nobody leads, yet flocks form, turn together, split and merge.
   </p>
 
+  <h3>Falcon 3D</h3>
+  <p>
+    The game: be the bird of prey over the open sea at sunset. Fly a hawk or
+    a falcon; the arrows steer, climb and sink, Space dives, but only for a
+    breath at a time, and <kbd>Tab</kbd> changes the camera. A bird in the
+    thick of the flock is safe, so split one off, then dive at it. Nobody gets
+    hurt: a caught bird is only marked in gold.
+    <a href="falcon3d.html">Play Falcon 3D</a> (or press <kbd>G</kbd>).
+  </p>
+
   <h3>The rules</h3>
   <dl>
     <dt>Separation</dt>
@@ -106,33 +116,15 @@ const HTML = `
     ${credit('875513', 'loganzsound', 'Red Tailed Hawk Cries', 'hawk')}
   </ul>
 
-  <h3>Herding</h3>
+  <h3>Other games</h3>
   <p>
-    A game on the 2D sky: drive the flock into a ring before time runs out,
-    with the pointer as the bird of prey they flee. Five levels, the later
-    ones with hawks. <a href="herding.html">Play Herding</a> (or press <kbd>H</kbd>).
-  </p>
-
-  <h3>Falcon</h3>
-  <p>
-    A game in which you are the bird of prey. The falcon flies toward the
-    pointer and dives while the button is held, but only for a breath at a
-    time. A bird in the thick of the flock is safe, so split one off, then
-    dive at it. Nobody gets hurt: a caught bird is only marked in gold.
-    <a href="falcon.html">Play Falcon</a> (or press <kbd>F</kbd>).
-  </p>
-  <p>
-    Falcon 3D is the same hunt over the open sea at sunset: the arrows steer,
-    climb and sink, Space dives, and <kbd>Tab</kbd> changes the camera, from
-    behind the falcon, through its eyes, or the whole flock.
-    <a href="falcon3d.html">Play Falcon 3D</a>.
-  </p>
-
-  <h3>Migration (prototypes)</h3>
-  <p>
-    A side-scroller: steer the flock through gaps between chimneys and round
-    balloons, picking up strays, and bring enough birds to the end. Three ways
-    to steer it, on the same levels:
+    Tucked under More, beside the controls:
+    <a href="herding.html">Herding</a>, in 2D, drives the flock into a ring
+    with the pointer as the bird of prey they flee, over five levels;
+    <a href="falcon.html">Falcon</a> is the hunt in 2D, flying toward the
+    pointer and diving while the button is held. Three prototypes of a
+    side-scroller, Migration, steer the flock through gaps between chimneys
+    and round balloons, each in its own way:
     <a href="migration-leader.html">Lead bird</a> (tap to flap the leader, hold to call the flock in),
     <a href="migration-swarm.html">Swarm</a> (hold to climb and pack tight, let go to sink and spread) and
     <a href="migration-shape.html">Shape</a> (arrows: up and down, wider or taller).
@@ -148,8 +140,7 @@ const HTML = `
     <dt><kbd>L</kbd></dt><dd>Change the landscape round the horizon (3D)</dd>
     <dt><kbd>W</kbd></dt><dd>Change the weather: a few clouds, overcast or clear (3D)</dd>
     <dt><kbd>T</kbd></dt><dd>Change the time of day: your clock, dawn, day, sunset, dusk or night</dd>
-    <dt><kbd>H</kbd></dt><dd>Play Herding</dd>
-    <dt><kbd>F</kbd></dt><dd>Play Falcon</dd>
+    <dt><kbd>G</kbd></dt><dd>Play Falcon 3D</dd>
     <dt><kbd>I</kbd></dt><dd>This page</dd>
   </dl>
 

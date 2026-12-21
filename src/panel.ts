@@ -131,16 +131,18 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   // Sound too: a speaker, struck through while off.
   const sound = button('', 'Sound on or off (M)', handlers.onSound);
   sound.className = 'panel-sound';
-  // The games, a menu of links.
+  // The other games, tucked away: Falcon 3D has its own button on the sky.
   const games = el('details', { className: 'panel-games' });
   const gamesLabel = el('summary', {});
-  gamesLabel.textContent = 'Games';
-  gamesLabel.title = 'Play a game on the flock';
+  gamesLabel.textContent = 'More';
+  gamesLabel.title = 'Other games and experiments';
   const gamesMenu = el('nav', { className: 'panel-games-menu' });
+  const gamesHead = el('span', { className: 'panel-games-head' });
+  gamesHead.textContent = 'Other games & experiments';
+  gamesMenu.append(gamesHead);
   for (const [href, name, note] of [
-    ['herding.html', 'Herding', 'drive the flock into the ring (H)'],
-    ['falcon.html', 'Falcon', 'be the bird of prey (F)'],
-    ['falcon3d.html', 'Falcon 3D', 'over the sea at sunset'],
+    ['herding.html', 'Herding', '2D: drive the flock into the ring'],
+    ['falcon.html', 'Falcon', '2D: be the bird of prey'],
     ['migration-leader.html', 'Migration: Lead bird', 'prototype'],
     ['migration-swarm.html', 'Migration: Swarm', 'prototype'],
     ['migration-shape.html', 'Migration: Shape', 'prototype'],
