@@ -44,6 +44,7 @@ const BIRD_VERTICES = 150 + 51; // as in birds.wgsl
 const HAWK_MESH = hawkMesh();
 const FALCON_MESH = falconMesh();
 const HAWK_VERTICES = HAWK_MESH.length / RAPTOR_FLOATS;
+const FALCON_VERTICES = FALCON_MESH.length / RAPTOR_FLOATS;
 
 // Birds of prey, relative to the flock: the scale of a hawk's hunt (the crowd
 // it looks for, how close it strikes from; in each mode's world units; birds
@@ -276,6 +277,9 @@ export class Flock {
   falcon: Falcon | null = null;
   // Falcon 3D: seen through its own eyes, so predator 0 is not drawn.
   hideFalcon = false;
+  // Falcon 3D: the player's bird (predator 0) is a falcon, drawn in its own
+  // shape; otherwise a hawk, as the hawks are.
+  playerFalcon = false;
   // Falcon 3D: birds seen against the sea are drawn pale, to stand out from it.
   paleOverSea = false;
   // In 3D, where the eye is over the sea: x and z, and its height over the
@@ -385,7 +389,7 @@ export class Flock {
     this.buffers.push(hawk);
     this.predatorPipeline = device.createRenderPipeline({
       layout: 'auto',
-      vertex: { module: drawModule, entryPoint: 'vs_predator' },
+      vertex: { module: drawModule, entryPoint: 'vs_predator', constants: { HAWK_VERTICES, FALCON_VERTICES } },
       fragment: { module: drawModule, entryPoint: 'fs_predator', targets: [{ format }] },
       primitive: { topology: 'triangle-list' },
       depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less-equal' },
@@ -515,9 +519,9 @@ export class Flock {
     if (this.predators() > 0) {
       render.setPipeline(this.predatorPipeline);
       render.setBindGroup(0, this.predatorGroup);
-      // The player's bird (predator 0) is drawn as a hawk too, for now; the
-      // falcon's own shape, FALCON_MESH, is kept for when raptors differ.
-      render.draw(HAWK_VERTICES, MAX_PREDATORS);
+      // Each drawn as a hawk, or the player's bird (predator 0) as a falcon
+      // if it flies as one: enough vertices for either shape.
+      render.draw(Math.max(HAWK_VERTICES, FALCON_VERTICES), MAX_PREDATORS);
     }
     if (this.showBox) {
       render.setPipeline(this.boxPipeline);
@@ -616,7 +620,7 @@ export class Flock {
       ...x, light.moon ? 1 : 0,
       ...y, (performance.now() / 1000) % 1000,
       ...ahead, this.settings.landscape,
-      ...this.sea, (this.hideFalcon ? 1 : 0) + (this.paleOverSea ? 2 : 0),
+      ...this.sea, (this.hideFalcon ? 1 : 0) + (this.paleOverSea ? 2 : 0) + (this.playerFalcon ? 4 : 0),
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }

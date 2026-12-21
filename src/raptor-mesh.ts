@@ -353,6 +353,14 @@ function wing(shape: Shape, side: number, out: number[]): void {
   if (saw) {
     for (let y = saw.from; y < shape.wingEnd - saw.every; y += saw.every) keys.push(y, y + TIP * saw.every);
   }
+  // A ragged edge drawn tooth by tooth, smoothed: its mean over about one
+  // tooth's width, so it runs midway between notches and tips.
+  const TOOTH = 0.0855;
+  const smoothEdge = (y: number): number => {
+    let sum = 0;
+    for (let k = 0; k < 9; k++) sum += edge(Math.min(Math.max(y + (k / 8 - 0.5) * TOOTH, start), shape.wingEnd));
+    return sum / 9;
+  };
   // Its teeth, fading out at the tip, where the wing closes.
   const depth = (y: number): number => (saw && y >= saw.from ? saw.depth * Math.min((shape.wingEnd - y) / 0.15, 1) : 0);
   const trail = (y: number): number => {
@@ -365,7 +373,7 @@ function wing(shape: Shape, side: number, out: number[]): void {
     const [x, z] = section(lead(y), trail(y), Math.max(thick(y), 0), v);
     // How far across: measured to the smooth edge midway along its teeth, so
     // the patterns across its feathers do not zigzag with them.
-    const back = edge(y) - 0.5 * depth(y);
+    const back = (saw ? edge(y) : smoothEdge(y)) - 0.5 * depth(y);
     const c = (lead(y) - x) / Math.max(lead(y) - back, 1e-4);
     return [x, side * y, z, c];
   }, PART.wing + shape.kind, out);

@@ -40,21 +40,46 @@ const LEVELS: Level[] = [
 
 // The flight, in world units (the flock's box is 3 wide and 2 tall) and
 // seconds. The flock flies at 0.14 to 0.3, fleeing up to about 0.55.
-const CRUISE = 0.4;
-const DIVE = 0.85; // level; more pointing down, less climbing
-const DROP = 0.5; // how much faster a dive straight down would be
-const TURN = 1.9; // radians a second, gliding
-const DIVE_TURN = 1.3; // diving
-const CLIMB = 0.6; // radians up or down the arrows tip it
+// The player flies a hawk or a falcon, each in its own way. A hawk's broad
+// wings turn it tightly and lift it well, but its dive is slower and short;
+// a falcon's pointed ones make it fast, and fastest in a long, steep dive,
+// but it turns wide and climbing slows it more.
+type BirdKind = 'hawk' | 'falcon';
+interface Flight {
+  cruise: number; // speed, gliding level
+  dive: number; // diving, level; more pointing down, less climbing
+  drop: number; // how much faster a dive straight down would be
+  turn: number; // radians a second, gliding
+  diveTurn: number; // diving
+  climb: number; // radians up or down the arrows tip it
+  climbLoss: number; // how much of its speed climbing straight up would cost it
+  diveTime: number; // seconds the dive's breath runs down in
+  refill: number; // and fills again in, while not diving
+}
+const FLIGHTS: Record<BirdKind, Flight> = {
+  hawk: { cruise: 0.38, dive: 0.78, drop: 0.4, turn: 2.2, diveTurn: 1.6, climb: 0.7, climbLoss: 0.22, diveTime: 2.6, refill: 2.6 },
+  falcon: { cruise: 0.44, dive: 0.9, drop: 0.65, turn: 1.7, diveTurn: 1.1, climb: 0.55, climbLoss: 0.35, diveTime: 3.4, refill: 3.4 },
+};
+const BIRD_NAMES: Record<BirdKind, string> = { hawk: 'Hawk', falcon: 'Falcon' };
+// What the briefing says of each.
+const BIRD_WAYS: Record<BirdKind, string> = {
+  hawk: 'A hawk\'s broad wings turn it tightly and lift it easily, but it dives slower and runs out of breath sooner.',
+  falcon: 'A falcon\'s pointed wings make it fast, its dive the fastest and longest, but it turns wider and climbs slowly.',
+};
+// Each, as seen from below for its button: the hawk's wings broad, their
+// tips fingered, its tail a fan; the falcon's narrow, pointed and swept back.
+const BIRD_PICTURES: Record<BirdKind, string> = {
+  hawk: 'M24 7c1.6 0 2.4 1.4 2.6 3.2l1 .8C33 9.6 40 9 46 12.5l-1.6 1 1.4.9-1.8.7 1.1 1-2 .4.6 1.1c-5 .2-10.4.8-15 3.4l.4 2.6 3.6 4.2c-1.5 1.2-4.6 1.8-6.7 1.8s-5.2-.6-6.7-1.8l3.6-4.2.4-2.6c-4.6-2.6-10-3.2-15-3.4l.6-1.1-2-.4 1.1-1-1.8-.7 1.4-.9-1.6-1C8 9 15 9.6 20.4 11l1-.8C21.6 8.4 22.4 7 24 7z',
+  falcon: 'M24 6.5c1.3 0 2.1 1.2 2.3 2.8l.7 1.6C33 12.8 40 15.6 47 20.5c-6.6-1.2-13.3-3.2-19.6-3.6l-.6 2.3 2 7.8c-1.2.8-3.1 1.2-4.8 1.2s-3.6-.4-4.8-1.2l2-7.8-.6-2.3C14.3 17.3 7.6 19.3 1 20.5 8 15.6 15 12.8 21 10.9l.7-1.6c.2-1.6 1-2.8 2.3-2.8z',
+};
+const DIVE = 0.85; // a dive's speed, for how strongly it looks and feels fast
 const STOOP = 0.45; // radians down a dive tips it, unless ↑ or ↓ is held
 const PITCH_RATE = 1.4; // radians a second it can tip up or down
 const EASE = 2; // how quickly it picks up or loses speed (a second)
 const REACH = 0.11; // how close it catches a bird
 const COOLDOWN = 1.2;
-const DIVE_TIME = 3; // the dive's breath runs down in this long,
-const REFILL = 3; // fills again in this long, while not diving,
 const DIVE_CRY_REST = 4; // seconds at least between its cries as it dives
-const REARM = 0.3; // and, run empty, works again only from here
+const REARM = 0.3; // the dive's breath, run empty, works again only from here
 const CROWD_HINT = 2.5;
 // Where it may fly: over the sea, which lies SEA below the middle of the
 // flock's box; no higher than CEILING; and within ROAM of the middle, turning
@@ -86,6 +111,7 @@ const STORAGE_KEY = 'flocksim.settings';
 const BEST_KEY = 'flocksim.falcon3d.level';
 const STARS_KEY = 'flocksim.falcon3d.stars';
 const CAMERA_KEY = 'flocksim.falcon3d.camera';
+const BIRD_KEY = 'flocksim.falcon3d.bird'; // which bird the player flies
 
 const starsFor = (L: Level, time: number) => (time <= L.stars[0] ? 3 : time <= L.stars[1] ? 2 : 1);
 const starText = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
@@ -162,6 +188,8 @@ async function start(): Promise<void> {
     predators: 1, // the falcon, and any rival hawks
   };
 
+  let bird: BirdKind = localStorage.getItem(BIRD_KEY) === 'hawk' ? 'hawk' : 'falcon';
+  const flight = () => FLIGHTS[bird];
   let cameraIndex = Math.max(0, CAMERAS.findIndex(({ mode }) => mode === localStorage.getItem(CAMERA_KEY)));
   const mode = () => CAMERAS[cameraIndex].mode;
   const orbit = new OrbitCamera(canvas, () => mode() === 'overview', () => {});
@@ -234,7 +262,7 @@ async function start(): Promise<void> {
   const falcon: Falcon = { pos: [0, 0, 0], vel: [0, 0, 0], phase: 0, diving: false, stoop: true, reach: REACH, crowd: 0, cooldown: COOLDOWN };
   let yaw = 0;
   let pitch = 0;
-  let speed = CRUISE;
+  let speed = FLIGHTS.hawk.cruise;
   let turning = 0;
   let bank = 0;
   let dived = 0; // 0 to 1, eased, for the cameras
@@ -262,7 +290,7 @@ async function start(): Promise<void> {
     yaw = toSun + (Math.random() - 0.5) * 0.6;
     falcon.pos = [-Math.cos(yaw) * 2.3, 0.5, -Math.sin(yaw) * 2.3];
     pitch = 0;
-    speed = CRUISE;
+    speed = flight().cruise;
     turning = 0;
     bank = 0;
     falcon.vel = heading().map((v) => v * speed);
@@ -277,6 +305,7 @@ async function start(): Promise<void> {
     flock = new Flock(gpu, { ...settings, count: L.birds, predators: 1 + (L.hawks ?? 0), hour });
     flock.falcon = falcon;
     flock.paleOverSea = true;
+    flock.playerFalcon = bird === 'falcon';
     falcon.crowd = L.crowd;
     falcon.aim = L.aim.cone;
     falcon.jink = L.jink;
@@ -361,7 +390,7 @@ async function start(): Promise<void> {
     showCameraLabel();
   };
   const showCameraLabel = () => {
-    cameraLabel.textContent = `C · ${CAMERAS[cameraIndex].name}`;
+    cameraLabel.textContent = `C · ${CAMERAS[cameraIndex].name.replace('the falcon', `the ${bird}`)}`;
   };
   cameraLabel.addEventListener('click', () => {
     switchCamera();
@@ -369,7 +398,7 @@ async function start(): Promise<void> {
   });
   showCameraLabel();
 
-  const show = (title: string, lines: string[], buttons: [string, () => void][]) => {
+  const show = (title: string, lines: string[], buttons: [string, () => void][], above?: HTMLElement) => {
     card.classList.remove('wide');
     hud.style.visibility = '';
     card.replaceChildren(el('h1', '', title), ...lines.map((t) => el('p', '', t)));
@@ -379,6 +408,7 @@ async function start(): Promise<void> {
       b.addEventListener('click', act);
       row.append(b);
     }
+    if (above) card.append(above);
     card.append(row);
     card.hidden = false;
     playing = false;
@@ -440,23 +470,42 @@ async function start(): Promise<void> {
     card.hidden = true;
     playing = true;
   };
+  // The choice of bird, each with its picture; choosing one briefs again.
+  const birdChoice = () => {
+    const row = el('div', 'falcon-birds');
+    for (const kind of ['hawk', 'falcon'] as BirdKind[]) {
+      const b = el('button', kind === bird ? 'chosen' : '');
+      b.setAttribute('aria-pressed', String(kind === bird));
+      b.innerHTML = `<svg viewBox="0 0 48 30" aria-hidden="true"><path d="${BIRD_PICTURES[kind]}"/></svg>`;
+      b.append(el('span', '', BIRD_NAMES[kind]));
+      b.addEventListener('click', () => {
+        if (kind === bird) return;
+        bird = kind;
+        store(BIRD_KEY, bird);
+        showCameraLabel();
+        brief();
+      });
+      row.append(b);
+    }
+    return row;
+  };
   const brief = () => {
     const L = LEVELS[level];
     setUp();
     const best = loadStars()[level] ?? 0;
     show(`Falcon 3D · Level ${level + 1}`, [
-      `You are the falcon, over the sea at sunset. Catch ${birdsText(L.goal)} within ${clock(L.seconds)}.`,
-      '← → turn, ↑ ↓ climb and sink. Hold Space to dive: only a dive catches. Diving, the falcon is fast, ' +
-        'faster still from high up, but turns wide, and only for a breath at a time.',
+      `You are the ${bird}, over the sea at sunset. Catch ${birdsText(L.goal)} within ${clock(L.seconds)}.`,
+      `← → turn, ↑ ↓ climb and sink. Hold Space to dive: only a dive catches. Diving, the ${bird} is fast, ` +
+        'faster still from high up, but turns wide, and only for a breath at a time. ' + BIRD_WAYS[bird],
       'A bird in the thick of the flock is safe: you can\'t pick one out of a crowd. Split one off, then catch it. ' +
-        'Point the falcon at a lone bird: a gold ring marks it once you are on target. Dive, and it breaks away: steer after it through the dive.',
+        `Point the ${bird} at a lone bird: a gold ring marks it once you are on target. Dive, and it breaks away: steer after it through the dive.`,
       ...(L.hawks ? [`${L.hawks === 1 ? 'A hawk hunts' : 'Two hawks hunt'} the same flock, scattering it as you do.`] : []),
-      'C changes the camera: behind the falcon, through its eyes, or the whole flock. T changes the time of day, W the clouds.',
+      `C changes the camera: behind the ${bird}, through its eyes, or the whole flock. T changes the time of day, W the clouds.`,
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
     ], [
       ['Start', play],
       ['Levels', levels],
-    ]);
+    ], birdChoice());
   };
   const won = () => {
     const time = played;
@@ -523,10 +572,10 @@ async function start(): Promise<void> {
     const held = (...k: string[]) => k.some((key) => keys.has(key));
     const diving = playing && held(' ') && !spent;
     if (diving) {
-      breath = Math.max(breath - dt / DIVE_TIME, 0);
+      breath = Math.max(breath - dt / flight().diveTime, 0);
       if (breath === 0) spent = true;
     } else if (!held(' ')) {
-      breath = Math.min(breath + dt / REFILL, 1);
+      breath = Math.min(breath + dt / flight().refill, 1);
       if (spent && breath >= REARM) spent = false;
     }
     // It cries as it starts a dive, though not at every tap of Space.
@@ -542,30 +591,31 @@ async function start(): Promise<void> {
 
     // Turning: left is toward smaller yaw.
     const steer = (held('arrowleft') ? 1 : 0) - (held('arrowright') ? 1 : 0);
-    const rate = diving ? DIVE_TURN : TURN;
+    const f = flight();
+    const rate = diving ? f.diveTurn : f.turn;
     let wantTurn = -steer * rate;
     const out = Math.hypot(x, z);
     if (out > SOFT) {
       // Far out, it is turned back toward the middle, the further out the harder.
       const back = angleTo(yaw, Math.atan2(-z, -x));
-      if (Math.abs(back) > 0.25) wantTurn = mix(wantTurn, Math.sign(back) * TURN, smooth((out - SOFT) / (ROAM - SOFT)));
+      if (Math.abs(back) > 0.25) wantTurn = mix(wantTurn, Math.sign(back) * f.turn, smooth((out - SOFT) / (ROAM - SOFT)));
     }
     const homing = LEVELS[level].aim.homing;
     if (target) wantTurn += Math.max(-homing, Math.min(homing, angleTo(yaw, target.yaw) * 6));
     turning += (wantTurn - turning) * Math.min(5 * dt, 1);
     yaw += turning * dt;
-    bank += (-turning / TURN * BANK - bank) * Math.min(4 * dt, 1);
+    bank += (-turning / f.turn * BANK - bank) * Math.min(4 * dt, 1);
     falcon.bank = bank; // drawn rolled into the turn, as the hawks are
 
     // Climbing and sinking.
     const climb = (held('arrowup') ? 1 : 0) - (held('arrowdown') ? 1 : 0);
-    let wantPitch = climb !== 0 ? climb * CLIMB : diving ? -STOOP : 0;
+    let wantPitch = climb !== 0 ? climb * f.climb : diving ? -STOOP : 0;
     if (target) wantPitch = pitch + Math.max(-homing * dt, Math.min(homing * dt, target.pitch - pitch)) + climb * PITCH_RATE * dt;
     if (y > CEILING - 0.4) wantPitch = Math.min(wantPitch, -0.25 * smooth((y - CEILING + 0.4) / 0.3));
     if (y < FLOOR + 0.4 && wantPitch < 0.1) wantPitch = mix(wantPitch, 0.1, smooth((FLOOR + 0.4 - y) / 0.35));
     pitch += Math.max(-PITCH_RATE * dt, Math.min(PITCH_RATE * dt, wantPitch - pitch));
 
-    const want = diving ? DIVE * (1 + DROP * Math.max(-Math.sin(pitch), 0) - 0.4 * Math.max(Math.sin(pitch), 0)) : CRUISE * (1 - 0.3 * Math.max(Math.sin(pitch), 0));
+    const want = diving ? f.dive * (1 + f.drop * Math.max(-Math.sin(pitch), 0) - 0.4 * Math.max(Math.sin(pitch), 0)) : f.cruise * (1 - f.climbLoss * Math.max(Math.sin(pitch), 0));
     speed += (want - speed) * Math.min(EASE * dt, 1);
     const dir = heading();
     let pos: Vec3 = add([x, y, z], dir, speed * dt);
