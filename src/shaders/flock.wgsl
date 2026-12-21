@@ -881,6 +881,11 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
   let pace = select(0.45, 0.8, h.state == ATTACKING);
   h.phase = (h.phase + pace * wing_pace(length(h.vel), p.predator_size, k) * p.dt) % 6.28318;
   h.bank = bank_into(h.bank, was, h.vel);
+  // Stooping, it folds its wings back once it is going down, easing them out
+  // again as it pulls up or gives up.
+  let down = -h.vel.y / max(length(h.vel), 1e-6);
+  let fold = select(0.0, smoothstep(0.05, 0.3, down), is3d && h.state == ATTACKING && h.style == STOOP);
+  h.fold = mix(h.fold, fold, min(FOLD_EASE * p.dt, 1.0));
   predators[k] = h;
 }
 
@@ -891,6 +896,7 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
 const BANK_G = 0.6;
 const BANK_MAX = 1.1;
 const BANK_EASE = 5.0;
+const FOLD_EASE = 4.0; // a second, how quickly a bird of prey folds its wings to stoop, or opens them
 
 fn bank_into(bank: f32, was: vec3f, vel: vec3f) -> f32 {
   let a = vec2f(was.x, was.z);

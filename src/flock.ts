@@ -44,7 +44,6 @@ const BIRD_VERTICES = 150 + 51; // as in birds.wgsl
 const HAWK_MESH = hawkMesh();
 const FALCON_MESH = falconMesh();
 const HAWK_VERTICES = HAWK_MESH.length / RAPTOR_FLOATS;
-const FALCON_VERTICES = FALCON_MESH.length / RAPTOR_FLOATS;
 
 // Birds of prey, relative to the flock: the scale of a hawk's hunt (the crowd
 // it looks for, how close it strikes from; in each mode's world units; birds
@@ -211,6 +210,7 @@ export interface Falcon {
   reach: number; // how close it catches a bird, world units
   crowd: number; // the most neighbours a bird it catches may have
   cooldown: number; // seconds between catches
+  fold?: number; // Falcon 3D: how far its wings are folded back for a dive, 0 to 1
   bank?: number; // Falcon 3D: its roll into a turn, radians, positive dropping its left wing (see bank_into in flock.wgsl)
   jink?: number; // Falcon 3D: how hard a lone bird it dives on breaks away (world units a second, a second)
   aim?: number; // Falcon 3D: radians off its heading it looks for prey (Hearing.prey), at most PREY_CONE
@@ -515,13 +515,9 @@ export class Flock {
     if (this.predators() > 0) {
       render.setPipeline(this.predatorPipeline);
       render.setBindGroup(0, this.predatorGroup);
-      if (this.falcon) {
-        // Predator 0 is the player's falcon; the rest are hawks.
-        render.draw(FALCON_VERTICES, 1, HAWK_VERTICES, 0);
-        render.draw(HAWK_VERTICES, MAX_PREDATORS - 1, 0, 1);
-      } else {
-        render.draw(HAWK_VERTICES, MAX_PREDATORS);
-      }
+      // The player's bird (predator 0) is drawn as a hawk too, for now; the
+      // falcon's own shape, FALCON_MESH, is kept for when raptors differ.
+      render.draw(HAWK_VERTICES, MAX_PREDATORS);
     }
     if (this.showBox) {
       render.setPipeline(this.boxPipeline);
@@ -601,6 +597,7 @@ export class Flock {
     u[14] = fa.stoop && this.is3d ? 1 : 0; // STOOP or CHASE
     f[15] = this.is3d ? fa.jink ?? 0 : 0; // Falcon 3D: how hard the bird it dives on jinks (crowd: the GPU's hunt skips predator 0)
     f[16] = this.is3d ? fa.bank ?? 0 : 0;
+    f[17] = this.is3d ? fa.fold ?? 0 : 0;
     this.gpu.device.queue.writeBuffer(this.predatorBuffer, 0, this.falconData);
   }
 

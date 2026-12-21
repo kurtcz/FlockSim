@@ -1870,7 +1870,7 @@ fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -
   } else {
     w.z = 1.0; // chasing, it flaps hard
   }
-  return hawk_vertex(hawk[v], h.pos, h.vel, w, p.predator_size, h.bank);
+  return hawk_vertex(hawk[v], h.pos, h.vel, w, p.predator_size, h.bank, h.fold);
 }
 
 // A bird's frame flying along `vel`: forward, its left and its up. A bird's
@@ -1889,12 +1889,13 @@ fn bird_frame(vel: vec3f) -> mat3x3f {
 // (see wing_beat), `size` long. Its wings beat as a small bird's do (see
 // bird_vertex), but shallowly, so its long span stays in view; each wing turns
 // as a whole about its root, its thickness and its normals with it.
-fn hawk_vertex(m: HawkVertex, pos: vec3f, vel: vec3f, w: vec3f, size: f32, bank: f32) -> VOut {
+fn hawk_vertex(m: HawkVertex, pos: vec3f, vel: vec3f, w: vec3f, size: f32, bank: f32, fold: f32) -> VOut {
   // Banked into a turn: rolled about its line of flight (see bank_into).
   let level = bird_frame(vel);
   let frame = mat3x3f(level[0], level[1] * cos(bank) - level[2] * sin(bank), level[2] * cos(bank) + level[1] * sin(bank));
   let is3d = p.extent.z > 0.0;
-  let tuck = dive(vel, is3d);
+  // Its wings fold back as steep dives do, and in an attack dive (see fold).
+  let tuck = max(dive(vel, is3d), fold);
   let out_from = abs(m.pos.y);
   let left = select(-1.0, 1.0, m.pos.y >= 0.0);
   let part = u32(m.part + 0.5);

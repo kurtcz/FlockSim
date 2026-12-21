@@ -274,6 +274,7 @@ async function start(): Promise<void> {
     falcon.aim = L.aim.cone;
     falcon.jink = L.jink;
     falcon.diving = false;
+    falcon.fold = 0;
     placeFalcon();
     flock.onHear = (h) => {
       if (sound.on) sound.hear(h);
@@ -571,6 +572,8 @@ async function start(): Promise<void> {
     falcon.pos = pos;
     falcon.vel = heading().map((v) => v * speed);
     falcon.stoop = diving && pitch < -0.15;
+    // Stooping, its wings fold back (as the hawks' do; see fold in flock.wgsl).
+    falcon.fold = (falcon.fold ?? 0) + ((falcon.stoop ? 1 : 0) - (falcon.fold ?? 0)) * Math.min(4 * dt, 1);
     falcon.phase = (falcon.phase + Math.PI * 2 * (diving ? 3.2 : 2.2) * dt) % (Math.PI * 2);
   };
 

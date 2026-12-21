@@ -27,6 +27,7 @@ struct Predator {
   style: u32, // CHASE or STOOP: how it will attack next, or is attacking
   crowd: f32, // the share of the flock about its prey, as near as it can tell
   bank: f32, // its roll into a turn (3D), radians: positive drops its left wing
+  fold: f32, // how far its wings are folded back for an attack dive (3D), 0 to 1
 }
 
 // Mirrors writeParams() in flock.ts, field for field.
