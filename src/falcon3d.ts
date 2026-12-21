@@ -53,6 +53,7 @@ const REACH = 0.11; // how close it catches a bird
 const COOLDOWN = 1.2;
 const DIVE_TIME = 3; // the dive's breath runs down in this long,
 const REFILL = 3; // fills again in this long, while not diving,
+const DIVE_CRY_REST = 4; // seconds at least between its cries as it dives
 const REARM = 0.3; // and, run empty, works again only from here
 const CROWD_HINT = 2.5;
 // Where it may fly: over the sea, which lies SEA below the middle of the
@@ -528,6 +529,8 @@ async function start(): Promise<void> {
       breath = Math.min(breath + dt / REFILL, 1);
       if (spent && breath >= REARM) spent = false;
     }
+    // It cries as it starts a dive, though not at every tap of Space.
+    if (diving && !falcon.diving) sound.cry(0, DIVE_CRY_REST);
     falcon.diving = diving;
     // Diving, it keeps its eye on a bird that jinks off its line, if the
     // player steers after it: the ring holds over a wider cone.

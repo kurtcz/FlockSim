@@ -23,7 +23,7 @@ const GUST_LENGTH = 10; // seconds a gust lasts, about
 const WIND_CALM = 0.12; // the air between gusts, as a share of a gust
 const WIND_TONE = 350; // Hz, the wind's low-pass at rest
 // A dive's rush of air, over the wind: a hiss, brighter the faster it goes.
-const RUSH_FULL = 1.4; // of a gust, at full speed
+const RUSH_FULL = 12; // its gain at full speed: about six times as loud as the strongest gust, so a dive roars over the wind
 const RUSH_TONE = [500, 2600]; // Hz, its band at rest and at full speed
 
 const MASTER = 0.9;
@@ -178,7 +178,7 @@ export class FlockSound {
     const a = Math.max(0, amount);
     if (a === 0 && this.nodes.rush.gain.value < 1e-4) return;
     const t = this.ctx.currentTime;
-    this.nodes.rush.gain.setTargetAtTime(RUSH_FULL * a * a, t, 0.12);
+    this.nodes.rush.gain.setTargetAtTime(RUSH_FULL * a ** 1.5, t, 0.12);
     this.nodes.rushTone.frequency.setTargetAtTime(RUSH_TONE[0] + (RUSH_TONE[1] - RUSH_TONE[0]) * Math.min(a, 1.3), t, 0.12);
   }
 
@@ -241,7 +241,7 @@ export class FlockSound {
     const fright = h.alarm > TAKE_OFF_FRIGHT;
     const startle = fright && !this.frightened;
     this.frightened = fright;
-    if (startle) this.cry(h, t);
+    if (startle) this.cry(h.pan);
     if (!this.takeOff || !this.nodes) return;
     if (this.nextTakeOff === 0) this.nextTakeOff = t + 10 + 20 * Math.random();
     if (!(startle || t > this.nextTakeOff) || t < this.lastTakeOff + 4) return;
@@ -252,9 +252,12 @@ export class FlockSound {
     source.start(t);
   }
 
-  // One of the hawk's cries, from the flock's side.
-  private cry(h: Hearing, t: number): void {
-    if (!this.hawk || !this.nodes || t < this.lastCry + HAWK_REST) return;
+  // One of the hawk's cries, from the flock's side (pan, -1 to 1): when the
+  // flock takes fright, or (Falcon 3D) as the player's falcon starts a dive.
+  cry(pan = 0, rest = HAWK_REST): void {
+    if (!this.ctx || !this.hawk || !this.nodes || !this.wanted || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    if (t < this.lastCry + rest) return;
     this.lastCry = t;
     const ctx = this.ctx!;
     const i = Math.floor(Math.random() * HAWK_CRIES.length);
@@ -262,7 +265,7 @@ export class FlockSound {
     const source = new AudioBufferSourceNode(ctx, { buffer: this.hawk, playbackRate: 0.95 + 0.1 * Math.random() });
     const gain = new GainNode(ctx, { gain: this.hawkLevels[i] * this.birdVolume });
     gain.gain.setTargetAtTime(0, t + HAWK_CRY * 0.75, HAWK_CRY * 0.08);
-    source.connect(gain).connect(new StereoPannerNode(ctx, { pan: h.pan * 0.6 })).connect(this.nodes.master);
+    source.connect(gain).connect(new StereoPannerNode(ctx, { pan: pan * 0.6 })).connect(this.nodes.master);
     source.start(t, from, HAWK_CRY);
   }
 
