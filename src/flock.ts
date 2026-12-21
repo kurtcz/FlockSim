@@ -364,6 +364,7 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
       skyBlit: sky('fs_sky_low', behind),
       glare: {
         ...sky('fs_glare', behind),
+        vertex: { module: draw, entryPoint: 'vs_glare' },
         fragment: {
           module: draw,
           entryPoint: 'fs_glare',

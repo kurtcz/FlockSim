@@ -396,12 +396,12 @@ fn sky_seen(d: vec3f, detailed: bool) -> vec3f {
     } else if (range_solid(e1, az, 1, 0.01, 0.2)) {
       first = 1;
     }
-    if (first <= 0) { c = over_range(c, land, mist, d, e0, az, 0, 0.02, 0.26, 0.4, day); }
-    if (first <= 1) { c = over_range(c, land, mist, d, e1, az, 1, 0.01, 0.2, 0.25, day); }
-    if (first <= 2) { c = over_range(c, land, mist, d, e2, az, 2, -0.005, 0.12, 0.18, day); }
-    if (first <= 3) { c = over_range(c, land, mist, d, e3, az, 3, -0.025, 0.07, 0.12, day); }
+    if (first <= 0) { c = over_range(c, land, mist, d, e0, az, 0, 0.02, 0.26, 0.4, day, detailed); }
+    if (first <= 1) { c = over_range(c, land, mist, d, e1, az, 1, 0.01, 0.2, 0.25, day, detailed); }
+    if (first <= 2) { c = over_range(c, land, mist, d, e2, az, 2, -0.005, 0.12, 0.18, day, detailed); }
+    if (first <= 3) { c = over_range(c, land, mist, d, e3, az, 3, -0.025, 0.07, 0.12, day, detailed); }
     // the nearest, a dark wooded foreground, and the valley floor below it
-    if (first <= 4) { c = over_range(c, land * 0.6, mist, d, e4, az, 4, -0.05, 0.05, 0.03, day); }
+    if (first <= 4) { c = over_range(c, land * 0.6, mist, d, e4, az, 4, -0.05, 0.05, 0.03, day, detailed); }
     return valley_floor(c, land * 0.6, mist, d, elevation, az, day, -0.06, false, detailed);
   }
   if (kind == CITY) {
@@ -442,7 +442,15 @@ fn sky_seen(d: vec3f, detailed: bool) -> vec3f {
 
 // Whether range `n` (as over_range draws it) stands solid along `elevation`.
 fn range_solid(elevation: f32, az: f32, n: i32, base: f32, rise: f32) -> bool {
-  return elevation < base + rise * range_height(az, n) - RIDGE_EDGE;
+  return range_reaches(elevation, n, base, rise) && elevation < base + rise * range_height(az, n) - RIDGE_EDGE;
+}
+
+// Whether range `n` can reach up to `elevation` anywhere round the horizon:
+// its crest (range_shape) is at most 1.1 of its rise, and the conifers on the
+// near ranges stand up to about 0.03 over it. Above that the sky shows, and
+// the range need not be worked out at all.
+fn range_reaches(elevation: f32, n: i32, base: f32, rise: f32) -> bool {
+  return elevation < base + rise * 1.1 + RIDGE_EDGE + select(0.0, 0.035, n >= 3);
 }
 
 // The elevation the valley floor starts below, and how soft its edge is.
@@ -592,7 +600,10 @@ fn gullies(q: vec2f, period: f32, scale: f32) -> f32 {
 
 // Range `n` over `c`: `base` and `rise` in radians above the horizon, its foot
 // and how much higher its crest; `haze`, how much of the air lies between.
-fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, n: i32, base: f32, rise: f32, haze: f32, day: f32) -> vec3f {
+fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, n: i32, base: f32, rise: f32, haze: f32, day: f32, detailed: bool) -> vec3f {
+  if (!range_reaches(elevation, n, base, rise)) {
+    return c;
+  }
   let k = f32(n);
   let crest = range_height(az, n);
   let ground_top = base + rise * crest;
@@ -627,6 +638,31 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   let down = depth_in / rise; // how far down the face, in crest heights
   let range_dist = RANGE_DIST * pow(0.5, k);
   let alt = elevation * range_dist; // eye heights above the ground out there
+  let toward = vec3f(sin(az), 0.0, cos(az));
+  // Mist in the valley in front: a band below its crest, then the next
+  // range's slopes hide the rest.
+  let valley = smoothstep(0.0, 0.5, down) * smoothstep(1.2, 0.6, down) * select(1.0, 0.0, n == 4);
+  let thick = mix(haze, haze + (1.0 - haze) * 0.22, valley);
+  if (!detailed) {
+    // Behind a bird fading into the distance only the range's outline and
+    // its average colour matter: forest up to a treeline, rock, snow on
+    // high, lit as an average face, the cloud shadows by their share of the
+    // sky. Birds overlap many deep, and the faces worked out in full cost
+    // several times the rest of a bird.
+    let treeline = mix(3.5, 7.5, around(az, 4.0, 71.0 + k));
+    let wooded = select(smoothstep(0.5, -0.5, (alt - treeline) / max(treeline * 0.12, 0.3)) * 0.8, 1.0, forested);
+    let snowline = mix(8.0, 40.0, smoothstep(0.15, 0.85, around(az, 2.0, 41.0) * 0.7 + around(az, 5.0, 45.0 + k) * 0.3));
+    let snow = smoothstep(-0.03, 0.03, (alt - snowline) / snowline) * 0.6 * select(1.0, 0.0, forested);
+    let ground = mix(mix(vec3f(0.45, 0.43, 0.4), FOREST * 0.75, wooded), SNOW, snow);
+    let up = mix(0.3, 0.9, smoothstep(0.05, 1.0, down));
+    let normal = normalize(-toward + vec3f(0.0, up, 0.0));
+    let sunlit = max(dot(normalize(normal + vec3f(0.0, 0.45, 0.0)), look.sun.xyz), 0.0);
+    let overcast = sky_cover();
+    let shade = 1.0 - overcast * (1.0 - 0.6 * smoothstep(0.6, 1.0, overcast));
+    let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.4;
+    let daylit = ground * (look.light.rgb * 1.1 * sunlit * shade + ambient * (0.35 + normal.y) * 0.85);
+    return mix(c, mix(mix(land, daylit, day), mist, thick), cover);
+  }
 
   // The lie of its faces: below each peak a spur running down, broadening as
   // it goes, so each side of it faces its own way; under each saddle a hollow.
@@ -647,7 +683,6 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   let side = lat + gx * 0.4 * relief;
   // Steep high up, easing toward the foot; steeper where the range is.
   let up = mix(0.3, 0.9, smoothstep(0.05, 1.0, down)) * mix(1.3, 0.7, steep) - gy * 0.1 * relief;
-  let toward = vec3f(sin(az), 0.0, cos(az));
   let aside = vec3f(cos(az), 0.0, -sin(az));
   // Far below the horizon you look down on level ground.
   let level = select(0.0, smoothstep(0.0, 0.08, -elevation), n == 4);
@@ -732,10 +767,6 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   let daylit = ground * (look.light.rgb * (1.1 * sun_on + rim) * shade + skylit);
   let land_here = mix(land, daylit, day);
 
-  // Mist in the valley in front: a band below its crest, then the next
-  // range's slopes hide the rest.
-  let valley = smoothstep(0.0, 0.5, down) * smoothstep(1.2, 0.6, down) * select(1.0, 0.0, n == 4);
-  let thick = mix(haze, haze + (1.0 - haze) * 0.22, valley);
   return mix(c, mix(land_here, mist, thick), cover);
 }
 
@@ -2540,8 +2571,31 @@ fn luminance(c: vec3f) -> f32 {
   return dot(c, vec3f(0.3, 0.59, 0.11));
 }
 
+// The glare's one triangle, carrying how clear the way to the sun is: the
+// same for every pixel, so worked out at its three corners, not at each pixel
+// (the land toward the sun can be the mountains in full).
+struct GlareOut {
+  @builtin(position) pos: vec4f,
+  @location(0) ndc: vec2f,
+  @location(1) @interpolate(flat) clear: f32,
+}
+
+@vertex
+fn vs_glare(@builtin(vertex_index) v: u32) -> GlareOut {
+  let xy = vec2f(f32((v << 1u) & 2u), f32(v & 2u)) * 2.0 - 1.0;
+  var out: GlareOut;
+  out.pos = vec4f(xy, 0.0, 1.0);
+  out.ndc = xy;
+  out.clear = 0.0;
+  if (look.sun.w > 0.5 && look.ray_x.w < 0.5 && look.light.w * GLARE >= 0.002) {
+    let sun = look.sun.xyz;
+    out.clear = smoothstep(0.6, 0.95, luminance(sky_toward(sun)) / max(luminance(open_sky(sun, true)), 1e-4));
+  }
+  return out;
+}
+
 @fragment
-fn fs_glare(in: SkyOut) -> @location(0) vec4f {
+fn fs_glare(in: GlareOut) -> @location(0) vec4f {
   let sun = look.sun.xyz;
   let rx = look.ray_x.xyz;
   let ry = look.ray_y.xyz;
@@ -2560,7 +2614,7 @@ fn fs_glare(in: SkyOut) -> @location(0) vec4f {
   if (look.light.w * framed * GLARE < 0.002) {
     return vec4f(0.0);
   }
-  let clear = smoothstep(0.6, 0.95, luminance(sky_toward(sun)) / max(luminance(open_sky(sun, true)), 1e-4));
+  let clear = in.clear;
   let power = look.light.w * framed * clear * GLARE;
   if (power < 0.002) {
     return vec4f(0.0);
