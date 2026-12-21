@@ -336,6 +336,11 @@ const GLARE_FULL = 0.97;
 const GLARE_BLINDS = 0.6;
 const HUNTER_SIGHT = 0.3;
 
+// Falcon 3D: how near the diving falcon (world units) a lone bird jinks, and
+// how often it changes its mind (seconds); how hard, falcon3d.ts sets per level.
+const JINK_RANGE = 0.5;
+const JINK_PERIOD = 1.2;
+
 // How far birds flee the pointer in 3D, as a share of how far they flee a hawk.
 const POINTER_REACH_3D = 0.7;
 
@@ -545,6 +550,25 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
       let qy = u32(clamp((ay / PREY_CONE * 0.5 + 0.5) * 255.0, 0.0, 255.0));
       let qd = u32(clamp(dist / PREY_RANGE * 255.0, 0.0, 255.0));
       atomicMax(&stats[22], (u32(score * 255.0) << 24u) | (qd << 16u) | (qx << 8u) | qy);
+    }
+  }
+
+  // Falcon 3D: a bird the diving falcon closes on, alone enough to be caught,
+  // jinks: it breaks hard across the falcon's path, a new way every
+  // JINK_PERIOD (each bird its own), the harder the nearer the falcon. A dive
+  // held straight at it misses; the player has to steer through the dive.
+  if (p.player.x > 1.5 && p.extent.z > 0.0 && !tagged && f32(n) <= p.player.z) {
+    let falcon = predators[0];
+    let rel = b.pos - falcon.pos;
+    let dist = length(rel);
+    let ahead = normalize(falcon.vel + vec3f(1e-6, 0.0, 0.0));
+    if (dist < JINK_RANGE && dot(rel, ahead) > 0.0 && falcon.crowd > 0.0) {
+      let right = normalize(cross(ahead, vec3f(0.0, 1.0, 0.0)) + vec3f(0.0, 0.0, 1e-6));
+      let up = cross(right, ahead);
+      let turn = random01(hash(i * 7919u + u32(p.time / JINK_PERIOD))) * 6.28318;
+      let side = right * cos(turn) + up * sin(turn) * 0.6;
+      // Only across its path: fleeing straight on, alarmed, it would outfly the dive.
+      accel += side * falcon.crowd * (1.0 - dist / JINK_RANGE);
     }
   }
 

@@ -27,14 +27,15 @@ interface Level {
   // Its eye for prey: how far off its heading (radians) and how far away a
   // bird it can catch is ringed, and how fast a dive turns to it (radians a second).
   aim: { cone: number; range: number; homing: number };
+  jink: number; // how hard a lone bird breaks away from a dive on it (see flock.wgsl)
 }
 
 const LEVELS: Level[] = [
-  { goal: 4, seconds: 90, birds: 1200, crowd: 5, stars: [35, 60], hour: 19.2, aim: { cone: 0.25, range: 0.7, homing: 0.5 } },
-  { goal: 5, seconds: 100, birds: 1600, crowd: 5, stars: [45, 70], hour: 19.3, aim: { cone: 0.22, range: 0.65, homing: 0.45 } },
-  { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.42, aim: { cone: 0.2, range: 0.6, homing: 0.4 } },
-  { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.52, hawks: 1, aim: { cone: 0.18, range: 0.55, homing: 0.35 } },
-  { goal: 8, seconds: 120, birds: 2400, crowd: 3, stars: [85, 110], hour: 19.68, hawks: 2, aim: { cone: 0.15, range: 0.5, homing: 0.3 } },
+  { goal: 4, seconds: 90, birds: 1200, crowd: 5, stars: [35, 60], hour: 19.2, aim: { cone: 0.25, range: 0.7, homing: 0.5 }, jink: 2 },
+  { goal: 5, seconds: 100, birds: 1600, crowd: 5, stars: [45, 70], hour: 19.3, aim: { cone: 0.22, range: 0.65, homing: 0.45 }, jink: 2.3 },
+  { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.42, aim: { cone: 0.2, range: 0.6, homing: 0.4 }, jink: 2.6 },
+  { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.52, hawks: 1, aim: { cone: 0.18, range: 0.55, homing: 0.35 }, jink: 2.8 },
+  { goal: 8, seconds: 120, birds: 2400, crowd: 3, stars: [85, 110], hour: 19.68, hawks: 2, aim: { cone: 0.15, range: 0.5, homing: 0.3 }, jink: 3 },
 ];
 
 // The flight, in world units (the flock's box is 3 wide and 2 tall) and
@@ -43,7 +44,7 @@ const CRUISE = 0.4;
 const DIVE = 0.85; // level; more pointing down, less climbing
 const DROP = 0.5; // how much faster a dive straight down would be
 const TURN = 1.9; // radians a second, gliding
-const DIVE_TURN = 0.9; // diving
+const DIVE_TURN = 1.3; // diving
 const CLIMB = 0.6; // radians up or down the arrows tip it
 const STOOP = 0.45; // radians down a dive tips it, unless ↑ or ↓ is held
 const PITCH_RATE = 1.4; // radians a second it can tip up or down
@@ -271,6 +272,7 @@ async function start(): Promise<void> {
     flock.paleOverSea = true;
     falcon.crowd = L.crowd;
     falcon.aim = L.aim.cone;
+    falcon.jink = L.jink;
     falcon.diving = false;
     placeFalcon();
     flock.onHear = (h) => {
@@ -439,7 +441,7 @@ async function start(): Promise<void> {
       '← → turn, ↑ ↓ climb and sink. Hold Space to dive: only a dive catches. Diving, the falcon is fast, ' +
         'faster still from high up, but turns wide, and only for a breath at a time.',
       'A bird in the thick of the flock is safe: you can\'t pick one out of a crowd. Split one off, then catch it. ' +
-        'Point the falcon at a lone bird: a gold ring marks it once you are close to on target, and a dive then mends a near miss.',
+        'Point the falcon at a lone bird: a gold ring marks it once you are on target. Dive, and it breaks away: steer after it through the dive.',
       ...(L.hawks ? [`${L.hawks === 1 ? 'A hawk hunts' : 'Two hawks hunt'} the same flock, scattering it as you do.`] : []),
       'C changes the camera: behind the falcon, through its eyes, or the whole flock. T changes the time of day, W the clouds.',
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
@@ -520,6 +522,9 @@ async function start(): Promise<void> {
       if (spent && breath >= REARM) spent = false;
     }
     falcon.diving = diving;
+    // Diving, it keeps its eye on a bird that jinks off its line, if the
+    // player steers after it: the ring holds over a wider cone.
+    falcon.aim = diving ? Math.min(2 * LEVELS[level].aim.cone, 0.5) : LEVELS[level].aim.cone;
     flown += dt;
     const target = diving ? sighted() : null;
     dived += ((diving ? 1 : 0) - dived) * Math.min(3 * dt, 1);

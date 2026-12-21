@@ -207,6 +207,7 @@ export interface Falcon {
   reach: number; // how close it catches a bird, world units
   crowd: number; // the most neighbours a bird it catches may have
   cooldown: number; // seconds between catches
+  jink?: number; // Falcon 3D: how hard a lone bird it dives on breaks away (world units a second, a second)
   aim?: number; // Falcon 3D: radians off its heading it looks for prey (Hearing.prey), at most PREY_CONE
 }
 
@@ -583,7 +584,7 @@ export class Flock {
     u[12] = 0;
     u[13] = 1;
     u[14] = fa.stoop && this.is3d ? 1 : 0; // STOOP or CHASE
-    f[15] = 0;
+    f[15] = this.is3d ? fa.jink ?? 0 : 0; // Falcon 3D: how hard the bird it dives on jinks (crowd: the GPU's hunt skips predator 0)
     this.gpu.device.queue.writeBuffer(this.predatorBuffer, 0, this.falconData);
   }
 
