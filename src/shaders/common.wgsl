@@ -10,7 +10,7 @@ struct Bird {
 // A bird of prey. It cruises about the flock, and attacks a bird that comes
 // close enough (see hunt in flock.wgsl).
 const MAX_PREDATORS = 5u;
-const MAX_OBSTACLES = 8u;
+const MAX_OBSTACLES = 24u;
 const ATTACKING = 0.0;
 const CRUISING = 1.0;
 const CHASE = 0u; // how it attacks: level and flapping, straight at its prey
@@ -79,7 +79,8 @@ struct Params {
   zone_on: f32, // 0 with none; else how firmly it holds the birds in it, up to 1
   // Herding (2D): things in the sky that birds fly round. x, y, radius, and
   // w the kind: 0 none, 1 a ball at (x, y) (a balloon), 2 a tower standing up
-  // from below the screen, its rounded top at (x, y), 3 to 4 a wind turbine:
+  // from below the screen, its rounded top at (x, y), 5 one hanging down from
+  // above it, its rounded foot at (x, y), 3 to 4 a wind turbine:
   // a mast up to its hub at (x, y), and blades `radius` long, turned to
   // fract(w) of a full turn.
   obstacles: array<vec4f, MAX_OBSTACLES>,
@@ -92,13 +93,46 @@ struct Params {
   // most neighbours a bird may have and still be picked out of the flock (a
   // hawk can't single one out of a crowd); w seconds between catches.
   player: vec4f,
+  // Migration (2D, a side-scroller): x the control, 0 off, RUN_SWARM,
+  // RUN_LEADER (bird 0 is flown by the page) or RUN_SHAPE; y how close a
+  // flying bird must pass a waiting stray to take it along; z how much birds
+  // steer round obstacles themselves (of what they do in Herding); w the
+  // ground: a bird below it dies.
+  run: vec4f,
+  // The point the flock is drawn to (xy) and how hard, along x (z) and y (w).
+  goal: vec4f,
+  // RUN_SWARM: the climb or sink the flock is steered to (x, world units a
+  // second) and how hard (y); how far the far and near scenery have scrolled (z, w, of the screen's width).
+  lift: vec4f,
 }
 
-// A bird the player's falcon has caught carries TAGGED on its wing phase
-// (which otherwise runs 0 to 2π), so it is drawn marked and not caught again.
+const RUN_SWARM = 1.0;
+const RUN_LEADER = 2.0;
+const RUN_SHAPE = 3.0;
+fn running() -> bool {
+  return p.run.x > 0.5;
+}
+
+// A bird's state rides on its wing phase (which otherwise runs 0 to 2π), in
+// hundreds: FLYING; TAGGED, caught by the player's falcon, so it is drawn
+// marked and not caught again; and in Migration DEAD, falling out of the sky
+// (or gone), or WAITING, a stray the flock may take along as it passes.
+const FLYING = 0u;
+const TAGGED_STATE = 1u;
+const DEAD = 2u;
+const WAITING = 3u;
 const TAGGED = 100.0;
+fn state_of(phase: f32) -> u32 {
+  return u32(max(phase, 0.0) / 100.0);
+}
 fn is_tagged(phase: f32) -> bool {
-  return phase >= TAGGED * 0.5;
+  return state_of(phase) == TAGGED_STATE;
+}
+// The grid slot of a bird left out of the grid: Migration's dead and waiting.
+const NOT_IN_GRID: u32 = 0xffffffffu;
+// Where a gone bird is put, out of the way below the world; and whether it is there.
+fn is_gone(pos: vec3f) -> bool {
+  return pos.y < -p.extent.y - 0.5;
 }
 
 // A wind turbine's mast, as thick as birds find it, and its blades: TURBINE_BLADES
@@ -112,9 +146,15 @@ const BLADE_TIP = 0.02;
 // From the nearest point of an obstacle's solid middle (its centre, or its
 // tower's or mast's axis) to `at` (xy), and how far out from there its surface
 // is (z).
+fn is_turbine(o: vec4f) -> bool {
+  return o.w > 2.5 && o.w < 4.5;
+}
 fn from_obstacle(at: vec2f, o: vec4f) -> vec3f {
-  let core = select(o.xy, vec2f(o.x, min(at.y, o.y)), o.w > 1.5);
-  return vec3f(at - core, select(o.z, MAST_RADIUS, o.w > 2.5));
+  var core = select(o.xy, vec2f(o.x, min(at.y, o.y)), o.w > 1.5);
+  if (o.w > 4.5) {
+    core = vec2f(o.x, max(at.y, o.y));
+  }
+  return vec3f(at - core, select(o.z, MAST_RADIUS, is_turbine(o)));
 }
 
 // A turbine's blade nearest `at`: the offset to `at` from the nearest point

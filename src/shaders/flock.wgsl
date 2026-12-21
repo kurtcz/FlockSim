@@ -48,6 +48,12 @@ fn count(@builtin(global_invocation_id) id: vec3u) {
   if (i >= p.count) {
     return;
   }
+  // Migration: the dead and the waiting strays are no one's neighbours.
+  let state = state_of(birds[i].phase);
+  if (running() && (state == DEAD || state == WAITING)) {
+    slots[i] = vec2u(NOT_IN_GRID, 0u);
+    return;
+  }
   let c = cell_index(cell_of(birds[i].pos));
   slots[i] = vec2u(c, atomicAdd(&cell_count[c], 1u));
 }
@@ -97,6 +103,9 @@ fn scatter(@builtin(global_invocation_id) id: vec3u) {
     return;
   }
   let s = slots[i];
+  if (s.x == NOT_IN_GRID) {
+    return;
+  }
   sorted[cell_start[s.x] + s.y] = birds[i];
 }
 
@@ -144,7 +153,7 @@ const FLING = 1.8; // times the top speed: as fast as full alarm lets it fly
 fn blade_strike(pos: ptr<function, vec3f>, vel: ptr<function, vec3f>, alarm: ptr<function, f32>) {
   for (var k = 0u; k < MAX_OBSTACLES; k++) {
     let o = p.obstacles[k];
-    if (o.w < 2.5) {
+    if (!is_turbine(o)) {
       continue;
     }
     let blade = nearest_blade((*pos).xy, o);
@@ -167,7 +176,7 @@ fn obstacle_steer(pos: vec3f, vel: vec3f) -> vec3f {
     if (o.w < 0.5) {
       continue;
     }
-    if (o.w > 2.5) {
+    if (is_turbine(o)) {
       // A turbine's turning blades: birds shy from one sweeping near them,
       // but no more than that, so a flock can slip through between them.
       let blade = nearest_blade(pos.xy, o);
@@ -190,7 +199,7 @@ fn obstacle_steer(pos: vec3f, vel: vec3f) -> vec3f {
     side *= select(-1.0, 1.0, dot(side, vel.xy) >= 0.0);
     turn += (out + 0.6 * side) * depth * depth;
   }
-  return vec3f(turn * OBSTACLE_TURN * p.edge_turn, 0.0);
+  return vec3f(turn * OBSTACLE_TURN * p.edge_turn * select(1.0, p.run.z, running()), 0.0);
 }
 
 // The ring is also a refuge: hawks don't hunt birds in it, and don't fly in.
@@ -201,7 +210,106 @@ fn sheltered(pos: vec3f) -> bool {
 fn edge_steer(pos: vec3f) -> vec3f {
   let inner = p.extent - p.edge_margin;
   let depth = max(abs(pos) - inner, vec3f(0.0)) / p.edge_margin;
-  return -sign(pos) * depth * depth * p.edge_turn;
+  var push = -sign(pos) * depth * depth * p.edge_turn;
+  // Migration: nothing holds birds up off the ground but the player.
+  if (running() && pos.y < 0.0) {
+    push.y = 0.0;
+  }
+  return push;
+}
+
+// --- Migration: a side-scroller. The world scrolls left under the flock as
+// the wind (p.wind, the scroll's speed) carries every bird back: a bird
+// flying on at that speed through the air holds its place on the screen. ---
+
+const FALL = 2.5; // world units a second, each second: how a dead bird drops
+const TUMBLE = 9.0; // radians a second its wings flail as it falls
+const WAKE = 0.3; // the alarm a stray wakes with as it joins
+
+// A dead bird drops, carried back with the scenery; once out of sight it is put away.
+fn fall(i: u32, b: Bird) {
+  if (is_gone(b.pos)) {
+    return;
+  }
+  var vel = vec3f(b.vel.x * exp2(-p.dt * 3.0), b.vel.y - FALL * p.dt, 0.0);
+  var pos = b.pos + (vel + vec3f(p.wind.xy, 0.0)) * p.dt;
+  if (pos.y < -p.extent.y - 0.1 || pos.x < -p.extent.x - 0.2) {
+    pos = vec3f(-p.extent.x - 1.0, -p.extent.y - 1.0, 0.0);
+  }
+  let beat = (b.phase - 200.0 + TUMBLE * p.dt) % 6.28318;
+  birds[i] = Bird(pos, beat + 200.0, vel, 1.0);
+}
+
+// A stray waits where it is in the world, drifting back with the scenery, until
+// a bird of the flock passes close enough: then it joins it. Gone off the left
+// of the screen, it is lost.
+fn wait(i: u32, b: Bird) {
+  var pos = b.pos + vec3f(p.wind.xy, 0.0) * p.dt;
+  let beat = (b.phase - 300.0 + 2.0 * p.dt) % 6.28318;
+  if (pos.x < -p.extent.x - 0.3) {
+    birds[i] = Bird(vec3f(-p.extent.x - 1.0, -p.extent.y - 1.0, 0.0), 200.0, b.vel, 0.0);
+    return;
+  }
+  if (pos.x < p.extent.x + 0.1) {
+    let home = cell_of(pos);
+    let reach2 = p.run.y * p.run.y;
+    let grid = vec3i(p.grid);
+    for (var dy = -1; dy <= 1; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        let c = home + vec3i(dx, dy, 0);
+        if (any(c < vec3i(0)) || any(c >= grid)) {
+          continue;
+        }
+        let ci = cell_index(c);
+        let start = cell_start[ci];
+        let end = start + atomicLoad(&cell_count[ci]);
+        for (var j = start; j < end; j++) {
+          let d = sorted[j].pos - pos;
+          if (dot(d, d) < reach2) {
+            atomicAdd(&stats[21], 1u);
+            birds[i] = Bird(pos, beat, vec3f(-p.wind.x, 0.0, 0.0), WAKE);
+            return;
+          }
+        }
+      }
+    }
+  }
+  birds[i] = Bird(pos, beat + 300.0, b.vel, 0.0);
+}
+
+// How the player draws the flock along: toward the goal point, harder along
+// one axis or the other (RUN_SHAPE shapes the flock this way), and for
+// RUN_SWARM a climb or sink the whole flock is steered to.
+fn run_steer(pos: vec3f, vel: vec3f) -> vec3f {
+  let off = p.goal.xy - pos.xy;
+  var a = vec2f(off.x * p.goal.z, off.y * p.goal.w);
+  a.y += (p.lift.x - vel.y) * p.lift.y;
+  return vec3f(a, 0.0);
+}
+
+// A flying bird that has flown into something, or into the ground, or fallen
+// too far behind, dies: counted, and dropping out of the sky.
+fn hits_something(pos: vec3f) -> bool {
+  if (pos.y < p.run.w || pos.x < -p.extent.x - 0.05) {
+    return true;
+  }
+  for (var k = 0u; k < MAX_OBSTACLES; k++) {
+    let o = p.obstacles[k];
+    if (o.w < 0.5) {
+      continue;
+    }
+    if (is_turbine(o)) {
+      let blade = nearest_blade(pos.xy, o);
+      if (length(blade.xy) < blade.w) {
+        return true;
+      }
+    }
+    let core = from_obstacle(pos.xy, o);
+    if (length(core.xy) < core.z) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // An alarmed bird may fly well past its usual top speed.
@@ -291,6 +399,23 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     return;
   }
   let b = birds[i];
+  if (running()) {
+    if (p.run.x > 1.5 && p.run.x < 2.5 && i == 0u) {
+      return; // the leader, flown by the page
+    }
+    let state = state_of(b.phase);
+    if (p.dt <= 0.0) {
+      return;
+    }
+    if (state == DEAD) {
+      fall(i, b);
+      return;
+    }
+    if (state == WAITING) {
+      wait(i, b);
+      return;
+    }
+  }
   let home = cell_of(b.pos);
   let view2 = p.view_radius * p.view_radius;
   let sep2 = p.separation_radius * p.separation_radius;
@@ -363,6 +488,9 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   }
 
   var accel = edge_steer(b.pos) + roost_steer(b.pos) + obstacle_steer(b.pos, b.vel) + p.flee * flee.xyz;
+  if (running()) {
+    accel += run_steer(b.pos, b.vel);
+  }
   if (n > 0u) {
     let inv = 1.0 / f32(n);
     accel += p.separation * away;
@@ -408,6 +536,15 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   let beat = b.phase - select(0.0, TAGGED, is_tagged(b.phase));
   let phase = (beat + wing_pace(length(vel), p.size, i) * p.dt) % 6.28318 + select(0.0, TAGGED, tagged);
   var pos = b.pos + (step + vec3f(p.wind.xy, 0.0)) * p.dt;
+  if (running()) {
+    if (p.dt > 0.0 && hits_something(pos)) {
+      atomicAdd(&stats[20], 1u);
+      birds[i] = Bird(pos, beat + 200.0, vec3f(vel.x * 0.3 + p.wind.x * -0.5, 0.2, 0.0), 1.0);
+      return;
+    }
+    birds[i] = Bird(pos, phase, vel, alarm);
+    return;
+  }
   keep_out(&pos, &vel);
   blade_strike(&pos, &vel, &alarm);
   birds[i] = Bird(pos, phase, vel, alarm);
@@ -480,7 +617,7 @@ fn hawk_wary(pos: vec2f, want: vec2f) -> vec4f {
       continue;
     }
     var core = from_obstacle(pos, o);
-    if (o.w > 2.5 && distance(pos, o.xy) - o.z < length(core.xy) - core.z) {
+    if (is_turbine(o) && distance(pos, o.xy) - o.z < length(core.xy) - core.z) {
       core = vec3f(pos - o.xy, o.z); // nearer the sweep of its blades than its mast
     }
     let d = length(core.xy);

@@ -131,7 +131,30 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   // Sound too: a speaker, struck through while off.
   const sound = button('', 'Sound on or off (M)', handlers.onSound);
   sound.className = 'panel-sound';
-  header.append(toggle, stats, sound, info);
+  // The games, a menu of links.
+  const games = el('details', { className: 'panel-games' });
+  const gamesLabel = el('summary', {});
+  gamesLabel.textContent = 'Games';
+  gamesLabel.title = 'Play a game on the flock';
+  const gamesMenu = el('nav', { className: 'panel-games-menu' });
+  for (const [href, name, note] of [
+    ['herding.html', 'Herding', 'drive the flock into the ring (H)'],
+    ['falcon.html', 'Falcon', 'be the bird of prey (F)'],
+    ['migration-leader.html', 'Migration: Lead bird', 'prototype'],
+    ['migration-swarm.html', 'Migration: Swarm', 'prototype'],
+    ['migration-shape.html', 'Migration: Shape', 'prototype'],
+  ]) {
+    const link = el('a', { href });
+    link.append(name, el('small', {}));
+    link.lastChild!.textContent = note;
+    gamesMenu.append(link);
+  }
+  games.append(gamesLabel, gamesMenu);
+  // Closes again on a click anywhere else.
+  document.addEventListener('pointerdown', (e) => {
+    if (games.open && !games.contains(e.target as Node)) games.open = false;
+  });
+  header.append(toggle, stats, games, sound, info);
 
   const body = el('div', { className: 'panel-body' });
   // The tabs, and a page for each.

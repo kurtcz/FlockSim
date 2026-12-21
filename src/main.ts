@@ -158,7 +158,8 @@ async function start(): Promise<void> {
 
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || about.isOpen) return;
-    if (e.key === ' ') {
+    // Space on the Games menu opens it, as on any menu.
+    if (e.key === ' ' && !(e.target instanceof HTMLElement && e.target.closest('summary'))) {
       e.preventDefault();
       panel.togglePause();
     } else if (e.key === 'c' || e.key === 'C') {

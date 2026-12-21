@@ -7,11 +7,12 @@
 // sums its birds in shared memory first, so there is one atomicAdd per total
 // per workgroup, not per bird.
 
-@group(0) @binding(7) var<storage, read_write> stats: array<atomic<u32>, 20>;
+@group(0) @binding(7) var<storage, read_write> stats: array<atomic<u32>, 24>;
 // Stats 0 to 15 are cleared before each listen; 16 to 19 are the Falcon's
 // and kept for the whole round (see fly in flock.wgsl): birds caught, when the
 // last was (ms of flight), where (x and y in 16 bits each, over the world), and
 // when the falcon last came at birds too crowded to pick one out (ms).
+// 20 and 21 are Migration's: birds lost, and strays taken along.
 
 const LISTEN_SCALE = 256.0;
 // The last three are for Herding: a plain count of the birds in the zone, and
@@ -48,7 +49,9 @@ fn closeness(pos: vec3f) -> f32 {
 fn listen(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) t: u32) {
   let i = id.x;
   var v = array<f32, LISTEN_VALUES>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-  if (i < p.count && p.dt > 0.0) {
+  // Migration's dead and waiting birds are out of the grid (see count in
+  // flock.wgsl), and silent.
+  if (i < p.count && p.dt > 0.0 && slots[i].x != NOT_IN_GRID) {
     let b = birds[i];
     // The bird as it was before this frame's flight, in its cell's run.
     let s = slots[i];

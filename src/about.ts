@@ -121,6 +121,16 @@ const HTML = `
     <a href="falcon.html">Play Falcon</a> (or press <kbd>F</kbd>).
   </p>
 
+  <h3>Migration (prototypes)</h3>
+  <p>
+    A side-scroller: steer the flock through gaps between chimneys and round
+    balloons, picking up strays, and bring enough birds to the end. Three ways
+    to steer it, on the same levels:
+    <a href="migration-leader.html">Lead bird</a> (tap to flap the leader, hold to call the flock in),
+    <a href="migration-swarm.html">Swarm</a> (hold to climb and pack tight, let go to sink and spread) and
+    <a href="migration-shape.html">Shape</a> (arrows: up and down, wider or taller).
+  </p>
+
   <h3>Keys</h3>
   <dl class="about-keys">
     <dt><kbd>Space</kbd></dt><dd>Pause or resume</dd>

@@ -11,14 +11,14 @@ import type { Light, SkyColours } from './sky';
 import { flatView, type OrbitCamera } from './camera';
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
-const PARAMS_BYTES = 432; // see Params in common.wgsl
-export const MAX_OBSTACLES = 8; // as in common.wgsl
+const PARAMS_BYTES = 736; // see Params in common.wgsl
+export const MAX_OBSTACLES = 24; // as in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
 const PREDATOR_BYTES = 64; // see Predator in common.wgsl
 const LOOK_BYTES = 128; // 8 vec4f, see Look in birds.wgsl
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
 const WORKGROUP = 64;
-const STATS_BYTES = 80; // 20 u32, see listen.wgsl
+const STATS_BYTES = 96; // 24 u32, see listen.wgsl
 const HEARD_BYTES = 64; // the first 16, cleared for each listen; the rest last the round (Falcon)
 const LISTEN_SCALE = 256; // as in listen.wgsl
 const READBACKS = 3; // buffers in flight back from the GPU; with none free a frame is not heard
@@ -162,7 +162,29 @@ export interface Hearing {
   caughtAt: [number, number];
   caughtWhen: number;
   crowdedWhen: number;
+  // Migration: birds lost so far, and strays taken along.
+  lost: number;
+  joined: number;
 }
+
+// Migration, the side-scroller: how the player steers the flock (see run in
+// common.wgsl). Off while `control` is 0.
+export interface Run {
+  control: number; // 0 off, RUN_SWARM, RUN_LEADER or RUN_SHAPE
+  joinReach: number; // how close a bird must pass a stray to take it along
+  avoid: number; // how much birds steer round obstacles themselves, of Herding's
+  ground: number; // y below which a bird dies
+  goal: [number, number]; // the point the flock is drawn to
+  pull: [number, number]; // and how hard, along x and y
+  climb: number; // RUN_SWARM: the climb (or sink, below 0) it is steered to
+  climbPull: number; // and how hard
+  scroll: [number, number]; // how far the far and near scenery have scrolled, of the screen's width
+}
+export const RUN_SWARM = 1;
+export const RUN_LEADER = 2;
+export const RUN_SHAPE = 3;
+// The bird states carried on the wing phase (see common.wgsl).
+export const WAITING_PHASE = 300;
 
 // The player's falcon (Falcon, 2D): predator 0, flown from the page rather
 // than by the GPU. `diving` draws it flapping hard instead of gliding.
@@ -234,6 +256,9 @@ export class Flock {
   private aired: [number, number] = [0, 0];
   // The player's falcon (Falcon), written into predator 0 each frame; null leaves predator 0 to the GPU.
   falcon: Falcon | null = null;
+  // Migration, while set.
+  run: Run | null = null;
+  private readonly birdBuffer: GPUBuffer;
   private readonly predatorBuffer: GPUBuffer;
   private readonly falconData = new ArrayBuffer(PREDATOR_BYTES);
   // Seconds of flight so far: the clock the GPU's catches are timed by.
@@ -276,6 +301,7 @@ export class Flock {
       this.readbacks.push(device.createBuffer({ size: STATS_BYTES, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }));
     }
     this.predatorBuffer = predators;
+    this.birdBuffer = birds;
     this.buffers = [this.params, this.look, birds, sorted, cellCount, cellStart, slots, predators, this.stats];
     device.queue.writeBuffer(birds, 0, randomBirds(count, this.extent(), this.settings, start));
     device.queue.writeBuffer(predators, 0, randomPredators(this.extent()));
@@ -503,10 +529,18 @@ export class Flock {
           caughtAt: [((u[18] & 0xffff) / 65535 * 2 - 1) * this.extent()[0], ((u[18] >>> 16) / 65535 * 2 - 1) * this.extent()[1]],
           caughtWhen: u[17] / 1000,
           crowdedWhen: u[19] / 1000,
+          lost: u[20],
+          joined: u[21],
         });
       },
       () => {}, // destroyed while on its way back
     );
+  }
+
+  // Overwrites birds from `first` on: 8 floats each, as Bird in common.wgsl
+  // (pos, wing phase, vel, alarm). Migration's strays, and its leader each frame.
+  writeBirds(first: number, data: Float32Array): void {
+    this.gpu.device.queue.writeBuffer(this.birdBuffer, first * BIRD_BYTES, data);
   }
 
   // Predator 0 as the player flies it; field order as Predator in common.wgsl.
@@ -574,8 +608,9 @@ export class Flock {
 
   // Scenery for the 2D sky, painted by the page over the whole screen: red
   // marks the far hills, green what stands nearer, blue the roost (fs_land
-  // colours them from the sky). null takes it away.
-  setLand(mask: HTMLCanvasElement | OffscreenCanvas | null): void {
+  // colours them from the sky). null takes it away. A mask that `scrolls`
+  // (Migration) wraps round left to right, so it must be painted to tile.
+  setLand(mask: HTMLCanvasElement | OffscreenCanvas | null, scrolls = false): void {
     const { device } = this.gpu;
     this.land?.texture.destroy();
     this.land = null;
@@ -599,7 +634,8 @@ export class Flock {
         { binding: 0, resource: { buffer: this.params } }, // the turbines, whose blades it draws
         { binding: 2, resource: { buffer: this.look } },
         { binding: 4, resource: texture.createView() },
-        { binding: 5, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }) },
+        // Migration's scenery scrolls round and round: its mask is painted to tile.
+        { binding: 5, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: scrolls ? 'repeat' : 'clamp-to-edge' }) },
       ],
     });
     this.land = { texture, group };
@@ -688,16 +724,30 @@ export class Flock {
       f3(68 + k * 4, o ? [o.x, o.y, o.radius] : [0, 0, 0]);
       f(71 + k * 4, o ? KIND[o.kind] + (o.kind === 'turbine' ? turbineTurn(o, this.time) : 0) : 0);
     }
+    const W = 68 + MAX_OBSTACLES * 4; // where the wind starts
     const wind = this.is3d ? [0, 0] : this.wind;
-    f(100, wind[0]);
-    f(101, wind[1]);
-    f(102, this.aired[0]);
-    f(103, this.aired[1]);
+    f(W, wind[0]);
+    f(W + 1, wind[1]);
+    f(W + 2, this.aired[0]);
+    f(W + 3, this.aired[1]);
     const fa = this.is3d ? null : this.falcon;
-    f(104, fa ? (fa.diving ? 2 : 1) : 0); // 2 while diving: only a dive catches
-    f(105, fa?.reach ?? 0);
-    f(106, fa?.crowd ?? 0);
-    f(107, fa?.cooldown ?? 0);
+    f(W + 4, fa ? (fa.diving ? 2 : 1) : 0); // 2 while diving: only a dive catches
+    f(W + 5, fa?.reach ?? 0);
+    f(W + 6, fa?.crowd ?? 0);
+    f(W + 7, fa?.cooldown ?? 0);
+    const r = this.is3d ? null : this.run;
+    f(W + 8, r?.control ?? 0);
+    f(W + 9, r?.joinReach ?? 0);
+    f(W + 10, r?.avoid ?? 1);
+    f(W + 11, r?.ground ?? -10);
+    f(W + 12, r?.goal[0] ?? 0);
+    f(W + 13, r?.goal[1] ?? 0);
+    f(W + 14, r?.pull[0] ?? 0);
+    f(W + 15, r?.pull[1] ?? 0);
+    f(W + 16, r?.climb ?? 0);
+    f(W + 17, r?.climbPull ?? 0);
+    f(W + 18, r?.scroll[0] ?? 0);
+    f(W + 19, r?.scroll[1] ?? 0);
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }
@@ -707,7 +757,7 @@ export class Flock {
 // wind turbine, its mast up to its hub at (x, y) and its blades `radius` long,
 // turning clockwise at `spin` radians a second from `phase`.
 export interface Obstacle {
-  kind: 'balloon' | 'tower' | 'turbine';
+  kind: 'balloon' | 'tower' | 'turbine' | 'hanging'; // hanging: a tower down from above the screen, its rounded foot at (x, y)
   x: number;
   y: number;
   radius: number;
@@ -715,7 +765,7 @@ export interface Obstacle {
   phase?: number;
 }
 
-const KIND = { balloon: 1, tower: 2, turbine: 3 } as const; // as in common.wgsl
+const KIND = { balloon: 1, tower: 2, turbine: 3, hanging: 5 } as const; // as in common.wgsl
 
 // How far a turbine's blades have turned at `time`, as a fraction of a turn.
 export function turbineTurn(o: Obstacle, time: number): number {

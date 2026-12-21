@@ -1315,7 +1315,14 @@ const LAND_ROOST = 0.26;
 @fragment
 fn fs_land(in: SkyOut) -> @location(0) vec4f {
   let sky = sky_at(in.height);
-  let m = textureSample(land_mask, land_sampler, vec2f(in.ndc.x * 0.5 + 0.5, 0.5 - in.ndc.y * 0.5));
+  let uv = vec2f(in.ndc.x * 0.5 + 0.5, 0.5 - in.ndc.y * 0.5);
+  var m = textureSample(land_mask, land_sampler, uv);
+  // Migration: the scenery scrolls, the far hills slower than what is near.
+  let far_m = textureSample(land_mask, land_sampler, uv + vec2f(p.lift.z, 0.0));
+  let near_m = textureSample(land_mask, land_sampler, uv + vec2f(p.lift.w, 0.0));
+  if (running()) {
+    m = vec4f(far_m.r, near_m.g, near_m.b, 1.0);
+  }
   // The hills take the low sky's colour, a little bluer with distance.
   let low = sky_at(0.0);
   let far = mix(low, look.sky_top.rgb, 0.35) * LAND_FAR;
@@ -1343,7 +1350,13 @@ fn in_the_sky(ndc: vec2f) -> f32 {
       cover = max(cover, balloon(at - o.xy, o.z, px));
       continue;
     }
-    if (o.w < 2.5) {
+    if (running() && o.w > 1.5 && !is_turbine(o)) {
+      // Migration: towers move with the scenery, so they are drawn here, not in the mask.
+      let core = from_obstacle(at, o);
+      cover = max(cover, 1.0 - smoothstep(core.z - px, core.z + px, length(core.xy)));
+      continue;
+    }
+    if (!is_turbine(o)) {
       continue;
     }
     let blade = nearest_blade(at, o);
@@ -2107,7 +2120,12 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
   let b = birds[i];
   let w = wing_beat(b.vel, b.phase, i, p.time, p.extent.z > 0.0);
   // A caught bird (Falcon) is drawn a little larger, to stand out in its gold.
-  let size = p.size * select(1.0, 1.4, is_tagged(b.phase));
+  let state = state_of(b.phase);
+  let leader = running() && p.run.x > 1.5 && p.run.x < 2.5 && i == 0u;
+  var size = p.size * select(1.0, 1.4, is_tagged(b.phase));
+  if (leader) {
+    size = p.size * LEADER_SIZE;
+  }
   var out: VOut;
   if (v < 150u) {
     out = bird_vertex(SHAPE[v], 0.0, false, WING_ROOT, 1.0, b.pos, b.vel, w, size);
@@ -2115,7 +2133,10 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
     let s = SIDE[v - 150u];
     out = bird_vertex(vec3f(s.x, 0.0, s.z), s.y, true, WING_ROOT, 1.0, b.pos, b.vel, w, size);
   }
-  out.alarm = select(b.alarm, -1.0, is_tagged(b.phase)); // a caught bird: see fs
+  out.alarm = select(b.alarm, -1.0, is_tagged(b.phase) || state == WAITING); // a caught bird, or a stray: see fs
+  if (leader) {
+    out.alarm = -2.0;
+  }
   return out;
 }
 
@@ -2211,6 +2232,8 @@ fn bird_vertex(shape: vec3f, height: f32, profile: bool, root: f32, beat: f32, p
 }
 
 const TAG_GOLD = vec3f(1.0, 0.8, 0.3);
+const LEADER_COLOUR = vec3f(1.0, 0.35, 0.2); // Migration's lead bird
+const LEADER_SIZE = 2.2; // times a bird
 
 @fragment
 fn fs(in: VOut) -> @location(0) vec4f {
@@ -2223,7 +2246,9 @@ fn fs(in: VOut) -> @location(0) vec4f {
   colour = sunlit(colour, max(look.bird.rgb * 2.2, look.bird.rgb + 0.08), in);
   colour *= 1.0 - 0.45 * smoothstep(0.0, 0.6, in.alarm);
   // Caught by the falcon (Falcon): marked out in gold.
-  if (in.alarm < -0.5) {
+  if (in.alarm < -1.5) {
+    colour = LEADER_COLOUR * mix(0.75, 1.0, in.shade);
+  } else if (in.alarm < -0.5) {
     colour = TAG_GOLD * mix(0.8, 1.0, in.shade);
   }
   return vec4f(mix(colour, sky_behind(in.view, in.height), in.fog), 1.0);
