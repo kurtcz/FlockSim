@@ -33,19 +33,24 @@ const SUNSET_AZIMUTH = Math.PI + 0.6;
 // it, takes over, fainter.
 const LIGHT_HANDOVER = -0.22;
 const MOON_STRENGTH = 0.35;
+// The full moon rises as the sun sets and sets as it rises, across from it,
+// but rides lower than the sun sinks: as a summer full moon does at middle
+// latitudes, low over the horizon all night, at its highest at midnight.
+const MOON_HIGH = 0.5;
 
 export function lightAt(hour: number): Light {
   const h = ((hour % 24) + 24) % 24;
   let elevation: number;
   let azimuth: number;
+  let night = 0; // how far through the night, 0 at sunset to 1 at sunrise
   if (h >= SUNRISE && h <= SUNSET) {
     const t = (h - SUNRISE) / (SUNSET - SUNRISE);
     elevation = SUN_HIGH * Math.sin(Math.PI * t);
     azimuth = SUNSET_AZIMUTH - Math.PI * (1 - t);
   } else {
-    const t = (((h - SUNSET) % 24) + 24) % 24 / (24 - (SUNSET - SUNRISE));
-    elevation = -SUN_HIGH * Math.sin(Math.PI * t);
-    azimuth = SUNSET_AZIMUTH + Math.PI * t;
+    night = (((h - SUNSET) % 24) + 24) % 24 / (24 - (SUNSET - SUNRISE));
+    elevation = -SUN_HIGH * Math.sin(Math.PI * night);
+    azimuth = SUNSET_AZIMUTH + Math.PI * night;
   }
   const c = Math.cos(elevation);
   const sun: [number, number, number] = [c * Math.sin(azimuth), Math.sin(elevation), c * Math.cos(azimuth)];
@@ -59,8 +64,10 @@ export function lightAt(hour: number): Light {
       moon: false,
     };
   }
+  const moonUp = MOON_HIGH * Math.sin(Math.PI * night);
+  const mc = Math.cos(moonUp);
   return {
-    dir: [-sun[0], -sun[1], -sun[2]],
+    dir: [-mc * Math.sin(azimuth), Math.sin(moonUp), -mc * Math.cos(azimuth)],
     colour: [0.7, 0.78, 1],
     strength: MOON_STRENGTH * smooth((LIGHT_HANDOVER - elevation) / 0.23),
     moon: true,

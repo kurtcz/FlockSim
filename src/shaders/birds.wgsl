@@ -81,6 +81,13 @@ fn open_sky(d: vec3f, with_disc: bool) -> vec3f {
   let band = pow(max(dot(flat_d, flat_sun), 0.0), 3.0) * exp(-abs(d.y) * 5.0) * low;
   let glow = 0.18 * pow(toward, 6.0) * (0.5 + low) + 0.45 * band + 0.5 * pow(toward, 300.0);
   c += look.light.rgb * strength * glow * select(1.0, 0.25, moon);
+  if (moon) {
+    // The moon's halo: light scattered in the air round it, a bright rim
+    // close to the disc fading into a wide, faint, blue-white glow.
+    let angle = sqrt(max(2.0 * (1.0 - k), 0.0));
+    let halo = 0.55 * exp(-angle / 0.012) + 0.16 * exp(-angle / 0.05) + 0.05 * exp(-angle / 0.25);
+    c += vec3f(0.72, 0.84, 1.0) * halo * min(strength * 3.0, 1.0);
+  }
 
   let size = select(SUN_SIZE, MOON_SIZE, moon) * 0.5;
   let disc = smoothstep(cos(size * select(1.3, 1.08, moon)), cos(size), k) * smoothstep(-0.004, 0.004, d.y);
@@ -95,10 +102,10 @@ fn open_sky(d: vec3f, with_disc: bool) -> vec3f {
 }
 
 // The full moon's near side, `p` -1 to 1 across the disc as seen from the
-// north: pale, cratered highlands, with the dark seas laid out as they are
+// north: near-white highlands, with the greyer seas laid out as they are
 // (Imbrium upper left, Crisium alone by the right limb, Procellarum spread
-// down the left), the bright young craters Copernicus, Kepler and
-// Aristarchus, and Tycho low down with its rays splashed over half the face.
+// down the left), and the bright young craters Copernicus, Kepler,
+// Aristarchus and Tycho, low down.
 const MARIA = array<vec4f, 14>(
   // x, y, radius, how dark
   vec4f(-0.30, 0.42, 0.27, 1.0), // Imbrium
@@ -118,35 +125,33 @@ const MARIA = array<vec4f, 14>(
 );
 
 fn moon_face(p: vec2f) -> vec3f {
-  let r2 = dot(p, p);
-  // Soft, broken edges for the seas, and grain all over.
-  let n = pnoise(p * 7.0 + 3.1, NO_WRAP) * 0.6 + pnoise(p * 17.0 + 9.7, NO_WRAP) * 0.4;
-  let grain = pnoise(p * 40.0 + 1.3, NO_WRAP);
-  // Each sea a soft blob; where blobs meet they run together, as the seas do.
+  // Seen by eye the full moon is nearly white, its seas only a little greyer
+  // than the highlands, and nothing on it has an edge: the grey thickens and
+  // thins gradually, mottled within. So the seas here are soft overlapping
+  // blobs whose shades add up, pushed about by broad, gentle noise, and no
+  // finer than a few pixels on screen, lest they sparkle.
+  let n = pnoise(p * 3.5 + 3.1, NO_WRAP) * 0.6 + pnoise(p * 7.0 + 9.7, NO_WRAP) * 0.4;
+  let mottle = pnoise(p * 9.0 + 1.3, NO_WRAP);
   var field = 0.0;
-  var depth = 0.0;
   for (var i = 0; i < 14; i++) {
     let m = MARIA[i];
-    let q = length(p - m.xy) / m.z;
-    let w = exp(-1.5 * q * q);
-    field += w;
-    depth = max(depth, m.w * w);
+    let q = length(p - m.xy + (n - 0.5) * 0.12) / (m.z * 1.15);
+    field += m.w * exp(-1.3 * q * q);
   }
-  let dark = smoothstep(0.0, 0.75, field + (n - 0.5) * 0.15) * mix(0.75, 1.0, smoothstep(0.2, 0.6, depth));
-  var b = mix(0.92, 0.72, dark) * (0.9 + 0.12 * grain);
-  // Rays from Tycho, fading with distance, and its bright floor.
+  let dark = (1.0 - exp(-2.2 * field)) * (0.65 + 0.7 * n);
+  var b = (0.97 - 0.21 * dark) * (0.96 + 0.07 * mottle);
+  // Tycho, Copernicus, Kepler and Aristarchus: faint bright smudges, Tycho's
+  // rays barely there.
   let tycho = vec2f(-0.12, -0.68);
   let t = p - tycho;
   let td = length(t);
   let a = atan2(t.y, t.x);
-  let rays = pow(pnoise(vec2f((a / 6.2831853 + 0.5) * 56.0, 0.5), 56.0), 4.0) * smoothstep(1.3, 0.1, td);
-  b += 0.22 * rays + 0.35 * smoothstep(0.07, 0.02, td);
-  b += 0.25 * smoothstep(0.06, 0.02, length(p - vec2f(-0.30, 0.10))); // Copernicus
-  b += 0.15 * smoothstep(0.045, 0.015, length(p - vec2f(-0.56, 0.08))); // Kepler
-  b += 0.3 * smoothstep(0.04, 0.012, length(p - vec2f(-0.74, 0.34))); // Aristarchus
-  // A full moon is almost as bright at its edge as its middle.
-  b *= 1.0 - 0.12 * r2 * r2;
-  return vec3f(1.0, 0.98, 0.94) * b;
+  let rays = pow(pnoise(vec2f((a / 6.2831853 + 0.5) * 24.0, 0.5), 24.0), 3.0) * smoothstep(1.2, 0.1, td);
+  b += 0.04 * rays + 0.06 * exp(-td * td / 0.004);
+  b += 0.05 * exp(-dot(p - vec2f(-0.30, 0.10), p - vec2f(-0.30, 0.10)) / 0.003); // Copernicus
+  b += 0.04 * exp(-dot(p - vec2f(-0.56, 0.08), p - vec2f(-0.56, 0.08)) / 0.002); // Kepler
+  b += 0.06 * exp(-dot(p - vec2f(-0.74, 0.34), p - vec2f(-0.74, 0.34)) / 0.002); // Aristarchus
+  return vec3f(1.0, 0.985, 0.96) * min(b, 1.0);
 }
 
 // --- Clouds (3D): fair-weather cumulus on a deck high above, drifting
@@ -2019,20 +2024,38 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   let dash_cell = floor(dash_at);
   let dash_id = hash2(dash_cell);
   let dash_len = 0.35 + 0.6 * hash2(dash_cell + vec2f(5.3, 1.1));
-  let dash_shape = smoothstep(dash_len * 0.5, dash_len * 0.5 - 0.15, abs(fract(dash_at.x) - 0.5));
+  // Each set somewhere along its cell, not in its middle, so they fall in no
+  // grid, and some brighter than others.
+  let dash_mid = 0.5 + (hash2(dash_cell + vec2f(8.1, 3.6)) - 0.5) * (1.0 - dash_len);
+  let dash_shape = smoothstep(dash_len * 0.5, dash_len * 0.5 - 0.15, abs(fract(dash_at.x) - dash_mid));
   let twinkle = smoothstep(0.55, 1.0, sin(t * (2.0 + 6.0 * dash_id) + 6.2831853 * hash2(dash_cell + vec2f(2.9, 7.7))));
-  let dashes = dash_shape * twinkle / 0.107; // (their mean, so on average the same light)
-  let crowd = mix(1.0, dashes, 0.9 * smoothstep(0.006, 0.04, footprint));
+  let bright = 0.25 + 1.5 * pow(hash2(dash_cell + vec2f(4.4, 9.2)), 2.0); // (mean 0.75)
+  let dashes = dash_shape * twinkle * bright / (0.107 * 0.75); // (their mean, so on average the same light)
+  // The moon's path, close by the horizon, runs together into one bright
+  // patch; nearer it breaks up into glints.
+  let moon = look.ray_x.w > 0.5;
+  let by_horizon = select(0.0, exp(-down * 40.0), moon);
+  let crowd = mix(1.0, dashes, 0.9 * (1.0 - 0.75 * by_horizon) * smoothstep(0.006, 0.04, footprint));
   let facing = (exp(-dot(miss, miss) / (2.0 * spread)) / spread * 0.85 * crowd
     + exp(-dot(miss, miss) / (2.0 * chop)) / chop * 0.15) / (6.2831853 * tilt);
   let catches = 0.02 + 0.98 * pow(1.0 - clamp(dot(between, -view), 0.0, 1.0), 5.0);
   // The chop's sparkles: the sun is far brighter than the sky, so even the
   // little a high sun leaves in them dazzles.
   let sparkles = SPARKLES * sparkle * exp(-dot(miss, miss) / (2.0 * 0.15));
-  let glint = min(GLINT_SUN * facing * catches / (4.0 * max(down, 0.02)) + sparkles, 4.0);
-  let up = smoothstep(-0.05, 0.02, look.sun.y) * select(1.0, 0.3, look.ray_x.w > 0.5);
-  // Saturated toward gold where it is brightest, as film and eyes see it.
-  let gold = mix(look.light.rgb, look.light.rgb * look.light.rgb * vec3f(1.1, 0.85, 0.5) * 1.6, smoothstep(0.3, 2.5, glint) * (1.0 - day_sun()));
+  var glint = min(GLINT_SUN * facing * catches / (4.0 * max(down, 0.02)) + sparkles, 4.0);
+  // Nearer, the moon's glints stay apart, with dark water between, rather
+  // than burning out white.
+  if (moon) {
+    let most = mix(2.0, 4.0, by_horizon);
+    glint = most * (1.0 - exp(-glint / most));
+  }
+  // The moon is far fainter than the sun, but eyes and film adjust to the
+  // night, so against the dark sea its path shines out bright.
+  let up = smoothstep(-0.05, 0.02, look.sun.y) * select(1.0, 1.4, moon);
+  // Saturated toward gold where it is brightest, as film and eyes see it;
+  // the moon's toward a cold silver-white.
+  let hot = select(look.light.rgb * look.light.rgb * vec3f(1.1, 0.85, 0.5) * 1.6, vec3f(0.85, 0.93, 1.0) * 1.3, moon);
+  let gold = mix(look.light.rgb, hot, smoothstep(0.3, 2.5, glint) * (1.0 - day_sun()));
   // Overcast, the sun is hidden: no glitter path.
   let hidden = smoothstep(0.6, 1.0, look.sky_top.w);
   water += gold * look.light.w * glint * up * (1.0 - 0.5 * haze) * (1.0 - hidden) * mix(0.1, 1.0, sunshine) * (1.0 - foam);
