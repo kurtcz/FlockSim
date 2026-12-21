@@ -1199,6 +1199,20 @@ const PIXEL_ANGLE = 0.0012; // radians a pixel spans, roughly
 const GLINT_SUN = 0.4; // the sun's brightness × its size in the sky, for its glints
 const SPARKLES = 4.0; // how bright a sun sparkle is
 const SEA_SCALE = 4.0; // how much finer the waves are than the table says
+// The swell: long, low waves from a storm far off, all from nearly the same
+// way, with long straight crests. Too gentle to see as shapes from up here,
+// they show in the light: broad bands across the water, and bars across the
+// path of the sun. Close in direction and length, they beat into sets.
+// As SEA_WAVES, but wavenumbers as they are (not times SEA_SCALE).
+var<private> SEA_SWELL: array<vec4f, 3> = array<vec4f, 3>(
+  vec4f(0.6, 1.05, 0.045, 0.0),
+  vec4f(0.68, 1.3, 0.033, 2.4),
+  vec4f(0.5, 1.62, 0.024, 4.5),
+);
+// Whitecaps: foam where the wind waves' crests pile up highest, more of it
+// on the crests of the swell and in the gustier patches of sea.
+const FOAM_FROM = 1.9; // how many deviations above level a crest breaks at
+const FOAM_FAR = 0.02; // the share of the sea foam covers, far off where it blurs
 
 // 1 with the sun well up, 0 toward sunset.
 fn day_sun() -> f32 {
@@ -1216,6 +1230,21 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   let footprint = PIXEL_ANGLE * (1.0 + dot(at, at));
   var slope = vec2f(0.0);
   var unseen = 0.0; // the slope variance of waves finer than a pixel
+  // The swell first: how high it stands here, -1 in its troughs to 1 on its crests.
+  var lift = 0.0;
+  for (var i = 0; i < 3; i++) {
+    let w = SEA_SWELL[i];
+    let dir = vec2f(cos(w.x), sin(w.x));
+    let shows = smoothstep(3.0, 1.0, w.y * footprint);
+    let phase = dot(dir, at) * w.y + 1.4 * sqrt(w.y) * t + w.w;
+    slope += dir * w.z * cos(phase) * shows;
+    lift += sin(phase) * w.z / 0.102;
+  }
+  // The wind waves' crests: how high they pile up, the bigger waves counting most, and
+  // how much of that we can see here against how much there is in total.
+  var crest = 0.0;
+  var seen = 0.0;
+  var total = 0.0;
   for (var i = 0; i < 12; i++) {
     let w = SEA_WAVES[i];
     let dir = vec2f(cos(w.x), sin(w.x));
@@ -1228,6 +1257,10 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
     let swell = 0.55 + 0.45 * sin(dot(along, at) * k * 0.21 + dot(dir, at) * k * 0.07 + t * (0.5 + 0.05 * f32(i)) + 2.1 * f32(i));
     slope += dir * w.z * cos(phase) * shows * swell * 1.25;
     unseen += 0.5 * w.z * w.z * (1.0 - shows);
+    let high = w.z / sqrt(w.y); // between its slope and its height: the big waves break, not the ripples
+    crest += high * sin(phase) * swell * shows;
+    seen += 0.2 * high * high * shows; // (0.2: half of sin², times the mean of swell²)
+    total += 0.2 * high * high;
   }
   let n = normalize(vec3f(-slope.x, 1.0, -slope.y));
   let view = normalize(vec3f(d.x, -down, d.z));
@@ -1239,6 +1272,21 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   let sunshine = sun_through(at, footprint);
   let deep = mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.3) * vec3f(0.22, 0.34, 0.38) * mix(0.7, 1.15, sunshine * look.light.w);
   var water = mix(deep, with_clouds(open_sky(r, false), r) * 0.6, fresnel);
+  // Whitecaps. Patches of sea where the wind blows harder break more.
+  let gust = smoothstep(0.3, 0.75, pnoise(at * 0.12 + vec2f(t * 0.015, 3.0), NO_WRAP));
+  let rise = crest / sqrt(total) + 0.7 * lift;
+  var foam = smoothstep(FOAM_FROM, FOAM_FROM + 0.6, rise + 0.5 * gust);
+  // Torn into streaks and blotches near by; far off, where a pixel spans
+  // many crests, an even pale sheen in their place.
+  let near = smoothstep(0.03, 0.008, footprint);
+  let torn = smoothstep(0.35, 0.7, pnoise(at * SEA_SCALE * vec2f(14.0, 9.0) + vec2f(0.0, t * 0.3), NO_WRAP));
+  foam *= mix(0.5, torn, near);
+  foam += FOAM_FAR * (0.5 + gust) * (1.0 - seen / total);
+  foam = clamp(foam, 0.0, 1.0);
+  // White, lit by the sun where it is out and by the sky everywhere.
+  let lit = look.light.rgb * look.light.w * max(look.sun.y, 0.0) * mix(0.3, 1.0, sunshine);
+  let white = lit * 0.85 + mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.5) * 0.55;
+  water = mix(water, white, foam * 0.9);
   // A haze where it meets the sky, thickest along the horizon.
   let haze = exp(-down * 25.0) * 0.9;
   water = mix(water, air, haze);
@@ -1277,7 +1325,7 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   let gold = mix(look.light.rgb, look.light.rgb * look.light.rgb * vec3f(1.1, 0.85, 0.5) * 1.6, smoothstep(0.3, 2.5, glint) * (1.0 - day_sun()));
   // Overcast, the sun is hidden: no glitter path.
   let hidden = smoothstep(0.6, 1.0, look.sky_top.w);
-  water += gold * look.light.w * glint * up * (1.0 - 0.5 * haze) * (1.0 - hidden) * mix(0.1, 1.0, sunshine);
+  water += gold * look.light.w * glint * up * (1.0 - 0.5 * haze) * (1.0 - hidden) * mix(0.1, 1.0, sunshine) * (1.0 - foam);
   return mix(c, water, smoothstep(0.0005, -0.0005, elevation));
 }
 

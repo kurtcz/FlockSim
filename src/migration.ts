@@ -28,10 +28,12 @@ import { paintScenery, type Scene } from './scenery';
 export type Control = 'leader' | 'swarm' | 'shape';
 
 interface Level {
+  name: string;
   columns: number; // gaps to fly through
   spacing: number; // world units between them
   gap: number; // how tall a gap is, world units
   balloons: number; // the share of columns that are balloons instead
+  swing: number; // how far the way through can move up or down from one column to the next
   strays: [number, number]; // groups of strays waiting along the way, and birds in each
   birds: number; // in the flock at the start
   quota: number; // the share of them that must reach the end
@@ -39,9 +41,17 @@ interface Level {
 }
 
 const LEVELS: Level[] = [
-  { columns: 10, spacing: 1.6, gap: 0.8, balloons: 0, strays: [4, 30], birds: 1000, quota: 0.6, scene: 'country' },
-  { columns: 14, spacing: 1.4, gap: 0.68, balloons: 0.25, strays: [5, 35], birds: 1200, quota: 0.65, scene: 'town' },
-  { columns: 18, spacing: 1.25, gap: 0.58, balloons: 0.3, strays: [6, 40], birds: 1400, quota: 0.7, scene: 'farm' },
+  { name: 'Leaving home', columns: 10, spacing: 1.6, gap: 0.8, balloons: 0, swing: 0.5, strays: [4, 30], birds: 1000, quota: 0.6, scene: 'country' },
+  { name: 'Over the town', columns: 14, spacing: 1.4, gap: 0.68, balloons: 0.25, swing: 0.5, strays: [5, 35], birds: 1200, quota: 0.65, scene: 'town' },
+  { name: 'The farms', columns: 18, spacing: 1.25, gap: 0.58, balloons: 0.3, swing: 0.5, strays: [6, 40], birds: 1400, quota: 0.7, scene: 'farm' },
+  // Mill chimneys close together, but the way through barely moves: a long straight run.
+  { name: 'Mill chimneys', columns: 24, spacing: 0.95, gap: 0.56, balloons: 0, swing: 0.22, strays: [6, 40], birds: 1400, quota: 0.7, scene: 'mill' },
+  // Mostly balloons, widely spaced: lots of room, many strays to sweep up.
+  { name: 'The balloon fair', columns: 20, spacing: 1.35, gap: 0.6, balloons: 0.75, swing: 0.6, strays: [9, 40], birds: 1300, quota: 0.65, scene: 'fair' },
+  // Steep climbs and dives between far-apart columns.
+  { name: 'Along the coast', columns: 18, spacing: 1.6, gap: 0.56, balloons: 0.2, swing: 0.75, strays: [6, 45], birds: 1500, quota: 0.72, scene: 'coast' },
+  { name: 'The city', columns: 26, spacing: 1.1, gap: 0.54, balloons: 0.35, swing: 0.5, strays: [8, 45], birds: 1500, quota: 0.72, scene: 'town' },
+  { name: 'The long way south', columns: 32, spacing: 1.1, gap: 0.54, balloons: 0.35, swing: 0.55, strays: [10, 50], birds: 1500, quota: 0.72, scene: 'country' },
 ];
 
 // The world, in world units (the screen is 2 tall) and seconds.
@@ -50,6 +60,7 @@ const GROUND = -0.9; // a bird lower than this has hit the ground
 const CEILING = 0.95;
 const TOWER = 0.11; // a chimney's half-width
 const BALLOON = 0.12;
+const ALWAYS_OPEN = 3; // levels open from the start
 const TILE_BLEND = 0.2; // of the scenery's width, blended so it repeats without a seam
 const STRAY_SPREAD = 0.07; // radius of a group of strays
 const JOIN = 0.05; // how close a bird must pass a stray to take it along
@@ -126,7 +137,9 @@ function makeCourse(L: Level, level: number, aspect: number): Course {
   let y = 0.1;
   let x = aspect * 0.95;
   for (let c = 0; c < L.columns; c++) {
-    y = Math.max(-0.4, Math.min(0.5, y + between(-0.5, 0.5)));
+    // The first two columns move only a little, while the flock settles.
+    const swing = c < 2 ? Math.min(L.swing, 0.2) : L.swing;
+    y = Math.max(-0.4, Math.min(0.5, y + between(-swing, swing)));
     if (c > 1 && rnd() < L.balloons) {
       // A balloon or two, with room round them.
       things.push({ kind: 'balloon', x, y, radius: BALLOON });
@@ -388,7 +401,7 @@ export async function startMigration(control: Control): Promise<void> {
       b.addEventListener('click', act);
       row.append(b);
     }
-    card.append(row);
+    card.append(row, levelGrid());
     card.hidden = false;
     playing = false;
     (row.firstElementChild as HTMLButtonElement | null)?.focus();
@@ -401,18 +414,56 @@ export async function startMigration(control: Control): Promise<void> {
       return [];
     }
   };
-  const levelButtons = (): [string, () => void][] => {
+  // Typing "unlock" opens every level, as in Herding (for trying them out).
+  const UNLOCK_KEY = 'flocksim.migration.unlocked';
+  const CHEAT = 'unlock';
+  let typed = '';
+  let unlocked = false;
+  try {
+    unlocked = localStorage.getItem(UNLOCK_KEY) === '1';
+  } catch {
+    // private browsing
+  }
+  addEventListener('keydown', (e) => {
+    if (e.key.length !== 1) return;
+    typed = (typed + e.key.toLowerCase()).slice(-CHEAT.length);
+    if (typed !== CHEAT) return;
+    unlocked = true;
+    try {
+      localStorage.setItem(UNLOCK_KEY, '1');
+    } catch {
+      // private browsing: open for this visit only
+    }
+    card.querySelectorAll<HTMLButtonElement>('.mig-levels button').forEach((b, i) => {
+      b.disabled = false;
+      b.title = LEVELS[i].name;
+    });
+  });
+  // Every level, each with its stars. The first few are always open, to try
+  // the controls on side by side; past them a level opens once the one before is won.
+  const levelGrid = () => {
     const stars = loadStars();
-    return LEVELS.map((_, i) => [`${i + 1} ${starText(stars[i] ?? 0)}`, () => { level = i; brief(); }]);
+    const grid = el('div', 'herd-levels mig-levels');
+    LEVELS.forEach((L, i) => {
+      const b = el('button', '', String(i + 1));
+      b.append(el('span', 'herd-level-stars', starText(stars[i] ?? 0)));
+      const open = i < ALWAYS_OPEN || (stars[i - 1] ?? 0) > 0 || unlocked;
+      b.disabled = !open;
+      b.title = open ? L.name : 'Win the level before to open it';
+      if (i === level) b.classList.add('mig-current');
+      b.addEventListener('click', () => { level = i; brief(); });
+      grid.append(b);
+    });
+    return grid;
   };
   const brief = () => {
     setUp();
     const L = LEVELS[level];
-    show(`${NAMES[control]} · Level ${level + 1}`, [
+    show(`${NAMES[control]} · ${level + 1}. ${L.name}`, [
       ...how[control],
       `Bring at least ${quota()} of your ${L.birds} birds to the end. Gold birds are strays: pass close to take them along.`,
       `★ ${quota()} birds · ★★ all ${L.birds} · ★★★ and half the strays`,
-    ], [['Fly', play], ...levelButtons()]);
+    ], [['Fly', play]]);
   };
   const play = () => {
     card.hidden = true;
@@ -438,7 +489,7 @@ export async function startMigration(control: Control): Promise<void> {
     show(won ? starText(stars) : why, [
       won ? `${alive()} birds made it (${quota()} needed), ${joined} strays picked up.` : `${alive()} birds left; ${quota()} needed.`,
       'Space or Enter to fly again.',
-    ], [['Again', () => { setUp(); play(); }], ...next, ...levelButtons()]);
+    ], [['Again', () => { setUp(); play(); }], ...next]);
   };
 
   // Input: one button for leader and swarm (mouse, finger, Space), the arrows for shape.

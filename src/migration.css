@@ -35,3 +35,13 @@
   background: #fffc;
   border-radius: 2px;
 }
+
+/* The level picker under each card: eight levels in two rows. */
+.mig-levels {
+  grid-template-columns: repeat(4, 1fr);
+  margin-top: 14px;
+}
+
+.mig-levels button.mig-current {
+  outline: 2px solid rgba(255, 215, 106, 0.7);
+}
