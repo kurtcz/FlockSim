@@ -1205,9 +1205,9 @@ const SEA_SCALE = 4.0; // how much finer the waves are than the table says
 // path of the sun. Close in direction and length, they beat into sets.
 // As SEA_WAVES, but wavenumbers as they are (not times SEA_SCALE).
 var<private> SEA_SWELL: array<vec4f, 3> = array<vec4f, 3>(
-  vec4f(0.6, 1.05, 0.045, 0.0),
-  vec4f(0.68, 1.3, 0.033, 2.4),
-  vec4f(0.5, 1.62, 0.024, 4.5),
+  vec4f(0.6, 1.05, 0.018, 0.0),
+  vec4f(0.68, 1.3, 0.014, 2.4),
+  vec4f(0.5, 1.62, 0.01, 4.5),
 );
 // Whitecaps: foam where the wind waves' crests pile up highest, more of it
 // on the crests of the swell and in the gustier patches of sea.
@@ -1226,8 +1226,16 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   let down = max(-d.y, 0.0005);
   let at = d.xz / down; // where the ray meets the sea, in heights of the eye
   let t = look.ray_y.w;
-  // A pixel's footprint on the water, along the view (in eye heights).
-  let footprint = PIXEL_ANGLE * (1.0 + dot(at, at));
+  // A pixel's footprint on the water (in eye heights): far off, a long thin
+  // sliver, stretched along the view and narrow across it. A wave too fine to
+  // see along the view can still show across it, so each wave is kept or
+  // blurred by how fast it changes from one pixel to the next, either way:
+  // that is what streaks the far sea sideways, as it looks.
+  let reach = length(at);
+  let footprint = PIXEL_ANGLE * (1.0 + reach * reach); // along the view
+  let across = PIXEL_ANGLE * sqrt(1.0 + reach * reach);
+  let away = at / max(reach, 1e-4);
+  let aside = vec2f(-away.y, away.x);
   var slope = vec2f(0.0);
   var unseen = 0.0; // the slope variance of waves finer than a pixel
   // The swell first: how high it stands here, -1 in its troughs to 1 on its crests.
@@ -1235,26 +1243,30 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   for (var i = 0; i < 3; i++) {
     let w = SEA_SWELL[i];
     let dir = vec2f(cos(w.x), sin(w.x));
-    let shows = smoothstep(3.0, 1.0, w.y * footprint);
+    let shows = smoothstep(3.0, 1.0, w.y * length(vec2f(dot(dir, away) * footprint, dot(dir, aside) * across)));
     let phase = dot(dir, at) * w.y + 1.4 * sqrt(w.y) * t + w.w;
     slope += dir * w.z * cos(phase) * shows;
-    lift += sin(phase) * w.z / 0.102;
+    lift += sin(phase) * w.z / 0.042;
   }
   // The wind waves' crests: how high they pile up, the bigger waves counting most, and
   // how much of that we can see here against how much there is in total.
   var crest = 0.0;
   var seen = 0.0;
   var total = 0.0;
-  for (var i = 0; i < 12; i++) {
-    let w = SEA_WAVES[i];
+  // The table twice, the second time turned and a little finer, so waves
+  // come from every way and some always run across the view.
+  for (var j = 0; j < 24; j++) {
+    let i = j % 12;
+    let turn = f32(j / 12);
+    let w = SEA_WAVES[i] * vec4f(1.0, 1.0 + 0.13 * turn, 0.8, 1.0) + vec4f(1.37, 0.0, 0.0, 2.7) * turn;
     let dir = vec2f(cos(w.x), sin(w.x));
-    let shows = smoothstep(3.0, 1.0, w.y * SEA_SCALE * footprint);
     let k = w.y * SEA_SCALE;
+    let shows = smoothstep(3.0, 1.0, k * length(vec2f(dot(dir, away) * footprint, dot(dir, aside) * across)));
     let phase = dot(dir, at) * k + 1.4 * sqrt(k) * t + w.w;
     // Short crests: each wave swells and fades along its length and in time,
     // so the pattern breaks up and keeps changing.
     let along = vec2f(-dir.y, dir.x);
-    let swell = 0.55 + 0.45 * sin(dot(along, at) * k * 0.21 + dot(dir, at) * k * 0.07 + t * (0.5 + 0.05 * f32(i)) + 2.1 * f32(i));
+    let swell = 0.55 + 0.45 * sin(dot(along, at) * k * 0.21 + dot(dir, at) * k * 0.07 + t * (0.5 + 0.05 * f32(j)) + 2.1 * f32(j));
     slope += dir * w.z * cos(phase) * shows * swell * 1.25;
     unseen += 0.5 * w.z * w.z * (1.0 - shows);
     let high = w.z / sqrt(w.y); // between its slope and its height: the big waves break, not the ripples
@@ -1313,13 +1325,27 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   let flicker = point * step(0.9, hash1(id));
   // Far off, too small to see one by one, they add up to a sheen.
   let sparkle = mix(0.012, flicker, smoothstep(0.03, 0.008, footprint));
-  let facing = (exp(-dot(miss, miss) / (2.0 * spread)) / spread * 0.85
+  // Far off, the path is no smooth column but a crowd of glints, each a
+  // wave face too thin to see except when it flashes: short dashes, wide
+  // across the view and a pixel high, twinkling. Laid out by bearing and
+  // angle below the horizon, so each is about the same few pixels wherever it
+  // is, and they stay put on the water as the view turns. They share out the
+  // same light the smooth path would give, only gathered into the dashes.
+  let dash_at = vec2f(atan2(at.y, at.x) / (PIXEL_ANGLE * 6.0), asin(min(down, 1.0)) / (PIXEL_ANGLE * 1.4));
+  let dash_cell = floor(dash_at);
+  let dash_id = hash2(dash_cell);
+  let dash_len = 0.35 + 0.6 * hash2(dash_cell + vec2f(5.3, 1.1));
+  let dash_shape = smoothstep(dash_len * 0.5, dash_len * 0.5 - 0.15, abs(fract(dash_at.x) - 0.5));
+  let twinkle = smoothstep(0.55, 1.0, sin(t * (2.0 + 6.0 * dash_id) + 6.2831853 * hash2(dash_cell + vec2f(2.9, 7.7))));
+  let dashes = dash_shape * twinkle / 0.107; // (their mean, so on average the same light)
+  let crowd = mix(1.0, dashes, 0.9 * smoothstep(0.006, 0.04, footprint));
+  let facing = (exp(-dot(miss, miss) / (2.0 * spread)) / spread * 0.85 * crowd
     + exp(-dot(miss, miss) / (2.0 * chop)) / chop * 0.15) / (6.2831853 * tilt);
   let catches = 0.02 + 0.98 * pow(1.0 - clamp(dot(between, -view), 0.0, 1.0), 5.0);
   // The chop's sparkles: the sun is far brighter than the sky, so even the
   // little a high sun leaves in them dazzles.
   let sparkles = SPARKLES * sparkle * exp(-dot(miss, miss) / (2.0 * 0.15));
-  let glint = min(GLINT_SUN * facing * catches / (4.0 * max(down, 0.02)) + sparkles, 2.5);
+  let glint = min(GLINT_SUN * facing * catches / (4.0 * max(down, 0.02)) + sparkles, 4.0);
   let up = smoothstep(-0.05, 0.02, look.sun.y) * select(1.0, 0.3, look.ray_x.w > 0.5);
   // Saturated toward gold where it is brightest, as film and eyes see it.
   let gold = mix(look.light.rgb, look.light.rgb * look.light.rgb * vec3f(1.1, 0.85, 0.5) * 1.6, smoothstep(0.3, 2.5, glint) * (1.0 - day_sun()));
