@@ -10,6 +10,21 @@ import listenCode from './shaders/listen.wgsl?raw';
 import { RAPTOR_FLOATS, falconMesh, hawkMesh } from './raptor-mesh';
 import type { Light, SkyColours } from './sky';
 import { flatView, type View } from './camera';
+import { TREE_HIGH, TREE_LEVELS, TREE_WIDE, type TreeAtlas } from './trees';
+
+// The lone trees' atlas (trees.ts), baked once for the page, in a worker.
+let treeAtlas: Promise<TreeAtlas> | null = null;
+function bakedTrees(): Promise<TreeAtlas> {
+  treeAtlas ??= new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./trees-worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (e: MessageEvent<TreeAtlas>) => {
+      resolve(e.data);
+      worker.terminate();
+    };
+    worker.onerror = (e) => reject(e);
+  });
+  return treeAtlas;
+}
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
 const PARAMS_BYTES = 736; // see Params in common.wgsl
@@ -442,6 +457,9 @@ export class Flock {
   // Scenery along the bottom of the 2D sky (Herding): masks, see setLand.
   private land: { texture: GPUTexture; group: GPUBindGroup } | null = null;
   private landPipeline: GPURenderPipeline | null = null;
+  // The lone trees as they stand near the eye: pictures of them from all round (trees.ts).
+  private readonly treeLook: GPUTexture;
+  private readonly treeMore: GPUTexture;
 
   // `settings` is read every frame, so changes to it apply live (except count).
   constructor(
@@ -519,6 +537,32 @@ export class Flock {
     this.listenPipeline = pipeline('listen');
 
     const drawModule = (this.drawModule = device.createShaderModule({ code: common + birdsCode }));
+    // Empty, so without trees, until the atlas is baked.
+    const atlas = () =>
+      device.createTexture({
+        size: [TREE_WIDE, TREE_HIGH],
+        format: 'rgba8unorm',
+        mipLevelCount: TREE_LEVELS,
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+    this.treeLook = atlas();
+    this.treeMore = atlas();
+    // Everything that draws the 3D sky can see the ground, and its trees.
+    const trees: GPUBindGroupEntry[] = [
+      { binding: 9, resource: this.treeLook.createView() },
+      { binding: 10, resource: this.treeMore.createView() },
+      { binding: 11, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }) },
+    ];
+    void bakedTrees().then((baked) => {
+      if (this.destroyed) return;
+      for (let level = 0; level < TREE_LEVELS; level++) {
+        const wide = TREE_WIDE >> level;
+        const high = TREE_HIGH >> level;
+        for (const [texture, data] of [[this.treeLook, baked.look[level]], [this.treeMore, baked.more[level]]] as const) {
+          device.queue.writeTexture({ texture, mipLevel: level }, data, { bytesPerRow: wide * 4 }, [wide, high]);
+        }
+      }
+    });
     this.drawPipeline = device.createRenderPipeline({
       layout: 'auto',
       vertex: { module: drawModule, entryPoint: 'vs' },
@@ -532,6 +576,7 @@ export class Flock {
         { binding: 0, resource: { buffer: this.params } },
         { binding: 1, resource: { buffer: birds } },
         { binding: 2, resource: { buffer: this.look } },
+        ...trees,
       ],
     });
     const hawk = device.createBuffer({
@@ -555,6 +600,7 @@ export class Flock {
         { binding: 2, resource: { buffer: this.look } },
         { binding: 3, resource: { buffer: predators } },
         { binding: 6, resource: { buffer: hawk } },
+        ...trees,
       ],
     });
     this.skyPipeline = device.createRenderPipeline({
@@ -566,7 +612,7 @@ export class Flock {
     });
     this.skyGroup = device.createBindGroup({
       layout: this.skyPipeline.getBindGroupLayout(0),
-      entries: [{ binding: 2, resource: { buffer: this.look } }],
+      entries: [{ binding: 2, resource: { buffer: this.look } }, ...trees],
     });
     this.skyLowPipeline = device.createRenderPipeline({
       layout: 'auto',
@@ -583,7 +629,7 @@ export class Flock {
     });
     this.skyLowGroup = device.createBindGroup({
       layout: this.skyLowPipeline.getBindGroupLayout(0),
-      entries: [{ binding: 2, resource: { buffer: this.look } }],
+      entries: [{ binding: 2, resource: { buffer: this.look } }, ...trees],
     });
     this.skySampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.glarePipeline = device.createRenderPipeline({
@@ -599,7 +645,7 @@ export class Flock {
     });
     this.glareGroup = device.createBindGroup({
       layout: this.glarePipeline.getBindGroupLayout(0),
-      entries: [{ binding: 2, resource: { buffer: this.look } }],
+      entries: [{ binding: 2, resource: { buffer: this.look } }, ...trees],
     });
     this.boxPipeline = device.createRenderPipeline({
       layout: 'auto',
@@ -982,6 +1028,8 @@ export class Flock {
     this.depth?.destroy();
     this.skyLow?.texture.destroy();
     this.land?.texture.destroy();
+    this.treeLook.destroy();
+    this.treeMore.destroy();
     this.timer?.set.destroy();
     this.timer?.resolve.destroy(); // its readbacks, mapped, go with the device's garbage
   }

@@ -729,6 +729,7 @@ struct Field {
   cell: vec2f,  // which field
   local: vec2f, // where in it, eye heights
   edge: f32,    // how far to a hedged edge, eye heights
+  border: f32,  // how far to any edge, hedged or not
 }
 
 // Fields at `p`: rows of fields of varied widths, gently curving, some edges hedged.
@@ -745,7 +746,8 @@ fn field_at(p: vec2f) -> Field {
   let top = select(1.0e3, tall - local.y, hash1((row + 1.0) * 3.1 + 9.0) < 0.75);
   let left = select(1.0e3, local.x, hash2(cell + 23.0) < 0.6);
   let right = select(1.0e3, wide - local.x, hash2(cell + vec2f(1.0, 23.0)) < 0.6);
-  return Field(cell, local, min(min(bottom, top), min(left, right)));
+  let border = min(min(local.y, tall - local.y), min(local.x, wide - local.x));
+  return Field(cell, local, min(min(bottom, top), min(left, right)), border);
 }
 
 // How much of `p` is under trees: hedgerows (with gaps) and woods, `woods`
@@ -894,6 +896,27 @@ fn fir(r2: f32, tall: f32, tiers: f32) -> f32 {
 // there, and how high, the plants above the land's swells. Without `full`,
 // leaving out what is too small to matter to where a ray meets it (the
 // leaves' lumps, stones, vines), for marching rays through it.
+// A bush, maybe, in the grid of `spacing` (eye heights) plots at `p`: one in
+// `density` of them; `seed` keeps each grid's bushes their own.
+fn take_bush(g: ptr<function, Ground>, p: vec2f, ground: f32, spacing: f32, density: f32, seed: u32, lumps: f32, lift: f32) {
+  let q = p / spacing;
+  let c = floor(q);
+  if (ihash(c, 83u + seed) >= density) {
+    return;
+  }
+  let centre = c + 0.5 + (vec2f(ihash(c, 89u + seed), ihash(c, 97u + seed)) - 0.5) * 0.3;
+  let rad = 0.22 + 0.16 * ihash(c, 101u + seed);
+  // Some longer one way than the other.
+  let stretch = 1.0 + 0.5 * ihash(c, 103u + seed);
+  let off = (q - centre) / rad * select(vec2f(1.0, stretch), vec2f(stretch, 1.0), ihash(c, 105u + seed) < 0.5);
+  let r2 = dot(off, off) * (1.0 + 0.5 * (lumps - 0.5));
+  if (r2 < 1.0) {
+    let dome = sqrt(1.0 - r2);
+    let tall = (0.75 + 0.5 * ihash(c, 107u + seed)) * lift;
+    take(g, ground + rad * spacing * 0.85 * tall * dome * (0.75 + 0.5 * lumps), M_BUSH, c + vec2f(f32(seed), 0.0), dome);
+  }
+}
+
 fn ground_at(p: vec2f, farm: bool, lod: f32, full: bool) -> Ground {
   var g = Ground(0.0, M_GROUND, vec2f(0.0), 0.0);
   let fade = relief_fade(p);
@@ -958,20 +981,15 @@ fn ground_at(p: vec2f, farm: bool, lod: f32, full: bool) -> Ground {
       let under = 0.04 + 0.015 * lumps; // the undergrowth in the gaps
       take(&g, ground + max(top + 0.012 * (lumps - 0.5), under) * wooded, M_WOOD, id, up * wooded);
     }
-    // Bushes, most along the field edges.
-    let bq = p / 0.15;
-    let bc = floor(bq);
-    let density = (0.025 + 0.3 * smoothstep(0.55, 0.12, f.edge)) * (1.0 - wooded) * dry;
-    if (ihash(bc, 83u) < density) {
-      let centre = bc + 0.5 + (vec2f(ihash(bc, 89u), ihash(bc, 97u)) - 0.5) * 0.3;
-      let rad = 0.22 + 0.13 * ihash(bc, 101u);
-      let off = (bq - centre) / rad;
-      let r2 = dot(off, off);
-      if (r2 < 1.0) {
-        let dome = sqrt(1.0 - r2);
-        take(&g, ground + rad * 0.15 * 0.85 * dome * (0.75 + 0.5 * lumps), M_BUSH, bc, dome);
-      }
-    }
+    // Bushes and scrub: a few dotted over the fields, many more along the
+    // hedgerows and the field borders, and thickest round the woods, where
+    // the wood thins out into the open. Larger bushes, and among them along
+    // the edges, smaller ones.
+    let fringe = smoothstep(0.54, 0.575, stands) * (1.0 - smoothstep(0.59, 0.61, stands));
+    let margin = max(smoothstep(0.32, 0.08, f.edge), 0.85 * smoothstep(0.2, 0.04, f.border));
+    let edgy = max(margin, fringe) * (1.0 - wooded) * dry;
+    take_bush(&g, p, ground, 0.15, (0.012 + 0.5 * edgy) * (1.0 - wooded) * dry, 0u, lumps, 1.0 + 0.8 * edgy);
+    take_bush(&g, p, ground, 0.1, 0.6 * edgy * edgy, 1000u, lumps, 1.3);
     // Vines in rows.
     if (full && hash2(f.cell + 61.0) >= 0.9) {
       let row = 0.5 + 0.5 * cos(f.local.x * 6.2831853 * 6.0);
@@ -1060,21 +1078,141 @@ struct ReliefHit {
   n: vec3f, // for lone trees, which are not part of the ground's height (zero for the rest)
 }
 
-fn ellipsoid_hit(o: vec3f, d: vec3f, c: vec3f, r: vec3f) -> f32 {
-  let oc = (o - c) / r;
-  let dd = d / r;
-  let a = dot(dd, dd);
-  let b = dot(oc, dd);
-  let k = b * b - a * (dot(oc, oc) - 1.0);
-  if (k < 0.0) {
-    return -1.0;
+// The lone trees' pictures, baked from trees grown by an L-system
+// (trees.ts): TREE_KINDS trees, each seen from TREE_VIEWS × TREE_VIEWS ways
+// over the upper half of the sky. A tree stands in a sphere of radius 1
+// about its middle, its foot TREE_HALF below it.
+@group(0) @binding(9) var tree_look: texture_2d<f32>; // rgb its normal, a its cover
+@group(0) @binding(10) var tree_more: texture_2d<f32>; // r how far toward the eye, g its sky, b bark, a the leaves' tint
+@group(0) @binding(11) var tree_sampler: sampler;
+const TREE_TILE = 112.0;
+const TREE_VIEWS = 6;
+const TREE_ACROSS = 4; // kinds across the atlas
+const TREE_ATLAS = vec2f(2688.0, 2016.0); // TREE_TILE × TREE_VIEWS × 4 across, 3 down
+const TREE_LEVELS = 5.0;
+const TREE_HALF = 0.8;
+const TREE_MARGIN = 0.94;
+
+// The way (toward the eye) of view `v`: the middle of the grid looks
+// straight down, its edges along the horizon.
+fn tree_view_way(v: vec2i) -> vec3f {
+  let a = vec2f(v) / f32(TREE_VIEWS - 1) * 2.0 - 1.0;
+  let px = (a.x + a.y) * 0.5;
+  let pz = (a.x - a.y) * 0.5;
+  return normalize(vec3f(px, 1.0 - abs(px) - abs(pz), pz));
+}
+
+struct TreeSeen {
+  found: bool,
+  t: f32,
+  n: vec3f, // in the tree's frame
+  sky: f32,
+  bark: f32,
+  tint: f32,
+}
+
+// Tree `kind` along the ray `o` + `d` t, both in its frame; `lod`, the mip
+// level to look at its pictures. Blends the four views round the way to
+// the eye, each where the ray crosses the plane through the tree's middle
+// facing that view.
+fn tree_seen(o: vec3f, d: vec3f, kind: i32, lod: f32) -> TreeSeen {
+  var out = TreeSeen(false, 0.0, vec3f(0.0, 1.0, 0.0), 1.0, 0.0, 0.0);
+  let a = dot(d, d);
+  let b = dot(o, d);
+  let disc = b * b - a * (dot(o, o) - 1.0);
+  if (disc <= 0.0 || -b + sqrt(disc) < 0.0) {
+    return out;
   }
-  return (-b - sqrt(k)) / a;
+  var eye = -d / sqrt(a);
+  eye.y = max(eye.y, 0.0);
+  let p = eye.xz / (abs(eye.x) + eye.y + abs(eye.z));
+  let grid = (vec2f(p.x + p.y, p.x - p.y) * 0.5 + 0.5) * f32(TREE_VIEWS - 1);
+  let v0 = clamp(vec2i(floor(grid)), vec2i(0), vec2i(TREE_VIEWS - 2));
+  let w = clamp(grid - vec2f(v0), vec2f(0.0), vec2f(1.0));
+  let corner = vec2f(f32(kind % TREE_ACROSS), f32(kind / TREE_ACROSS)) * f32(TREE_VIEWS);
+  var cover = 0.0;
+  var n = vec3f(0.0);
+  var uvs: array<vec2f, 4>;
+  var weights: array<f32, 4>;
+  var ts: array<f32, 4>;
+  var across: array<f32, 4>;
+  for (var k = 0; k < 4; k++) {
+    let v = v0 + vec2i(k & 1, k >> 1);
+    let wk = select(1.0 - w.x, w.x, (k & 1) == 1) * select(1.0 - w.y, w.y, (k >> 1) == 1);
+    let f = tree_view_way(v);
+    let right = normalize(cross(vec3f(0.0, 1.0, 0.0), f));
+    let up = cross(f, right);
+    let df = dot(d, f);
+    let t = -dot(o, f) / df;
+    let q = o + d * t;
+    let local = vec2f(dot(q, right), dot(q, up));
+    let uv = (corner + vec2f(v) + 0.5 + local * vec2f(0.5, -0.5) * TREE_MARGIN) * (TREE_TILE / TREE_ATLAS);
+    var c = vec4f(0.0);
+    if (wk > 0.0 && max(abs(local.x), abs(local.y)) < 1.0) {
+      c = textureSampleLevel(tree_look, tree_sampler, uv, lod);
+    }
+    cover += wk * c.a;
+    n += (c.rgb * 2.0 - 1.0) * wk * c.a;
+    uvs[k] = uv;
+    weights[k] = wk * c.a;
+    ts[k] = t;
+    across[k] = df;
+  }
+  if (cover < 0.5) {
+    return out;
+  }
+  var t = 0.0;
+  var more = vec3f(0.0);
+  for (var k = 0; k < 4; k++) {
+    if (weights[k] > 0.0) {
+      let m = textureSampleLevel(tree_more, tree_sampler, uvs[k], lod);
+      t += (ts[k] + (m.r * 2.0 - 1.0) / across[k]) * weights[k];
+      more += m.gba * weights[k];
+    }
+  }
+  out.found = true;
+  out.t = t / cover;
+  out.n = normalize(n);
+  more /= cover;
+  out.sky = more.x;
+  out.bark = more.y;
+  out.tint = more.z;
+  return out;
+}
+
+// The kinds of tree in the pictures, as trees.ts has them:
+// 0 oak, 1 lime, 2 maple, 3 ash, 4 old oak, 5 spruce, 6 pine, 7 poplar, 8 birch, 9 beech.
+const TREE_OLD_OAK = 4;
+const TREE_SPRUCE = 5;
+const TREE_PINE = 6;
+const TREE_BIRCH = 8;
+const TREE_BEECH = 9;
+// How common each is among the fields.
+const TREE_SHARE = array<f32, 10>(0.14, 0.11, 0.1, 0.09, 0.05, 0.1, 0.07, 0.11, 0.1, 0.13);
+// How big each stands, the old oaks and the tall poplars and pines the biggest.
+const TREE_SIZE = array<f32, 10>(1.2, 1.05, 0.9, 1.0, 1.35, 1.15, 1.15, 1.65, 0.9, 1.25);
+// Each one's leaves, against the trees' usual green: the spruce's dark and
+// bluish, the pine's greyer, the birch's and maple's light and yellower.
+const TREE_LEAVES = array<vec3f, 10>(
+  vec3f(1.0), vec3f(1.04, 1.08, 0.92), vec3f(1.1, 1.1, 0.82), vec3f(0.98, 1.04, 1.0), vec3f(0.92, 0.95, 0.85),
+  vec3f(0.5, 0.66, 0.72), vec3f(0.72, 0.82, 0.74), vec3f(1.0, 1.1, 0.92), vec3f(1.22, 1.26, 0.8), vec3f(0.95, 1.02, 0.85),
+);
+
+// The kind of the lone tree in plot `cell`.
+fn lone_tree_kind(cell: vec2f) -> i32 {
+  var pick = ihash(cell, 77u);
+  for (var k = 0; k < 9; k++) {
+    pick -= TREE_SHARE[k];
+    if (pick < 0.0) {
+      return k;
+    }
+  }
+  return 9;
 }
 
 // The lone trees among the fields (farmland), where the painting has them
-// (tree_dot): a crown of three rounded masses on a trunk. Walks the grid of
-// their plots under the ray from `t0`, up to `t1`.
+// (tree_dot): each one of the trees in the pictures, turned its own way.
+// Walks the grid of their plots under the ray from `t0`, up to `t1`.
 fn lone_tree_hit(o: vec3f, d: vec3f, t0: f32, t1: f32, density: f32) -> ReliefHit {
   var best = ReliefHit(false, t1, Ground(0.0, M_CROWN, vec2f(0.0), 0.0), vec3f(0.0, 1.0, 0.0));
   let scale = 2.5;
@@ -1091,39 +1229,33 @@ fn lone_tree_hit(o: vec3f, d: vec3f, t0: f32, t1: f32, density: f32) -> ReliefHi
       let fade = relief_fade(at);
       if (fade > 0.02) {
         let foot = swells(at, true) * fade;
-        let r = size * 0.85;
-        let mid = foot + (0.035 + 1.15 * r) * fade;
-        let squash = max(fade, 0.05);
-        // The crown: one mass, and two smaller ones off to its sides.
-        for (var m = 0; m < 3; m++) {
-          let turn = 6.2831853 * (ihash(cell, 5u) + f32(m) * 0.37);
-          let off = select(vec3f(cos(turn) * r * 0.55, -0.2 * r, sin(turn) * r * 0.55), vec3f(0.0), m == 0);
-          let rad = r * select(0.72, 1.0, m == 0);
-          let c = vec3f(at.x, mid, at.y) + off * vec3f(1.0, squash, 1.0);
-          let radii = vec3f(rad, rad * 0.85 * squash, rad);
-          let t = ellipsoid_hit(o, d, c, radii);
-          if (t > 0.0 && t < best.t) {
-            best.found = true;
-            best.t = t;
-            best.g = Ground(o.y + d.y * t, M_CROWN, cell + f32(m) * 0.1, 1.0);
-            best.n = normalize((o + d * t - c) / (radii * radii));
-          }
-        }
-        // The trunk.
-        let tr = r * 0.12;
-        let rel = o.xz - at;
-        let a = dot(d.xz, d.xz);
-        let b = dot(rel, d.xz);
-        let k2 = b * b - a * (dot(rel, rel) - tr * tr);
-        if (k2 > 0.0) {
-          let t = (-b - sqrt(k2)) / a;
-          let y = o.y + d.y * t;
-          if (t > 0.0 && t < best.t && y > foot - 0.02 && y < mid) {
-            best.found = true;
-            best.t = t;
-            best.g = Ground(y, M_TRUNK, cell, (y - foot) / max(mid - foot, 1e-3));
-            best.n = normalize(vec3f(rel.x + d.x * t, 0.0, rel.y + d.z * t));
-          }
+        let kind = lone_tree_kind(cell);
+        let big = (0.04 + 2.4 * size * 0.85) / (2.0 * TREE_HALF) * TREE_SIZE[kind]; // its sphere's radius
+        // No two alike: each taller or shorter, broader or slimmer than the
+        // picture, and some the picture's mirror image.
+        let tall = 0.8 + 0.45 * hash2(cell + 23.0);
+        let wide = (0.85 + 0.25 * hash2(cell + 29.0)) * select(1.0, -1.0, hash2(cell + 31.0) < 0.5);
+        // Sinking into the flat painting with distance.
+        let squash = max(fade, 0.05) * tall;
+        let middle = vec3f(at.x, foot + TREE_HALF * big * squash, at.y);
+        let into = vec3f(1.0 / wide, 1.0 / squash, 1.0 / abs(wide)) / big;
+        let turn = 6.2831853 * ihash(cell, 5u);
+        let cs = vec2f(cos(turn), sin(turn));
+        let rel = (o - middle) * into;
+        let dl = d * into;
+        let ol = vec3f(rel.x * cs.x - rel.z * cs.y, rel.y, rel.x * cs.y + rel.z * cs.x);
+        let dt = vec3f(dl.x * cs.x - dl.z * cs.y, dl.y, dl.x * cs.y + dl.z * cs.x);
+        let texels = PIXEL_ANGLE * length(middle - o) * TREE_TILE * TREE_MARGIN / (2.0 * big);
+        let lod = clamp(log2(max(texels, 1.0)), 0.0, TREE_LEVELS - 1.0);
+        let seen = tree_seen(ol, dt, kind, lod);
+        if (seen.found && seen.t > 0.0 && seen.t < best.t) {
+          best.found = true;
+          best.t = seen.t;
+          let n = seen.n;
+          let back = vec3f(n.x * cs.x + n.z * cs.y, n.y, -n.x * cs.y + n.z * cs.x);
+          // The leaves' tint rides in the fraction of the id.
+          best.g = Ground(o.y + d.y * seen.t, select(M_CROWN, M_TRUNK, seen.bark > 0.5), cell + vec2f(0.0, seen.tint * 0.98), seen.sky);
+          best.n = normalize(back * into);
         }
       }
     }
@@ -1266,7 +1398,8 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
   let leafy = g.mat == M_WOOD || g.mat == M_HEDGE || g.mat == M_BUSH || g.mat == M_CROWN || g.mat == M_VINE || g.mat == M_FIR;
   let bump_scale = select(40.0, 22.0, leafy);
   let bump = vec2f(pnoise(p * bump_scale + g.id * 3.7, NO_WRAP), pnoise(p * bump_scale + g.id * 3.7 + vec2f(5.2, 1.3), NO_WRAP)) - 0.5;
-  let bumpy = select(0.35, 1.1, leafy) * (1.0 - smoothstep(0.3, 1.0, fp * bump_scale));
+  // (The lone trees' pictures have their own.)
+  let bumpy = select(select(0.35, 1.1, leafy), 0.2, g.mat == M_CROWN || g.mat == M_TRUNK) * (1.0 - smoothstep(0.3, 1.0, fp * bump_scale));
   n = normalize(n + vec3f(bump.x, 0.0, bump.y) * bumpy);
 
   var albedo = flat_col.rgb;
@@ -1288,6 +1421,12 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
     }
     case M_BUSH: {
       albedo = mix(TREES, vec3f(0.2, 0.26, 0.1), ihash(g.id, 7u)) * select(1.45, 1.1, farm);
+      if (farm) {
+        // Among the hawthorn, dark blackthorn and lighter, yellower hazel.
+        let kind = ihash(g.id, 11u);
+        albedo = mix(albedo, vec3f(0.11, 0.15, 0.07), step(0.7, kind) * 0.8);
+        albedo = mix(albedo, vec3f(0.36, 0.42, 0.14), step(kind, 0.2) * 0.7);
+      }
       ao = mix(0.55, 1.0, g.up);
     }
     case M_VINE: {
@@ -1295,12 +1434,32 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
       ao = mix(0.5, 1.0, g.up);
     }
     case M_CROWN: {
-      albedo = TREES * 1.35 * (0.9 + 0.2 * ihash(floor(g.id), 9u));
-      ao = 0.75 + 0.25 * n.y;
+      // Each tree its own green, its leaves a little yellower here and there;
+      // `up`, how much sky reaches them (as baked).
+      albedo = TREES * 1.35 * TREE_LEAVES[lone_tree_kind(floor(g.id))] * (0.9 + 0.2 * ihash(floor(g.id), 9u));
+      albedo = mix(albedo, albedo * vec3f(1.25, 1.1, 0.75), fract(g.id.y) * 0.6);
+      ao = g.up;
     }
     case M_TRUNK: {
+      // `fract(g.id.y)`, how far up the tree.
+      let kind = lone_tree_kind(floor(g.id));
+      let up = fract(g.id.y);
       albedo = vec3f(0.16, 0.12, 0.09);
-      ao = 0.5;
+      if (kind == TREE_PINE) {
+        // Grey-brown below, flaking orange above.
+        albedo = mix(vec3f(0.2, 0.15, 0.11), vec3f(0.52, 0.27, 0.13), smoothstep(0.3, 0.55, up));
+      } else if (kind == TREE_BIRCH) {
+        // White, ringed with dark marks, dark and rough at its foot.
+        let mark = step(0.72, hash2(vec2f(floor(at.y * 700.0), g.id.x)));
+        albedo = mix(vec3f(0.7, 0.68, 0.62), vec3f(0.12, 0.11, 0.1), max(mark * 0.8, 1.0 - smoothstep(0.06, 0.16, up)));
+      } else if (kind == TREE_BEECH) {
+        albedo = vec3f(0.36, 0.36, 0.34);
+      } else if (kind == TREE_OLD_OAK) {
+        albedo = vec3f(0.13, 0.105, 0.08);
+      } else if (kind == TREE_SPRUCE) {
+        albedo = vec3f(0.2, 0.13, 0.09);
+      }
+      ao = g.up;
     }
     case M_FIR: {
       albedo = FOREST * (0.75 + 0.45 * ihash(g.id, 19u)) * (0.85 + 0.35 * g.up);
