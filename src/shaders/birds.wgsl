@@ -8,6 +8,10 @@ struct Look {
   ray_x: vec4f, // xyz: with ray_y and ahead, the way through a point on the screen (3D); w: 1 for the moon
   ray_y: vec4f,
   ahead: vec4f,
+  // xy: where the eye is over the sea, z: its height above it, both in
+  // heights of the eye as the landing page first looks (which keeps it at
+  // 0, 0, 1); w: 1 to leave predator 0 undrawn (Falcon 3D, seen through its eyes).
+  eye_sea: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> p: Params;
@@ -1224,17 +1228,19 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
     return c;
   }
   let down = max(-d.y, 0.0005);
-  let at = d.xz / down; // where the ray meets the sea, in heights of the eye
+  let rel = d.xz / down; // from below the eye to where the ray meets the sea, in heights of the eye
+  let height = max(look.eye_sea.z, 1e-3);
+  let at = look.eye_sea.xy + rel * height; // where that is on the sea, in heights of the eye as first seen
   let t = look.ray_y.w;
   // A pixel's footprint on the water (in eye heights): far off, a long thin
   // sliver, stretched along the view and narrow across it. A wave too fine to
   // see along the view can still show across it, so each wave is kept or
   // blurred by how fast it changes from one pixel to the next, either way:
   // that is what streaks the far sea sideways, as it looks.
-  let reach = length(at);
-  let footprint = PIXEL_ANGLE * (1.0 + reach * reach); // along the view
-  let across = PIXEL_ANGLE * sqrt(1.0 + reach * reach);
-  let away = at / max(reach, 1e-4);
+  let reach = length(rel);
+  let footprint = PIXEL_ANGLE * (1.0 + reach * reach) * height; // along the view
+  let across = PIXEL_ANGLE * sqrt(1.0 + reach * reach) * height;
+  let away = rel / max(reach, 1e-4);
   let aside = vec2f(-away.y, away.x);
   var slope = vec2f(0.0);
   var unseen = 0.0; // the slope variance of waves finer than a pixel
@@ -1331,7 +1337,7 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   // angle below the horizon, so each is about the same few pixels wherever it
   // is, and they stay put on the water as the view turns. They share out the
   // same light the smooth path would give, only gathered into the dashes.
-  let dash_at = vec2f(atan2(at.y, at.x) / (PIXEL_ANGLE * 6.0), asin(min(down, 1.0)) / (PIXEL_ANGLE * 1.4));
+  let dash_at = vec2f(atan2(rel.y, rel.x) / (PIXEL_ANGLE * 6.0), asin(min(down, 1.0)) / (PIXEL_ANGLE * 1.4));
   let dash_cell = floor(dash_at);
   let dash_id = hash2(dash_cell);
   let dash_len = 0.35 + 0.6 * hash2(dash_cell + vec2f(5.3, 1.1));
@@ -2217,7 +2223,7 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
 // Birds of prey, in their own shape. Those not hunting are not drawn.
 @vertex
 fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -> VOut {
-  if (k >= p.predators) {
+  if (k >= p.predators || (k == 0u && look.eye_sea.w > 0.5)) {
     var out: VOut;
     out.pos = vec4f(2.0, 2.0, 2.0, 1.0); // off screen, and every vertex the same
     return out;

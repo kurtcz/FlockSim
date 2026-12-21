@@ -1,0 +1,677 @@
+import './style.css';
+import './herding.css';
+import './falcon.css';
+import { initGpu } from './gpu';
+import { Flock, LANDSCAPES, MODE_3D, defaultsFor, type Falcon, type FlockSettings } from './flock';
+import { OrbitCamera, Rig, type Vec3 } from './camera';
+import { BIRD_COLOURS, loadSettings } from './panel';
+import { rgbFromNumber, skyAt } from './sky';
+import { FlockSound } from './sound';
+
+// Falcon 3D: Falcon over the open sea at sunset, flown in three dimensions.
+// The arrows steer (left and right turn, up and down climb and sink) and
+// Space dives, for a breath at a time: only a dive catches, and a dive from
+// high up is faster than one from low down. As in Falcon, a bird in the thick
+// of the flock is safe: split one off first. C changes the camera: behind the
+// falcon, through its eyes, or the landing page's view of the whole flock.
+
+interface Level {
+  goal: number; // birds to catch
+  seconds: number;
+  birds: number;
+  crowd: number; // the most neighbours a bird may have and still be caught
+  stars: [number, number]; // seconds within which a round wins three stars, and two
+  hour: number; // the sun sets at 19.6
+  hawks?: number; // rival hawks hunting the same flock, flown by the GPU
+}
+
+const LEVELS: Level[] = [
+  { goal: 3, seconds: 90, birds: 1200, crowd: 6, stars: [30, 55], hour: 19.2 },
+  { goal: 5, seconds: 100, birds: 1600, crowd: 5, stars: [45, 70], hour: 19.3 },
+  { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.42 },
+  { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.52, hawks: 1 },
+  { goal: 8, seconds: 120, birds: 2400, crowd: 3, stars: [65, 95], hour: 19.68, hawks: 2 },
+];
+
+// The flight, in world units (the flock's box is 3 wide and 2 tall) and
+// seconds. The flock flies at 0.14 to 0.3, fleeing up to about 0.55.
+const CRUISE = 0.4;
+const DIVE = 0.85; // level; more pointing down, less climbing
+const DROP = 0.5; // how much faster a dive straight down would be
+const TURN = 1.9; // radians a second, gliding
+const DIVE_TURN = 0.9; // diving
+const CLIMB = 0.6; // radians up or down the arrows tip it
+const STOOP = 0.45; // radians down a dive tips it, unless ↑ or ↓ is held
+const PITCH_RATE = 1.4; // radians a second it can tip up or down
+const EASE = 2; // how quickly it picks up or loses speed (a second)
+const REACH = 0.08; // how close it catches a bird
+const COOLDOWN = 1.2;
+const DIVE_TIME = 2.5; // the dive's breath runs down in this long,
+const REFILL = 3; // fills again in this long, while not diving,
+const REARM = 0.3; // and, run empty, works again only from here
+const CROWD_HINT = 2.5;
+// Where it may fly: over the sea, which lies SEA below the middle of the
+// flock's box; no higher than CEILING; and within ROAM of the middle, turning
+// back from SOFT on.
+const SEA = -1.5;
+const FLOOR = SEA + 0.05;
+const CEILING = 1.7;
+const ROAM = 2.8;
+const SOFT = 2.2;
+const BANK = 0.75; // radians it banks at its sharpest turn
+
+// The cameras, which C goes through in turn.
+type CameraMode = 'behind' | 'eye' | 'overview';
+const CAMERAS: { mode: CameraMode; name: string }[] = [
+  { mode: 'behind', name: 'Behind the falcon' },
+  { mode: 'eye', name: 'Through its eyes' },
+  { mode: 'overview', name: 'The whole flock' },
+];
+const SWITCH_TIME = 0.7; // seconds to move from one camera to the next
+const DEG = Math.PI / 180;
+
+const STORAGE_KEY = 'flocksim.settings';
+const BEST_KEY = 'flocksim.falcon3d.level';
+const STARS_KEY = 'flocksim.falcon3d.stars';
+const CAMERA_KEY = 'flocksim.falcon3d.camera';
+
+const starsFor = (L: Level, time: number) => (time <= L.stars[0] ? 3 : time <= L.stars[1] ? 2 : 1);
+const starText = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
+const loadStars = (): number[] => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STARS_KEY) ?? '[]') as unknown;
+    return Array.isArray(saved) ? saved.map((n) => Number(n) || 0) : [];
+  } catch {
+    return [];
+  }
+};
+const opened = () => {
+  let won = -1;
+  loadStars().forEach((n, i) => {
+    if (n > 0) won = i;
+  });
+  return Math.min(Math.max(Number(localStorage.getItem(BEST_KEY)) || 0, won + 1), LEVELS.length - 1);
+};
+const store = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // private browsing
+  }
+};
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = '') => {
+  const e = document.createElement(tag);
+  e.className = className;
+  e.textContent = text;
+  return e;
+};
+const clock = (s: number) => {
+  const t = Math.max(0, Math.ceil(s));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+const birdsText = (n: number) => `${n} bird${n === 1 ? '' : 's'}`;
+
+// Vectors.
+const add = (a: Vec3, b: Vec3, k = 1): Vec3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const mixV = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const norm = (a: Vec3): Vec3 => {
+  const l = Math.hypot(a[0], a[1], a[2]) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+const smooth = (t: number) => {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
+};
+const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+// Where a camera is and which way it looks.
+interface Pose {
+  eye: Vec3;
+  ahead: Vec3;
+  up: Vec3;
+  fov: number;
+}
+
+async function start(): Promise<void> {
+  const canvas = document.getElementById('view') as HTMLCanvasElement;
+  const gpu = await initGpu(canvas);
+  gpu.device.lost.then((info) => showMessage(`The GPU device was lost: ${info.message}`));
+
+  const saved = loadSettings(defaultsFor(MODE_3D), STORAGE_KEY);
+  const settings: FlockSettings = {
+    ...defaultsFor(MODE_3D),
+    birdColour: saved.birdColour,
+    birdVolume: saved.birdVolume,
+    windVolume: saved.windVolume,
+    clouds: saved.clouds,
+    landscape: LANDSCAPES.indexOf('Sea'),
+    followClock: 0,
+    predators: 1, // the falcon, and any rival hawks
+  };
+
+  let cameraIndex = Math.max(0, CAMERAS.findIndex(({ mode }) => mode === localStorage.getItem(CAMERA_KEY)));
+  const mode = () => CAMERAS[cameraIndex].mode;
+  const orbit = new OrbitCamera(canvas, () => mode() === 'overview', () => {});
+  // The sea lies as far below the landing page's camera as it first looks
+  // as it does there; the other cameras fly over it nearer or further.
+  const eyeHeight = orbit.eye[1] - SEA;
+  const rig = new Rig();
+  const sound = new FlockSound();
+  sound.setBird(BIRD_COLOURS.find(({ colour }) => colour === settings.birdColour)?.name);
+  sound.setVolumes(settings.birdVolume, settings.windVolume);
+
+  // The HUD, the cards, the camera's name, and a ring round the falcon when it is far off.
+  const hud = el('div', 'herd-hud');
+  const hudLevel = el('span', 'herd-level');
+  const hudLevelText = document.createTextNode('');
+  const hudStars = el('span', 'herd-stars');
+  const hudCaught = el('span', 'herd-share');
+  const hudTime = el('span', 'herd-time');
+  const bar = el('div', 'herd-bar');
+  const barFill = el('div', 'herd-bar-fill');
+  bar.append(barFill);
+  const meter = el('div', 'herd-meter');
+  const meterFill = el('div', 'herd-meter-fill');
+  meter.append(meterFill);
+  hudLevel.append(hudLevelText, hudStars);
+  hud.append(hudLevel, hudCaught, hudTime, bar, meter);
+  const hint = el('div', 'falcon-hint');
+  hint.hidden = true;
+  const ring = el('div', 'falcon-target');
+  const cameraLabel = el('button', 'falcon-camera');
+  cameraLabel.title = 'Change the camera (C)';
+  const card = el('div', 'herd-card');
+  card.hidden = true;
+  const home = el('a', 'herd-home', '← FlockSim');
+  home.href = './';
+  document.body.append(ring, hud, hint, cameraLabel, card, home);
+
+  let level = opened();
+  let flock: Flock | null = null;
+  let playing = false;
+  let left = 0;
+  let caught = 0;
+  let lastCatch = 0;
+  let lastCrowd = 0;
+  let hinted = -Infinity;
+  let breath = 1;
+  let spent = false;
+  let played = 0;
+  let hour = LEVELS[0].hour;
+
+  // The falcon: which way it heads (yaw, round the y axis; pitch, up from
+  // level), how fast, how fast it is turning, and how far it banks.
+  const falcon: Falcon = { pos: [0, 0, 0], vel: [0, 0, 0], phase: 0, diving: false, stoop: true, reach: REACH, crowd: 0, cooldown: COOLDOWN };
+  let yaw = 0;
+  let pitch = 0;
+  let speed = CRUISE;
+  let turning = 0;
+  let bank = 0;
+  let dived = 0; // 0 to 1, eased, for the cameras
+  const keys = new Set<string>();
+  const heading = (): Vec3 => [Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), Math.cos(pitch) * Math.sin(yaw)];
+
+  // The cameras' own state: each looks the way the falcon flies, lagging a little.
+  let behindDir: Vec3 = [1, 0, 0];
+  let eyeDir: Vec3 = [1, 0, 0];
+  let from: Pose | null = null; // while moving from one camera to the next: where it started
+  let moved = 1; // and how far along it is, 0 to 1
+  let pose: Pose = { eye: orbit.eye, ahead: [0, 0, -1], up: [0, 1, 0], fov: 50 * DEG };
+
+  const placeFalcon = () => {
+    // In from the side away from the sun, toward the flock with the sun beyond it.
+    const sun = skyAt(hour).light.dir;
+    const toSun = Math.atan2(sun[2], sun[0]);
+    yaw = toSun + (Math.random() - 0.5) * 0.6;
+    falcon.pos = [-Math.cos(yaw) * 2.3, 0.5, -Math.sin(yaw) * 2.3];
+    pitch = 0;
+    speed = CRUISE;
+    turning = 0;
+    bank = 0;
+    falcon.vel = heading().map((v) => v * speed);
+    behindDir = heading();
+    eyeDir = heading();
+  };
+
+  const setUp = () => {
+    const L = LEVELS[level];
+    hour = L.hour;
+    flock?.destroy();
+    flock = new Flock(gpu, { ...settings, count: L.birds, predators: 1 + (L.hawks ?? 0), hour });
+    flock.falcon = falcon;
+    falcon.crowd = L.crowd;
+    falcon.diving = false;
+    placeFalcon();
+    flock.onHear = (h) => {
+      if (sound.on) sound.hear(h);
+      if (h.caught > caught) {
+        caught = h.caught;
+        if (h.caughtWhen > lastCatch) {
+          lastCatch = h.caughtWhen;
+          if (playing) burst();
+        }
+      }
+      if (h.crowdedWhen > lastCrowd) {
+        lastCrowd = h.crowdedWhen;
+        if (playing && played - hinted > CROWD_HINT) {
+          hinted = played;
+          showHint('Too many together to pick one out: split one off');
+        }
+      }
+    };
+    left = L.seconds;
+    played = 0;
+    caught = 0;
+    lastCatch = 0;
+    lastCrowd = 0;
+    hinted = -Infinity;
+    breath = 1;
+    spent = false;
+    hint.hidden = true;
+    hudLevelText.data = `Level ${level + 1}`;
+    if (import.meta.env.DEV) Object.assign(window, { flock, sound });
+  };
+
+  // Where a point in the world is on the page, or null behind the camera.
+  const onPage = (at: Vec3): [number, number] | null => {
+    const r = canvas.getBoundingClientRect();
+    const m = rig.viewProj(r.width / r.height || 1);
+    const x = m[0] * at[0] + m[4] * at[1] + m[8] * at[2] + m[12];
+    const y = m[1] * at[0] + m[5] * at[1] + m[9] * at[2] + m[13];
+    const w = m[3] * at[0] + m[7] * at[1] + m[11] * at[2] + m[15];
+    if (w <= 0.01) return null;
+    return [r.left + (x / w * 0.5 + 0.5) * r.width, r.top + (0.5 - y / w * 0.5) * r.height];
+  };
+
+  // A catch: its count rising where the falcon is.
+  const burst = () => {
+    const at = onPage(falcon.pos as Vec3);
+    const r = canvas.getBoundingClientRect();
+    const b = el('div', 'falcon-burst', `${caught}`);
+    b.style.left = `${at ? at[0] : r.left + r.width / 2}px`;
+    b.style.top = `${at ? at[1] - 30 : r.top + r.height * 0.4}px`;
+    document.body.append(b);
+    b.addEventListener('animationend', () => b.remove());
+  };
+  let hintTimer = 0;
+  const showHint = (text: string, ms = 2000) => {
+    hint.textContent = text;
+    hint.hidden = false;
+    clearTimeout(hintTimer);
+    hintTimer = window.setTimeout(() => {
+      hint.hidden = true;
+    }, ms);
+  };
+
+  const switchCamera = () => {
+    from = { ...pose };
+    moved = 0;
+    cameraIndex = (cameraIndex + 1) % CAMERAS.length;
+    store(CAMERA_KEY, mode());
+    if (mode() === 'overview') {
+      // Back where the landing page first looks from.
+      orbit.yaw = 0.6;
+      orbit.pitch = -0.35;
+      orbit.distance = 3.4;
+    }
+    behindDir = heading();
+    eyeDir = heading();
+    showCameraLabel();
+  };
+  const showCameraLabel = () => {
+    cameraLabel.textContent = `C · ${CAMERAS[cameraIndex].name}`;
+  };
+  cameraLabel.addEventListener('click', () => {
+    switchCamera();
+    cameraLabel.blur();
+  });
+  showCameraLabel();
+
+  const show = (title: string, lines: string[], buttons: [string, () => void][]) => {
+    card.classList.remove('wide');
+    hud.style.visibility = '';
+    card.replaceChildren(el('h1', '', title), ...lines.map((t) => el('p', '', t)));
+    const row = el('div', 'herd-buttons');
+    for (const [label, act] of buttons) {
+      const b = el('button', '', label);
+      b.addEventListener('click', act);
+      row.append(b);
+    }
+    card.append(row);
+    card.hidden = false;
+    playing = false;
+    keys.clear();
+    hint.hidden = true;
+    (row.firstElementChild as HTMLButtonElement | null)?.focus();
+  };
+
+  const CHEAT = 'unlock';
+  let typed = '';
+  let unlocked = false;
+  addEventListener('keydown', (e) => {
+    if (e.key.length !== 1) return;
+    typed = (typed + e.key.toLowerCase()).slice(-CHEAT.length);
+    if (typed !== CHEAT) return;
+    store(BEST_KEY, String(LEVELS.length - 1));
+    unlocked = true;
+    if (card.classList.contains('wide')) levels();
+  });
+
+  const levels = () => {
+    setUp();
+    const stars = loadStars();
+    const open = unlocked ? LEVELS.length - 1 : opened();
+    const total = stars.reduce((a, n) => a + (n || 0), 0);
+    card.replaceChildren(el('h1', '', 'Falcon 3D'), el('p', 'herd-total', `${total} of ${3 * LEVELS.length} ★`));
+    card.append(el('h2', '', '1 · Sunset over the sea'));
+    const grid = el('div', 'herd-levels');
+    let focus: HTMLButtonElement | null = null;
+    LEVELS.forEach((_, i) => {
+      const b = el('button', '');
+      b.append(el('span', 'herd-level-number', String(i + 1)), el('span', 'herd-level-stars', i <= open ? starText(stars[i] ?? 0) : '🔒'));
+      b.disabled = i > open;
+      b.title = i > open ? 'Win the level before to open it' : `Level ${i + 1}`;
+      b.addEventListener('click', () => {
+        level = i;
+        brief();
+      });
+      if (!focus && i <= open && (stars[i] ?? 0) < 3) focus = b;
+      if (i === open && !focus) focus = b;
+      grid.append(b);
+    });
+    card.append(grid);
+    const row = el('div', 'herd-buttons');
+    const back = el('button', '', 'Back to FlockSim');
+    back.addEventListener('click', () => {
+      location.href = './';
+    });
+    row.append(back);
+    card.append(row);
+    card.classList.add('wide');
+    card.hidden = false;
+    hud.style.visibility = 'hidden';
+    playing = false;
+    keys.clear();
+    (focus as HTMLButtonElement | null)?.focus();
+  };
+  const play = () => {
+    card.hidden = true;
+    playing = true;
+  };
+  const brief = () => {
+    const L = LEVELS[level];
+    setUp();
+    const best = loadStars()[level] ?? 0;
+    show(`Falcon 3D · Level ${level + 1}`, [
+      `You are the falcon, over the sea at sunset. Catch ${birdsText(L.goal)} within ${clock(L.seconds)}.`,
+      '← → turn, ↑ ↓ climb and sink. Hold Space to dive: only a dive catches. Diving, the falcon is fast, ' +
+        'faster still from high up, but turns wide, and only for a breath at a time.',
+      'A bird in the thick of the flock is safe: you can\'t pick one out of a crowd. Split one off, then catch it.',
+      ...(L.hawks ? [`${L.hawks === 1 ? 'A hawk hunts' : 'Two hawks hunt'} the same flock, scattering it as you do.`] : []),
+      'C changes the camera: behind the falcon, through its eyes, or the whole flock.',
+      `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
+    ], [
+      ['Start', play],
+      ['Levels', levels],
+    ]);
+  };
+  const won = () => {
+    const time = played;
+    const last = level === LEVELS.length - 1;
+    store(BEST_KEY, String(Math.max(opened(), Math.min(level + 1, LEVELS.length - 1))));
+    const stars = starsFor(LEVELS[level], time);
+    const all = loadStars();
+    const before = all[level] ?? 0;
+    const better = stars > before;
+    if (better) {
+      all[level] = stars;
+      store(STARS_KEY, JSON.stringify(Array.from(all, (n) => n ?? 0)));
+    }
+    show(last ? 'The sea is yours' : 'Well flown!', [
+      starText(stars) + (better && before > 0 ? ' · new best' : ''),
+      `Level ${level + 1}: ${birdsText(caught)} caught in ${clock(time)}.`,
+      ...(stars < 3 ? [`${starText(stars + 1)} within ${clock(LEVELS[level].stars[3 - stars - 1])}.`] : []),
+      ...(last ? [`All levels: ${all.reduce((a, n) => a + (n || 0), 0)} of ${3 * LEVELS.length} stars.`, 'That was the last level, for now.'] : []),
+    ], last
+      ? [['Levels', levels], ['Play again', brief]]
+      : [['Next level', () => { level++; brief(); }], ['Play again', brief], ['Levels', levels]]);
+  };
+  const lost = () => {
+    show("Time's up", [`${birdsText(caught)} caught; ${LEVELS[level].goal} needed.`], [
+      ['Try again', brief],
+      ['Levels', levels],
+    ]);
+  };
+  const pause = () => show('Paused', [`${clock(left)} left.`], [['Go on', play], ['Start over', brief], ['Levels', levels]]);
+
+  const STEER_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' ', 'a', 'd', 'w', 's'];
+  addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const key = e.key.toLowerCase();
+    if (key === 'm') {
+      sound.setOn(sound.justStarted || !sound.playing);
+    } else if (key === 'c') {
+      switchCamera();
+    } else if (e.key === 'Escape' && playing) {
+      pause();
+    } else if (STEER_KEYS.includes(key) && playing) {
+      e.preventDefault();
+      keys.add(key);
+    }
+  });
+  addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+  addEventListener('blur', () => keys.clear());
+
+  // The falcon's flight. It turns and tips no faster than it can, picks up
+  // or loses speed gradually, levels out by itself, and is turned back from
+  // the edges of where it may fly and pulled up off the sea.
+  const fly = (dt: number) => {
+    const held = (...k: string[]) => k.some((key) => keys.has(key));
+    const diving = playing && held(' ') && !spent;
+    if (diving) {
+      breath = Math.max(breath - dt / DIVE_TIME, 0);
+      if (breath === 0) spent = true;
+    } else if (!held(' ')) {
+      breath = Math.min(breath + dt / REFILL, 1);
+      if (spent && breath >= REARM) spent = false;
+    }
+    falcon.diving = diving;
+    dived += ((diving ? 1 : 0) - dived) * Math.min(3 * dt, 1);
+    const [x, y, z] = falcon.pos;
+
+    // Turning: left is toward smaller yaw.
+    const steer = (held('arrowleft', 'a') ? 1 : 0) - (held('arrowright', 'd') ? 1 : 0);
+    const rate = diving ? DIVE_TURN : TURN;
+    let wantTurn = -steer * rate;
+    const out = Math.hypot(x, z);
+    if (out > SOFT) {
+      // Far out, it is turned back toward the middle, the further out the harder.
+      const back = angleTo(yaw, Math.atan2(-z, -x));
+      if (Math.abs(back) > 0.25) wantTurn = mix(wantTurn, Math.sign(back) * TURN, smooth((out - SOFT) / (ROAM - SOFT)));
+    }
+    turning += (wantTurn - turning) * Math.min(5 * dt, 1);
+    yaw += turning * dt;
+    bank += (-turning / TURN * BANK - bank) * Math.min(4 * dt, 1);
+
+    // Climbing and sinking.
+    const climb = (held('arrowup', 'w') ? 1 : 0) - (held('arrowdown', 's') ? 1 : 0);
+    let wantPitch = climb !== 0 ? climb * CLIMB : diving ? -STOOP : 0;
+    if (y > CEILING - 0.4) wantPitch = Math.min(wantPitch, -0.25 * smooth((y - CEILING + 0.4) / 0.3));
+    if (y < FLOOR + 0.4 && wantPitch < 0.1) wantPitch = mix(wantPitch, 0.1, smooth((FLOOR + 0.4 - y) / 0.35));
+    pitch += Math.max(-PITCH_RATE * dt, Math.min(PITCH_RATE * dt, wantPitch - pitch));
+
+    const want = diving ? DIVE * (1 + DROP * Math.max(-Math.sin(pitch), 0) - 0.4 * Math.max(Math.sin(pitch), 0)) : CRUISE * (1 - 0.3 * Math.max(Math.sin(pitch), 0));
+    speed += (want - speed) * Math.min(EASE * dt, 1);
+    const dir = heading();
+    let pos: Vec3 = add([x, y, z], dir, speed * dt);
+    if (pos[1] < FLOOR) {
+      pos[1] = FLOOR;
+      pitch = Math.max(pitch, 0);
+    } else if (pos[1] > CEILING) {
+      pos[1] = CEILING;
+      pitch = Math.min(pitch, 0);
+    }
+    const r = Math.hypot(pos[0], pos[2]);
+    if (r > ROAM) pos = [pos[0] / r * ROAM, pos[1], pos[2] / r * ROAM];
+    falcon.pos = pos;
+    falcon.vel = heading().map((v) => v * speed);
+    falcon.stoop = diving && pitch < -0.15;
+    falcon.phase = (falcon.phase + Math.PI * 2 * (diving ? 3.2 : 2.2) * dt) % (Math.PI * 2);
+  };
+
+  // Each camera's pose this frame.
+  const banked = (dir: Vec3, roll: number): Vec3 => {
+    const side = norm([dir[2], 0, -dir[0]]); // the falcon's left
+    const up = norm(add([0, 1, 0], dir, -dir[1])); // up, square to dir
+    return norm(add(up.map((v) => v * Math.cos(roll)) as Vec3, side, Math.sin(roll)));
+  };
+  const poseFor = (dt: number): Pose => {
+    const dir = heading();
+    const at = falcon.pos as Vec3;
+    switch (mode()) {
+      case 'behind': {
+        behindDir = norm(mixV(behindDir, dir, 1 - Math.exp(-3.5 * dt)));
+        const back = 0.55 - 0.15 * dived;
+        const eye = add(add(at, behindDir, -back), [0, 1, 0], 0.13 - 0.04 * dived);
+        const ahead = norm(add(add(at, behindDir, 0.6), eye, -1));
+        return { eye, ahead, up: banked(ahead, bank * 0.5), fov: (56 + 14 * dived) * DEG };
+      }
+      case 'eye': {
+        eyeDir = norm(mixV(eyeDir, dir, 1 - Math.exp(-10 * dt)));
+        return { eye: add(at, dir, 0.03), ahead: eyeDir, up: banked(eyeDir, bank * 0.8), fov: (68 + 12 * dived) * DEG };
+      }
+      default: {
+        orbit.update(dt, 3);
+        const eye = orbit.eye;
+        return { eye, ahead: norm(eye.map((v) => -v) as Vec3), up: [0, 1, 0], fov: 50 * DEG };
+      }
+    }
+  };
+  const moveCamera = (dt: number) => {
+    const goal = poseFor(dt);
+    if (from && moved < 1) {
+      moved = Math.min(moved + dt / SWITCH_TIME, 1);
+      const t = smooth(moved);
+      pose = {
+        eye: mixV(from.eye, goal.eye, t),
+        ahead: norm(mixV(from.ahead, goal.ahead, t)),
+        up: norm(mixV(from.up, goal.up, t)),
+        fov: from.fov + (goal.fov - from.fov) * t,
+      };
+    } else {
+      pose = goal;
+      from = null;
+    }
+    rig.eye = pose.eye;
+    rig.ahead = pose.ahead;
+    rig.up = pose.up;
+    rig.fov = pose.fov;
+    const overview = mode() === 'overview';
+    rig.near = overview ? Math.max(0.05, orbit.distance - 4) : 0.01;
+    rig.far = overview ? orbit.distance + 6 : 10;
+    rig.distance = overview ? orbit.distance : 3.4;
+    rig.boxAlpha = overview ? orbit.boxAlpha : 0;
+    canvas.style.cursor = overview ? 'grab' : 'none';
+    if (flock) {
+      // Through its eyes, the falcon itself is not drawn.
+      const near = Math.hypot(...([0, 1, 2].map((k) => pose.eye[k] - falcon.pos[k]) as Vec3));
+      flock.hideFalcon = near < 0.06;
+      flock.sea = [pose.eye[0] / eyeHeight, pose.eye[2] / eyeHeight, Math.max(pose.eye[1] - SEA, 0.003) / eyeHeight];
+    }
+  };
+
+  const step = (dt: number) => {
+    const L = LEVELS[level];
+    if (playing) {
+      left -= dt;
+      played += dt;
+      if (caught >= L.goal) won();
+      else if (left <= 0) lost();
+    }
+    // The flock flies on behind the cards, and the falcon glides about.
+    fly(dt);
+    moveCamera(dt);
+    if (flock) {
+      const sky = skyAt(hour);
+      if (settings.birdColour >= 0) sky.bird = rgbFromNumber(settings.birdColour);
+      flock.frame(dt, sky, rig);
+    }
+  };
+
+  levels();
+
+  let last = performance.now();
+  const tick = (now: number) => {
+    const dt = Math.min((now - last) / 1000, 1 / 30);
+    last = now;
+    step(dt);
+    const L = LEVELS[level];
+    hudStars.textContent = starText(starsFor(L, played));
+    hudCaught.textContent = `${caught} of ${L.goal} caught`;
+    hudTime.textContent = clock(left);
+    hudTime.classList.toggle('short', playing && left < 10);
+    barFill.style.width = `${Math.min(caught / L.goal, 1) * 100}%`;
+    meterFill.style.width = `${(breath * 100).toFixed(1)}%`;
+    meter.classList.toggle('spent', spent);
+    meter.classList.toggle('low', !spent && breath < 0.25);
+    // Seen from afar, a ring round the falcon, so it isn't lost among the birds.
+    const at = mode() === 'overview' ? onPage(falcon.pos as Vec3) : null;
+    ring.hidden = !at;
+    if (at) {
+      ring.style.left = `${at[0]}px`;
+      ring.style.top = `${at[1]}px`;
+      ring.classList.toggle('diving', falcon.diving);
+    }
+    frame = document.hidden ? 0 : requestAnimationFrame(tick);
+  };
+  let frame = requestAnimationFrame(tick);
+  let tuning = false;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      if (playing && !tuning) pause();
+    } else if (frame === 0) {
+      last = performance.now();
+      frame = requestAnimationFrame(tick);
+    }
+  });
+
+  if (import.meta.env.DEV) {
+    Object.assign(window, {
+      falconGame: {
+        falcon,
+        keys,
+        get caught() { return caught; },
+        get camera() { return mode(); },
+        get level() { return level; },
+        set level(n: number) { level = n; brief(); },
+        start() { (card.querySelector('button') as HTMLButtonElement | null)?.click(); },
+        // Plays on at 60 frames a second, for tuning with a bot: steer(t) is called each frame.
+        async advance(seconds: number, steer?: (t: number) => void) {
+          tuning = true;
+          for (let k = 0; k < seconds * 60 && playing; k++) {
+            steer?.(played);
+            step(1 / 60);
+            if (k % 6 === 5) await gpu.device.queue.onSubmittedWorkDone();
+          }
+          tuning = false;
+          return { caught, played, playing };
+        },
+      },
+    });
+  }
+}
+
+function mix(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function showMessage(text: string): void {
+  const m = document.getElementById('message')!;
+  m.textContent = text;
+  m.hidden = false;
+}
+
+start().catch((err: unknown) => showMessage(err instanceof Error ? err.message : String(err)));

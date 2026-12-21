@@ -120,6 +120,12 @@ const HTML = `
     dive at it. Nobody gets hurt: a caught bird is only marked in gold.
     <a href="falcon.html">Play Falcon</a> (or press <kbd>F</kbd>).
   </p>
+  <p>
+    Falcon 3D is the same hunt over the open sea at sunset: the arrows steer,
+    climb and sink, Space dives, and <kbd>C</kbd> changes the camera, from
+    behind the falcon, through its eyes, or the whole flock.
+    <a href="falcon3d.html">Play Falcon 3D</a>.
+  </p>
 
   <h3>Migration (prototypes)</h3>
   <p>

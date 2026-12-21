@@ -140,6 +140,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   for (const [href, name, note] of [
     ['herding.html', 'Herding', 'drive the flock into the ring (H)'],
     ['falcon.html', 'Falcon', 'be the bird of prey (F)'],
+    ['falcon3d.html', 'Falcon 3D', 'over the sea at sunset'],
     ['migration-leader.html', 'Migration: Lead bird', 'prototype'],
     ['migration-swarm.html', 'Migration: Swarm', 'prototype'],
     ['migration-shape.html', 'Migration: Shape', 'prototype'],

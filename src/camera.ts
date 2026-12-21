@@ -21,7 +21,51 @@ const BOX_FADE = 0.8; // seconds it then takes to fade out
 const HOLD_TIME = 250; // ms a press must stay still to hunt rather than turn
 const HOLD_SLACK = 6; // px a press may wander and still count as still
 
-export class OrbitCamera {
+// What the flock is drawn through, in 3D: the landing page's OrbitCamera, or
+// one of Falcon 3D's (see Rig).
+export interface View {
+  readonly eye: Vec3;
+  readonly distance: number; // about how far off the flock is: birds past it fade into the sky
+  readonly boxAlpha: number; // how strongly to outline the box
+  viewProj(aspect: number): Mat4;
+  // The way through a point on the screen is x * ndcX + y * ndcY + ahead.
+  viewRays(aspect: number): [Vec3, Vec3, Vec3];
+  // While the pointer hunts, the line from the eye through it; null otherwise.
+  huntRay(aspect: number): Vec3 | null;
+}
+
+// A camera anywhere, looking any way, rolled about it: set eye, ahead (a
+// unit vector), up and fov each frame. It never hunts with the pointer.
+export class Rig implements View {
+  eye: Vec3 = [0, 0, 3];
+  ahead: Vec3 = [0, 0, -1];
+  up: Vec3 = [0, 1, 0];
+  fov = FOV;
+  near = 0.02;
+  far = 14;
+  distance = 3.4;
+  boxAlpha = 0;
+
+  viewProj(aspect: number): Mat4 {
+    const target: Vec3 = [this.eye[0] + this.ahead[0], this.eye[1] + this.ahead[1], this.eye[2] + this.ahead[2]];
+    return multiply(perspective(this.fov, aspect, this.near, this.far), lookAt(this.eye, target, this.up));
+  }
+
+  viewRays(aspect: number): [Vec3, Vec3, Vec3] {
+    const f = Math.min(1, aspect) / Math.tan(this.fov / 2);
+    const z = normalize([-this.ahead[0], -this.ahead[1], -this.ahead[2]]);
+    const x = normalize(cross(this.up, z));
+    const y = cross(z, x);
+    const scale = (v: Vec3, k: number): Vec3 => [v[0] * k, v[1] * k, v[2] * k];
+    return [scale(x, aspect / f), scale(y, 1 / f), scale(z, -1)];
+  }
+
+  huntRay(): Vec3 | null {
+    return null;
+  }
+}
+
+export class OrbitCamera implements View {
   yaw = 0.6;
   pitch = PITCH_DOWN; // below the flock, looking up at it: land fills only the bottom of the view
   distance = 3.4; // close enough that the flock fills most of the screen

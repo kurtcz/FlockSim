@@ -8,14 +8,14 @@ import flockCode from './shaders/flock.wgsl?raw';
 import birdsCode from './shaders/birds.wgsl?raw';
 import listenCode from './shaders/listen.wgsl?raw';
 import type { Light, SkyColours } from './sky';
-import { flatView, type OrbitCamera } from './camera';
+import { flatView, type View } from './camera';
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
 const PARAMS_BYTES = 736; // see Params in common.wgsl
 export const MAX_OBSTACLES = 24; // as in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
 const PREDATOR_BYTES = 64; // see Predator in common.wgsl
-const LOOK_BYTES = 128; // 8 vec4f, see Look in birds.wgsl
+const LOOK_BYTES = 144; // 9 vec4f, see Look in birds.wgsl
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
 const WORKGROUP = 64;
 const STATS_BYTES = 96; // 24 u32, see listen.wgsl
@@ -186,13 +186,16 @@ export const RUN_SHAPE = 3;
 // The bird states carried on the wing phase (see common.wgsl).
 export const WAITING_PHASE = 300;
 
-// The player's falcon (Falcon, 2D): predator 0, flown from the page rather
-// than by the GPU. `diving` draws it flapping hard instead of gliding.
+// The player's falcon (Falcon, and Falcon 3D): predator 0, flown from the
+// page rather than by the GPU. pos and vel are x, y in 2D and x, y, z in 3D.
+// `diving` draws it flapping hard instead of gliding, or with `stoop`, its
+// wings held still and folding as it drops.
 export interface Falcon {
-  pos: [number, number];
-  vel: [number, number];
+  pos: number[];
+  vel: number[];
   phase: number;
   diving: boolean;
+  stoop?: boolean;
   reach: number; // how close it catches a bird, world units
   crowd: number; // the most neighbours a bird it catches may have
   cooldown: number; // seconds between catches
@@ -256,6 +259,12 @@ export class Flock {
   private aired: [number, number] = [0, 0];
   // The player's falcon (Falcon), written into predator 0 each frame; null leaves predator 0 to the GPU.
   falcon: Falcon | null = null;
+  // Falcon 3D: seen through its own eyes, so predator 0 is not drawn.
+  hideFalcon = false;
+  // In 3D, where the eye is over the sea: x and z, and its height over the
+  // water, all in heights of the eye as the landing page first looks (see
+  // sea in birds.wgsl). The landing page keeps it still; Falcon 3D flies over it.
+  sea: [number, number, number] = [0, 0, 1];
   // Migration, while set.
   run: Run | null = null;
   private readonly birdBuffer: GPUBuffer;
@@ -421,14 +430,14 @@ export class Flock {
   }
 
   // `camera` is used in 3D only.
-  frame(dt: number, sky: SkyColours, camera: OrbitCamera): void {
+  frame(dt: number, sky: SkyColours, camera: View): void {
     const { device, context } = this.gpu;
     this.time += dt;
     this.aired[0] += this.wind[0] * dt;
     this.aired[1] += this.wind[1] * dt;
     this.writeParams(dt, camera, sky.light);
     this.writeLook(sky, camera);
-    if (this.falcon && !this.is3d) this.writeFalcon(this.falcon);
+    if (this.falcon) this.writeFalcon(this.falcon);
 
     const encoder = device.createCommandEncoder();
     const compute = encoder.beginComputePass();
@@ -547,18 +556,19 @@ export class Flock {
   private writeFalcon(fa: Falcon): void {
     const f = new Float32Array(this.falconData);
     const u = new Uint32Array(this.falconData);
-    f.set([fa.pos[0], fa.pos[1], 0, fa.phase, fa.vel[0], fa.vel[1], 0, 0, fa.pos[0], fa.pos[1], 0]);
+    const z = this.is3d ? fa.pos[2] ?? 0 : 0;
+    f.set([fa.pos[0], fa.pos[1], z, fa.phase, fa.vel[0], fa.vel[1], this.is3d ? fa.vel[2] ?? 0 : 0, 0, fa.pos[0], fa.pos[1], z]);
     f[11] = fa.diving ? 0 : 1; // ATTACKING (drawn flapping hard) or CRUISING (mostly gliding)
     u[12] = 0;
     u[13] = 1;
-    u[14] = 0; // CHASE
+    u[14] = fa.stoop && this.is3d ? 1 : 0; // STOOP or CHASE
     f[15] = 0;
     this.gpu.device.queue.writeBuffer(this.predatorBuffer, 0, this.falconData);
   }
 
   // Field order must match Look in birds.wgsl. The sun (or moon) and the
   // camera's rays are for 3D only.
-  private writeLook(sky: SkyColours, camera: OrbitCamera): void {
+  private writeLook(sky: SkyColours, camera: View): void {
     const { light } = sky;
     const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
     const [x, y, ahead] = this.is3d ? camera.viewRays(aspect) : [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
@@ -571,6 +581,7 @@ export class Flock {
       ...x, light.moon ? 1 : 0,
       ...y, (performance.now() / 1000) % 1000,
       ...ahead, this.settings.landscape,
+      ...this.sea, this.hideFalcon ? 1 : 0,
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }
@@ -642,7 +653,7 @@ export class Flock {
   }
 
   // Field order must match Params in common.wgsl.
-  private writeParams(dt: number, camera: OrbitCamera, light: Light): void {
+  private writeParams(dt: number, camera: View, light: Light): void {
     const s = this.settings;
     const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
     const extent = this.extent();
@@ -730,7 +741,7 @@ export class Flock {
     f(W + 1, wind[1]);
     f(W + 2, this.aired[0]);
     f(W + 3, this.aired[1]);
-    const fa = this.is3d ? null : this.falcon;
+    const fa = this.falcon;
     f(W + 4, fa ? (fa.diving ? 2 : 1) : 0); // 2 while diving: only a dive catches
     f(W + 5, fa?.reach ?? 0);
     f(W + 6, fa?.crowd ?? 0);
