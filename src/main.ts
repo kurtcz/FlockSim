@@ -9,6 +9,7 @@ import { createAbout } from './about';
 import { FlockSound } from './sound';
 
 const STORAGE_KEY = 'flocksim.settings';
+const CAMERA_HINT_KEY = 'flocksim.cameraHint'; // set once Tab has changed the camera
 // Each mode keeps its own flock settings while the other one is showing.
 const profileKey = (mode: number) => `flocksim.profile.${mode}`;
 
@@ -53,6 +54,20 @@ async function start(): Promise<void> {
     (hunting) => canvas.classList.toggle('hunting', hunting),
   );
   const cameras = new RaptorCameras(camera);
+  // Until Tab has been used, a 3D sky with a bird of prey in it says what it
+  // does, after the flock has had a moment to itself (and not on a phone,
+  // which has no Tab key).
+  let hintTimer = 0;
+  const hintCamera = () => {
+    clearTimeout(hintTimer);
+    if (localStorage.getItem(CAMERA_HINT_KEY) || matchMedia('(hover: none)').matches) return;
+    hintTimer = window.setTimeout(() => {
+      if (flock.is3d && flock.predatorCount > 0 && !cameras.following && !localStorage.getItem(CAMERA_HINT_KEY)) {
+        showToast('Press Tab to follow a bird of prey', 5);
+      }
+    }, 5000);
+  };
+  hintCamera();
 
   const sound = new FlockSound();
   // The sound is of the bird whose colour the flock has.
@@ -119,6 +134,7 @@ async function start(): Promise<void> {
     panel.refresh();
     saveSettings(settings, STORAGE_KEY);
     restart();
+    hintCamera();
   };
 
   const about = createAbout();
@@ -166,6 +182,12 @@ async function start(): Promise<void> {
     if (e.key === 'Tab' && !e.shiftKey) {
       if (!flock.is3d) return;
       e.preventDefault();
+      clearTimeout(hintTimer);
+      try {
+        localStorage.setItem(CAMERA_HINT_KEY, '1');
+      } catch {
+        // private browsing
+      }
       showToast(`Camera: ${cameras.next(flock)}`);
       canvas.classList.toggle('orbit', !cameras.following);
       return;
