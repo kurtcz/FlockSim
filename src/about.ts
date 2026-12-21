@@ -93,7 +93,7 @@ const HTML = `
     birds whose colour the flock has (starlings for any other colour), louder
     and clearer the nearer the flock, and soft gusts of wind made up as it
     plays. Pigeons take off with a clatter of wings now and then, and when
-    the flock takes fright. The recordings, here trimmed, levelled and
+    the flock takes fright, when the hawk cries too. The recordings, here trimmed, levelled and
     looped, are shared on Freesound:
   </p>
   <ul class="about-sounds">
@@ -103,6 +103,7 @@ const HTML = `
     ${credit('478455', 'Kinoton', 'Isolated Swift Calls', 'swifts')}
     ${credit('554806', 'Tom Corax', 'Colony Blackheaded Gulls Zwillbrock', 'gulls')}
     ${credit('616623', 'TRP', 'Pigeon flock fly away, wing flaps', 'pigeons')}
+    ${credit('875513', 'loganzsound', 'Red Tailed Hawk Cries', 'hawk')}
   </ul>
 
   <h3>Herding</h3>

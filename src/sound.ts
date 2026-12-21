@@ -5,9 +5,11 @@
 //
 // It follows Hearing (see flock.ts and listen.wgsl): the birds are louder and
 // clearer the more of the flock is near, and lean to its side; the wind blows
-// while the flock flies. Both die down when it is paused. Wings, calls and a
-// hawk made from noise were tried and set aside: they crackled or sounded like
-// a gale. An early version is in the git history (644cdd4).
+// while the flock flies. Both die down when it is paused. When the flock takes
+// fright, the hawk cries (a recording of a red-tailed hawk, one of its cries
+// at random). Wings, calls and a hawk made from noise were tried and set
+// aside: they crackled or sounded like a gale. An early version is in the git
+// history (644cdd4).
 
 import type { Hearing } from './flock';
 
@@ -29,6 +31,13 @@ const LOOP_FADE = 2; // seconds a loop's end crossfades into its start
 const SWITCH = 0.6; // seconds (time constant) one bird's sound fades into another's
 const TAKE_OFF_GAIN = 1.5; // a take-off over the loops' level
 const TAKE_OFF_FRIGHT = 0.25; // Hearing.alarm above which the flock takes fright
+
+// The hawk's cries: where each begins in sounds/hawk.mp3, in seconds. One is
+// played, at random, when the flock takes fright, at most every HAWK_REST seconds.
+const HAWK_CRIES = [0, 1.4, 2.75, 4.75, 6.15, 7.4, 8.8, 10.2, 11.6, 13.65, 15.15, 16.6, 18.05, 19.6, 21.15, 22.55];
+const HAWK_CRY = 0.9; // seconds of each played, fading at the end
+const HAWK_PEAK = 0.12; // each cry is levelled to this peak (the recording's loudest is 0.16)
+const HAWK_REST = 5;
 
 // What plays for each bird of the Colour menu (by its name there): a loop, or
 // a take-off. Any other colour has the starlings: every sparrow recording
@@ -56,6 +65,9 @@ export class FlockSound {
   private nextTakeOff = 0; // audio time of the next take-off, unless the flock takes fright first
   private lastTakeOff = -Infinity;
   private frightened = false;
+  private hawk: AudioBuffer | null = null;
+  private hawkLevels: number[] = []; // the gain that levels each of HAWK_CRIES
+  private lastCry = -Infinity;
   private birdVolume = 0; // gains, from the volume settings
   private windVolume = 0;
   private readonly recordings = new Map<string, Promise<AudioBuffer | null>>();
@@ -148,6 +160,10 @@ export class FlockSound {
       this.nodes = buildGraph(this.ctx);
       this.nodes.windVolume.gain.value = this.windVolume;
       void this.playBird();
+      void this.recording('hawk', false).then((buffer) => {
+        this.hawk = buffer;
+        if (buffer) this.hawkLevels = HAWK_CRIES.map((from) => HAWK_PEAK / Math.max(0.01, peak(buffer, from, HAWK_CRY)));
+      });
     }
     void this.ctx.resume();
     this.nodes!.master.gain.setTargetAtTime(MASTER, this.ctx.currentTime, 0.3);
@@ -212,6 +228,7 @@ export class FlockSound {
     const fright = h.alarm > TAKE_OFF_FRIGHT;
     const startle = fright && !this.frightened;
     this.frightened = fright;
+    if (startle) this.cry(h, t);
     if (!this.takeOff || !this.nodes) return;
     if (this.nextTakeOff === 0) this.nextTakeOff = t + 10 + 20 * Math.random();
     if (!(startle || t > this.nextTakeOff) || t < this.lastTakeOff + 4) return;
@@ -220,6 +237,20 @@ export class FlockSound {
     const source = new AudioBufferSourceNode(this.ctx!, { buffer: this.takeOff });
     source.connect(new GainNode(this.ctx!, { gain: TAKE_OFF_GAIN })).connect(this.nodes.birds);
     source.start(t);
+  }
+
+  // One of the hawk's cries, from the flock's side.
+  private cry(h: Hearing, t: number): void {
+    if (!this.hawk || !this.nodes || t < this.lastCry + HAWK_REST) return;
+    this.lastCry = t;
+    const ctx = this.ctx!;
+    const i = Math.floor(Math.random() * HAWK_CRIES.length);
+    const from = HAWK_CRIES[i];
+    const source = new AudioBufferSourceNode(ctx, { buffer: this.hawk, playbackRate: 0.95 + 0.1 * Math.random() });
+    const gain = new GainNode(ctx, { gain: this.hawkLevels[i] * this.birdVolume });
+    gain.gain.setTargetAtTime(0, t + HAWK_CRY * 0.75, HAWK_CRY * 0.08);
+    source.connect(gain).connect(new StereoPannerNode(ctx, { pan: h.pan * 0.6 })).connect(this.nodes.master);
+    source.start(t, from, HAWK_CRY);
   }
 
   // Fade out the last bird's loop, and in this one's once it has loaded.
@@ -312,6 +343,15 @@ function seamless(ctx: AudioContext, recording: AudioBuffer, fade: number): Audi
     out.copyToChannel(loop, c);
   }
   return out;
+}
+
+// The loudest sample of a recording from `from` for `seconds`.
+function peak(recording: AudioBuffer, from: number, seconds: number): number {
+  const data = recording.getChannelData(0);
+  const end = Math.min(data.length, Math.round((from + seconds) * recording.sampleRate));
+  let most = 0;
+  for (let i = Math.round(from * recording.sampleRate); i < end; i++) most = Math.max(most, Math.abs(data[i]));
+  return most;
 }
 
 // Pink noise (Paul Kellet's filter).
