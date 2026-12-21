@@ -607,6 +607,10 @@ export class Flock {
   // page sets it to its mode's default, so the Bird size slider carries
   // personal space with it.
   sizeReference: number;
+  // On the landing page, in 3D, a flock of bigger birds has a bigger world
+  // to fly in (see worldScale); the games keep theirs as it is.
+  growsWorld = false;
+  private world = 0; // worldScale, eased toward the bird's size; 0 until the first frame
   // In 3D, where the eye is over the sea: x and z, and its height over the
   // water, all in heights of the eye as the landing page first looks (see
   // sea in birds.wgsl). The landing page keeps it still; Falcon 3D flies over it.
@@ -887,6 +891,8 @@ export class Flock {
     this.aired[1] += this.wind[1] * dt;
     // A real bird's colour from the Bird menu draws the flock as that bird.
     this.kind = speciesOf(this.settings.birdColour);
+    const world = this.growsWorld && this.is3d && this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].size : 1;
+    this.world = this.world > 0 ? world + (this.world - world) * Math.exp(-1.5 * dt) : world;
     this.writeParams(dt, camera, sky.light);
     this.writeLook(sky, camera);
     if (this.falcon) this.writeFalcon(this.falcon);
@@ -1192,9 +1198,17 @@ export class Flock {
     return Number.isFinite(n) ? Math.min(Math.max(n, 0), MAX_PREDATORS) : 0;
   }
 
+  // How much bigger than a starling's this flock's world is: as much as its
+  // birds are, so it keeps the same room between them in wingspans and fills
+  // as much more of the sky (OrbitCamera stands back by part of it).
+  get worldScale(): number {
+    return this.world || 1;
+  }
+
   private extent(): [number, number, number] {
     const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
-    return this.is3d ? EXTENT_3D : [aspect, 1, 0];
+    const w = this.worldScale;
+    return this.is3d ? [EXTENT_3D[0] * w, EXTENT_3D[1] * w, EXTENT_3D[2] * w] : [aspect, 1, 0];
   }
 
   destroy(): void {
@@ -1259,10 +1273,14 @@ export class Flock {
     // A real bird from the Bird menu is its own size beside a starling.
     // Each keeps its distance as a bird of its size would (see
     // sizeReference), seeing at least that far.
+    // The flock is the same flock at any size, only larger: the distances
+    // it keeps and sees grow with its birds, and so does how hard it holds
+    // them, since its pull to the middle grows with distance too.
     const real = this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].size : 1;
-    const space = s.separationRadius * real * (this.sizeReference > 0 ? s.birdSize / this.sizeReference : 1);
+    const scale = real * (this.sizeReference > 0 ? s.birdSize / this.sizeReference : 1);
+    const space = s.separationRadius * scale;
     // It sees at least as far as its wingspan, too (WING_CLEAR in flock.wgsl).
-    const view = Math.max(s.viewRadius, 1.5 * space, 1.2 * WING_CLEAR * s.birdSize * real);
+    const view = Math.max(s.viewRadius * scale, 1.5 * space, 1.2 * WING_CLEAR * s.birdSize * real);
     let cell = view;
     const cellsAlong = (half: number) => Math.max(1, Math.ceil((2 * half) / cell));
     let grid = extent.map(cellsAlong);
@@ -1283,12 +1301,12 @@ export class Flock {
     f(8, cell);
     f(9, view);
     f(10, space);
-    f(11, s.separation);
+    f(11, s.separation * scale);
     f(12, s.alignment);
     f(13, s.cohesion);
     f(14, s.minSpeed);
     f(15, Math.max(s.minSpeed, s.maxSpeed));
-    f(16, s.edgeMargin);
+    f(16, s.edgeMargin * this.worldScale);
     f(17, s.edgeTurn);
     f(18, s.birdSize * real);
     f(19, this.time);
@@ -1301,8 +1319,8 @@ export class Flock {
       f(39, WING_BEAT);
       f3(40, camera.eye);
       f(43, 0.6); // fog
-      f(44, camera.distance - 0.5);
-      f(45, camera.distance + 3);
+      f(44, camera.distance - 0.5 * this.worldScale);
+      f(45, camera.distance + 3 * this.worldScale);
       f(46, camera.boxAlpha);
       this.showBox = camera.boxAlpha > 0;
     } else {
@@ -1324,7 +1342,7 @@ export class Flock {
     f3(48, ray ? camera.eye : cursor ? [cursor[0], cursor[1], 0] : [0, 0, 0]);
     f(51, ray ? 1 : cursor ? Math.max(this.cursorStrength, 0) : 0);
     f3(56, ray ?? [0, 0, 0]);
-    f(59, s.fearRadius);
+    f(59, s.fearRadius * this.worldScale);
     // The sun, which hawks keep at their backs and which dazzles the flock
     // (3D, by day only).
     f3(60, light.dir);

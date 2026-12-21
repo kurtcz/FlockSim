@@ -68,7 +68,8 @@ export class Rig implements View {
 export class OrbitCamera implements View {
   yaw = 0.6;
   pitch = PITCH_DOWN; // below the flock, looking up at it: land fills only the bottom of the view
-  distance = 3.4; // close enough that the flock fills most of the screen
+  zoomed = 3.4; // close enough that the flock fills most of the screen
+  world = 1; // how much bigger the flock's world is (Flock.worldScale)
   private idle = Infinity; // seconds since the camera was last moved
   private readonly pointers = new Map<number, { x: number; y: number }>();
   private pinch = 0;
@@ -153,6 +154,12 @@ export class OrbitCamera implements View {
     return Math.min(1, Math.max(0, 1 - (this.idle - BOX_HOLD) / BOX_FADE));
   }
 
+  // A bigger world is seen from further off, but not as much further, so
+  // that a flock of bigger birds fills more of the view.
+  get distance(): number {
+    return this.zoomed * Math.sqrt(this.world);
+  }
+
   get eye(): Vec3 {
     const c = Math.cos(this.pitch);
     return [
@@ -163,8 +170,8 @@ export class OrbitCamera implements View {
   }
 
   viewProj(aspect: number): Mat4 {
-    const far = this.distance + 6;
-    const near = Math.max(0.05, this.distance - 4);
+    const far = this.distance + 6 * this.world;
+    const near = Math.max(0.05, this.distance - 4 * this.world);
     return multiply(perspective(FOV, aspect, near, far), lookAt(this.eye, [0, 0, 0], [0, 1, 0]));
   }
 
@@ -210,7 +217,7 @@ export class OrbitCamera implements View {
   private zoom(factor: number): void {
     this.idle = 0;
     this.onMove();
-    this.distance = Math.min(12, Math.max(1.5, this.distance * factor));
+    this.zoomed = Math.min(12, Math.max(1.5, this.zoomed * factor));
   }
 
   private pinchSpan(): number {

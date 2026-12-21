@@ -34,6 +34,7 @@ async function start(): Promise<void> {
   // Personal space is as set at the mode's default bird size, and grows and
   // shrinks with the Bird size slider.
   flock.sizeReference = defaultsFor(settings.mode).birdSize;
+  flock.growsWorld = true;
   flock.warmUp(WARM_UP);
   let paused = false;
   let toastTimer = 0;
@@ -99,6 +100,7 @@ async function start(): Promise<void> {
     flock.destroy();
     flock = new Flock(gpu, settings);
     flock.sizeReference = defaultsFor(settings.mode).birdSize;
+    flock.growsWorld = true;
     if (warm) flock.warmUp(WARM_UP);
     listen();
     if (!flock.is3d) cameras.reset();
@@ -270,6 +272,7 @@ async function start(): Promise<void> {
     last = now;
     const hour = settings.followClock ? clockHour() : settings.hour;
     if (flock.is3d) camera.update(dt, settings.cameraSpin);
+    camera.world = flock.worldScale;
     const view = flock.is3d ? cameras.view(paused ? 0 : dt, flock) : camera;
     // Clouds are drawn in 3D only; in 2D the sky stays clear.
     const sky = underClouds(skyAt(hour), flock.is3d ? settings.clouds : 0);

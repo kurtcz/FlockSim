@@ -386,7 +386,7 @@ async function start(): Promise<void> {
       // Back where the landing page first looks from.
       orbit.yaw = 0.6;
       orbit.pitch = -0.35;
-      orbit.distance = 3.4;
+      orbit.zoomed = 3.4;
     }
     behindDir = heading();
     eyeDir = heading();

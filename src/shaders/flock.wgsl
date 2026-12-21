@@ -27,6 +27,16 @@ const WING_PUSH = 200.0; // times the top speed, per second
 
 const MAX_NEIGHBOURS: u32 = 64u;
 const MAX_SCANNED: u32 = 256u;
+// The 3×3×3 cells round a bird's own, nearest first.
+const NEAREST_CELLS = array<vec3i, 27>(
+  vec3i(0, 0, 0),
+  vec3i(1, 0, 0), vec3i(-1, 0, 0), vec3i(0, 1, 0), vec3i(0, -1, 0), vec3i(0, 0, 1), vec3i(0, 0, -1),
+  vec3i(1, 1, 0), vec3i(1, -1, 0), vec3i(-1, 1, 0), vec3i(-1, -1, 0),
+  vec3i(1, 0, 1), vec3i(1, 0, -1), vec3i(-1, 0, 1), vec3i(-1, 0, -1),
+  vec3i(0, 1, 1), vec3i(0, 1, -1), vec3i(0, -1, 1), vec3i(0, -1, -1),
+  vec3i(1, 1, 1), vec3i(1, 1, -1), vec3i(1, -1, 1), vec3i(1, -1, -1),
+  vec3i(-1, 1, 1), vec3i(-1, 1, -1), vec3i(-1, -1, 1), vec3i(-1, -1, -1),
+);
 const SCAN_THREADS: u32 = 256u;
 
 // Falcon 3D's aim (see fly): how far and how wide of its heading it looks for a bird.
@@ -479,44 +489,42 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   var heard = 0.0; // the most alarmed neighbour
   let grid = vec3i(p.grid);
 
-  for (var dz = -1; dz <= 1; dz++) {
-    for (var dy = -1; dy <= 1; dy++) {
-      for (var dx = -1; dx <= 1; dx++) {
-        let c = home + vec3i(dx, dy, dz);
-        if (any(c < vec3i(0)) || any(c >= grid)) {
-          continue;
-        }
-        let ci = cell_index(c);
-        let start = cell_start[ci];
-        let end = start + atomicLoad(&cell_count[ci]);
-        // Past MAX_NEIGHBOURS it heeds only those near enough to touch
-        // wings, looking at no more than MAX_SCANNED in all.
-        for (var j = start; j < end && scanned < MAX_SCANNED; j++) {
-          scanned++;
-          let o = sorted[j];
-          let d = o.pos - b.pos;
-          let d2 = dot(d, d);
-          // d2 == 0 is the bird itself (its own copy in `sorted`).
-          if (d2 >= view2 || d2 == 0.0) {
-            continue;
-          }
-          if (d2 < clear * clear) {
-            // The nearer, the harder, without end.
-            let dist = sqrt(d2);
-            bump -= d / dist * min(clear / dist - 1.0, 8.0);
-          }
-          if (n >= MAX_NEIGHBOURS) {
-            continue;
-          }
-          n++;
-          sum_vel += o.vel;
-          sum_pos += o.pos;
-          heard = max(heard, o.alarm);
-          if (d2 < sep2) {
-            let dist = sqrt(d2);
-            away -= d / dist * (1.0 - dist / p.separation_radius);
-          }
-        }
+  // Its own cell first, then those beside it, then the corners: in a crowd
+  // the nearest are heeded before MAX_NEIGHBOURS and MAX_SCANNED run out.
+  for (var k = 0u; k < 27u && scanned < MAX_SCANNED; k++) {
+    let c = home + NEAREST_CELLS[k];
+    if (any(c < vec3i(0)) || any(c >= grid)) {
+      continue;
+    }
+    let ci = cell_index(c);
+    let start = cell_start[ci];
+    let end = start + atomicLoad(&cell_count[ci]);
+    // Past MAX_NEIGHBOURS it heeds only those near enough to touch
+    // wings, looking at no more than MAX_SCANNED in all.
+    for (var j = start; j < end && scanned < MAX_SCANNED; j++) {
+      scanned++;
+      let o = sorted[j];
+      let d = o.pos - b.pos;
+      let d2 = dot(d, d);
+      // d2 == 0 is the bird itself (its own copy in `sorted`).
+      if (d2 >= view2 || d2 == 0.0) {
+        continue;
+      }
+      if (d2 < clear * clear) {
+        // The nearer, the harder, without end.
+        let dist = sqrt(d2);
+        bump -= d / dist * min(clear / dist - 1.0, 8.0);
+      }
+      if (n >= MAX_NEIGHBOURS) {
+        continue;
+      }
+      n++;
+      sum_vel += o.vel;
+      sum_pos += o.pos;
+      heard = max(heard, o.alarm);
+      if (d2 < sep2) {
+        let dist = sqrt(d2);
+        away -= d / dist * (1.0 - dist / p.separation_radius);
       }
     }
   }
