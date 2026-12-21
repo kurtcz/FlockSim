@@ -1,7 +1,7 @@
 import './style.css';
 import './herding.css';
 import './falcon.css';
-import { initGpu } from './gpu';
+import { prepareGpu, whenDrawn } from './loader';
 import { Flock, LANDSCAPES, MODE_3D, defaultsFor, type Falcon, type FlockSettings } from './flock';
 import { OrbitCamera, Rig, type Vec3 } from './camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
@@ -173,7 +173,7 @@ interface Pose {
 
 async function start(): Promise<void> {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const gpu = await initGpu(canvas);
+  const gpu = await prepareGpu(canvas);
   gpu.device.lost.then((info) => showMessage(`The GPU device was lost: ${info.message}`));
 
   const saved = loadSettings(defaultsFor(MODE_3D), STORAGE_KEY);
@@ -811,6 +811,7 @@ async function start(): Promise<void> {
     frame = document.hidden ? 0 : requestAnimationFrame(tick);
   };
   let frame = requestAnimationFrame(tick);
+  whenDrawn(gpu);
   let tuning = false;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {

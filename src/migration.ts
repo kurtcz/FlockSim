@@ -1,7 +1,7 @@
 import './style.css';
 import './herding.css';
 import './migration.css';
-import { initGpu } from './gpu';
+import { prepareGpu, whenDrawn } from './loader';
 import {
   Flock, MODE_2D, MAX_OBSTACLES, RUN_LEADER, RUN_SHAPE, RUN_SWARM, WAITING_PHASE, defaultsFor,
   type FlockSettings, type Obstacle, type Run,
@@ -168,7 +168,7 @@ function makeCourse(L: Level, level: number, aspect: number): Course {
 
 export async function startMigration(control: Control): Promise<void> {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const gpu = await initGpu(canvas);
+  const gpu = await prepareGpu(canvas);
   gpu.device.lost.then((info) => showMessage(`The GPU device was lost: ${info.message}`));
 
   const saved = loadSettings(defaultsFor(MODE_2D), 'flocksim.settings');
@@ -624,6 +624,7 @@ export async function startMigration(control: Control): Promise<void> {
     frame = document.hidden ? 0 : requestAnimationFrame(tick);
   };
   let frame = requestAnimationFrame(tick);
+  whenDrawn(gpu);
   let tuning = false;
   let frozen = false; // DEV: the clock stopped between advances, to look
   document.addEventListener('visibilitychange', () => {

@@ -1,0 +1,85 @@
+/* The loading screen: in the page itself, so it shows before any script has
+   run, and over the canvas until its first frame is drawn (see loader.ts).
+   Everything that moves is a transform or opacity, which the browser can
+   animate even while the page's thread is busy. */
+#loader {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: radial-gradient(ellipse at 50% 120%, #3a2a4a 0%, #18203a 45%, #0b1020 100%);
+  color: #e6e9f0;
+  font: 15px/1.4 system-ui, sans-serif;
+  transition: opacity 0.6s ease;
+}
+
+#loader.done {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Errors (no WebGPU, a lost device) are shown in #message instead. */
+#message:not([hidden]) ~ #loader {
+  display: none;
+}
+
+.loader-title {
+  font-size: 28px;
+  font-weight: 300;
+  letter-spacing: 0.06em;
+}
+
+.loader-bar {
+  position: relative;
+  width: min(280px, 70vw);
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(230, 233, 240, 0.15);
+}
+
+.loader-fill {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(var(--loaded, 0.03));
+  transform-origin: left;
+  background: #e6e9f0;
+  transition: transform 0.4s ease-out;
+}
+
+/* A glint running along the bar, so it is seen to be alive while it waits. */
+.loader-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  animation: loader-glint 1.6s ease-in-out infinite;
+}
+
+@keyframes loader-glint {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+.loader-status {
+  min-height: 2.8em; /* two lines, so the bar stays put when the text changes */
+  max-width: 80vw;
+  text-align: center;
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loader-bar::after {
+    animation: none;
+  }
+}

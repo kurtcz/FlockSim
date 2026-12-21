@@ -267,6 +267,166 @@ export interface FlockStart {
   heading: number; // radians, 0 to the right
 }
 
+// The flock's pipelines: the same for every Flock on a device, so compiled
+// once for the page. Their shaders are large, and a first visit, before the
+// browser has them cached, can take seconds to compile them: preparePipelines
+// does that in the background, saying how far it has got, so the page can
+// show its progress instead of a black screen. A Flock made without it
+// compiles them itself, holding up the page while it does.
+const COMPUTE_PASSES = [
+  ['clear', 'cells'],
+  ['count', 'birds'],
+  ['scan', 'one'],
+  ['scatter', 'birds'],
+  ['fly', 'birds'],
+  ['hunt', 'one'],
+] as const;
+const RENDER_PIPELINES = ['draw', 'predator', 'sky', 'skyLow', 'skyBlit', 'glare', 'box', 'land'] as const;
+interface Pipelines {
+  computeLayout: GPUBindGroupLayout;
+  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen', GPUComputePipeline>;
+  render: Record<(typeof RENDER_PIPELINES)[number], GPURenderPipeline>;
+}
+interface PipelineDescriptors {
+  computeLayout: GPUBindGroupLayout;
+  compute: Record<keyof Pipelines['compute'], GPUComputePipelineDescriptor>;
+  render: Record<keyof Pipelines['render'], GPURenderPipelineDescriptor>;
+}
+const prepared = new WeakMap<GPUDevice, Pipelines>();
+const preparing = new WeakMap<GPUDevice, Promise<Pipelines>>();
+
+function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
+  const visibility = GPUShaderStage.COMPUTE;
+  const computeLayout = device.createBindGroupLayout({
+    entries: [
+      { binding: 0, visibility, buffer: { type: 'uniform' } },
+      ...[1, 2, 3, 4, 5, 6, 7].map((binding) => ({ binding, visibility, buffer: { type: 'storage' as const } })),
+    ],
+  });
+  const module = device.createShaderModule({ code: common + flockCode + listenCode });
+  const layout = device.createPipelineLayout({ bindGroupLayouts: [computeLayout] });
+  const computing = (entryPoint: string): GPUComputePipelineDescriptor => ({ layout, compute: { module, entryPoint } });
+  const draw = device.createShaderModule({ code: common + birdsCode });
+  const sky = (entryPoint: string, depthStencil?: GPUDepthStencilState): GPURenderPipelineDescriptor => ({
+    layout: 'auto',
+    vertex: { module: draw, entryPoint: 'vs_sky' },
+    fragment: { module: draw, entryPoint, targets: [{ format }] },
+    primitive: { topology: 'triangle-list' },
+    depthStencil,
+  });
+  const behind: GPUDepthStencilState = { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'always' };
+  const solid: GPUDepthStencilState = { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less-equal' };
+  return {
+    computeLayout,
+    compute: {
+      clear: computing('clear'),
+      count: computing('count'),
+      scan: computing('scan'),
+      scatter: computing('scatter'),
+      fly: computing('fly'),
+      hunt: computing('hunt'),
+      listen: computing('listen'),
+    },
+    render: {
+      draw: {
+        layout: 'auto',
+        vertex: { module: draw, entryPoint: 'vs' },
+        fragment: { module: draw, entryPoint: 'fs', targets: [{ format }] },
+        primitive: { topology: 'triangle-list' },
+        depthStencil: solid,
+      },
+      predator: {
+        layout: 'auto',
+        vertex: { module: draw, entryPoint: 'vs_predator', constants: { HAWK_VERTICES, FALCON_VERTICES } },
+        fragment: { module: draw, entryPoint: 'fs_predator', targets: [{ format }] },
+        primitive: { topology: 'triangle-list' },
+        depthStencil: solid,
+      },
+      sky: sky('fs_sky', behind),
+      skyLow: sky('fs_sky'),
+      skyBlit: sky('fs_sky_low', behind),
+      glare: {
+        ...sky('fs_glare', behind),
+        fragment: {
+          module: draw,
+          entryPoint: 'fs_glare',
+          targets: [{ format, blend: { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }],
+        },
+      },
+      box: {
+        layout: 'auto',
+        vertex: { module: draw, entryPoint: 'vs_box' },
+        fragment: {
+          module: draw,
+          entryPoint: 'fs_box',
+          targets: [
+            {
+              format,
+              blend: {
+                color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
+                alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
+              },
+            },
+          ],
+        },
+        primitive: { topology: 'line-list' },
+        // Birds in front of an edge hide it.
+        depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'less-equal' },
+      },
+      // The 2D sky's scenery (see setLand).
+      land: sky('fs_land', behind),
+    },
+  };
+}
+
+// Compiles the flock's pipelines for `gpu` in the background, calling
+// `progress` with how many of them are ready, of how many, as each one is.
+export function preparePipelines(gpu: Gpu, progress?: (done: number, total: number) => void): Promise<void> {
+  const { device } = gpu;
+  let promise = preparing.get(device);
+  if (!promise) {
+    const d = pipelineDescriptors(gpu);
+    const computeNames = Object.keys(d.compute) as (keyof Pipelines['compute'])[];
+    const renderNames = Object.keys(d.render) as (keyof Pipelines['render'])[];
+    const total = computeNames.length + renderNames.length;
+    let done = 0;
+    progress?.(0, total);
+    const tick = <T>(p: Promise<T>) =>
+      p.then((made) => {
+        progress?.(++done, total);
+        return made;
+      });
+    promise = Promise.all([
+      Promise.all(computeNames.map((name) => tick(device.createComputePipelineAsync(d.compute[name])))),
+      Promise.all(renderNames.map((name) => tick(device.createRenderPipelineAsync(d.render[name])))),
+    ]).then(([compute, render]) => {
+      const made: Pipelines = {
+        computeLayout: d.computeLayout,
+        compute: Object.fromEntries(computeNames.map((name, k) => [name, compute[k]])) as Pipelines['compute'],
+        render: Object.fromEntries(renderNames.map((name, k) => [name, render[k]])) as Pipelines['render'],
+      };
+      prepared.set(device, made);
+      return made;
+    });
+    preparing.set(device, promise);
+  }
+  return promise.then(() => undefined);
+}
+
+// The pipelines for `gpu`: as prepared, or compiled now if they were not.
+function pipelinesFor(gpu: Gpu): Pipelines {
+  const { device } = gpu;
+  let made = prepared.get(device);
+  if (!made) {
+    const d = pipelineDescriptors(gpu);
+    const compute = Object.fromEntries(Object.entries(d.compute).map(([name, desc]) => [name, device.createComputePipeline(desc)]));
+    const render = Object.fromEntries(Object.entries(d.render).map(([name, desc]) => [name, device.createRenderPipeline(desc)]));
+    made = { computeLayout: d.computeLayout, compute, render } as Pipelines;
+    prepared.set(device, made);
+  }
+  return made;
+}
+
 export class Flock {
   readonly count: number;
   readonly is3d: boolean;
@@ -278,7 +438,6 @@ export class Flock {
   private readonly drawPipeline: GPURenderPipeline;
   private readonly drawGroup: GPUBindGroup;
   private readonly skyPipeline: GPURenderPipeline;
-  private readonly drawModule: GPUShaderModule;
   private readonly skyGroup: GPUBindGroup;
   // While the eye flies low, the 3D sky drawn at half size and spread over the canvas (see fs_sky_low).
   private readonly skyLowPipeline: GPURenderPipeline;
@@ -456,7 +615,7 @@ export class Flock {
   }
   // Scenery along the bottom of the 2D sky (Herding): masks, see setLand.
   private land: { texture: GPUTexture; group: GPUBindGroup } | null = null;
-  private landPipeline: GPURenderPipeline | null = null;
+  private readonly landPipeline: GPURenderPipeline;
   // The lone trees as they stand near the eye: pictures of them from all round (trees.ts).
   private readonly treeLook: GPUTexture;
   private readonly treeMore: GPUTexture;
@@ -467,7 +626,7 @@ export class Flock {
     readonly settings: FlockSettings,
     start?: FlockStart,
   ) {
-    const { device, format } = gpu;
+    const { device } = gpu;
     const requested = Math.round(settings.count);
     const count = (this.count = Number.isFinite(requested) && requested >= 1 ? requested : defaultSettings.count);
     this.is3d = settings.mode === MODE_3D;
@@ -508,35 +667,18 @@ export class Flock {
     device.queue.writeBuffer(birds, 0, randomBirds(count, this.extent(), this.settings, start));
     device.queue.writeBuffer(predators, 0, randomPredators(this.extent()));
 
-    const visibility = GPUShaderStage.COMPUTE;
-    const layout = device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility, buffer: { type: 'uniform' } },
-        ...[1, 2, 3, 4, 5, 6, 7].map((binding) => ({ binding, visibility, buffer: { type: 'storage' as const } })),
-      ],
-    });
+    const pipelines = pipelinesFor(gpu);
+    this.landPipeline = pipelines.render.land;
     this.computeGroup = device.createBindGroup({
-      layout,
+      layout: pipelines.computeLayout,
       entries: [this.params, birds, sorted, cellCount, cellStart, slots, predators, this.stats].map((buffer, binding) => ({
         binding,
         resource: { buffer },
       })),
     });
-    const module = device.createShaderModule({ code: common + flockCode + listenCode });
-    const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout] });
-    const pipeline = (entryPoint: string) =>
-      device.createComputePipeline({ layout: pipelineLayout, compute: { module, entryPoint } });
-    this.passes = [
-      { pipeline: pipeline('clear'), size: 'cells' },
-      { pipeline: pipeline('count'), size: 'birds' },
-      { pipeline: pipeline('scan'), size: 'one' },
-      { pipeline: pipeline('scatter'), size: 'birds' },
-      { pipeline: pipeline('fly'), size: 'birds' },
-      { pipeline: pipeline('hunt'), size: 'one' },
-    ];
-    this.listenPipeline = pipeline('listen');
+    this.passes = COMPUTE_PASSES.map(([name, size]) => ({ pipeline: pipelines.compute[name], size }));
+    this.listenPipeline = pipelines.compute.listen;
 
-    const drawModule = (this.drawModule = device.createShaderModule({ code: common + birdsCode }));
     // Empty, so without trees, until the atlas is baked.
     const atlas = () =>
       device.createTexture({
@@ -563,13 +705,7 @@ export class Flock {
         }
       }
     });
-    this.drawPipeline = device.createRenderPipeline({
-      layout: 'auto',
-      vertex: { module: drawModule, entryPoint: 'vs' },
-      fragment: { module: drawModule, entryPoint: 'fs', targets: [{ format }] },
-      primitive: { topology: 'triangle-list' },
-      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less-equal' },
-    });
+    this.drawPipeline = pipelines.render.draw;
     this.drawGroup = device.createBindGroup({
       layout: this.drawPipeline.getBindGroupLayout(0),
       entries: [
@@ -586,13 +722,7 @@ export class Flock {
     device.queue.writeBuffer(hawk, 0, HAWK_MESH);
     device.queue.writeBuffer(hawk, HAWK_MESH.byteLength, FALCON_MESH);
     this.buffers.push(hawk);
-    this.predatorPipeline = device.createRenderPipeline({
-      layout: 'auto',
-      vertex: { module: drawModule, entryPoint: 'vs_predator', constants: { HAWK_VERTICES, FALCON_VERTICES } },
-      fragment: { module: drawModule, entryPoint: 'fs_predator', targets: [{ format }] },
-      primitive: { topology: 'triangle-list' },
-      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less-equal' },
-    });
+    this.predatorPipeline = pipelines.render.predator;
     this.predatorGroup = device.createBindGroup({
       layout: this.predatorPipeline.getBindGroupLayout(0),
       entries: [
@@ -603,70 +733,24 @@ export class Flock {
         ...trees,
       ],
     });
-    this.skyPipeline = device.createRenderPipeline({
-      layout: 'auto',
-      vertex: { module: drawModule, entryPoint: 'vs_sky' },
-      fragment: { module: drawModule, entryPoint: 'fs_sky', targets: [{ format }] },
-      primitive: { topology: 'triangle-list' },
-      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'always' },
-    });
+    this.skyPipeline = pipelines.render.sky;
     this.skyGroup = device.createBindGroup({
       layout: this.skyPipeline.getBindGroupLayout(0),
       entries: [{ binding: 2, resource: { buffer: this.look } }, ...trees],
     });
-    this.skyLowPipeline = device.createRenderPipeline({
-      layout: 'auto',
-      vertex: { module: drawModule, entryPoint: 'vs_sky' },
-      fragment: { module: drawModule, entryPoint: 'fs_sky', targets: [{ format }] },
-      primitive: { topology: 'triangle-list' },
-    });
-    this.skyBlitPipeline = device.createRenderPipeline({
-      layout: 'auto',
-      vertex: { module: drawModule, entryPoint: 'vs_sky' },
-      fragment: { module: drawModule, entryPoint: 'fs_sky_low', targets: [{ format }] },
-      primitive: { topology: 'triangle-list' },
-      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'always' },
-    });
+    this.skyLowPipeline = pipelines.render.skyLow;
+    this.skyBlitPipeline = pipelines.render.skyBlit;
     this.skyLowGroup = device.createBindGroup({
       layout: this.skyLowPipeline.getBindGroupLayout(0),
       entries: [{ binding: 2, resource: { buffer: this.look } }, ...trees],
     });
     this.skySampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
-    this.glarePipeline = device.createRenderPipeline({
-      layout: 'auto',
-      vertex: { module: drawModule, entryPoint: 'vs_sky' },
-      fragment: {
-        module: drawModule,
-        entryPoint: 'fs_glare',
-        targets: [{ format, blend: { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }],
-      },
-      primitive: { topology: 'triangle-list' },
-      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'always' },
-    });
+    this.glarePipeline = pipelines.render.glare;
     this.glareGroup = device.createBindGroup({
       layout: this.glarePipeline.getBindGroupLayout(0),
       entries: [{ binding: 2, resource: { buffer: this.look } }, ...trees],
     });
-    this.boxPipeline = device.createRenderPipeline({
-      layout: 'auto',
-      vertex: { module: drawModule, entryPoint: 'vs_box' },
-      fragment: {
-        module: drawModule,
-        entryPoint: 'fs_box',
-        targets: [
-          {
-            format,
-            blend: {
-              color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
-              alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
-            },
-          },
-        ],
-      },
-      primitive: { topology: 'line-list' },
-      // Birds in front of an edge hide it.
-      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'less-equal' },
-    });
+    this.boxPipeline = pipelines.render.box;
     this.boxGroup = device.createBindGroup({
       layout: this.boxPipeline.getBindGroupLayout(0),
       entries: [
@@ -791,7 +875,7 @@ export class Flock {
       timestampWrites: timer && { querySet: timer.set, beginningOfPassWriteIndex: low ? undefined : 0, endOfPassWriteIndex: 1 },
     });
     if (this.land && !this.is3d) {
-      render.setPipeline(this.landPipeline!);
+      render.setPipeline(this.landPipeline);
       render.setBindGroup(0, this.land.group);
     } else if (low) {
       render.setPipeline(this.skyBlitPipeline);
@@ -1043,13 +1127,6 @@ export class Flock {
     this.land?.texture.destroy();
     this.land = null;
     if (!mask) return;
-    this.landPipeline ??= device.createRenderPipeline({
-      layout: 'auto',
-      vertex: { module: this.drawModule, entryPoint: 'vs_sky' },
-      fragment: { module: this.drawModule, entryPoint: 'fs_land', targets: [{ format: this.gpu.format }] },
-      primitive: { topology: 'triangle-list' },
-      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'always' },
-    });
     const texture = device.createTexture({
       size: [mask.width, mask.height],
       format: 'rgba8unorm',

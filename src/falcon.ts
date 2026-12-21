@@ -1,7 +1,7 @@
 import './style.css';
 import './herding.css';
 import './falcon.css';
-import { initGpu } from './gpu';
+import { prepareGpu, whenDrawn } from './loader';
 import { Flock, MODE_2D, defaultsFor, type Falcon, type FlockSettings, type Obstacle } from './flock';
 import { OrbitCamera } from './camera';
 import { BIRD_COLOURS, loadSettings } from './panel';
@@ -132,7 +132,7 @@ const birdsText = (n: number) => `${n} bird${n === 1 ? '' : 's'}`;
 
 async function start(): Promise<void> {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const gpu = await initGpu(canvas);
+  const gpu = await prepareGpu(canvas);
   gpu.device.lost.then((info) => showMessage(`The GPU device was lost: ${info.message}`));
 
   const saved = loadSettings(defaultsFor(MODE_2D), STORAGE_KEY);
@@ -560,6 +560,7 @@ async function start(): Promise<void> {
     frame = document.hidden ? 0 : requestAnimationFrame(tick);
   };
   let frame = requestAnimationFrame(tick);
+  whenDrawn(gpu);
   let tuning = false; // the dev hook is playing: don't pause when the page is hidden
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {

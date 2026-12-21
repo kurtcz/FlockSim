@@ -1,5 +1,5 @@
 import './style.css';
-import { initGpu } from './gpu';
+import { prepareGpu, whenDrawn } from './loader';
 import { DETAILS, Flock, LANDSCAPES, MODE_2D, OFFERED_LANDSCAPES, offeredLandscape, MODE_3D, MODE_KEYS, defaultSettings, defaultsFor } from './flock';
 import { OrbitCamera } from './camera';
 import { RaptorCameras } from './raptor-camera';
@@ -23,7 +23,7 @@ function showMessage(text: string): void {
 
 async function start(): Promise<void> {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const gpu = await initGpu(canvas);
+  const gpu = await prepareGpu(canvas);
   gpu.device.lost.then((info) => showMessage(`The GPU device was lost: ${info.message}`));
 
   const saved = loadSettings(defaultsFor(defaultSettings.mode), STORAGE_KEY);
@@ -277,6 +277,7 @@ async function start(): Promise<void> {
   // down there, some not even that, so the loop stops itself and starts again
   // when the page shows, without counting the time away.
   let frame = requestAnimationFrame(tick);
+  whenDrawn(gpu);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       cancelAnimationFrame(frame);
