@@ -265,7 +265,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   const pause = button('Pause', 'Pause or resume (Space)', () => panel.togglePause());
   buttons.append(
     pause,
-    button('Restart', 'Scatter the birds and start again (R)', handlers.onRestart),
+    button('Restart', 'Start the birds again (R)', handlers.onRestart),
     button('Defaults', 'Put every setting back to its default', handlers.onReset),
   );
   body.append(tabBar, pagesBox, buttons);

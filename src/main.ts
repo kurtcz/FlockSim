@@ -10,6 +10,8 @@ import { FlockSound } from './sound';
 
 const STORAGE_KEY = 'flocksim.settings';
 const CAMERA_HINT_KEY = 'flocksim.cameraHint'; // set once Tab has changed the camera
+// Seconds a new flock flies unseen before it is shown, to gather into flocks.
+const WARM_UP = 18;
 // Each mode keeps its own flock settings while the other one is showing.
 const profileKey = (mode: number) => `flocksim.profile.${mode}`;
 
@@ -28,6 +30,7 @@ async function start(): Promise<void> {
   const settings = loadSettings(defaultsFor(saved.mode), STORAGE_KEY);
   settings.landscape = offeredLandscape(settings.landscape);
   let flock = new Flock(gpu, settings);
+  flock.warmUp(WARM_UP);
   let paused = false;
   let toastTimer = 0;
   const toast = document.createElement('div');
@@ -87,9 +90,11 @@ async function start(): Promise<void> {
     showToast(`Sound: ${on ? 'On' : 'Off'}`);
   };
 
-  const restart = () => {
+  // A new flock, gathered first into flocks unless `warm` is false.
+  const restart = (warm = true) => {
     flock.destroy();
     flock = new Flock(gpu, settings);
+    if (warm) flock.warmUp(WARM_UP);
     listen();
     if (!flock.is3d) cameras.reset();
     canvas.classList.toggle('orbit', flock.is3d && !cameras.following);
@@ -140,7 +145,7 @@ async function start(): Promise<void> {
   const about = createAbout();
   const panel = createPanel(settings, {
     onChange(key) {
-      if (key === 'count') restart();
+      if (key === 'count') restart(false); // shown at once, while its slider moves
       if (key === 'mode') {
         const mode = settings.mode;
         settings.mode = flock.is3d ? MODE_3D : MODE_2D; // setMode compares with the old one
@@ -151,7 +156,7 @@ async function start(): Promise<void> {
       if (key === 'birdVolume' || key === 'windVolume') soundVolumes();
       saveSettings(settings, STORAGE_KEY);
     },
-    onRestart: restart,
+    onRestart: () => restart(),
     onReset() {
       Object.assign(settings, defaultsFor(settings.mode));
       soundBird();

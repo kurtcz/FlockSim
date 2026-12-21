@@ -2284,17 +2284,19 @@ fn hawk_plumage(q: vec4f, part: u32, detail: f32) -> Plumage {
 // The player's falcon (Falcon, Falcon 3D), as a peregrine, unlike the hawk
 // at a glance: above, slate grey, its back faintly barred darker, its flight
 // feathers darker still; a black hood and a broad moustache on a white cheek.
-// Beneath, white washed buff: its throat clean, its upper breast flecked with
-// small drops, and below them its belly, flanks and wing linings crossed by
-// fine dark bars, broken and wavering; its flight feathers and tail barred
-// grey, its tail with a dark band before its pale tip.
+// Beneath, buff washed peach on its breast: its throat clean, its upper
+// breast flecked with drops, more and larger lower down, and below them its
+// belly, flanks and wing linings crossed by heavy blackish-brown bars, broken,
+// wavering and bowed into chevrons; its flight feathers grey, each with its
+// own ladder of pale bars; its tail narrowly barred, wavering.
 const FALCON_GREY = vec3f(0.25, 0.28, 0.33); // its back, dark slate
 const FALCON_DARK = vec3f(0.1, 0.11, 0.13); // its hood and darkest feathers
 const FALCON_PALE = vec3f(0.42, 0.46, 0.51); // the paler bars above
 const FALCON_WHITE = vec3f(0.87, 0.86, 0.84); // beneath, a cool white
-const FALCON_WASH = vec3f(0.93, 0.78, 0.62); // the peach wash on its breast
-const FALCON_BAR = vec3f(0.17, 0.17, 0.2); // the bars beneath
-const FALCON_QUILL = vec3f(0.66, 0.66, 0.68); // its flight feathers beneath, grey
+const FALCON_WASH = vec3f(0.92, 0.76, 0.58); // the peach wash on its breast
+const FALCON_BUFF = vec3f(0.82, 0.77, 0.67); // its belly and wing linings, a greyer buff
+const FALCON_BAR = vec3f(0.17, 0.13, 0.09); // the bars beneath, a warm blackish brown
+const FALCON_QUILL = vec3f(0.64, 0.61, 0.56); // its flight feathers beneath, a warm grey
 
 // Fine dark bars across a falcon's feathers, rows `along` one unit apart,
 // broken into dashes about a unit long `across`: the rows waver, the dashes
@@ -2314,6 +2316,30 @@ fn crossbars(along_in: f32, across_in: f32, cover: f32, detail: f32) -> f32 {
   let thick = (0.14 + 0.12 * hawk_hash(cell + 3.1)) * (1.0 - smoothstep(0.6, 1.0, abs(v) / half_len));
   let dash = has * (1.0 - smoothstep(thick * 0.6, thick, abs(u))) * (1.0 - smoothstep(half_len - 0.06, half_len, abs(v)));
   return mix(0.12 * cover, dash, detail);
+}
+
+// Heavy dark bars beneath a falcon, as across its wing linings and flanks:
+// rows `along` about a unit apart but unevenly, wandering, broken into dashes
+// `across` that bow back into chevrons, each its own length, tilt and
+// thickness (about `weight` of a row, swelling and thinning along it); the
+// longer ones run into their neighbours, so the bars join in places and
+// break in others. `cover` how many dashes there are, 0 to 1.
+fn heavybars(along_in: f32, across_in: f32, cover: f32, weight: f32, detail: f32) -> f32 {
+  let along = along_in + 0.3 * sin(across_in * 0.7 + 1.9 * sin(along_in * 0.29)) + 0.12 * sin(across_in * 2.3 + along_in * 0.5);
+  let row = floor(along);
+  let across = across_in * (0.8 + 0.4 * hawk_hash(vec2f(row, 2.7))) + 0.3 * sin(along_in * 0.8 + row);
+  let shifted = across + 0.5 * row + hawk_hash(vec2f(row, 4.3));
+  let cell = vec2f(row, floor(shifted));
+  let has = step(hawk_hash(cell + 2.2), cover);
+  let v = fract(shifted) - 0.5;
+  let tilt = (hawk_hash(cell + 6.1) - 0.5) * 0.7;
+  let bow = (0.05 + 0.3 * hawk_hash(cell + 4.4)) * (abs(v) + v * v) + 0.06 * sin(v * 13.0 + 9.0 * hawk_hash(cell + 5.3));
+  let u = fract(along) - 0.5 - 0.3 * (hawk_hash(cell + 8.8) - 0.5) + tilt * v + bow - 0.1;
+  let half_len = 0.42 + 0.25 * hawk_hash(cell + 1.3);
+  let swell = 0.75 + 0.25 * sin(v * 9.0 + 6.0 * hawk_hash(cell + 7.7));
+  let thick = weight * (0.7 + 0.6 * hawk_hash(cell + 3.1)) * swell * (1.0 - smoothstep(0.55, 1.0, abs(v) / half_len));
+  let dash = has * (1.0 - smoothstep(thick * 0.65, thick, abs(u))) * (1.0 - smoothstep(half_len - 0.08, half_len, abs(v)));
+  return mix(min(1.6 * weight * cover, 0.8), dash, detail);
 }
 
 fn falcon_plumage(q: vec4f, part: u32, detail: f32) -> Plumage {
@@ -2347,10 +2373,17 @@ fn falcon_plumage(q: vec4f, part: u32, detail: f32) -> Plumage {
       above = mix(quill_above, covert_above, coverts);
       // Beneath: white linings closely barred dark; flight feathers finely
       // barred grey, seen through, darker toward its tip.
-      let lining = crossbars(c * 20.0, side / 0.09, 0.9, detail) * smoothstep(0.03, 0.12, c);
-      let covert_below = mix(FALCON_WHITE, FALCON_BAR, 0.9 * lining);
-      let thin = bars(c, 11.0 * spacing, phase, 0.28 + 0.12 * hawk_hash(vec2f(qu.z, 11.0))) * smoothstep(0.42, 0.55, c) * detail;
-      var quill_below = mix(FALCON_QUILL, FALCON_BAR, 0.8 * thin + 0.2 * gap);
+      // Its linings, buff-white, crossed by heavy wavy bars that join and
+      // break, finer and sparser toward its leading edge.
+      let lining = heavybars(c * 17.0, side / 0.07, mix(0.75, 0.98, smoothstep(0.05, 0.25, c)), mix(0.24, 0.4, smoothstep(0.05, 0.3, c)), detail) * smoothstep(0.02, 0.08, c);
+      let covert_below = mix(FALCON_BUFF, FALCON_BAR, 0.92 * lining);
+      // Its flight feathers: pale bars on grey, a ladder on each feather,
+      // out of step with its neighbours', each bar its own width, wavering.
+      let own = 0.5 * hawk_hash(vec2f(qu.z, 17.0)) + 0.04 * sin(side * 43.0 + c * 9.0);
+      let rung = floor(c * 10.0 * spacing + phase + own);
+      let thin = bars(c, 10.0 * spacing, phase + own, 0.3 + 0.3 * hawk_hash(vec2f(qu.z, rung))) * smoothstep(0.42, 0.55, c) * detail;
+      var quill_below = mix(FALCON_BAR * 1.8, mix(FALCON_BUFF, FALCON_QUILL, 0.3), 0.85 * thin);
+      quill_below = mix(quill_below, FALCON_BAR, 0.3 * gap);
       quill_below = mix(quill_below, FALCON_GREY * 0.8, 0.55 * hand + 0.35 * smoothstep(0.87, 0.97, c));
       below = mix(quill_below, covert_below, coverts);
     }
@@ -2365,11 +2398,13 @@ fn falcon_plumage(q: vec4f, part: u32, detail: f32) -> Plumage {
       let warped = u + 0.08 * u * u + shift / 7.0;
       let width = 0.4 + 0.12 * hawk_hash(vec2f(fq.z, floor(warped * 7.0)));
       let dark = bars(warped, 7.0, 0.0, width) * smoothstep(0.1, 0.2, u) * detail;
+      let wavy = warped + 0.025 * sin(ray * 41.0 + 3.0 * hawk_hash(vec2f(fq.z, 29.0))) + 0.04 * (hawk_hash(vec2f(fq.z, 31.0)) - 0.5);
+      let thin_dark = bars(wavy, 8.0, 0.0, 0.22 + 0.16 * hawk_hash(vec2f(fq.z, floor(wavy * 8.0)))) * smoothstep(0.1, 0.2, u) * detail;
       let band = smoothstep(0.8, 0.85, u) * (1.0 - smoothstep(0.92, 0.95, u));
       let tip = smoothstep(0.95, 0.99, u);
       above = mix(mix(FALCON_GREY * 1.1, FALCON_DARK, 0.75 * dark), FALCON_DARK, 0.3 * fan);
       above = mix(mix(above, FALCON_DARK, 0.85 * band), FALCON_WHITE, tip);
-      below = mix(mix(FALCON_QUILL * 1.15, FALCON_BAR, 0.9 * dark), FALCON_QUILL, 0.2 * fan);
+      below = mix(mix(FALCON_QUILL * 1.15, FALCON_BAR, 0.85 * thin_dark), FALCON_QUILL, 0.2 * fan);
       below = mix(mix(below, FALCON_BAR, 0.7 * band), FALCON_WHITE, tip);
     }
     default: { // the body
@@ -2381,10 +2416,13 @@ fn falcon_plumage(q: vec4f, part: u32, detail: f32) -> Plumage {
       // Beneath: its throat clean; small drops flecking its upper breast,
       // then fine bars across its belly and flanks, closer lower down.
       let breast = smoothstep(-0.02, 0.1, q.x);
-      let flecks = drops(-q.x * 14.0, ang * 4.0, 0.35, 0.5, detail) * smoothstep(0.16, 0.06, q.x);
-      let barring = crossbars(-q.x * mix(40.0, 30.0, breast), ang * 2.4, mix(0.95, 0.1, breast), detail);
-      let throat = smoothstep(0.18, 0.24, q.x);
-      let ground = mix(FALCON_WHITE, FALCON_WASH, smoothstep(-0.06, 0.08, q.x));
+      // Small drops high on its breast, more and larger lower down, turning
+      // into heavy broken chevrons across its belly and flanks.
+      let lower = smoothstep(0.14, 0.0, q.x);
+      let flecks = drops(-q.x * 14.0, ang * 4.0, mix(0.2, 0.65, lower), mix(0.45, 0.85, lower), detail) * smoothstep(0.17, 0.08, q.x);
+      let barring = heavybars(-q.x * mix(28.0, 22.0, breast), ang * 2.6, mix(0.97, 0.25, breast), mix(0.36, 0.24, breast), detail);
+      let throat = smoothstep(0.17, 0.23, q.x);
+      let ground = mix(mix(FALCON_BUFF, FALCON_WASH, 0.3), FALCON_WASH, smoothstep(-0.06, 0.08, q.x));
       below = mix(ground, FALCON_BAR, (0.85 * barring + 0.8 * flecks * breast) * (1.0 - throat));
       // Its head: a black hood down over its eye and cheek, and a broad
       // moustache down to its pale throat; a dark eye in a yellow ring.

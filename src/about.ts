@@ -141,7 +141,7 @@ const HTML = `
   <h3>Keys</h3>
   <dl class="about-keys">
     <dt><kbd>Space</kbd></dt><dd>Pause or resume</dd>
-    <dt><kbd>R</kbd></dt><dd>Scatter the birds and start again</dd>
+    <dt><kbd>R</kbd></dt><dd>Start the birds again</dd>
     <dt><kbd>C</kbd></dt><dd>Show or hide the controls</dd>
     <dt><kbd>Tab</kbd></dt><dd>Change the camera (3D): the whole flock, or behind each bird of prey</dd>
     <dt><kbd>M</kbd></dt><dd>Sound on or off (mute)</dd>

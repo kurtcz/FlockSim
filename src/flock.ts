@@ -15,6 +15,9 @@ const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
 const PARAMS_BYTES = 736; // see Params in common.wgsl
 export const MAX_OBSTACLES = 24; // as in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
+const WARM_STEP = 1 / 30; // seconds to each step of warmUp, as a frame at 30 fps
+const WARM_STEPS = 30; // steps of it to each frame
+const WARM_TIME = 2; // seconds it may take at most, on a slow GPU
 const PREDATOR_BYTES = 80; // see Predator in common.wgsl
 const LOOK_BYTES = 144; // 9 vec4f, see Look in birds.wgsl
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
@@ -105,10 +108,10 @@ export const defaultSettings: FlockSettings = {
   edgeMargin: 0.2,
   edgeTurn: 2,
   birdSize: 0.02,
-  predators: 1,
+  predators: 3,
   fearRadius: FEAR_RADIUS,
   cameraSpin: 3,
-  landscape: 4, // None, for now
+  landscape: 1, // Sea (LANDSCAPES)
   clouds: 1, // a few
   birdColour: -1,
   followClock: 1,
@@ -503,9 +506,59 @@ export class Flock {
     });
   }
 
+  // Seconds the flock has still to fly unseen (see warmUp), and when it began.
+  private warming = 0;
+  private warmedSince = 0;
+  private holdPredators = false;
+
+  // Let the flock first fly `seconds` on unseen, so it shows already gathered
+  // into flocks rather than scattered as randomBirds leaves it: a few steps
+  // each frame, the sky alone drawn meanwhile, and no longer than WARM_TIME,
+  // however slow the GPU. Its birds of prey are held back, still to come in.
+  warmUp(seconds: number): void {
+    this.warming = seconds;
+    this.warmedSince = 0;
+  }
+
+  private warmSome(camera: View, light: Light): void {
+    const { device } = this.gpu;
+    const now = performance.now();
+    if (!this.warmedSince) this.warmedSince = now;
+    const time = this.time; // the clock runs from when it is first seen
+    this.holdPredators = true;
+    for (let k = 0; k < WARM_STEPS && this.warming > 0; k++) {
+      this.time += WARM_STEP;
+      this.warming -= WARM_STEP;
+      this.writeParams(WARM_STEP, camera, light);
+      const encoder = device.createCommandEncoder();
+      this.step(encoder);
+      device.queue.submit([encoder.finish()]);
+    }
+    this.holdPredators = false;
+    this.time = time;
+    if (now - this.warmedSince > WARM_TIME * 1000) this.warming = 0;
+  }
+
+  // One step of the flock and its birds of prey.
+  private step(encoder: GPUCommandEncoder): void {
+    const compute = encoder.beginComputePass();
+    compute.setBindGroup(0, this.computeGroup);
+    for (const { pipeline, size } of this.passes) {
+      compute.setPipeline(pipeline);
+      const threads = size === 'birds' ? this.count : size === 'cells' ? this.cells : WORKGROUP;
+      compute.dispatchWorkgroups(size === 'one' ? 1 : Math.ceil(threads / WORKGROUP));
+    }
+    compute.end();
+  }
+
   // `camera` is used in 3D only.
   frame(dt: number, sky: SkyColours, camera: View): void {
     const { device, context } = this.gpu;
+    const warming = this.warming > 0;
+    if (warming) {
+      this.warmSome(camera, sky.light);
+      dt = 0;
+    }
     this.time += dt;
     this.aired[0] += this.wind[0] * dt;
     this.aired[1] += this.wind[1] * dt;
@@ -515,14 +568,7 @@ export class Flock {
 
     const encoder = device.createCommandEncoder();
     if (this.falcon && this.is3d) encoder.clearBuffer(this.stats, PREY_SLOT * 4, 4);
-    const compute = encoder.beginComputePass();
-    compute.setBindGroup(0, this.computeGroup);
-    for (const { pipeline, size } of this.passes) {
-      compute.setPipeline(pipeline);
-      const threads = size === 'birds' ? this.count : size === 'cells' ? this.cells : WORKGROUP;
-      compute.dispatchWorkgroups(size === 'one' ? 1 : Math.ceil(threads / WORKGROUP));
-    }
-    compute.end();
+    this.step(encoder);
     // Listening: only while someone wants to hear, and a buffer is free to bring it back.
     const readback = this.onHear && dt > 0 ? this.readbacks.pop() : undefined;
     if (readback) {
@@ -563,10 +609,12 @@ export class Flock {
       render.setBindGroup(0, this.skyGroup);
     }
     render.draw(3);
-    render.setPipeline(this.drawPipeline);
-    render.setBindGroup(0, this.drawGroup);
-    render.draw(BIRD_VERTICES, this.count);
-    if (this.predators() > 0) {
+    if (!warming) {
+      render.setPipeline(this.drawPipeline);
+      render.setBindGroup(0, this.drawGroup);
+      render.draw(BIRD_VERTICES, this.count);
+    }
+    if (this.predators() > 0 && !warming) {
       render.setPipeline(this.predatorPipeline);
       render.setBindGroup(0, this.predatorGroup);
       // Each drawn as the kind it is, hawk or falcon: enough vertices for either shape.
@@ -709,6 +757,7 @@ export class Flock {
   }
 
   private predators(): number {
+    if (this.holdPredators) return 0;
     const n = Math.round(this.settings.predators);
     return Number.isFinite(n) ? Math.min(Math.max(n, 0), MAX_PREDATORS) : 0;
   }
