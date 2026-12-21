@@ -1,0 +1,106 @@
+# The real birds of the Colour menu
+
+Each bird in the Colour menu has its own model (`src/species-mesh.ts`) and plumage
+(`src/shaders/species.wgsl`). *Match sky* and the user's own colours keep the
+generic bird.
+
+What is **sourced** comes from the references below. The rest, marked **field
+guide**, is general field-guide description: the RSPB, BTO, Cornell's All About
+Birds, Wikipedia and BirdForum Opus agree on it, but it has no single citable
+measurement. Legs are not modelled: in flight they are tucked away and too small
+to see.
+
+## Shape
+
+Aspect ratio is span² / wing area for both wings. In the mesh it is measured by
+integrating each wing's chord along the span. The values below are what the
+meshes produce.
+
+| Bird | Length / span (cm) | Aspect ratio: model | Aspect ratio: source |
+|---|---|---|---|
+| Starling | 21 / 37 | 6.4 | 6.4: chord 6 cm, span 38.2 cm (arXiv 1503.00166) |
+| Rook | 46 / 90 | 6.9 | no measurement found; set near the jackdaw's and other corvids' |
+| Jackdaw | 35 / 68 | 6.2 | 6.07: area 0.055 m² (PeerJ 2495) |
+| Swift | 16.5 / 40 | 10.3 | 10.3: area 0.014 m², mean chord 3.7 cm (Henningsson & Hedenström, PMC3104350) |
+| House sparrow | 15 / 23 | 4.5 | about 4 (Wikipedia, *Lift-to-drag ratio*) |
+| Feral pigeon | 33 / 66 | 7.0 | about 7.0: area 0.062 m², semispan 0.33 m (PMC4058082) |
+| Herring gull | 60 / 140 | 9.0 | 8–10 (Canadian Encyclopedia, *Bird flight*; Wikipedia, *Lift-to-drag ratio*) |
+
+Lengths and spans: **sourced** from the RSPB species pages, with Wikipedia as a
+check.
+
+Field-guide shape:
+
+- **Starling:** short, triangular, sharply pointed wings; a short square tail;
+  a pointed head and a long slender bill.
+- **Rook:** five splayed fingers; wings pinched in at the body; a rounded,
+  wedge-ended tail; a peaked crown; a bare, pale base to the bill. The BTO and
+  RSPB corvid guides describe these.
+- **Jackdaw:** four shorter fingers; a round head on a short neck; a stout
+  bill; a squarish tail.
+- **Swift:** sickle wings longer than the body, swept back; a short forked
+  tail; a tiny bill with a wide gape.
+- **House sparrow:** short rounded wings; a stout conical bill; a big round
+  head; a slightly notched tail.
+- **Feral pigeon:** broad-based, pointed wings, held in a V when gliding; a
+  broad square tail; a small head.
+- **Herring gull:** a long arm and a pointed hand; a heavy bill, with an angle
+  under it and a hooked tip; a square tail.
+
+## Plumage, above and below
+
+All of this is **field guide**: the RSPB, All About Birds, BirdForum Opus and
+BirdGuides (for the rock dove's pattern).
+
+- **Starling:** winter adult, as seen in murmurations. Black, glossed purple
+  and green, and spotted with pale feather tips, thickest below and on the
+  back. Its flight feathers are dark with buff edges. Its underwing is
+  grey-brown.
+- **Rook:** black with a blue-purple gloss. Its face is bare and greyish-white
+  at the base of the bill.
+- **Jackdaw:** dark grey-black, with a paler grey nape and sides of the neck
+  and a pale eye. Its gloss is weaker than the rook's.
+- **Swift:** sooty brown all over, scalloped faintly paler, with a pale chin.
+  Its flight feathers are slightly darker than the rest of the wing.
+- **House sparrow:** male.
+  - Above: grey crown, chestnut behind the eye, back streaked black on
+    brown, and one white wing bar on the median coverts.
+  - Below: a black bib, pale grey cheeks and a greyish belly.
+- **Feral pigeon:** a blue-barred bird, the rock dove's pattern.
+  - Above: a pale grey wing with two black bars, a glossed green and purple
+    neck, a white rump, and a dark band at the end of the tail.
+  - Below: white wing linings.
+- **Herring gull:** adult.
+  - Above: a silver-grey mantle and wings, with a white trailing edge.
+  - Wingtip: black primary tips, with white "mirrors" and white tips.
+  - Bill and eye: a yellow bill with a red spot near the tip, and a pale eye
+    ringed in orange.
+
+No pattern is a regular grid or a set of parallel lines:
+
+- Spots are scattered over warped cells.
+- Rows of feathers are unevenly spaced. They bend, and fan out from the wrist
+  across the hand and from the root of the tail.
+- Each feather edge has its own width and wears unevenly along its length.
+- Band borders waver.
+- Each corvid finger has its own spread and bow.
+
+## References
+
+- RSPB species pages: starling, rook, jackdaw, swift, house sparrow, feral
+  pigeon, herring gull, and *How to identify the crow family*.
+- BTO Bird ID: corvids.
+- Cornell Lab, All About Birds: European Starling, Rock Pigeon, Herring Gull.
+- BirdForum Opus: Common Starling, Common Swift, House Sparrow, Rock Pigeon,
+  European Herring Gull.
+- BirdGuides, *ID tips: stock and feral rock doves*.
+- Wikipedia: Common starling, Rook, Western jackdaw, Common swift, House
+  sparrow, Rock dove, European herring gull, Lift-to-drag ratio.
+- Starling wing chord and span: arXiv:1503.00166.
+- Jackdaw wing area: PeerJ 4:e2495 (2016).
+- Swift wing area and chord: Henningsson P. & Hedenström A. (2011),
+  *Aerodynamics of gliding flight in common swifts*, J Exp Biol. PMC3104350.
+- Pigeon wing area and semispan: PMC4058082.
+- Flight speeds and wing measurements across species: Alerstam T. et al.
+  (2007), PLoS Biology 5(8): e197.
+- The Canadian Encyclopedia, *Bird flight* (gull aspect ratio).

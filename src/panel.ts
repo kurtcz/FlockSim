@@ -1,6 +1,7 @@
 // The control panel: a slider for each setting, grouped, with its value beside it.
 
 import { DETAILS, LANDSCAPES, OFFERED_LANDSCAPES, type FlockSettings } from './flock';
+import { BIRD_COLOURS } from './species-mesh';
 import { CLOUDS, CLOUD_ORDER, PRESETS, clockHour, formatHour, rgbToHex, skyAt } from './sky';
 
 type Key = keyof FlockSettings;
@@ -442,16 +443,9 @@ function createCloudsControl(settings: FlockSettings, handlers: PanelHandlers) {
   };
 }
 
-// Colours of real birds that flock, for the Colour menu.
-export const BIRD_COLOURS: { name: string; colour: number }[] = [
-  { name: 'Starling', colour: 0x1f2428 },
-  { name: 'Rook', colour: 0x141417 },
-  { name: 'Jackdaw', colour: 0x34363d },
-  { name: 'Swift', colour: 0x2e2621 },
-  { name: 'Sparrow', colour: 0x6b5340 },
-  { name: 'Pigeon', colour: 0x737885 },
-  { name: 'Gull', colour: 0xe4e4de },
-];
+// Colours of real birds that flock, for the Colour menu (each drawn in its own
+// shape and plumage: see species-mesh.ts).
+export { BIRD_COLOURS };
 
 // The birds' colour: the one that goes with the sky (dark by day, pale at
 // night), or one of a few real birds' colours. The swatch shows the colour.

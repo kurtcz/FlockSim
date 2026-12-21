@@ -16,13 +16,15 @@
 // it lies on its part, for its feathers (across a wing from its leading edge,
 // 0, to its trailing edge, 1; along a finger from its root to its tip; along
 // the tail to its end), then the outward normal and which part it is (PART),
-// plus 4 for a falcon (FALCON). Wings and fingers beat (past HAWK_ROOT or
-// FALCON_ROOT from its middle); the body and tail do not.
+// plus 5 for a falcon (FALCON). Wings and fingers beat (past HAWK_ROOT or
+// FALCON_ROOT from its middle); the body and tail do not. Its legs are built
+// reaching straight down from the hip, which is at x = z = 0 (see legs); the
+// vertex shader tucks them away, or swings them forward to strike.
 
 export const RAPTOR_FLOATS = 8;
 
-const PART = { body: 0, wing: 1, finger: 2, tail: 3 }; // as in birds.wgsl
-const FALCON = 4; // added to a falcon's parts, as in birds.wgsl
+const PART = { body: 0, wing: 1, finger: 2, tail: 3, leg: 4 }; // as in birds.wgsl
+const FALCON = 5; // added to a falcon's parts, as in birds.wgsl (RAPTOR_KINDS)
 
 type Vec3 = [number, number, number];
 type Point = [number, number];
@@ -178,6 +180,10 @@ interface Shape {
   // Its hooked beak: where its base is (x and the height of its middle) and
   // how big it is, 1 for the hawk's.
   beak: { x: number; z: number; size: number };
+  // Its legs: how far out from its middle each hip is (its x and z are in
+  // birds.wgsl, HAWK_HIP and FALCON_HIP), the bare leg's length, the middle
+  // toe's, a claw's, and how thick the leg is.
+  leg: { hipY: number; length: number; toe: number; claw: number; thick: number };
   kind: number; // 0, or FALCON
 }
 
@@ -247,6 +253,10 @@ const HAWK: Shape = {
   tailRoot: -0.3,
   tailLength: 0.46,
   beak: { x: 0.77, z: 0.0, size: 1 },
+  // A red-shouldered hawk is 48 cm long; reaching out to strike, its leg below
+  // its belly feathers is about a third of that: long legs,
+  // and short, stout toes.
+  leg: { hipY: 0.085, length: 0.4, toe: 0.15, claw: 0.065, thick: 0.022 },
   kind: 0,
 };
 
@@ -319,6 +329,8 @@ const FALCON_SHAPE: Shape = {
   tailRoot: -0.22,
   tailLength: 0.53,
   beak: { x: 0.43, z: 0.008, size: 0.62 }, // short and deep
+  // A falcon's legs are shorter for its size, its toes long and slender.
+  leg: { hipY: 0.045, length: 0.26, toe: 0.13, claw: 0.05, thick: 0.015 },
   kind: FALCON,
 };
 
@@ -453,9 +465,73 @@ function beak(shape: Shape, out: number[]): void {
   }, PART.body + shape.kind, out);
 }
 
+const norm = (a: Vec3): Vec3 => {
+  const l = Math.hypot(...a) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+
+// A round limb along `path` (t from 0 to 1), `radius` thick, where on the leg
+// each ring is given by `at`.
+function limb(path: (t: number) => Vec3, radius: (t: number) => number, at: (t: number) => number, rows: number, out: number[], part: number): void {
+  tube(steps(0, 1, rows), 8, (t, v) => {
+    const p = path(t);
+    const q = path(Math.min(t + 0.01, 1));
+    const o = path(Math.max(t - 0.01, 0));
+    const along = norm(sub(q, o));
+    const ref: Vec3 = Math.abs(along[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    const n1 = norm(cross(along, ref));
+    const n2 = cross(along, n1);
+    const a = v * 2 * Math.PI;
+    const r = radius(t);
+    return [
+      p[0] + r * (Math.cos(a) * n1[0] + Math.sin(a) * n2[0]),
+      p[1] + r * (Math.cos(a) * n1[1] + Math.sin(a) * n2[1]),
+      p[2] + r * (Math.cos(a) * n1[2] + Math.sin(a) * n2[2]),
+      at(t),
+    ];
+  }, part, out);
+}
+
+// Its legs, reaching straight down (-z) from the hip, feathered at the top (its
+// "trousers"), its feet open to seize: three toes forward, splayed apart, and
+// one behind, each ending in a hooked claw curling in toward the grip, the
+// hind claw the biggest. Where on the leg a point is: 0 at the hip to 1 at the
+// ankle, 1 to 2 along a toe, 2 to 3 along a claw.
+function legs(shape: Shape, out: number[]): void {
+  const { hipY, length, toe, claw, thick } = shape.leg;
+  for (const side of [1, -1]) {
+    const hip: Vec3 = [0, side * hipY, 0];
+    const ankle: Vec3 = [0.01, side * (hipY + 0.012), -length];
+    const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    // Its trousers end a third of the way down, and the bare leg narrows a little to the ankle.
+    limb((t) => lerp3(hip, ankle, t), (t) => thick * (t < 0.35 ? 2.1 - 1.1 * (t / 0.35) : 1 - 0.15 * (t - 0.35)), (t) => t, 10, out, PART.leg + shape.kind);
+    // Toes: [direction (x forward, outward, down), length, claw]. No two alike.
+    const toes: [Vec3, number, number][] = [
+      [[0.62, -0.42, -0.66], 0.78, 0.9], // inner
+      [[0.78, 0.06, -0.62], 1.0, 0.85], // middle, the longest
+      [[0.5, 0.55, -0.67], 0.7, 0.75], // outer
+      [[-0.72, -0.1, -0.68], 0.62, 1.15], // the hind toe, its claw the biggest
+    ];
+    const grip: Vec3 = [ankle[0] + 0.15 * toe, ankle[1], ankle[2] - 1.1 * toe]; // what it closes round
+    for (const [d, len, clawLen] of toes) {
+      const dir = norm([d[0], side * d[1], d[2]]);
+      const tip: Vec3 = [ankle[0] + dir[0] * toe * len, ankle[1] + dir[1] * toe * len, ankle[2] + dir[2] * toe * len];
+      limb((t) => lerp3(ankle, tip, t), (t) => thick * (0.85 - 0.25 * t), (t) => 1 + t, 5, out, PART.leg + shape.kind);
+      // The claw: on along the toe, then curling in toward the grip.
+      const c = claw * clawLen;
+      const p1: Vec3 = [tip[0] + dir[0] * c * 0.7, tip[1] + dir[1] * c * 0.7, tip[2] + dir[2] * c * 0.7];
+      const curl = norm(sub(grip, p1));
+      const p2: Vec3 = [p1[0] + curl[0] * c * 0.75, p1[1] + curl[1] * c * 0.75, p1[2] + curl[2] * c * 0.75];
+      const bez = (t: number): Vec3 => lerp3(lerp3(tip, p1, t), lerp3(p1, p2, t), t);
+      limb(bez, (t) => thick * 0.6 * Math.pow(1 - t, 0.8) + 0.0008, (t) => 2 + t, 6, out, PART.leg + shape.kind);
+    }
+  }
+}
+
 function mesh(shape: Shape): Float32Array {
   const out: number[] = [];
   body(shape, out);
+  legs(shape, out);
   beak(shape, out);
   wing(shape, 1, out);
   wing(shape, -1, out);

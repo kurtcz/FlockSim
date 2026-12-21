@@ -7,7 +7,9 @@ import common from './shaders/common.wgsl?raw';
 import flockCode from './shaders/flock.wgsl?raw';
 import birdsCode from './shaders/birds.wgsl?raw';
 import listenCode from './shaders/listen.wgsl?raw';
+import speciesCode from './shaders/species.wgsl?raw';
 import { RAPTOR_FLOATS, falconMesh, hawkMesh } from './raptor-mesh';
+import { SPECIES_LODS, speciesMeshes, speciesOf } from './species-mesh';
 import type { Light, SkyColours } from './sky';
 import { flatView, type View } from './camera';
 import { TREE_HIGH, TREE_LEVELS, TREE_WIDE, type TreeAtlas } from './trees';
@@ -66,6 +68,9 @@ const BIRD_VERTICES = 150 + 51; // as in birds.wgsl
 // The birds of prey as solids, as HawkVertex in birds.wgsl: the hawks, and
 // after them the player's falcon (Falcon, Falcon 3D).
 const HAWK_MESH = hawkMesh();
+// The Colour menu's real birds, each in its own shape (species-mesh.ts).
+const SPECIES_MESHES = speciesMeshes();
+const INDIRECT_WORDS = 5; // a drawIndexedIndirect's arguments
 const FALCON_MESH = falconMesh();
 const HAWK_VERTICES = HAWK_MESH.length / RAPTOR_FLOATS;
 const FALCON_VERTICES = FALCON_MESH.length / RAPTOR_FLOATS;
@@ -281,10 +286,10 @@ const COMPUTE_PASSES = [
   ['fly', 'birds'],
   ['hunt', 'one'],
 ] as const;
-const RENDER_PIPELINES = ['draw', 'predator', 'sky', 'skyLow', 'skyBlit', 'glare', 'box', 'land'] as const;
+const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyLow', 'skyBlit', 'glare', 'box', 'land'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
-  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen', GPUComputePipeline>;
+  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull', GPUComputePipeline>;
   render: Record<(typeof RENDER_PIPELINES)[number], GPURenderPipeline>;
 }
 interface PipelineDescriptors {
@@ -306,7 +311,7 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
   const module = device.createShaderModule({ code: common + flockCode + listenCode });
   const layout = device.createPipelineLayout({ bindGroupLayouts: [computeLayout] });
   const computing = (entryPoint: string): GPUComputePipelineDescriptor => ({ layout, compute: { module, entryPoint } });
-  const draw = device.createShaderModule({ code: common + birdsCode });
+  const draw = device.createShaderModule({ code: common + birdsCode + speciesCode });
   const sky = (entryPoint: string, depthStencil?: GPUDepthStencilState): GPURenderPipelineDescriptor => ({
     layout: 'auto',
     vertex: { module: draw, entryPoint: 'vs_sky' },
@@ -326,12 +331,21 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
       fly: computing('fly'),
       hunt: computing('hunt'),
       listen: computing('listen'),
+      // The real birds' levels of detail (see cull in species.wgsl).
+      cull: { layout: 'auto', compute: { module: draw, entryPoint: 'cull' } },
     },
     render: {
       draw: {
         layout: 'auto',
         vertex: { module: draw, entryPoint: 'vs' },
         fragment: { module: draw, entryPoint: 'fs', targets: [{ format }] },
+        primitive: { topology: 'triangle-list' },
+        depthStencil: solid,
+      },
+      species: {
+        layout: 'auto',
+        vertex: { module: draw, entryPoint: 'vs_species' },
+        fragment: { module: draw, entryPoint: 'fs_species', targets: [{ format }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
       },
@@ -528,6 +542,16 @@ export class Flock {
   private time = 0;
   private depth?: GPUTexture;
   private readonly predatorPipeline: GPURenderPipeline;
+  // The Colour menu's real birds: which is drawn (of SPECIES, or -1 for the
+  // plain bird), their shapes, and the birds sorted by how near (see cull).
+  private kind = -1;
+  private readonly speciesPipeline: GPURenderPipeline;
+  private readonly speciesGroup: GPUBindGroup;
+  private readonly cullPipeline: GPUComputePipeline;
+  private readonly cullGroup: GPUBindGroup;
+  private readonly speciesIndices: GPUBuffer;
+  private readonly lodDraws: GPUBuffer;
+  private readonly lodData = new Uint32Array(SPECIES_LODS * INDIRECT_WORDS);
   private readonly predatorGroup: GPUBindGroup;
   private readonly stats: GPUBuffer;
   private readonly listenPipeline: GPUComputePipeline;
@@ -727,9 +751,43 @@ export class Flock {
       layout: this.predatorPipeline.getBindGroupLayout(0),
       entries: [
         { binding: 0, resource: { buffer: this.params } },
+        { binding: 1, resource: { buffer: birds } }, // its prey, to reach for it (see vs_predator)
         { binding: 2, resource: { buffer: this.look } },
         { binding: 3, resource: { buffer: predators } },
         { binding: 6, resource: { buffer: hawk } },
+        ...trees,
+      ],
+    });
+    const speciesMesh = storage(SPECIES_MESHES.vertices.byteLength);
+    device.queue.writeBuffer(speciesMesh, 0, SPECIES_MESHES.vertices);
+    this.speciesIndices = device.createBuffer({ size: SPECIES_MESHES.indices.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(this.speciesIndices, 0, SPECIES_MESHES.indices);
+    const lodBirds = storage(SPECIES_LODS * count * 4);
+    this.lodDraws = device.createBuffer({
+      size: SPECIES_LODS * INDIRECT_WORDS * 4,
+      usage: GPUBufferUsage.INDIRECT | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    this.buffers.push(speciesMesh, this.speciesIndices, lodBirds, this.lodDraws);
+    this.cullPipeline = pipelines.compute.cull;
+    this.cullGroup = device.createBindGroup({
+      layout: this.cullPipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: this.params } },
+        { binding: 1, resource: { buffer: birds } },
+        { binding: 2, resource: { buffer: this.look } },
+        { binding: 12, resource: { buffer: lodBirds } },
+        { binding: 15, resource: { buffer: this.lodDraws } },
+      ],
+    });
+    this.speciesPipeline = pipelines.render.species;
+    this.speciesGroup = device.createBindGroup({
+      layout: this.speciesPipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: this.params } },
+        { binding: 1, resource: { buffer: birds } },
+        { binding: 2, resource: { buffer: this.look } },
+        { binding: 13, resource: { buffer: lodBirds } },
+        { binding: 14, resource: { buffer: speciesMesh } },
         ...trees,
       ],
     });
@@ -817,6 +875,8 @@ export class Flock {
     if (this.is3d) this.wind = this.windNow(sky.wind, dt);
     this.aired[0] += this.wind[0] * dt;
     this.aired[1] += this.wind[1] * dt;
+    // A real bird's colour from the Colour menu draws the flock as that bird.
+    this.kind = speciesOf(this.settings.birdColour);
     this.writeParams(dt, camera, sky.light);
     this.writeLook(sky, camera);
     if (this.falcon) this.writeFalcon(this.falcon);
@@ -824,6 +884,19 @@ export class Flock {
     const encoder = device.createCommandEncoder();
     if (this.falcon && this.is3d) encoder.clearBuffer(this.stats, PREY_SLOT * 4, 4);
     this.step(encoder);
+    const species = this.kind >= 0 && !warming ? SPECIES_MESHES.kinds[this.kind] : undefined;
+    if (species) {
+      // Each level of detail drawn as one draw, of as many birds as cull sorts to it.
+      species.lods.forEach(({ first, count }, level) => {
+        this.lodData.set([count, 0, first, 0, 0], level * INDIRECT_WORDS);
+      });
+      device.queue.writeBuffer(this.lodDraws, 0, this.lodData);
+      const cull = encoder.beginComputePass();
+      cull.setPipeline(this.cullPipeline);
+      cull.setBindGroup(0, this.cullGroup);
+      cull.dispatchWorkgroups(Math.ceil(this.count / WORKGROUP));
+      cull.end();
+    }
     // Listening: only while someone wants to hear, and a buffer is free to bring it back.
     const readback = this.onHear && dt > 0 ? this.readbacks.pop() : undefined;
     if (readback) {
@@ -885,7 +958,12 @@ export class Flock {
       render.setBindGroup(0, this.skyGroup);
     }
     render.draw(3);
-    if (!warming) {
+    if (species) {
+      render.setPipeline(this.speciesPipeline);
+      render.setBindGroup(0, this.speciesGroup);
+      render.setIndexBuffer(this.speciesIndices, 'uint32');
+      for (let level = 0; level < SPECIES_LODS; level++) render.drawIndexedIndirect(this.lodDraws, level * INDIRECT_WORDS * 4);
+    } else if (!warming) {
       render.setPipeline(this.drawPipeline);
       render.setBindGroup(0, this.drawGroup);
       render.draw(BIRD_VERTICES, this.count);
@@ -1053,7 +1131,9 @@ export class Flock {
       ...y, (performance.now() / 1000) % 1000,
       ...ahead, this.settings.landscape,
       ...this.sea, (this.hideFalcon ? 1 : 0) + (this.paleOverSea ? 2 : 0),
-      this.level, 0, 0, 0,
+      // The real bird drawn, if one is: which (1 for the first), the canvas's
+      // height for its levels of detail, and where its shape begins.
+      this.level, this.kind + 1, this.gpu.canvas.height, this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].base : 0,
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }

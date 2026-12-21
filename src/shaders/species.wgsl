@@ -1,0 +1,707 @@
+// --- The Colour menu's real birds, each drawn in its own shape and plumage:
+// a starling, a rook, a jackdaw, a swift, a house sparrow, a feral pigeon and
+// a herring gull (see species-mesh.ts, and docs/birds.md for the sources).
+// Appended to birds.wgsl.
+//
+// The whole flock is one kind. Each kind is built at three levels of detail;
+// cull sorts the birds into those seen far off, nearer and close by, and
+// leaves out those out of view, and each level is drawn as one indexed,
+// indirect draw of the birds sorted to it. ---
+
+struct SpeciesVertex {
+  pos: vec3f,
+  at: f32, // where on its part: across a wing from its leading edge (0) to its trailing edge (1); along a tail, bill or finger from its root
+  normal: vec3f,
+  part: f32,
+}
+const SP_BODY = 0u;
+const SP_WING = 1u;
+const SP_TAIL = 2u;
+const SP_BILL = 3u;
+const SP_FINGER = 4u;
+const SP_STARLING = 0u;
+const SP_ROOK = 1u;
+const SP_JACKDAW = 2u;
+const SP_SWIFT = 3u;
+const SP_SPARROW = 4u;
+const SP_PIGEON = 5u;
+const SP_GULL = 6u;
+
+@group(0) @binding(12) var<storage, read_write> sorted_out: array<u32>; // cull: the birds of each level, each level `count` long
+@group(0) @binding(13) var<storage, read> drawn: array<u32>; // the same, to draw
+@group(0) @binding(14) var<storage, read> species: array<SpeciesVertex>;
+@group(0) @binding(15) var<storage, read_write> lod_draws: array<atomic<u32>, 15>; // three drawIndexedIndirect argument sets
+
+// A kind's measurements, from the records at the start of its block (see
+// header() in species-mesh.ts), in its scaled units.
+struct Kind {
+  root: f32, // its wings turn about lines this far out either side
+  glide: f32, // how high it holds its wings gliding (radians)
+  beat: f32, // how deep its wing beat is, times the plain bird's
+  half_span: f32,
+  eye: vec3f, // its left eye
+  eye_r: f32,
+  bill_base: f32, // x of the base of its bill, its nape, breast, vent and tail root
+  nape: f32,
+  breast: f32,
+  vent: f32,
+  tail_root: f32,
+  wrist: f32, // y of its wrist
+  near: u32, // its levels of detail: where its nearer and close shapes start
+  close: u32,
+  tail_length: f32,
+  bill_z: f32,
+  bill_length: f32,
+  bill_depth: f32,
+}
+
+fn kind_at(base: u32) -> Kind {
+  let a = species[base];
+  let b = species[base + 1u];
+  let c = species[base + 2u];
+  var k: Kind;
+  k.root = a.pos.x;
+  k.glide = a.pos.y;
+  k.beat = a.pos.z;
+  k.half_span = a.at;
+  k.eye = a.normal;
+  k.eye_r = a.part;
+  k.bill_base = b.pos.x;
+  k.nape = b.pos.y;
+  k.breast = b.pos.z;
+  k.vent = b.at;
+  k.tail_root = b.normal.x;
+  k.wrist = b.normal.y;
+  k.near = base + u32(b.normal.z + 0.5);
+  k.close = base + u32(b.part + 0.5);
+  k.tail_length = c.pos.x;
+  k.bill_z = c.pos.y;
+  k.bill_length = c.pos.z;
+  k.bill_depth = c.at;
+  return k;
+}
+
+// The kind drawn (look.detail.y, 1 for the first of SPECIES, 0 for none) and
+// where its block begins (look.detail.w).
+fn kind_index() -> u32 {
+  return u32(look.detail.y + 0.5) - 1u;
+}
+fn kind_base() -> u32 {
+  return u32(look.detail.w + 0.5);
+}
+
+// A bird's size as drawn: larger caught (Falcon) or leading (Migration).
+fn drawn_size(i: u32, phase: f32) -> f32 {
+  let leader = running() && p.run.x > 1.5 && p.run.x < 2.5 && i == 0u;
+  return p.size * select(select(1.0, 1.4, is_tagged(phase)), LEADER_SIZE, leader);
+}
+
+// Past this many pixels long a bird is drawn finer, and past the next finer still.
+const SP_NEAR_PIXELS = 12.0;
+const SP_CLOSE_PIXELS = 56.0;
+
+// Each bird, into the list of the level of detail it is seen at, unless it is
+// out of view.
+@compute @workgroup_size(64)
+fn cull(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x;
+  if (i >= p.count) {
+    return;
+  }
+  let b = birds[i];
+  let size = drawn_size(i, b.phase);
+  let r = size * 1.6; // round it, wings and all
+  let c = p.view_proj * vec4f(b.pos, 1.0);
+  let m = p.view_proj;
+  let sx = length(vec3f(m[0].x, m[1].x, m[2].x));
+  let sy = length(vec3f(m[0].y, m[1].y, m[2].y));
+  let w = c.w;
+  if (w < -r || abs(c.x) - r * sx > w + r || abs(c.y) - r * sy > w + r) {
+    return;
+  }
+  let pixels = 2.0 * size * sy / max(w, 1e-4) * look.detail.z * 0.5;
+  var lod = 0u;
+  if (pixels > SP_CLOSE_PIXELS || w < r) {
+    lod = 2u;
+  } else if (pixels > SP_NEAR_PIXELS) {
+    lod = 1u;
+  }
+  let slot = atomicAdd(&lod_draws[lod * 5u + 1u], 1u);
+  sorted_out[lod * p.count + slot] = i;
+}
+
+@vertex
+fn vs_species(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -> VOut {
+  let kind = kind_at(kind_base());
+  // Which level of detail this vertex is of, so which list the bird is in.
+  let lod = select(select(0u, 1u, v >= kind.near), 2u, v >= kind.close);
+  let i = drawn[lod * p.count + k];
+  let b = birds[i];
+  let w = wing_beat(b.vel, b.phase, i, p.time, p.extent.z > 0.0);
+  let state = state_of(b.phase);
+  var out = species_vertex(species[v], kind, b.pos, b.vel, w, drawn_size(i, b.phase));
+  out.alarm = select(b.alarm, -1.0, is_tagged(b.phase) || state == WAITING); // as vs
+  if (running() && p.run.x > 1.5 && p.run.x < 2.5 && i == 0u) {
+    out.alarm = -2.0;
+  }
+  return out;
+}
+
+const SP_FOLD = 1.25; // radians its wings swing back, folded for a dive
+
+// A point `m` of a bird of `kind` at `pos` flying along `vel`, its wings at
+// `w` (see wing_beat), `size` long. Its wings beat as the plain bird's do (see
+// bird_vertex), each turning as a whole about its root, its thickness and
+// normals with it (as hawk_vertex); diving, they fold back along its sides
+// and its tail closes.
+fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, w: vec3f, size: f32) -> VOut {
+  let frame = bird_frame(vel);
+  let is3d = p.extent.z > 0.0;
+  let tuck = dive(vel, is3d);
+  let part = u32(m.part + 0.5);
+  let left = select(-1.0, 1.0, m.pos.y >= 0.0);
+  let beats = select(0.0, 1.0, part == SP_WING || part == SP_FINGER);
+  let out_from = abs(m.pos.y) * select(1.0, 1.0 - 0.5 * tuck, part == SP_TAIL);
+  let from_root = max(out_from - kind.root, 0.0) * beats;
+  let out_frac = from_root / max(kind.half_span - kind.root, 1e-4);
+  // Folding: each wing swings back about its shoulder, shortening a little.
+  let swing = SP_FOLD * tuck * smoothstep(0.0, 0.15, out_frac) * beats;
+  let chord = (m.pos.x - kind.breast) * (1.0 - 0.5 * tuck * beats);
+  let span = from_root * (1.0 - 0.2 * tuck);
+  let folded_x = kind.breast + chord * cos(swing) - span * sin(swing);
+  let reach = chord * sin(swing) + span * cos(swing);
+  let outer = 0.75 + 0.45 * smoothstep(0.3, 1.0, out_frac);
+  let flap = min(p.flap * kind.beat * (0.2 + 0.8 * w.x) * outer, 1.5);
+  let angle = mix(mix(kind.glide, 0.15, tuck), flap, w.z * (1.0 - tuck));
+  let turn = angle * smoothstep(0.0, 0.06, out_frac);
+  let c = cos(turn);
+  let s = sin(turn);
+  let sweep = -from_root * 0.1 * w.y * w.z * (1.0 - tuck); // a little forward on the way down
+  let along = min(out_from, kind.root) + reach * c - m.pos.z * s * beats;
+  let height = select(m.pos.z, reach * s + m.pos.z * c, beats > 0.0);
+  let local = vec3f(select(m.pos.x, folded_x + sweep, beats > 0.0), left * along, height);
+  let n_x = m.normal.x * cos(swing) - left * m.normal.y * sin(swing);
+  let n_out = m.normal.x * sin(swing) + left * m.normal.y * cos(swing);
+  var normal = vec3f(n_x, left * (n_out * c - m.normal.z * s), n_out * s + m.normal.z * c);
+  if (beats == 0.0) {
+    normal = m.normal;
+  }
+  var scale = 1.0;
+  if (!is3d) {
+    scale = 1.0 + 0.12 * w.x * w.z; // as bird_vertex
+  }
+  let world = pos + frame * local * size * scale;
+
+  var out: VOut;
+  out.pos = p.view_proj * vec4f(world, 1.0);
+  if (!is3d) {
+    // Seen from below, its underside is nearest. (Every bird in 2D is at
+    // the same depth, so draw order alone would decide.) Birds of prey,
+    // drawn at 0.5, stay in front.
+    out.pos.z = (0.55 + 0.05 * clamp(height * 3.0, -1.0, 1.0)) * out.pos.w;
+  }
+  out.height = out.pos.y / out.pos.w * 0.5 + 0.5;
+  // Its upper side shows its back, its underside its belly (see fs_species).
+  out.shade = smoothstep(-0.35, 0.35, normal.z);
+  out.fog = p.fog * smoothstep(p.fog_start, p.fog_end, distance(world, p.eye));
+  out.alarm = 0.0;
+  out.local = vec4f(m.pos, m.at);
+  out.part = part;
+  if (is3d) {
+    let n = normalize(frame * normal);
+    let to_eye = normalize(p.eye - world);
+    let sun = look.sun.xyz;
+    let strength = look.light.w;
+    out.view = world - p.eye;
+    out.lit = max(dot(n, sun), 0.0) * strength;
+    let behind = max(-dot(to_eye, sun), 0.0);
+    out.through = pow(behind, 4.0) * max(-dot(n, sun), 0.0) * strength * beats;
+  }
+  return out;
+}
+
+// --- Plumage. Each kind's feathers are drawn from where on it a point is
+// (VOut.local), so they stay put as it beats its wings, and fade toward
+// their mean colour where too small to see, rather than shimmer. ---
+
+fn sp_hash(c: vec2f) -> f32 {
+  return fract(sin(dot(c, vec2f(127.1, 311.7))) * 43758.5453);
+}
+
+// Smooth value noise, 0 to 1, varying over about a unit of `p`.
+fn sp_noise(p: vec2f) -> f32 {
+  let i = floor(p);
+  let f = p - i;
+  let u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(sp_hash(i), sp_hash(i + vec2f(1.0, 0.0)), u.x), mix(sp_hash(i + vec2f(0.0, 1.0)), sp_hash(i + vec2f(1.0, 1.0)), u.x), u.y);
+}
+
+// One layer of spots: cells of `cell`, each with a spot set anywhere in it
+// and sized at random up to `radius` (of a cell), `share` of them having one.
+fn sp_spot_layer(g: vec2f, radius: f32, share: f32) -> f32 {
+  let id = floor(g);
+  let f = fract(g) - 0.5;
+  let size = radius * (0.45 + 0.55 * sp_hash(id + 5.1)) * select(0.0, 1.0, sp_hash(id + 9.7) < share);
+  let jitter = (vec2f(sp_hash(id), sp_hash(id + 17.3)) - 0.5) * (1.0 - 2.0 * size);
+  // Each spot a little oval, turned its own way: a feather's pale tip.
+  let turn = sp_hash(id + 3.3) * 6.2832;
+  let d = f - jitter;
+  let r = vec2f(d.x * cos(turn) + d.y * sin(turn), (d.y * cos(turn) - d.x * sin(turn)) * 1.4);
+  return 1.0 - smoothstep(size * 0.65, size, length(r));
+}
+
+// Spots scattered without rows or columns: two layers of cells, one turned
+// and finer, over ground that is itself warped, so no two lie in a line or
+// the same distance apart. 1 in a spot; they fade to their mean as `detail`
+// does. (No derivatives here: these are called where the part varies.)
+fn sp_spots(at: vec2f, cell: vec2f, radius: f32, share: f32, detail: f32) -> f32 {
+  var g = at / cell;
+  g += 0.6 * vec2f(sp_noise(g * 0.37 + 4.1), sp_noise(g * 0.37 + 9.2)) - 0.3;
+  let h = mat2x2f(0.8, 0.6, -0.6, 0.8) * g * 1.37 + 0.5;
+  let spot = max(sp_spot_layer(g, radius, share * 0.75), sp_spot_layer(h, radius * 0.85, share * 0.45));
+  let mean = 3.14159 * radius * radius * 0.5 * share;
+  return mix(mean, spot, detail);
+}
+
+// Where along `t` a row of `n` feathers falls, its rows unevenly spaced and
+// bending as `s` (across them) changes, as feathers overlap and fan: no two
+// rows parallel or the same distance apart. Its whole part is the feather's
+// number, its fraction how far across it.
+fn sp_rows(t: f32, s: f32, n: f32) -> f32 {
+  let u = t * n;
+  // Spacing varying by up to about a half, its rise kept positive.
+  let uneven = 0.3 * sin(u * 1.37 + 2.1) + 0.18 * sin(u * 2.71 + 0.4);
+  // Each row bowed, and swung across the part, by its own amount.
+  let bend = (0.35 + 0.3 * sin(u * 0.83 + 1.3)) * (s - 0.5) * (s - 0.5) + (0.12 * sin(u * 1.9) + 0.45) * (s - 0.5);
+  return u + uneven + bend + 0.05 * (sp_noise(vec2f(u * 1.7, s * 3.0)) - 0.5);
+}
+
+// Rows of feathers along `t` (`n` of them, bending with `s`): 1 at each one's
+// pale edge, about `width` of a feather wide, each its own width; fading to
+// their mean.
+fn sp_edges(t: f32, s: f32, n: f32, width: f32, detail: f32) -> f32 {
+  let r = sp_rows(t, s, n);
+  let own = width * (0.65 + 0.7 * sp_hash(vec2f(floor(r), n)));
+  let f = fract(r);
+  // Worn and overlapped, an edge shows more in places than in others.
+  let worn = 0.45 + 0.55 * smoothstep(0.2, 0.7, sp_noise(vec2f(r * 1.3, s * 5.0)));
+  let edge = smoothstep(1.0 - own - 0.06, 1.0 - own + 0.02, f) * worn;
+  return mix(width * 0.75, edge, detail);
+}
+
+// The thin dark lines between flight feathers, out along a wing (`t`, `n`
+// feathers, bending with `s`): 1 on a line, each line its own strength.
+fn sp_gaps(t: f32, s: f32, n: f32, detail: f32) -> f32 {
+  let r = sp_rows(t, s, n);
+  let f = abs(fract(r) - 0.5) * 2.0;
+  let strength = 0.55 + 0.45 * sp_hash(vec2f(floor(r + 0.5), n + 1.0));
+  return smoothstep(0.8, 0.95, f) * strength * detail;
+}
+
+// Where on a kind's wing: out from its root (0) to its tip (1), and its wrist's.
+struct WingAt {
+  out: f32,
+  wrist: f32,
+  chord: f32, // across it: 0 at its leading edge, 1 at its trailing edge
+  hand: bool, // past the wrist, or a finger
+  // Which way its flight feathers lie: across its arm, out along it, but
+  // fanned out from its wrist across its hand, as primaries are.
+  feather: f32,
+}
+
+fn wing_at(q: vec4f, part: u32, kind: Kind) -> WingAt {
+  var a: WingAt;
+  a.out = clamp((abs(q.y) - kind.root) / max(kind.half_span - kind.root, 1e-4), 0.0, 1.0);
+  a.wrist = clamp((kind.wrist - kind.root) / max(kind.half_span - kind.root, 1e-4), 0.0, 1.0);
+  a.chord = q.w;
+  if (part == SP_FINGER) {
+    a.out = max(a.out, a.wrist + 0.05);
+    a.chord = 0.6;
+  }
+  a.hand = a.out > a.wrist;
+  a.feather = a.out;
+  if (a.hand) {
+    a.feather = a.wrist + (a.out - a.wrist) / (0.3 + 0.7 * clamp(a.chord, 0.0, 1.0));
+  }
+  return a;
+}
+
+// 1 in its eye, which `eye_r` round; 0 elsewhere.
+fn in_eye(q: vec4f, kind: Kind) -> f32 {
+  let d = distance(vec3f(q.x, abs(q.y), q.z), kind.eye) / kind.eye_r;
+  return 1.0 - smoothstep(0.85, 1.0, d);
+}
+// Its pupil, dark in the middle of its eye.
+fn in_pupil(q: vec4f, kind: Kind) -> f32 {
+  let d = distance(vec3f(q.x, abs(q.y), q.z), kind.eye) / kind.eye_r;
+  return 1.0 - smoothstep(0.4, 0.55, d);
+}
+
+// How far along its head, body and tail: 1 on its head, ahead of its nape.
+fn on_head(q: vec4f, kind: Kind) -> f32 {
+  return smoothstep(kind.nape - 0.02, kind.nape + 0.02, q.x);
+}
+
+// A winter starling, as murmurations are: glossy black, sheened purple and
+// green, spotted all over: buff above, larger and white beneath; its wing and
+// tail feathers dark, fringed buff; beneath, its wings grey-brown, their
+// coverts edged pale. Bill dark.
+fn starling_plumage(q: vec4f, part: u32, kind: Kind, detail: f32) -> Plumage {
+  let black = vec3f(0.035, 0.035, 0.04);
+  let buff = vec3f(0.62, 0.5, 0.34);
+  let white = vec3f(0.78, 0.76, 0.72);
+  var above = black;
+  var below = black;
+  let head = on_head(q, kind);
+  if (part == SP_BODY) {
+    // Spots, smaller on its head, thick on its back and belly.
+    let fine = mix(1.0, 0.6, head);
+    let up = sp_spots(q.xy, vec2f(0.045, 0.04) * fine, 0.2, 0.85, detail);
+    let down = sp_spots(q.xy, vec2f(0.05, 0.045) * fine, 0.26, 0.9, detail);
+    above = mix(black, buff, up);
+    below = mix(black, white, down);
+  } else if (part == SP_WING || part == SP_FINGER) {
+    let a = wing_at(q, part, kind);
+    let flight = smoothstep(0.35, 0.5, a.chord) + select(0.0, 1.0, a.hand && a.chord > 0.25);
+    // Above, its coverts spotted buff at their tips; its flight feathers
+    // fringed buff along their edges.
+    // (Its coverts' tips are spots, scattered as its body's are, not rows.)
+    let covert_tips = sp_spots(q.xy, vec2f(0.05, 0.04), 0.22, 0.8, detail) * (1.0 - clamp(flight, 0.0, 1.0));
+    let fringe = sp_edges(a.feather, a.chord, select(9.0, 10.0, a.hand), 0.07, detail) * clamp(flight, 0.0, 1.0);
+    above = mix(black, buff, max(0.75 * covert_tips, 0.45 * fringe) + 0.3 * smoothstep(0.88, 1.0, a.chord) * (0.6 + 0.4 * sp_noise(vec2f(a.out * 31.0, 2.0))));
+    let grey = vec3f(0.24, 0.22, 0.2);
+    below = mix(mix(grey * 0.75, grey, clamp(flight, 0.0, 1.0)), vec3f(0.5, 0.46, 0.4), 0.6 * covert_tips);
+    below = mix(below, below * 0.6, sp_gaps(a.feather, a.chord, 10.0, detail) * clamp(flight, 0.0, 1.0));
+  } else if (part == SP_TAIL) {
+    let edge = sp_edges(abs(q.y) / max(kind.half_span * 0.13 * mix(0.4, 1.0, q.w), 1e-4), q.w, 3.0, 0.08, detail);
+    above = mix(black, buff, max(0.45 * edge, 0.6 * smoothstep(0.9, 1.0, q.w)));
+    below = mix(vec3f(0.12, 0.11, 0.1), white, 0.5 * smoothstep(0.85, 1.0, q.w));
+  } else if (part == SP_BILL) {
+    above = vec3f(0.1, 0.09, 0.08);
+    below = above;
+  }
+  let eye = in_eye(q, kind);
+  above = mix(above, vec3f(0.03, 0.025, 0.02), eye);
+  below = mix(below, vec3f(0.03, 0.025, 0.02), eye);
+  return Plumage(above, below);
+}
+
+// A rook: all glossy black, sheened blue and purple, beneath as well; the
+// bare, whitish-grey skin of its face round the base of its grey bill.
+fn rook_plumage(q: vec4f, part: u32, kind: Kind, detail: f32) -> Plumage {
+  let black = vec3f(0.03, 0.03, 0.04);
+  var above = black;
+  var below = black * 1.1;
+  if (part == SP_WING || part == SP_FINGER) {
+    let a = wing_at(q, part, kind);
+    // The lines between its flight feathers, and between its splayed fingers.
+    let gaps = sp_gaps(a.feather, a.chord, select(10.0, 0.0, part == SP_FINGER), detail) * smoothstep(0.4, 0.6, a.chord);
+    above = mix(black, black * 0.6, gaps);
+    below = mix(vec3f(0.045, 0.045, 0.05), vec3f(0.03, 0.03, 0.035), gaps);
+  } else if (part == SP_BODY) {
+    // Its face: bare from the eye forward round the bill, and down its chin.
+    let face = smoothstep(kind.bill_base - 0.55 * kind.bill_length, kind.bill_base - 0.2 * kind.bill_length, q.x);
+    let skin = vec3f(0.58, 0.57, 0.56);
+    let low = smoothstep(kind.eye.z + kind.eye_r * 0.5, kind.eye.z - kind.eye_r, q.z);
+    above = mix(black, skin, face * low);
+    below = mix(below, skin, face);
+  } else if (part == SP_BILL) {
+    let bill = mix(vec3f(0.42, 0.41, 0.4), vec3f(0.12, 0.12, 0.13), smoothstep(0.3, 1.0, q.w));
+    above = bill;
+    below = bill;
+  }
+  let eye = in_eye(q, kind);
+  above = mix(above, vec3f(0.04, 0.035, 0.03), eye);
+  below = mix(below, vec3f(0.04, 0.035, 0.03), eye);
+  return Plumage(above, below);
+}
+
+// A jackdaw: a black cap and face, its nape and the sides of its neck grey;
+// its back and wings black, sheened a little blue; beneath, dark slate grey,
+// its wings grey-black beneath. A pale, silvery eye; a short black bill.
+fn jackdaw_plumage(q: vec4f, part: u32, kind: Kind, detail: f32) -> Plumage {
+  let black = vec3f(0.035, 0.035, 0.045);
+  let slate = vec3f(0.12, 0.12, 0.14);
+  let grey = vec3f(0.42, 0.42, 0.45);
+  var above = black * 1.3;
+  var below = slate;
+  if (part == SP_BODY) {
+    // Its grey shawl: the nape and neck, behind its black cap and face.
+    let shawl = smoothstep(kind.nape - 0.12, kind.nape - 0.04, q.x) * (1.0 - smoothstep(kind.eye.x - kind.eye_r * 1.5, kind.eye.x - kind.eye_r * 0.4, q.x));
+    let cap = smoothstep(kind.eye.z, kind.eye.z + kind.eye_r * 2.0, q.z) * smoothstep(kind.nape - 0.05, kind.eye.x, q.x);
+    above = mix(slate * 1.1, grey, shawl * (1.0 - cap));
+    below = mix(slate, grey * 0.85, shawl * smoothstep(-0.02, kind.eye.z, q.z));
+    below = mix(below, black, smoothstep(kind.eye.x - 0.02, kind.bill_base, q.x)); // a black chin
+  } else if (part == SP_WING || part == SP_FINGER) {
+    let a = wing_at(q, part, kind);
+    let gaps = sp_gaps(a.feather, a.chord, select(10.0, 0.0, part == SP_FINGER), detail) * smoothstep(0.4, 0.6, a.chord);
+    above = mix(black, black * 0.6, gaps);
+    below = mix(vec3f(0.1, 0.1, 0.115), vec3f(0.06, 0.06, 0.07), smoothstep(0.4, 0.6, a.chord)); // coverts grey, flight feathers darker
+  } else if (part == SP_TAIL) {
+    above = black;
+    below = black * 1.4;
+  } else if (part == SP_BILL) {
+    above = vec3f(0.05, 0.05, 0.055);
+    below = above;
+  }
+  let eye = in_eye(q, kind);
+  let iris = mix(vec3f(0.85, 0.87, 0.9), vec3f(0.03, 0.03, 0.03), in_pupil(q, kind) * 0.7);
+  above = mix(above, iris, eye);
+  below = mix(below, iris, eye);
+  return Plumage(above, below);
+}
+
+// A swift: sooty blackish brown all over, a little paler on its inner wing
+// above, with a whitish throat; its feathers finely fringed paler beneath.
+fn swift_plumage(q: vec4f, part: u32, kind: Kind, detail: f32) -> Plumage {
+  let sooty = vec3f(0.085, 0.072, 0.062);
+  var above = sooty;
+  var below = sooty * 1.15;
+  if (part == SP_BODY) {
+    let throat = smoothstep(kind.breast + 0.02, kind.eye.x - 0.02, q.x) * smoothstep(kind.eye.z, kind.eye.z - kind.eye_r * 2.5, q.z);
+    let scallop = sp_edges(q.x, abs(q.y) * 12.0, 30.0, 0.18, detail) * 0.25;
+    below = mix(mix(below, below * 1.6, scallop), vec3f(0.55, 0.52, 0.48), throat);
+    above = mix(sooty, sooty * 0.8, on_head(q, kind) * 0.3);
+  } else if (part == SP_WING) {
+    let a = wing_at(q, part, kind);
+    // Its secondaries and inner primaries a little paler than its back and
+    // outer hand; beneath, its flight feathers paler than its coverts.
+    let pale = smoothstep(0.45, 0.6, a.chord) * (1.0 - smoothstep(0.35, 0.75, a.out));
+    above = mix(sooty, sooty * 1.55, pale);
+    below = mix(sooty * 0.9, sooty * 1.65, smoothstep(0.4, 0.55, a.chord));
+    let gaps = sp_gaps(a.feather, a.chord, 10.0, detail) * smoothstep(0.45, 0.6, a.chord);
+    above = mix(above, above * 0.65, gaps);
+    below = mix(below, below * 0.7, gaps);
+  }
+  let eye = in_eye(q, kind);
+  above = mix(above, vec3f(0.02, 0.02, 0.02), eye);
+  below = mix(below, vec3f(0.02, 0.02, 0.02), eye);
+  return Plumage(above, below);
+}
+
+// A male house sparrow: a grey crown; a broad chestnut stripe from behind
+// its eye round its nape, a white spot behind its eye; its back warm brown,
+// streaked black; a chestnut shoulder and a white wing bar, its wing feathers
+// dark with rufous and buff edges; its rump greyish. Beneath, a black bib,
+// pale grey cheeks and a grey-white belly; its wings greyish buff beneath.
+// A dark bill.
+fn sparrow_plumage(q: vec4f, part: u32, kind: Kind, detail: f32) -> Plumage {
+  let brown = vec3f(0.4, 0.27, 0.15);
+  let streak = vec3f(0.07, 0.05, 0.04);
+  let chestnut = vec3f(0.45, 0.2, 0.08);
+  let grey = vec3f(0.46, 0.46, 0.46);
+  let belly = vec3f(0.68, 0.67, 0.63);
+  var above = brown;
+  var below = belly;
+  let head = on_head(q, kind);
+  if (part == SP_BODY) {
+    // Its back, streaked black along its length: broken dashes, each side
+    // its own, of no set length or spacing.
+    let along = vec2f(q.x * 13.0, q.y * 55.0 + select(0.0, 7.3, q.y < 0.0));
+    let dashes = max(smoothstep(0.66, 0.76, sp_noise(along)), 0.8 * smoothstep(0.7, 0.8, sp_noise(along * vec2f(1.7, 1.3) + 11.0)));
+    let streaks = mix(0.25, dashes, detail) * (1.0 - smoothstep(kind.vent + 0.05, kind.vent - 0.05, q.x)) * smoothstep(0.004, 0.012, abs(q.y));
+    let back = mix(brown, streak, 0.8 * streaks);
+    let rump = mix(back, vec3f(0.42, 0.38, 0.32), smoothstep(kind.vent + 0.04, kind.vent - 0.04, q.x));
+    // Its head: grey crown, chestnut down its sides behind its eye.
+    let side = smoothstep(kind.eye.z + kind.eye_r * 2.5, kind.eye.z, q.z + 0.4 * abs(q.y) - 0.4 * kind.eye.y);
+    let behind_eye = 1.0 - smoothstep(kind.eye.x - 0.01, kind.eye.x + 0.01, q.x);
+    let crown = mix(grey, chestnut, max(side * behind_eye, smoothstep(kind.nape + 0.03, kind.nape - 0.01, q.x) * head));
+    let spot = 1.0 - smoothstep(kind.eye_r * 0.5, kind.eye_r * 0.8, distance(vec2f(q.x, q.z), vec2f(kind.eye.x - kind.eye_r * 2.0, kind.eye.z + kind.eye_r * 0.4)));
+    var face = mix(crown, vec3f(0.85, 0.84, 0.8), spot * detail);
+    face = mix(face, streak, smoothstep(kind.eye.x - 0.005, kind.bill_base, q.x) * smoothstep(kind.eye.z + kind.eye_r, kind.eye.z - kind.eye_r * 0.5, q.z)); // the black lores
+    above = mix(rump, face, head);
+    // Beneath: a black bib from chin to breast, pale grey cheeks, a pale belly.
+    let bib = smoothstep(kind.breast - 0.04, kind.breast + 0.02, q.x) * (1.0 - smoothstep(0.03, 0.06, abs(q.y)) * head);
+    let cheeks = vec3f(0.66, 0.66, 0.64);
+    below = mix(mix(belly, grey * 1.2, smoothstep(0.03, 0.08, abs(q.y)) * 0.6), cheeks, head);
+    below = mix(below, vec3f(0.04, 0.04, 0.045), bib);
+  } else if (part == SP_WING) {
+    let a = wing_at(q, part, kind);
+    let dark = vec3f(0.17, 0.11, 0.07);
+    // From its leading edge: chestnut lesser coverts, the black median
+    // coverts tipped white, a bar; greater coverts dark, edged rufous; its
+    // flight feathers dark, edged buff.
+    // (The bands' borders waver, as rows of overlapping feathers end.)
+    let c = a.chord + 0.025 * sin(a.out * 8.3 + 0.4) + 0.05 * (sp_noise(vec2f(a.out * 17.0, 2.0)) - 0.5);
+    let lesser = 1.0 - smoothstep(0.18, 0.24, c);
+    // The bar is the white tips of its median coverts: broken into its
+    // feathers' tips, broader and narrower, fading out toward the wrist.
+    let tips_c = c - 0.03 * sp_noise(vec2f(a.out * 41.0, 5.0));
+    let bar = smoothstep(0.24, 0.27, tips_c) * (1.0 - smoothstep(0.3 + 0.03 * sp_noise(vec2f(a.out * 29.0, 8.0)), 0.34, tips_c)) * (1.0 - smoothstep(a.wrist - 0.25, a.wrist - 0.02, a.out + 0.08 * sp_noise(vec2f(a.chord * 9.0, 4.0))));
+    let greater = smoothstep(0.33, 0.36, c) * (1.0 - smoothstep(0.5, 0.53, c));
+    let edged = sp_edges(a.feather, a.chord, select(8.0, 9.0, a.hand), 0.16, detail);
+    var wing = mix(dark, mix(dark, vec3f(0.55, 0.33, 0.16), 0.7 * edged), greater + smoothstep(0.5, 0.53, c));
+    wing = mix(wing, chestnut, lesser * (1.0 - select(0.0, 0.7, a.hand)));
+    above = mix(wing, vec3f(0.88, 0.86, 0.8), bar);
+    below = mix(vec3f(0.58, 0.53, 0.45), vec3f(0.42, 0.39, 0.35), smoothstep(0.4, 0.55, a.chord));
+    below = mix(below, below * 0.75, sp_gaps(a.feather, a.chord, 9.0, detail) * smoothstep(0.45, 0.6, a.chord));
+  } else if (part == SP_TAIL) {
+    // Its feathers fanned from the root: edges spread as the tail does.
+    let edge = sp_edges(abs(q.y) / (0.03 * mix(0.4, 1.0, q.w)), q.w, 1.0, 0.12, detail);
+    above = mix(vec3f(0.22, 0.15, 0.1), vec3f(0.45, 0.33, 0.21), 0.6 * edge);
+    below = vec3f(0.36, 0.32, 0.28);
+  } else if (part == SP_BILL) {
+    above = vec3f(0.08, 0.075, 0.07);
+    below = above;
+  }
+  let eye = in_eye(q, kind);
+  above = mix(above, vec3f(0.04, 0.03, 0.02), eye);
+  below = mix(below, vec3f(0.04, 0.03, 0.02), eye);
+  return Plumage(above, below);
+}
+
+// A blue-barred feral pigeon, the rock dove's pattern: a blue-grey head; its
+// neck glossed green and purple; its back and wings pale grey, two black bars
+// across its inner wing; its primaries darker, tipped blackish, a dark edge
+// along the back of its wing; a white rump; its tail grey with a broad black
+// band at its end, the outer feathers edged white. Beneath, its breast glossed
+// and its belly blue-grey; its wings white beneath, their flight feathers grey
+// with dark tips. A dark bill with a white cere; an orange eye.
+fn pigeon_plumage(q: vec4f, part: u32, kind: Kind, detail: f32, sheen: f32) -> Plumage {
+  let blue = vec3f(0.3, 0.33, 0.4);
+  let pale = vec3f(0.56, 0.59, 0.64);
+  let dark = vec3f(0.07, 0.07, 0.08);
+  var above = pale;
+  var below = blue;
+  if (part == SP_BODY) {
+    let neck = smoothstep(kind.nape + 0.02, kind.nape - 0.03, q.x) * smoothstep(kind.breast - 0.1, kind.breast + 0.01, q.x);
+    let gloss = mix(vec3f(0.18, 0.38, 0.26), vec3f(0.38, 0.22, 0.4), sheen);
+    let rump = smoothstep(kind.vent + 0.08, kind.vent + 0.02, q.x);
+    above = mix(mix(pale * 0.97, blue, on_head(q, kind)), gloss, neck);
+    above = mix(above, vec3f(0.86, 0.87, 0.88), rump);
+    below = mix(blue * 1.2, gloss, neck);
+    below = mix(below, blue * 1.25, on_head(q, kind));
+  } else if (part == SP_WING) {
+    let a = wing_at(q, part, kind);
+    // Two black bars across its inner wing: its greater coverts and its
+    // tertials and inner secondaries.
+    let arm = 1.0 - smoothstep(a.wrist - 0.2, a.wrist - 0.05, a.out);
+    // They are not parallel: each bows and wavers along the wing, the rear one
+    // the broader, its feathers ending unevenly.
+    let c1 = a.chord - 0.04 * sin(a.out * 5.3 + 0.7) - 0.03 * (sp_noise(vec2f(a.out * 23.0, 1.0)) - 0.5);
+    let c2 = a.chord + 0.05 * a.out - 0.035 * sin(a.out * 4.1 + 2.3) - 0.05 * (sp_noise(vec2f(a.out * 19.0, 7.0)) - 0.5);
+    let bar = (smoothstep(0.42, 0.45, c1) * (1.0 - smoothstep(0.5, 0.53, c1)) + smoothstep(0.69, 0.72, c2) * (1.0 - smoothstep(0.8, 0.83, c2))) * arm;
+    let primaries = smoothstep(a.wrist - 0.02, a.wrist + 0.1, a.out) * smoothstep(0.2, 0.35, a.chord);
+    let tips = smoothstep(0.82, 0.92, a.out);
+    let trailing = smoothstep(0.9, 0.96, a.chord) * (1.0 - arm * 0.5);
+    above = mix(pale, vec3f(0.36, 0.38, 0.42), primaries);
+    above = mix(above, dark, max(max(bar, tips * 0.85), trailing * 0.7));
+    above = mix(above, above * 0.7, sp_gaps(a.feather, a.chord, 10.0, detail) * primaries);
+    // Beneath: white linings, grey flight feathers, dark at the tips.
+    // Its pale linings fade out unevenly, into the hand and back to its
+    // grey flight feathers, rather than ending at straight edges.
+    let lining_edge = 0.42 + 0.06 * sin(a.out * 6.1 + 0.5) + 0.08 * (sp_noise(vec2f(a.out * 9.0, 3.0)) - 0.5);
+    let into_hand = smoothstep(a.wrist - 0.12, a.wrist + 0.12, a.out + 0.05 * sin(a.chord * 4.7));
+    below = mix(vec3f(0.9, 0.9, 0.9), vec3f(0.56, 0.58, 0.62), clamp(smoothstep(lining_edge - 0.12, lining_edge + 0.1, a.chord) + 0.6 * into_hand, 0.0, 1.0));
+    below = mix(below, vec3f(0.24, 0.24, 0.26), max(tips * 0.8, trailing * 0.6));
+  } else if (part == SP_TAIL) {
+    let band = smoothstep(0.72, 0.78, q.w);
+    let outer = smoothstep(0.85, 0.95, abs(q.y) / max(0.001, kind.half_span * 0.11 + 0.2 * q.w * kind.half_span * 0.1)) * (1.0 - band);
+    above = mix(mix(vec3f(0.46, 0.49, 0.55), dark, band), vec3f(0.9, 0.9, 0.9), outer * 0.8);
+    below = mix(mix(vec3f(0.4, 0.42, 0.47), dark, band), vec3f(0.92, 0.92, 0.92), outer);
+  } else if (part == SP_BILL) {
+    let cere = (1.0 - smoothstep(0.25, 0.35, q.w)) * smoothstep(kind.bill_z - 0.01, kind.bill_z + kind.bill_depth * 0.2, q.z);
+    above = mix(vec3f(0.16, 0.15, 0.15), vec3f(0.88, 0.87, 0.84), cere);
+    below = vec3f(0.16, 0.15, 0.15);
+  }
+  let eye = in_eye(q, kind);
+  let iris = mix(vec3f(0.85, 0.36, 0.1), vec3f(0.02, 0.02, 0.02), in_pupil(q, kind));
+  above = mix(above, iris, eye);
+  below = mix(below, iris, eye);
+  return Plumage(above, below);
+}
+
+// An adult herring gull: white, its back and wings pale silver grey, the
+// back of its wing edged white; the tips of its primaries black, with white
+// mirrors and white tips. Beneath, white, its flight feathers greyer, the
+// black of its wingtip showing through. A yellow bill, a red spot near the
+// tip of its lower half; a pale eye, ringed orange.
+fn gull_plumage(q: vec4f, part: u32, kind: Kind, detail: f32) -> Plumage {
+  let white = vec3f(0.92, 0.92, 0.9);
+  let silver = vec3f(0.58, 0.62, 0.67);
+  let black = vec3f(0.04, 0.04, 0.045);
+  var above = white;
+  var below = white;
+  if (part == SP_BODY) {
+    // Its mantle, between its wings.
+    let mantle = smoothstep(kind.breast + 0.03, kind.breast - 0.04, q.x) * smoothstep(kind.vent - 0.04, kind.vent + 0.04, q.x);
+    above = mix(white, silver, mantle * smoothstep(0.0, kind.root * 0.6, kind.root - abs(q.y) * 0.3));
+  } else if (part == SP_WING) {
+    let a = wing_at(q, part, kind);
+    // The black tip, reaching further in along its leading edge; white
+    // mirrors in its outer two primaries; white tips, the string of pearls.
+    let tip = smoothstep(0.79 - 0.08 * (1.0 - a.chord), 0.83 - 0.08 * (1.0 - a.chord), a.out);
+    let mirror = 1.0 - smoothstep(0.08, 0.12, distance(vec2f(a.out * 3.0, a.chord), vec2f(0.955 * 3.0, 0.45)));
+    let pearls = smoothstep(0.985, 1.0, a.out) + smoothstep(0.93, 0.97, a.chord) * tip;
+    let trailing = smoothstep(0.86, 0.93, a.chord) * (1.0 - tip);
+    above = mix(silver, white, trailing);
+    var wingtip = mix(black, white, max(mirror * detail, pearls));
+    wingtip = mix(wingtip, black * 2.0, sp_gaps(a.feather, a.chord, 10.0, detail) * (1.0 - mirror));
+    above = mix(above, wingtip, tip);
+    above = mix(above, above * 0.9, sp_gaps(a.feather, a.chord, 10.0, detail) * smoothstep(0.4, 0.6, a.chord) * (1.0 - tip));
+    below = mix(white, vec3f(0.74, 0.76, 0.78), smoothstep(0.4, 0.55, a.chord) * (1.0 - trailing));
+    below = mix(below, mix(vec3f(0.12, 0.12, 0.13), white, max(mirror * detail, pearls)), tip);
+  } else if (part == SP_BILL) {
+    // Its red spot, on the angle under its lower half.
+    let spot = (1.0 - smoothstep(0.08, 0.14, abs(q.w - 0.7))) * smoothstep(kind.bill_z, kind.bill_z - kind.bill_depth * 0.2, q.z);
+    let bill = mix(vec3f(0.92, 0.75, 0.18), vec3f(0.85, 0.15, 0.06), spot);
+    above = bill;
+    below = bill;
+  }
+  let eye = in_eye(q, kind);
+  let iris = mix(vec3f(0.95, 0.88, 0.55), vec3f(0.02, 0.02, 0.02), in_pupil(q, kind));
+  let ring = smoothstep(0.65, 0.8, distance(vec3f(q.x, abs(q.y), q.z), kind.eye) / kind.eye_r);
+  let eye_colour = mix(iris, vec3f(0.95, 0.6, 0.15), ring);
+  above = mix(above, eye_colour, eye);
+  below = mix(below, eye_colour, eye);
+  return Plumage(above, below);
+}
+
+@fragment
+fn fs_species(in: VOut) -> @location(0) vec4f {
+  let q = in.local;
+  let kind = kind_at(kind_base());
+  let which = kind_index();
+  // How much of a feather a pixel covers: past a few, its pattern fades.
+  let detail = 1.0 - smoothstep(0.004, 0.018, length(fwidth(q.xyz)));
+  // An iridescent sheen, its hue turning with the light on it.
+  // (Noise, not a wave, so it lies in patches rather than stripes.)
+  let sheen = smoothstep(0.25, 0.75, 0.6 * sp_noise(q.xy * 55.0 + vec2f(in.lit * 4.0, in.lit * 2.0)) + 0.4 * sp_noise(q.yx * 140.0));
+  var look_of: Plumage;
+  switch (which) {
+    case SP_STARLING: { look_of = starling_plumage(q, in.part, kind, detail); }
+    case SP_ROOK: { look_of = rook_plumage(q, in.part, kind, detail); }
+    case SP_JACKDAW: { look_of = jackdaw_plumage(q, in.part, kind, detail); }
+    case SP_SWIFT: { look_of = swift_plumage(q, in.part, kind, detail); }
+    case SP_SPARROW: { look_of = sparrow_plumage(q, in.part, kind, detail); }
+    case SP_PIGEON: { look_of = pigeon_plumage(q, in.part, kind, detail, sheen); }
+    default: { look_of = gull_plumage(q, in.part, kind, detail); }
+  }
+  var base = mix(look_of.below, look_of.above, in.shade);
+  // Lit by the sun, as the generic bird is, but the paler its feathers the
+  // less they gain, or a silver grey gull or a blue-grey pigeon would burn
+  // out to the white of its head.
+  var colour = sunlit(base, base * 2.2 / (1.0 + 1.4 * base) + 0.02, in);
+  // Glossy feathers (starling, rook, jackdaw) catch the light purple and
+  // green, or blue and purple.
+  let glossy = in.part != SP_BILL && (which == SP_STARLING || which == SP_ROOK || which == SP_JACKDAW);
+  if (glossy && look.sun.w > 0.5) {
+    let tint = select(mix(vec3f(0.25, 0.1, 0.4), vec3f(0.1, 0.4, 0.2), sheen), mix(vec3f(0.12, 0.15, 0.45), vec3f(0.3, 0.12, 0.4), sheen), which != SP_STARLING);
+    // Its flight feathers glossed less than its body.
+    let strength = select(0.25, 0.4, which == SP_STARLING) * select(1.0, 0.4, which == SP_JACKDAW) * select(1.0, 0.5, in.part != SP_BODY);
+    colour += tint * look.light.rgb * pow(in.lit, 2.0) * strength * select(1.0, 0.3, look.ray_x.w > 0.5);
+  }
+  if ((u32(look.eye_sea.w) & 2u) != 0u) {
+    // As fs: seen against the sea from above, its back catches the sky's light.
+    let below = smoothstep(0.0, -0.06, normalize(in.view).y);
+    let pale = max(look.sky_horizon.rgb * 1.15, vec3f(0.62, 0.58, 0.55));
+    colour = mix(colour, pale * mix(0.6, 1.0, in.shade), 0.5 * below);
+  }
+  colour *= 1.0 - 0.45 * smoothstep(0.0, 0.6, in.alarm);
+  if (in.alarm < -1.5) {
+    colour = LEADER_COLOUR * mix(0.75, 1.0, in.shade);
+  } else if (in.alarm < -0.5) {
+    colour = TAG_GOLD * mix(0.8, 1.0, in.shade);
+  }
+  return vec4f(fogged(colour, in), 1.0);
+}
