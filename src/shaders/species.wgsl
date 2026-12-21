@@ -96,9 +96,11 @@ fn drawn_size(i: u32, phase: f32) -> f32 {
   return p.size * select(select(1.0, 1.4, is_tagged(phase)), LEADER_SIZE, leader);
 }
 
-// Past this many pixels long a bird is drawn finer, and past the next finer still.
-const SP_NEAR_PIXELS = 12.0;
-const SP_CLOSE_PIXELS = 56.0;
+// Past this many pixels long a bird is drawn finer, and past the next finer
+// still: no sooner than its triangles would shrink to a pixel or two, which
+// costs much and shows nothing, the more so with a flock of big birds.
+const SP_NEAR_PIXELS = 16.0;
+const SP_CLOSE_PIXELS = 90.0;
 
 // Each bird, into the list of the level of detail it is seen at, unless it is
 // out of view.
@@ -666,7 +668,12 @@ fn fs_species(in: VOut) -> @location(0) vec4f {
   let detail = 1.0 - smoothstep(0.004, 0.018, length(fwidth(q.xyz)));
   // An iridescent sheen, its hue turning with the light on it.
   // (Noise, not a wave, so it lies in patches rather than stripes.)
-  let sheen = smoothstep(0.25, 0.75, 0.6 * sp_noise(q.xy * 55.0 + vec2f(in.lit * 4.0, in.lit * 2.0)) + 0.4 * sp_noise(q.yx * 140.0));
+  // Only the pigeon and the glossy black birds have one.
+  let glossy = in.part != SP_BILL && (which == SP_STARLING || which == SP_ROOK || which == SP_JACKDAW);
+  var sheen = 0.0;
+  if (which == SP_PIGEON || (glossy && look.sun.w > 0.5)) {
+    sheen = smoothstep(0.25, 0.75, 0.6 * sp_noise(q.xy * 55.0 + vec2f(in.lit * 4.0, in.lit * 2.0)) + 0.4 * sp_noise(q.yx * 140.0));
+  }
   var look_of: Plumage;
   switch (which) {
     case SP_STARLING: { look_of = starling_plumage(q, in.part, kind, detail); }
@@ -677,20 +684,32 @@ fn fs_species(in: VOut) -> @location(0) vec4f {
     case SP_PIGEON: { look_of = pigeon_plumage(q, in.part, kind, detail, sheen); }
     default: { look_of = gull_plumage(q, in.part, kind, detail); }
   }
-  var base = mix(look_of.below, look_of.above, in.shade);
+  let feathers = mix(look_of.below, look_of.above, in.shade);
+  // Its feathers in the shade take what light the sky gives: full under a
+  // bright sky, less in the dusk, and under heavy cloud less again, down to
+  // under half under a storm's dark deck, where even a gull is grey.
+  let sky_light = dot(look.sky_horizon.rgb, vec3f(0.3, 0.59, 0.11));
+  let overcast = clamp(look.sky_top.w - 0.6, 0.0, 1.4) / 1.4;
+  let base = feathers * mix(0.35, 1.0, smoothstep(0.1, 0.6, sky_light)) * (1.0 - 0.55 * overcast);
   // Lit by the sun, as the generic bird is, but the paler its feathers the
   // less they gain, or a silver grey gull or a blue-grey pigeon would burn
   // out to the white of its head.
-  var colour = sunlit(base, base * 2.2 / (1.0 + 1.4 * base) + 0.02, in);
+  var colour = sunlit(base, feathers * 2.2 / (1.0 + 1.4 * feathers) + 0.02, in);
   // Glossy feathers (starling, rook, jackdaw) catch the light purple and
   // green, or blue and purple.
-  let glossy = in.part != SP_BILL && (which == SP_STARLING || which == SP_ROOK || which == SP_JACKDAW);
   if (glossy && look.sun.w > 0.5) {
     let tint = select(mix(vec3f(0.25, 0.1, 0.4), vec3f(0.1, 0.4, 0.2), sheen), mix(vec3f(0.12, 0.15, 0.45), vec3f(0.3, 0.12, 0.4), sheen), which != SP_STARLING);
     // Its flight feathers glossed less than its body.
     let strength = select(0.25, 0.4, which == SP_STARLING) * select(1.0, 0.4, which == SP_JACKDAW) * select(1.0, 0.5, in.part != SP_BODY);
     colour += tint * look.light.rgb * pow(in.lit, 2.0) * strength * select(1.0, 0.3, look.ray_x.w > 0.5);
   }
+  // In the dark, real colours would be lost against the night sky, so as
+  // the sky's own bird colour turns pale (look.bird: dark by day, pale at
+  // night, as the plain bird is drawn), its plumage gives way to it, keeping
+  // only its pattern in lighter and darker: a gull still paler than a rook.
+  let night = smoothstep(0.25, 0.5, dot(look.bird.rgb, vec3f(0.3, 0.59, 0.11)));
+  let tone = clamp(0.8 + 0.9 * (dot(feathers, vec3f(0.3, 0.59, 0.11)) - 0.3), 0.6, 1.2);
+  colour = mix(colour, look.bird.rgb * tone * mix(0.8, 1.0, in.shade), 0.85 * night);
   if ((u32(look.eye_sea.w) & 2u) != 0u) {
     // As fs: seen against the sea from above, its back catches the sky's light.
     let below = smoothstep(0.0, -0.06, normalize(in.view).y);

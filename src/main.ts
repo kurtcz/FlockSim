@@ -4,6 +4,7 @@ import { DETAILS, Flock, LANDSCAPES, MODE_2D, OFFERED_LANDSCAPES, offeredLandsca
 import { OrbitCamera } from './camera';
 import { RaptorCameras } from './raptor-camera';
 import { BIRD_COLOURS, createPanel, loadSettings, saveSettings } from './panel';
+import { speciesOf } from './species-mesh';
 import { CLOUDS, PRESETS, clockHour, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
 import { createAbout } from './about';
 import { FlockSound } from './sound';
@@ -30,6 +31,9 @@ async function start(): Promise<void> {
   const settings = loadSettings(defaultsFor(saved.mode), STORAGE_KEY);
   settings.landscape = offeredLandscape(settings.landscape);
   let flock = new Flock(gpu, settings);
+  // Personal space is as set at the mode's default bird size, and grows and
+  // shrinks with the Bird size slider.
+  flock.sizeReference = defaultsFor(settings.mode).birdSize;
   flock.warmUp(WARM_UP);
   let paused = false;
   let toastTimer = 0;
@@ -94,6 +98,7 @@ async function start(): Promise<void> {
   const restart = (warm = true) => {
     flock.destroy();
     flock = new Flock(gpu, settings);
+    flock.sizeReference = defaultsFor(settings.mode).birdSize;
     if (warm) flock.warmUp(WARM_UP);
     listen();
     if (!flock.is3d) cameras.reset();
@@ -227,6 +232,17 @@ async function start(): Promise<void> {
       panel.refresh();
       saveSettings(settings, STORAGE_KEY);
       showToast(`Clouds: ${CLOUDS[settings.clouds]}`);
+    } else if (e.key === 'b' || e.key === 'B') {
+      // The plain bird in the sky's colour, then each real bird in the
+      // menu's order, then the plain bird again; a colour of the user's own
+      // steps on to the first real bird.
+      const at = BIRD_COLOURS.findIndex(({ colour }) => colour === settings.birdColour);
+      const next = settings.birdColour < 0 ? 0 : at < 0 ? 0 : at + 1;
+      settings.birdColour = next < BIRD_COLOURS.length ? BIRD_COLOURS[next].colour : -1;
+      panel.refresh();
+      soundBird();
+      saveSettings(settings, STORAGE_KEY);
+      showToast(`Bird: ${next < BIRD_COLOURS.length ? BIRD_COLOURS[next].name : 'Plain, sky colour'}`);
     } else if (e.key === 't' || e.key === 'T') {
       // Clock, then each named sky in the menu's order, then Clock again; a
       // custom time steps on to the first named sky after it.
@@ -257,7 +273,8 @@ async function start(): Promise<void> {
     const view = flock.is3d ? cameras.view(paused ? 0 : dt, flock) : camera;
     // Clouds are drawn in 3D only; in 2D the sky stays clear.
     const sky = underClouds(skyAt(hour), flock.is3d ? settings.clouds : 0);
-    if (settings.birdColour >= 0) sky.bird = rgbFromNumber(settings.birdColour);
+    // A real bird of the Bird menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
+    if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
     sound.setWeather(sky.wind);
     flock.frame(paused ? 0 : dt, sky, view);
 

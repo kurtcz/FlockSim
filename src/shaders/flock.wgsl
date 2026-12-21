@@ -18,7 +18,15 @@
 @group(0) @binding(6) var<storage, read_write> predators: array<Predator, MAX_PREDATORS>;
 
 // Caps the work per bird inside a dense clump; separation keeps that rare.
+// However close Personal space lets them, no bird comes within its wingspan
+// of another (times its length: the widest of the real birds, a swift's or a
+// gull's, is about 2.7), lest their wings strike: inside it, a hard push
+// apart, whatever Separation is set to.
+const WING_CLEAR = 3.0;
+const WING_PUSH = 200.0; // times the top speed, per second
+
 const MAX_NEIGHBOURS: u32 = 64u;
+const MAX_SCANNED: u32 = 256u;
 const SCAN_THREADS: u32 = 256u;
 
 // Falcon 3D's aim (see fly): how far and how wide of its heading it looks for a bird.
@@ -460,11 +468,14 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   let home = cell_of(b.pos);
   let view2 = p.view_radius * p.view_radius;
   let sep2 = p.separation_radius * p.separation_radius;
+  let clear = WING_CLEAR * p.size;
 
   var n = 0u;
+  var scanned = 0u;
   var sum_vel = vec3f(0.0);
   var sum_pos = vec3f(0.0);
   var away = vec3f(0.0);
+  var bump = vec3f(0.0); // away from any whose wings its own would touch
   var heard = 0.0; // the most alarmed neighbour
   let grid = vec3i(p.grid);
 
@@ -478,12 +489,23 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
         let ci = cell_index(c);
         let start = cell_start[ci];
         let end = start + atomicLoad(&cell_count[ci]);
-        for (var j = start; j < end && n < MAX_NEIGHBOURS; j++) {
+        // Past MAX_NEIGHBOURS it heeds only those near enough to touch
+        // wings, looking at no more than MAX_SCANNED in all.
+        for (var j = start; j < end && scanned < MAX_SCANNED; j++) {
+          scanned++;
           let o = sorted[j];
           let d = o.pos - b.pos;
           let d2 = dot(d, d);
           // d2 == 0 is the bird itself (its own copy in `sorted`).
           if (d2 >= view2 || d2 == 0.0) {
+            continue;
+          }
+          if (d2 < clear * clear) {
+            // The nearer, the harder, without end.
+            let dist = sqrt(d2);
+            bump -= d / dist * min(clear / dist - 1.0, 8.0);
+          }
+          if (n >= MAX_NEIGHBOURS) {
             continue;
           }
           n++;
@@ -541,7 +563,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   }
   if (n > 0u) {
     let inv = 1.0 / f32(n);
-    accel += p.separation * away;
+    accel += p.separation * away + WING_PUSH * p.max_speed * bump;
     accel += p.alignment * (1.0 + 2.0 * alarm) * (sum_vel * inv - b.vel);
     accel += p.cohesion * (1.0 - 0.7 * alarm) * (1.0 + WIND_HUDDLE * windy) * (sum_pos * inv - b.pos);
   }

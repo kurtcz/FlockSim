@@ -140,6 +140,7 @@ const HTML = `
     <dt><kbd>L</kbd></dt><dd>Change the landscape round the horizon (3D)</dd>
     <dt><kbd>D</kbd></dt><dd>Change the detail of the ground close by (3D, following a bird of prey over hills or mountains): auto, low, medium or high</dd>
     <dt><kbd>W</kbd></dt><dd>Change the weather: a few clouds, many, overcast, a windy storm, or clear (3D). The cloudier, the windier</dd>
+    <dt><kbd>B</kbd></dt><dd>Change the bird: the plain one in the sky's colour, or a starling, rook, jackdaw, swift, sparrow, pigeon or gull, each in its own shape, plumage and size</dd>
     <dt><kbd>T</kbd></dt><dd>Change the time of day: your clock, dawn, day, sunset, dusk or night</dd>
     <dt><kbd>G</kbd></dt><dd>Play Falcon 3D</dd>
     <dt><kbd>I</kbd></dt><dd>This page</dd>

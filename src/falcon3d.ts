@@ -5,6 +5,7 @@ import { prepareGpu, whenDrawn } from './loader';
 import { Flock, LANDSCAPES, MODE_3D, defaultsFor, type Falcon, type FlockSettings } from './flock';
 import { OrbitCamera, Rig, type Vec3 } from './camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
+import { speciesOf } from './species-mesh';
 import { CLOUDS, PRESETS, clockHour, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
 import { FlockSound } from './sound';
 
@@ -720,7 +721,8 @@ async function start(): Promise<void> {
     moveCamera(dt);
     if (flock) {
       const sky = underClouds(skyAt(skyNow()), settings.clouds);
-      if (settings.birdColour >= 0) sky.bird = rgbFromNumber(settings.birdColour);
+    // A real bird of the Bird menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
+    if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
       sound.setWeather(sky.wind);
       flock.frame(dt, sky, rig);
     }

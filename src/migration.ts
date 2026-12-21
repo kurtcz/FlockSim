@@ -8,6 +8,7 @@ import {
 } from './flock';
 import { OrbitCamera } from './camera';
 import { BIRD_COLOURS, loadSettings } from './panel';
+import { speciesOf } from './species-mesh';
 import { clockHour, rgbFromNumber, skyAt } from './sky';
 import { FlockSound } from './sound';
 import { paintScenery, type Scene } from './scenery';
@@ -602,7 +603,8 @@ export async function startMigration(control: Control): Promise<void> {
     place();
     if (flock) {
       const sky = skyAt(settings.followClock ? clockHour() : settings.hour);
-      if (settings.birdColour >= 0) sky.bird = rgbFromNumber(settings.birdColour);
+    // A real bird of the Bird menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
+    if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
       flock.frame(playing ? dt : 0, sky, camera);
     }
   };

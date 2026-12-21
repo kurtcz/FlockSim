@@ -68,6 +68,9 @@ const BIRD_VERTICES = 150 + 51; // as in birds.wgsl
 // The birds of prey as solids, as HawkVertex in birds.wgsl: the hawks, and
 // after them the player's falcon (Falcon, Falcon 3D).
 const HAWK_MESH = hawkMesh();
+// No bird comes closer than this many of its lengths to another (as in flock.wgsl).
+const WING_CLEAR = 3.0;
+
 // The Bird menu's real birds, each in its own shape (species-mesh.ts).
 const SPECIES_MESHES = speciesMeshes();
 const INDIRECT_WORDS = 5; // a drawIndexedIndirect's arguments
@@ -598,6 +601,12 @@ export class Flock {
   }
   // Falcon 3D: birds seen against the sea are drawn pale, to stand out from it.
   paleOverSea = false;
+  // The bird size at which personal space is as set: a bird twice as big
+  // keeps twice as far from the next. Each game sets its own sizes and
+  // spacing, so by default it is the size the flock begins with; the landing
+  // page sets it to its mode's default, so the Bird size slider carries
+  // personal space with it.
+  sizeReference: number;
   // In 3D, where the eye is over the sea: x and z, and its height over the
   // water, all in heights of the eye as the landing page first looks (see
   // sea in birds.wgsl). The landing page keeps it still; Falcon 3D flies over it.
@@ -654,6 +663,7 @@ export class Flock {
     const requested = Math.round(settings.count);
     const count = (this.count = Number.isFinite(requested) && requested >= 1 ? requested : defaultSettings.count);
     this.is3d = settings.mode === MODE_3D;
+    this.sizeReference = settings.birdSize;
 
     const storage = (size: number) =>
       device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -962,7 +972,8 @@ export class Flock {
       render.setPipeline(this.speciesPipeline);
       render.setBindGroup(0, this.speciesGroup);
       render.setIndexBuffer(this.speciesIndices, 'uint32');
-      for (let level = 0; level < SPECIES_LODS; level++) render.drawIndexedIndirect(this.lodDraws, level * INDIRECT_WORDS * 4);
+      // The nearest first, so the depth test spares the plumage of what they hide.
+      for (let level = SPECIES_LODS - 1; level >= 0; level--) render.drawIndexedIndirect(this.lodDraws, level * INDIRECT_WORDS * 4);
     } else if (!warming) {
       render.setPipeline(this.drawPipeline);
       render.setBindGroup(0, this.drawGroup);
@@ -1245,11 +1256,13 @@ export class Flock {
     const s = this.settings;
     const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
     const extent = this.extent();
-    // A real bird from the Bird menu is its own size beside a starling,
-    // and keeps its distance as a bird of that size would, seeing at least
-    // that far.
+    // A real bird from the Bird menu is its own size beside a starling.
+    // Each keeps its distance as a bird of its size would (see
+    // sizeReference), seeing at least that far.
     const real = this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].size : 1;
-    const view = Math.max(s.viewRadius, 1.5 * s.separationRadius * real);
+    const space = s.separationRadius * real * (this.sizeReference > 0 ? s.birdSize / this.sizeReference : 1);
+    // It sees at least as far as its wingspan, too (WING_CLEAR in flock.wgsl).
+    const view = Math.max(s.viewRadius, 1.5 * space, 1.2 * WING_CLEAR * s.birdSize * real);
     let cell = view;
     const cellsAlong = (half: number) => Math.max(1, Math.ceil((2 * half) / cell));
     let grid = extent.map(cellsAlong);
@@ -1269,7 +1282,7 @@ export class Flock {
     u(7, this.count);
     f(8, cell);
     f(9, view);
-    f(10, s.separationRadius * real);
+    f(10, space);
     f(11, s.separation);
     f(12, s.alignment);
     f(13, s.cohesion);
