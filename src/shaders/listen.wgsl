@@ -7,7 +7,11 @@
 // sums its birds in shared memory first, so there is one atomicAdd per total
 // per workgroup, not per bird.
 
-@group(0) @binding(7) var<storage, read_write> stats: array<atomic<u32>, 16>;
+@group(0) @binding(7) var<storage, read_write> stats: array<atomic<u32>, 20>;
+// Stats 0 to 15 are cleared before each listen; 16 to 19 are the Falcon's
+// and kept for the whole round (see fly in flock.wgsl): birds caught, when the
+// last was (ms of flight), where (x and y in 16 bits each, over the world), and
+// when the falcon last came at birds too crowded to pick one out (ms).
 
 const LISTEN_SCALE = 256.0;
 // The last three are for Herding: a plain count of the birds in the zone, and

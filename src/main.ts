@@ -171,6 +171,8 @@ async function start(): Promise<void> {
       toggleSound();
     } else if (e.key === 'h' || e.key === 'H') {
       location.href = 'herding.html';
+    } else if (e.key === 'f' || e.key === 'F') {
+      location.href = 'falcon.html';
     } else if (e.key === 'l' || e.key === 'L') {
       const at = OFFERED_LANDSCAPES.indexOf(settings.landscape);
       settings.landscape = OFFERED_LANDSCAPES[(at + 1) % OFFERED_LANDSCAPES.length];

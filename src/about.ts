@@ -112,6 +112,15 @@ const HTML = `
     ones with hawks. <a href="herding.html">Play Herding</a> (or press <kbd>H</kbd>).
   </p>
 
+  <h3>Falcon</h3>
+  <p>
+    A game in which you are the bird of prey. The falcon flies toward the
+    pointer and dives while the button is held, but only for a breath at a
+    time. A bird in the thick of the flock is safe, so split one off, then
+    dive at it. Nobody gets hurt: a caught bird is only marked in gold.
+    <a href="falcon.html">Play Falcon</a> (or press <kbd>F</kbd>).
+  </p>
+
   <h3>Keys</h3>
   <dl class="about-keys">
     <dt><kbd>Space</kbd></dt><dd>Pause or resume</dd>
@@ -122,6 +131,7 @@ const HTML = `
     <dt><kbd>W</kbd></dt><dd>Change the weather: a few clouds, overcast or clear (3D)</dd>
     <dt><kbd>T</kbd></dt><dd>Change the time of day: your clock, dawn, day, sunset, dusk or night</dd>
     <dt><kbd>H</kbd></dt><dd>Play Herding</dd>
+    <dt><kbd>F</kbd></dt><dd>Play Falcon</dd>
     <dt><kbd>I</kbd></dt><dd>This page</dd>
   </dl>
 

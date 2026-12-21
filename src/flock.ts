@@ -11,14 +11,15 @@ import type { Light, SkyColours } from './sky';
 import { flatView, type OrbitCamera } from './camera';
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
-const PARAMS_BYTES = 416; // see Params in common.wgsl
+const PARAMS_BYTES = 432; // see Params in common.wgsl
 export const MAX_OBSTACLES = 8; // as in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
 const PREDATOR_BYTES = 64; // see Predator in common.wgsl
 const LOOK_BYTES = 128; // 8 vec4f, see Look in birds.wgsl
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
 const WORKGROUP = 64;
-const STATS_BYTES = 64; // 16 u32, see listen.wgsl
+const STATS_BYTES = 80; // 20 u32, see listen.wgsl
+const HEARD_BYTES = 64; // the first 16, cleared for each listen; the rest last the round (Falcon)
 const LISTEN_SCALE = 256; // as in listen.wgsl
 const READBACKS = 3; // buffers in flight back from the GPU; with none free a frame is not heard
 // Grid cells are at least the view radius; on very wide or tall screens, or
@@ -155,6 +156,24 @@ export interface Hearing {
   hawkPan: number;
   inZone: number; // the share of the flock inside `zone`, 0 to 1 (0 with no zone)
   outside: [number, number] | null; // the middle of the birds outside it, while there are any
+  // Falcon: the birds caught so far, where the last was caught (world units)
+  // and when (seconds of flight, as `Flock.flown`), and when the falcon last came at a crowd too thick to pick one from.
+  caught: number;
+  caughtAt: [number, number];
+  caughtWhen: number;
+  crowdedWhen: number;
+}
+
+// The player's falcon (Falcon, 2D): predator 0, flown from the page rather
+// than by the GPU. `diving` draws it flapping hard instead of gliding.
+export interface Falcon {
+  pos: [number, number];
+  vel: [number, number];
+  phase: number;
+  diving: boolean;
+  reach: number; // how close it catches a bird, world units
+  crowd: number; // the most neighbours a bird it catches may have
+  cooldown: number; // seconds between catches
 }
 
 // Where a new flock starts: all together in a disc, flying one way (2D),
@@ -213,6 +232,14 @@ export class Flock {
   // The wind in the 2D sky (Herding), world units a second, and how far the air has moved in all.
   wind: [number, number] = [0, 0];
   private aired: [number, number] = [0, 0];
+  // The player's falcon (Falcon), written into predator 0 each frame; null leaves predator 0 to the GPU.
+  falcon: Falcon | null = null;
+  private readonly predatorBuffer: GPUBuffer;
+  private readonly falconData = new ArrayBuffer(PREDATOR_BYTES);
+  // Seconds of flight so far: the clock the GPU's catches are timed by.
+  get flown(): number {
+    return this.time;
+  }
   // Scenery along the bottom of the 2D sky (Herding): masks, see setLand.
   private land: { texture: GPUTexture; group: GPUBindGroup } | null = null;
   private landPipeline: GPURenderPipeline | null = null;
@@ -248,6 +275,7 @@ export class Flock {
     for (let k = 0; k < READBACKS; k++) {
       this.readbacks.push(device.createBuffer({ size: STATS_BYTES, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }));
     }
+    this.predatorBuffer = predators;
     this.buffers = [this.params, this.look, birds, sorted, cellCount, cellStart, slots, predators, this.stats];
     device.queue.writeBuffer(birds, 0, randomBirds(count, this.extent(), this.settings, start));
     device.queue.writeBuffer(predators, 0, randomPredators(this.extent()));
@@ -374,6 +402,7 @@ export class Flock {
     this.aired[1] += this.wind[1] * dt;
     this.writeParams(dt, camera, sky.light);
     this.writeLook(sky, camera);
+    if (this.falcon && !this.is3d) this.writeFalcon(this.falcon);
 
     const encoder = device.createCommandEncoder();
     const compute = encoder.beginComputePass();
@@ -387,7 +416,7 @@ export class Flock {
     // Listening: only while someone wants to hear, and a buffer is free to bring it back.
     const readback = this.onHear && dt > 0 ? this.readbacks.pop() : undefined;
     if (readback) {
-      encoder.clearBuffer(this.stats);
+      encoder.clearBuffer(this.stats, 0, HEARD_BYTES);
       const listen = encoder.beginComputePass();
       listen.setBindGroup(0, this.computeGroup);
       listen.setPipeline(this.listenPipeline);
@@ -470,10 +499,27 @@ export class Flock {
           hawkPan: Math.min((u[10] & 0xffff) / LISTEN_SCALE, 1) * 2 - 1,
           inZone: Math.min(u[6] / LISTEN_SCALE / this.count, 1),
           outside: outside(),
+          caught: u[16],
+          caughtAt: [((u[18] & 0xffff) / 65535 * 2 - 1) * this.extent()[0], ((u[18] >>> 16) / 65535 * 2 - 1) * this.extent()[1]],
+          caughtWhen: u[17] / 1000,
+          crowdedWhen: u[19] / 1000,
         });
       },
       () => {}, // destroyed while on its way back
     );
+  }
+
+  // Predator 0 as the player flies it; field order as Predator in common.wgsl.
+  private writeFalcon(fa: Falcon): void {
+    const f = new Float32Array(this.falconData);
+    const u = new Uint32Array(this.falconData);
+    f.set([fa.pos[0], fa.pos[1], 0, fa.phase, fa.vel[0], fa.vel[1], 0, 0, fa.pos[0], fa.pos[1], 0]);
+    f[11] = fa.diving ? 0 : 1; // ATTACKING (drawn flapping hard) or CRUISING (mostly gliding)
+    u[12] = 0;
+    u[13] = 1;
+    u[14] = 0; // CHASE
+    f[15] = 0;
+    this.gpu.device.queue.writeBuffer(this.predatorBuffer, 0, this.falconData);
   }
 
   // Field order must match Look in birds.wgsl. The sun (or moon) and the
@@ -647,6 +693,11 @@ export class Flock {
     f(101, wind[1]);
     f(102, this.aired[0]);
     f(103, this.aired[1]);
+    const fa = this.is3d ? null : this.falcon;
+    f(104, fa ? (fa.diving ? 2 : 1) : 0); // 2 while diving: only a dive catches
+    f(105, fa?.reach ?? 0);
+    f(106, fa?.crowd ?? 0);
+    f(107, fa?.cooldown ?? 0);
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }

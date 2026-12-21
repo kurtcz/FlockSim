@@ -65,7 +65,7 @@ that travels, losing birds (item 2), obstacles (item 3), level design.
 - The sea → hills → mountains order as stages is a nice frame once the rest
   exists.
 
-### 3. Falcon: play the hawk. **Medium; a good second mode.**
+### 3. Falcon: play the hawk. **Done: falcon.html, see the suggested order.**
 
 We are half-way: the pointer already acts as a hawk, and the AI hawk already
 has a stoop (climb, fold, dive, swing up). A playable hawk with inertia that
@@ -144,7 +144,20 @@ best showcase of the flock splitting.
    balloons go with it. Typing
    "unlock" on the page opens every level.
 4. Herding levels and the daily challenge; lost birds and regathering.
-5. Playable hawk.
+5. ~~Playable hawk.~~ Done: Falcon, its own page, falcon.html (falcon.ts),
+   opened with F. Predator 0 is the player's falcon, flown on the CPU and
+   written into the predator buffer each frame (Flock.falcon); hunt() leaves
+   it alone. It turns toward the pointer (or with the arrow keys) no faster
+   than it can, and dives while the button, a finger or Space is held:
+   faster, turning wider, for 1.6 s of breath that refills only while not
+   diving. Only a dive catches, and only a bird with few neighbours
+   (Params.player.z, 4 down to 1): the player must split one off. A caught
+   bird is marked, not killed: TAGGED on its wing phase, drawn larger and in
+   gold, and it flies on. fly() in flock.wgsl does the catching, one at a
+   time (1.2 s apart), and counts the catches in stats 16-19, which last the
+   round. Ten levels in two chapters, open sky then chimneys and balloons;
+   stars for speed, and the times tuned against a bot that sweeps blindly
+   (the dev hook falconGame.advance steps the game at a fixed 60 fps).
 6. Obstacles in the box, then Migration if the earlier modes prove fun.
 
 Alongside, as time allows: share links, auto mode, sea glitter.

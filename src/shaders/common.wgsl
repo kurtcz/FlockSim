@@ -87,6 +87,18 @@ struct Params {
   // (xy, world units a second), and how far the air has moved in all (zw),
   // for the streaks that show it.
   wind: vec4f,
+  // Falcon (2D): x 1 when predator 0 is flown by the player rather than by
+  // hunt(), 2 while it dives (only a dive catches); y how close it must come to a bird to catch it (world units); z the
+  // most neighbours a bird may have and still be picked out of the flock (a
+  // hawk can't single one out of a crowd); w seconds between catches.
+  player: vec4f,
+}
+
+// A bird the player's falcon has caught carries TAGGED on its wing phase
+// (which otherwise runs 0 to 2π), so it is drawn marked and not caught again.
+const TAGGED = 100.0;
+fn is_tagged(phase: f32) -> bool {
+  return phase >= TAGGED * 0.5;
 }
 
 // A wind turbine's mast, as thick as birds find it, and its blades: TURBINE_BLADES

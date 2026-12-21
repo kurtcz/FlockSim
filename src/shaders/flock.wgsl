@@ -370,6 +370,27 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     accel += p.cohesion * (1.0 - 0.7 * alarm) * (sum_pos * inv - b.pos);
   }
 
+  // Falcon: a bird within the diving falcon's reach is caught, unless it is in the
+  // thick of the flock, where the falcon can't pick it out: it must be split
+  // off first. It is only marked, not killed, and flares off in alarm, which
+  // spreads through the flock. One catch at a time, a little apart.
+  var tagged = is_tagged(b.phase);
+  if (p.player.x > 1.5 && !tagged && p.dt > 0.0 && distance(b.pos, predators[0].pos) < p.player.y) {
+    let now = u32(p.time * 1000.0);
+    if (f32(n) <= p.player.z) {
+      let last = atomicLoad(&stats[17]);
+      if (now >= last + u32(p.player.w * 1000.0) && atomicCompareExchangeWeak(&stats[17], last, now).exchanged) {
+        tagged = true;
+        alarm = 1.0;
+        atomicAdd(&stats[16], 1u);
+        let at = clamp((b.pos.xy + p.extent.xy) / (2.0 * p.extent.xy), vec2f(0.0), vec2f(1.0));
+        atomicStore(&stats[18], u32(at.x * 65535.0) | (u32(at.y * 65535.0) << 16u));
+      }
+    } else {
+      atomicMax(&stats[19], now);
+    }
+  }
+
   var vel = limit_speed(b.vel + accel * p.dt, alarm);
   // A gliding bird keeps its height and speed. In 2D (seen from below) lift
   // would move birds toward you, so they stay flat and birds.wgsl shows it.
@@ -384,7 +405,8 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   if (is3d) {
     step.y += LIFT * pulse;
   }
-  let phase = (b.phase + wing_pace(length(vel), p.size, i) * p.dt) % 6.28318;
+  let beat = b.phase - select(0.0, TAGGED, is_tagged(b.phase));
+  let phase = (beat + wing_pace(length(vel), p.size, i) * p.dt) % 6.28318 + select(0.0, TAGGED, tagged);
   var pos = b.pos + (step + vec3f(p.wind.xy, 0.0)) * p.dt;
   keep_out(&pos, &vel);
   blade_strike(&pos, &vel, &alarm);
@@ -483,6 +505,9 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
   let k = id.x;
   if (k >= min(p.predators, MAX_PREDATORS) || p.count == 0u) {
     return; // a predator not hunting keeps its place for when it is let back in
+  }
+  if (k == 0u && p.player.x > 0.0) {
+    return; // the player's falcon: flown from falcon.ts
   }
   var h = predators[k];
   let is3d = p.extent.z > 0.0;

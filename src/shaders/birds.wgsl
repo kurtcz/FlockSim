@@ -2106,14 +2106,16 @@ var<private> HAWK_SIDE: array<vec2f, 57> = array<vec2f, 57>(
 fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
   let b = birds[i];
   let w = wing_beat(b.vel, b.phase, i, p.time, p.extent.z > 0.0);
+  // A caught bird (Falcon) is drawn a little larger, to stand out in its gold.
+  let size = p.size * select(1.0, 1.4, is_tagged(b.phase));
   var out: VOut;
   if (v < 150u) {
-    out = bird_vertex(SHAPE[v], 0.0, false, WING_ROOT, 1.0, b.pos, b.vel, w, p.size);
+    out = bird_vertex(SHAPE[v], 0.0, false, WING_ROOT, 1.0, b.pos, b.vel, w, size);
   } else {
     let s = SIDE[v - 150u];
-    out = bird_vertex(vec3f(s.x, 0.0, s.z), s.y, true, WING_ROOT, 1.0, b.pos, b.vel, w, p.size);
+    out = bird_vertex(vec3f(s.x, 0.0, s.z), s.y, true, WING_ROOT, 1.0, b.pos, b.vel, w, size);
   }
-  out.alarm = b.alarm;
+  out.alarm = select(b.alarm, -1.0, is_tagged(b.phase)); // a caught bird: see fs
   return out;
 }
 
@@ -2208,6 +2210,8 @@ fn bird_vertex(shape: vec3f, height: f32, profile: bool, root: f32, beat: f32, p
   return out;
 }
 
+const TAG_GOLD = vec3f(1.0, 0.8, 0.3);
+
 @fragment
 fn fs(in: VOut) -> @location(0) vec4f {
   // The head is the bird colour; the tail fades a little toward the sky, and
@@ -2218,6 +2222,10 @@ fn fs(in: VOut) -> @location(0) vec4f {
   // dark through the flock.
   colour = sunlit(colour, max(look.bird.rgb * 2.2, look.bird.rgb + 0.08), in);
   colour *= 1.0 - 0.45 * smoothstep(0.0, 0.6, in.alarm);
+  // Caught by the falcon (Falcon): marked out in gold.
+  if (in.alarm < -0.5) {
+    colour = TAG_GOLD * mix(0.8, 1.0, in.shade);
+  }
   return vec4f(mix(colour, sky_behind(in.view, in.height), in.fog), 1.0);
 }
 
