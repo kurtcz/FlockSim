@@ -132,8 +132,8 @@ fn moon_face(p: vec2f) -> vec3f {
     field += w;
     depth = max(depth, m.w * w);
   }
-  let dark = smoothstep(0.06, 0.45, field + (n - 0.5) * 0.3) * mix(0.75, 1.0, smoothstep(0.2, 0.6, depth));
-  var b = mix(0.92, 0.66, dark) * (0.9 + 0.12 * grain);
+  let dark = smoothstep(0.0, 0.75, field + (n - 0.5) * 0.15) * mix(0.75, 1.0, smoothstep(0.2, 0.6, depth));
+  var b = mix(0.92, 0.72, dark) * (0.9 + 0.12 * grain);
   // Rays from Tycho, fading with distance, and its bright floor.
   let tycho = vec2f(-0.12, -0.68);
   let t = p - tycho;
