@@ -22,6 +22,9 @@ const GUST_EVERY = 3; // seconds between gusts, on average
 const GUST_LENGTH = 10; // seconds a gust lasts, about
 const WIND_CALM = 0.12; // the air between gusts, as a share of a gust
 const WIND_TONE = 350; // Hz, the wind's low-pass at rest
+// A dive's rush of air, over the wind: a hiss, brighter the faster it goes.
+const RUSH_FULL = 1.4; // of a gust, at full speed
+const RUSH_TONE = [500, 2600]; // Hz, its band at rest and at full speed
 
 const MASTER = 0.9;
 const STORAGE_KEY = 'flocksim.sound';
@@ -167,6 +170,16 @@ export class FlockSound {
     }
     void this.ctx.resume();
     this.nodes!.master.gain.setTargetAtTime(MASTER, this.ctx.currentTime, 0.3);
+  }
+
+  // How hard the air rushes past (Falcon 3D's dive), 0 to about 1.3.
+  rush(amount: number): void {
+    if (!this.ctx || !this.nodes || this.ctx.state !== 'running') return;
+    const a = Math.max(0, amount);
+    if (a === 0 && this.nodes.rush.gain.value < 1e-4) return;
+    const t = this.ctx.currentTime;
+    this.nodes.rush.gain.setTargetAtTime(RUSH_FULL * a * a, t, 0.12);
+    this.nodes.rushTone.frequency.setTargetAtTime(RUSH_TONE[0] + (RUSH_TONE[1] - RUSH_TONE[0]) * Math.min(a, 1.3), t, 0.12);
   }
 
   // The flock stopped (paused): the wind dies down.
@@ -315,6 +328,10 @@ function buildGraph(ctx: AudioContext) {
   const pan = new StereoPannerNode(ctx);
   source.connect(rumbleCut).connect(tone).connect(wind).connect(windVolume).connect(pan).connect(master);
   source.start(0, Math.random() * noise.duration);
+  // The rush of a dive: the same air through a band that brightens with speed.
+  const rushTone = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: RUSH_TONE[0], Q: 0.8 });
+  const rush = new GainNode(ctx, { gain: 0 });
+  rumbleCut.connect(rushTone).connect(rush).connect(windVolume);
 
   // The birds, through a low-pass that dulls them when the flock is far.
   const birds = new GainNode(ctx, { gain: 0 });
@@ -322,7 +339,7 @@ function buildGraph(ctx: AudioContext) {
   const birdPan = new StereoPannerNode(ctx);
   birds.connect(birdTone).connect(birdPan).connect(master);
 
-  return { master, tone, wind, windVolume, pan, birds, birdTone, birdPan };
+  return { master, tone, wind, windVolume, pan, rush, rushTone, birds, birdTone, birdPan };
 }
 
 // The recording with its last `fade` seconds crossfaded (at equal power) into

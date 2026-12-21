@@ -198,7 +198,10 @@ async function start(): Promise<void> {
   card.hidden = true;
   const home = el('a', 'herd-home', '← FlockSim');
   home.href = './';
-  document.body.append(ring, lock, hud, hint, cameraLabel, card, home);
+  // A dive's rush of air: streaks of it flying past, the edges darkening.
+  const rush = el('canvas', 'falcon-rush');
+  const rushPen = rush.getContext('2d');
+  document.body.append(rush, ring, lock, hud, hint, cameraLabel, card, home);
 
   let level = opened();
   let flock: Flock | null = null;
@@ -234,6 +237,9 @@ async function start(): Promise<void> {
   let turning = 0;
   let bank = 0;
   let dived = 0; // 0 to 1, eased, for the cameras
+  // Motes in the air about the falcon, still in the world: flying past them
+  // they streak by, the faster the longer.
+  const motes: Vec3[] = [];
   let flown = 0; // seconds, all told
   // The bird it has its eye on: which way it lies (as yaw and pitch), how far, and when seen.
   let prey: { yaw: number; pitch: number; distance: number; seen: number } | null = null;
@@ -583,6 +589,13 @@ async function start(): Promise<void> {
     const up = norm(add([0, 1, 0], dir, -dir[1])); // up, square to dir
     return norm(add(up.map((v) => v * Math.cos(roll)) as Vec3, side, Math.sin(roll)));
   };
+  // Diving, the air buffets it: a shake, faster than its wings, the stronger
+  // the faster it goes (-1 to 1 each way, at full speed).
+  const buffet = (): Vec3 => {
+    const k = dived * Math.min(speed / DIVE, 1.3);
+    const t = flown;
+    return [k * (Math.sin(t * 23) + Math.sin(t * 37 + 1)) / 2, k * (Math.sin(t * 29 + 2) + Math.sin(t * 41)) / 2, k * Math.sin(t * 31 + 4)];
+  };
   const poseFor = (dt: number): Pose => {
     const dir = heading();
     const at = falcon.pos as Vec3;
@@ -592,11 +605,11 @@ async function start(): Promise<void> {
         const back = 0.55 - 0.15 * dived;
         const eye = add(add(at, behindDir, -back), [0, 1, 0], 0.13 - 0.04 * dived);
         const ahead = norm(add(add(at, behindDir, 0.6), eye, -1));
-        return { eye, ahead, up: banked(ahead, bank * 0.5), fov: (56 + 14 * dived) * DEG };
+        return { eye: add(eye, buffet(), 0.004), ahead, up: banked(ahead, bank * 0.5 + 0.012 * buffet()[0]), fov: (56 + 24 * dived) * DEG };
       }
       case 'eye': {
         eyeDir = norm(mixV(eyeDir, dir, 1 - Math.exp(-10 * dt)));
-        return { eye: add(at, dir, 0.03), ahead: eyeDir, up: banked(eyeDir, bank * 0.8), fov: (68 + 12 * dived) * DEG };
+        return { eye: add(add(at, dir, 0.03), buffet(), 0.002), ahead: eyeDir, up: banked(eyeDir, bank * 0.8 + 0.015 * buffet()[0]), fov: (68 + 22 * dived) * DEG };
       }
       default: {
         orbit.update(dt, 3);
@@ -656,6 +669,54 @@ async function start(): Promise<void> {
     }
   };
 
+  const MOTES = 110;
+  const drawRush = () => {
+    if (!rushPen) return;
+    const w = innerWidth;
+    const h = innerHeight;
+    const ratio = Math.min(devicePixelRatio, 2);
+    if (rush.width !== Math.round(w * ratio) || rush.height !== Math.round(h * ratio)) {
+      rush.width = Math.round(w * ratio);
+      rush.height = Math.round(h * ratio);
+    }
+    rushPen.setTransform(ratio, 0, 0, ratio, 0, 0);
+    rushPen.clearRect(0, 0, w, h);
+    const strength = mode() === 'overview' || !playing ? 0 : dived * Math.min(speed / DIVE, 1.3);
+    rush.style.setProperty('--rush', strength.toFixed(3));
+    sound.rush(strength);
+    if (strength < 0.02) return;
+    const eye = pose.eye;
+    const ahead = pose.ahead;
+    const side = norm([ahead[2], 0, -ahead[0]]);
+    const up = norm(add([0, 1, 0], ahead, -ahead[1]));
+    const vel = falcon.vel as Vec3;
+    while (motes.length < MOTES) motes.push([NaN, 0, 0]); // placed below
+    rushPen.lineCap = 'round';
+    for (let i = 0; i < motes.length; i++) {
+      let m = motes[i];
+      const d = add(m, eye, -1);
+      const along = d[0] * ahead[0] + d[1] * ahead[1] + d[2] * ahead[2];
+      if (!(along > 0.06) || Math.hypot(...d) > 1.5) {
+        // Behind us now, or never placed: a new one ahead, in the view.
+        const far = 0.25 + Math.random() * 1.1;
+        const spread = far * 0.75;
+        m = motes[i] = add(add(add(eye, ahead, far), side, (Math.random() * 2 - 1) * spread), up, (Math.random() * 2 - 1) * spread * 0.7);
+        continue; // drawn from the next frame, so it does not pop in streaked
+      }
+      const a = onPage(m);
+      const b = onPage(add(m, vel, 0.07));
+      if (!a || !b) continue;
+      const near = 1 - Math.min(along / 1.4, 1);
+      const fadeIn = Math.min((1.35 - along) / 0.3, 1); // far ones come in softly
+      rushPen.strokeStyle = `rgba(255, 238, 222, ${(0.45 * strength * near * fadeIn).toFixed(3)})`;
+      rushPen.lineWidth = 0.6 + 1.6 * near;
+      rushPen.beginPath();
+      rushPen.moveTo(a[0], a[1]);
+      rushPen.lineTo(b[0], b[1]);
+      rushPen.stroke();
+    }
+  };
+
   levels();
 
   let last = performance.now();
@@ -672,6 +733,7 @@ async function start(): Promise<void> {
     meterFill.style.width = `${(breath * 100).toFixed(1)}%`;
     meter.classList.toggle('spent', spent);
     meter.classList.toggle('low', !spent && breath < 0.25);
+    drawRush();
     // Seen from afar, a ring round the falcon, so it isn't lost among the birds.
     const at = mode() === 'overview' ? onPage(falcon.pos as Vec3) : null;
     ring.hidden = !at;

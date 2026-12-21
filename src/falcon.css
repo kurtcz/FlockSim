@@ -82,3 +82,15 @@
   border-color: #ffd666;
   box-shadow: 0 0 8px rgba(255, 214, 102, 0.8);
 }
+
+/* A dive's rush of air: streaks drawn on it, and its edges darkening the
+   faster the falcon goes (--rush, 0 to about 1.3, set as it flies). */
+.falcon-rush {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  --rush: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(5, 8, 18, calc(0.45 * var(--rush))) 100%);
+}
