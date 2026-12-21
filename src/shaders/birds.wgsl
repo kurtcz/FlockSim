@@ -1,6 +1,6 @@
 // Mirrors writeLook() in flock.ts.
 struct Look {
-  sky_top: vec4f, // w: how much of the sky cloud covers (3D)
+  sky_top: vec4f, // w: how much of the sky cloud covers (3D), 0 to 1; past 1, overcast and how stormy (see sky_cover)
   sky_horizon: vec4f, // w: the clouds' clock, seconds
   bird: vec4f,
   sun: vec4f, // xyz: the way to the sun (or moon); w: 1 in 3D, where it is drawn, 0 in 2D
@@ -161,6 +161,16 @@ fn moon_face(p: vec2f) -> vec3f {
 // the deck they cover is the Clouds setting, in look.sky_top.w: 0 is a clear
 // sky; overcast (1), the deck closes over the whole sky, a mottled grey. ---
 
+// How much of the sky cloud covers, 0 to 1, and how stormy it is, 0 to 1: a
+// storm's deck is heavy and dark, its thick masses near black against the
+// paler gaps between them, and it hides the sun.
+fn sky_cover() -> f32 {
+  return min(look.sky_top.w, 1.0);
+}
+fn sky_storm() -> f32 {
+  return clamp(look.sky_top.w - 1.0, 0.0, 1.0);
+}
+
 const CLOUD_TOP = 0.5; // radians: they thin out from half this high, and are gone by it
 const CLOUD_SCALE = 0.4; // how many clouds to a deck height, about
 const CLOUD_DRIFT = vec2f(0.022, 0.009); // cloud widths per second: one passes overhead in under a minute
@@ -213,7 +223,7 @@ fn cloud_field(q: vec2f, fine: f32) -> f32 {
 // cloud's finer detail is left out of its shadow.
 const CLOUD_DECK = 4.0; // eye heights the deck is above the eye (low, for shadows the land's size)
 fn sun_through(p: vec2f, fp: f32) -> f32 {
-  let cover = look.sky_top.w;
+  let cover = sky_cover();
   if (cover <= 0.001) {
     return 1.0;
   }
@@ -238,7 +248,7 @@ fn with_clouds(c: vec3f, d: vec3f) -> vec3f {
 // average, as if far off, which is cheap. A bird fading into the distance
 // needs no more, and there are many birds to a pixel.
 fn clouds_over(c: vec3f, d: vec3f, detailed: bool) -> vec3f {
-  let cover = look.sky_top.w;
+  let cover = sky_cover();
   if (cover <= 0.001) {
     return c;
   }
@@ -283,7 +293,12 @@ fn clouds_over(c: vec3f, d: vec3f, detailed: bool) -> vec3f {
   }
   col *= mix(0.7, 1.0, below) * (1.0 - blur) + blur;
   // Overcast, the deck is one sheet: thicker patches darker, thinner paler.
-  col *= mix(1.0, 0.7 + 0.6 * n, overcast * (1.0 - blur));
+  // A storm's is lumpier: dark masses, heavy below, with paler rifts.
+  let storm = sky_storm();
+  let mass = smoothstep(0.35, 0.7, n);
+  let heavy = mix(0.7 + 0.6 * n, mix(1.25, 0.35, mass), storm);
+  col *= mix(1.0, heavy, overcast * (1.0 - blur));
+  col *= 1.0 - 0.25 * storm * blur;
   // Toward the sun: thick cloud stands dark against it, thin edges glow.
   // Behind a closed deck the sun is only a paler patch.
   let toward = pow(max(dot(d, sun), 0.0), 6.0) * (1.0 - 0.7 * overcast);
@@ -2057,7 +2072,7 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   let hot = select(look.light.rgb * look.light.rgb * vec3f(1.1, 0.85, 0.5) * 1.6, vec3f(0.85, 0.93, 1.0) * 1.3, moon);
   let gold = mix(look.light.rgb, hot, smoothstep(0.3, 2.5, glint) * (1.0 - day_sun()));
   // Overcast, the sun is hidden: no glitter path.
-  let hidden = smoothstep(0.6, 1.0, look.sky_top.w);
+  let hidden = smoothstep(0.6, 1.0, sky_cover());
   water += gold * look.light.w * glint * up * (1.0 - 0.5 * haze) * (1.0 - hidden) * mix(0.1, 1.0, sunshine) * (1.0 - foam);
   return mix(c, water, smoothstep(0.0005, -0.0005, elevation));
 }

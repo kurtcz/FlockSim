@@ -394,6 +394,38 @@ fn calm_descent(vel: vec3f, was: vec3f, alarm: f32) -> vec3f {
   return vec3f(flat.x, y, flat.y);
 }
 
+// The 3D wind (see air()): at WIND_FULL (world units a second, a gale's
+// gust) it is at its strongest. Its gusts jostle the birds, each bit of the
+// air its own way, so the flock's shape is ragged and torn; and the flock
+// keeps lower and closer together, as starlings do on a windy evening.
+const WIND_FULL = 0.16;
+const BUFFET = 0.6; // how hard the gusts jostle a bird, at full strength
+const BUFFET_SIZE = 0.35; // world units: about how big a bit of air is, that moves together
+const WIND_LOW = 0.35; // how hard the flock is held down out of a gale
+const WIND_CEILING = vec2f(0.6, -0.1); // of the box's height: the flock's top, calm and in a gale
+const WIND_HUDDLE = 1.0; // how much more it keeps together, in a gale
+
+// How windy it is, 0 to 1 (3D; 0 in 2D, where Herding has wind of its own).
+fn windiness() -> f32 {
+  if (p.extent.z <= 0.0) {
+    return 0.0;
+  }
+  return clamp(length(p.wind.xy) / WIND_FULL, 0.0, 1.0);
+}
+
+// The gusts' push at `at`: smooth in space and time, swirling, so nearby
+// birds are pushed together and far ones each their own way.
+fn buffet(at: vec3f, strength: f32) -> vec3f {
+  let q = at / BUFFET_SIZE;
+  let t = p.time * (0.6 + 1.4 * strength);
+  let v = vec3f(
+    sin(q.y * 1.7 + t * 1.1 + sin(q.z * 1.3 + t * 0.7)),
+    0.5 * sin(q.z * 1.9 - t * 0.9 + sin(q.x * 1.1 - t * 0.5)),
+    sin(q.x * 1.5 + t * 1.3 + sin(q.y * 1.6 + t * 0.6)),
+  );
+  return v * BUFFET * strength * strength;
+}
+
 // How quickly alarm fades in a bird, and how much of a neighbour's it takes
 // on. Taken on fresh each frame, it runs through the flock as a wave, as a
 // startle does through a real murmuration. In 3D, where the flock is deeper,
@@ -497,6 +529,13 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   }
 
   var accel = edge_steer(b.pos) + roost_steer(b.pos) + obstacle_steer(b.pos, b.vel) + p.flee * flee.xyz;
+  // In a wind (3D), the gusts knock it about, and it keeps low.
+  let windy = windiness();
+  if (windy > 0.0) {
+    accel += buffet(b.pos, windy);
+    let ceiling = mix(WIND_CEILING.x, WIND_CEILING.y, windy) * p.extent.y;
+    accel.y -= WIND_LOW * windy * max(b.pos.y - ceiling, 0.0);
+  }
   if (running()) {
     accel += run_steer(b.pos, b.vel);
   }
@@ -504,7 +543,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     let inv = 1.0 / f32(n);
     accel += p.separation * away;
     accel += p.alignment * (1.0 + 2.0 * alarm) * (sum_vel * inv - b.vel);
-    accel += p.cohesion * (1.0 - 0.7 * alarm) * (sum_pos * inv - b.pos);
+    accel += p.cohesion * (1.0 - 0.7 * alarm) * (1.0 + WIND_HUDDLE * windy) * (sum_pos * inv - b.pos);
   }
 
   // Falcon: a bird within the diving falcon's reach is caught, unless it is in the
@@ -588,7 +627,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   }
   let beat = b.phase - select(0.0, TAGGED, is_tagged(b.phase));
   let phase = (beat + wing_pace(length(vel), p.size, i) * p.dt) % 6.28318 + select(0.0, TAGGED, tagged);
-  var pos = b.pos + (step + vec3f(p.wind.xy, 0.0)) * p.dt;
+  var pos = b.pos + (step + air()) * p.dt;
   if (running()) {
     if (p.dt > 0.0 && hits_something(pos)) {
       atomicAdd(&stats[20], 1u);
@@ -664,6 +703,7 @@ const SUN_SIDE = 1.0; // of that radius: how far toward the sun its circle sits
 // heading in toward it and turns out and round it, harder the closer it is.
 // Gives the direction it now wants (xy) and how close it came (w, 0 clear to
 // 1 at the surface).
+const HAWK_BUFFET = 1.5; // how much harder than a bird gusts knock it, attacking (it flies faster, and further between)
 const HAWK_MARGIN = 0.25; // world units out from the surface, where it starts to turn off
 const HAWK_SHY_TURN = 8.0; // how hard it turns away at the surface
 const HAWK_BREAK_OFF = 0.5; // this close, an attack is given up
@@ -856,6 +896,21 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
       turn = 1.0 / max(p.dt, 1e-6); // exactly onto it
     }
   }
+  // In a wind (3D), waiting over the flock, it hangs in the air rather than
+  // circling: it faces into the wind, flying as fast as it blows, and so
+  // holds its place over the ground, edging toward where it would circle.
+  // Attacking, it is knocked about by the gusts, so its strike is less sure.
+  let windy = windiness();
+  if (windy > 0.0 && is3d) {
+    if (h.state == CRUISING && h.timer >= 0.0 && length(h.vel) < speed * 1.2) {
+      let drift = to * vec3f(1.0, 0.0, 1.0);
+      let edge = drift / max(length(drift), 1e-6) * min(length(drift), 0.3) * 0.4;
+      let hang = -air() + edge + vec3f(0.0, want.y, 0.0);
+      want = mix(want, hang, smoothstep(0.15, 0.6, windy) * 0.85);
+    } else if (h.state == ATTACKING) {
+      h.vel += buffet(h.pos, windy) * HAWK_BUFFET * p.dt;
+    }
+  }
   // Herding: it gives chimneys, balloons and turbines a wide berth, turning
   // off well before it reaches one; coming close to one breaks off an attack.
   let wary = hawk_wary(h.pos.xy, want.xy);
@@ -869,7 +924,7 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
     }
   }
   h.vel += (want - h.vel) * min(turn * p.dt, 1.0);
-  h.pos = clamp(h.pos + (h.vel + vec3f(p.wind.xy, 0.0)) * p.dt, -p.extent * 1.1, p.extent * 1.1);
+  h.pos = clamp(h.pos + (h.vel + air()) * p.dt, -p.extent * 1.1, p.extent * 1.1);
   // It keeps out of the ring, sliding round its rim.
   if (sheltered(h.pos)) {
     let off = h.pos.xy - p.zone.xy;

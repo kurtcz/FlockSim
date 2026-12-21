@@ -10,6 +10,8 @@ export interface SkyColours {
   bird: Rgb;
   light: Light; // the sun, or the moon at night (drawn in 3D only)
   cover: number; // how much of the sky cloud covers: 0 clear to 1 overcast (3D)
+  storm: number; // how dark and heavy the clouds are: 0, or 1 for a storm (3D)
+  wind: number; // how hard the wind blows: 0 calm to 1 a gale (3D)
 }
 
 // The light in the sky: which way it is (a unit vector, y up), its colour, how
@@ -114,28 +116,47 @@ export function skyAt(hour: number): SkyColours {
     bird: mix(hex(a.bird), hex(b.bird), t),
     light: lightAt(h),
     cover: 0,
+    storm: 0,
+    wind: 0,
   };
 }
 
-// The cloud settings (3D), and how much of the sky each covers.
-export const CLOUDS = ['Clear', 'A few clouds', 'Overcast'];
-const COVER = [0, 0.42, 1];
+// The cloud settings (3D): how much of the sky each covers, how stormy it
+// is, and how hard the wind blows under it, 0 calm to 1 a gale. The settings
+// keep their numbers (Many clouds came after Overcast); CLOUD_ORDER is how the
+// menu and W list them.
+export const CLOUDS = ['Clear', 'A few clouds', 'Overcast', 'Many clouds', 'Stormy'];
+export const CLOUD_ORDER = [0, 1, 3, 2, 4];
+const COVER = [0, 0.42, 1, 0.68, 1];
+const STORM = [0, 0, 0, 0, 1];
+const WIND = [0, 0.08, 0.3, 0.18, 1];
+
+// The cloud setting after `clouds`, as W steps through them.
+export function nextClouds(clouds: number): number {
+  const at = CLOUD_ORDER.indexOf(clouds);
+  return CLOUD_ORDER[(at + 1) % CLOUD_ORDER.length];
+}
 
 // The sky under `clouds` (an index into CLOUDS). Overcast, it turns grey, a
 // little lighter overhead than at the horizon, as a thick deck of cloud is,
 // and the sun behind it lights things dimly and from no one side, so nothing
-// glints or casts a glare.
+// glints or casts a glare. In a storm the deck is heavy and dark, darkest
+// overhead, and lets through little light.
 export function underClouds(sky: SkyColours, clouds: number): SkyColours {
   const cover = COVER[clouds] ?? COVER[1];
+  const storm = STORM[clouds] ?? 0;
+  const wind = WIND[clouds] ?? 0;
   const grey = smooth((cover - 0.6) / 0.4);
-  if (grey <= 0) return { ...sky, cover };
-  const level = luminance(sky.horizon) * 0.85;
+  if (grey <= 0) return { ...sky, cover, storm, wind };
+  const level = luminance(sky.horizon) * lerp(0.85, 0.42, storm);
   return {
     ...sky,
-    top: mix(sky.top, [level * 0.92, level * 0.95, level], 0.85 * grey),
+    top: mix(sky.top, [level * lerp(0.92, 0.62, storm), level * lerp(0.95, 0.66, storm), level * lerp(1, 0.72, storm)], 0.85 * grey),
     horizon: mix(sky.horizon, [level * 0.86, level * 0.88, level * 0.9], 0.75 * grey),
-    light: { ...sky.light, strength: sky.light.strength * (1 - 0.7 * grey) },
+    light: { ...sky.light, strength: sky.light.strength * (1 - 0.7 * grey) * (1 - 0.5 * storm) },
     cover,
+    storm,
+    wind,
   };
 }
 
@@ -151,6 +172,10 @@ export function formatHour(hour: number): string {
 function smooth(t: number): number {
   const x = Math.min(1, Math.max(0, t));
   return x * x * (3 - 2 * x);
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
 }
 
 function mix(a: Rgb, b: Rgb, t: number): Rgb {

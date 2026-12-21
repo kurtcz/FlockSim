@@ -89,9 +89,9 @@ struct Params {
   // a mast up to its hub at (x, y), and blades `radius` long, turned to
   // fract(w) of a full turn.
   obstacles: array<vec4f, MAX_OBSTACLES>,
-  // Herding (2D): the wind, which carries birds and hawks along with the air
-  // (xy, world units a second), and how far the air has moved in all (zw),
-  // for the streaks that show it.
+  // The wind, which carries birds and hawks along with the air (xy, world
+  // units a second; in 3D along x and z, see air()), and how far the air has
+  // moved in all (zw, 2D), for the streaks that show it.
   wind: vec4f,
   // Falcon (2D): x 1 when predator 0 is flown by the player rather than by
   // hunt(), 2 while it dives (only a dive catches); y how close it must come to a bird to catch it (world units); z the
@@ -109,6 +109,16 @@ struct Params {
   // RUN_SWARM: the climb or sink the flock is steered to (x, world units a
   // second) and how hard (y); how far the far and near scenery have scrolled (z, w, of the screen's width).
   lift: vec4f,
+}
+
+// The air's own motion, world units a second, which carries birds and birds
+// of prey along: p.wind's xy in 2D (Herding, Migration), its x and z in 3D
+// (the wind under a cloudy or stormy sky, sky.ts).
+fn air() -> vec3f {
+  if (p.extent.z > 0.0) {
+    return vec3f(p.wind.x, 0.0, p.wind.y);
+  }
+  return vec3f(p.wind.xy, 0.0);
 }
 
 const RUN_SWARM = 1.0;

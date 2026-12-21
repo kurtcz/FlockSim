@@ -5,7 +5,7 @@ import { initGpu } from './gpu';
 import { Flock, LANDSCAPES, MODE_3D, defaultsFor, type Falcon, type FlockSettings } from './flock';
 import { OrbitCamera, Rig, type Vec3 } from './camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
-import { CLOUDS, PRESETS, clockHour, rgbFromNumber, skyAt, underClouds } from './sky';
+import { CLOUDS, PRESETS, clockHour, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
 import { FlockSound } from './sound';
 
 // Falcon 3D: Falcon over the open sea at sunset, flown in three dimensions.
@@ -555,7 +555,7 @@ async function start(): Promise<void> {
       showToast(`Sky: ${skyHour === null ? "The level's own" : skyHour === 'clock' ? 'Clock' : PRESETS[next].name}`);
     } else if (key === 'w') {
       // The clouds, kept with the landing page's settings, as it keeps them.
-      settings.clouds = (settings.clouds + 1) % CLOUDS.length;
+      settings.clouds = nextClouds(settings.clouds);
       saveSettings({ ...loadSettings(defaultsFor(MODE_3D), STORAGE_KEY), clouds: settings.clouds }, STORAGE_KEY);
       showToast(`Clouds: ${CLOUDS[settings.clouds]}`);
     } else if (e.key === 'Escape' && playing) {
@@ -721,6 +721,7 @@ async function start(): Promise<void> {
     if (flock) {
       const sky = underClouds(skyAt(skyNow()), settings.clouds);
       if (settings.birdColour >= 0) sky.bird = rgbFromNumber(settings.birdColour);
+      sound.setWeather(sky.wind);
       flock.frame(dt, sky, rig);
     }
   };

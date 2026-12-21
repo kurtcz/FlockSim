@@ -1,7 +1,7 @@
 // The control panel: a slider for each setting, grouped, with its value beside it.
 
 import { DETAILS, LANDSCAPES, OFFERED_LANDSCAPES, type FlockSettings } from './flock';
-import { CLOUDS, PRESETS, clockHour, formatHour, rgbToHex, skyAt } from './sky';
+import { CLOUDS, CLOUD_ORDER, PRESETS, clockHour, formatHour, rgbToHex, skyAt } from './sky';
 
 type Key = keyof FlockSettings;
 
@@ -418,15 +418,15 @@ function createDetailControl(settings: FlockSettings, handlers: PanelHandlers) {
 
 // How cloudy the 3D sky is.
 function createCloudsControl(settings: FlockSettings, handlers: PanelHandlers) {
-  const row = el('label', { title: 'A clear sky, a few clouds, or overcast (W)' });
+  const row = el('label', { title: 'A clear sky, a few clouds, many, overcast, or a storm; the more cloud, the more wind (W)' });
   row.classList.add('wide');
   const name = el('span');
   name.textContent = 'Clouds';
   const menu = el('select');
   menu.setAttribute('aria-label', 'Clouds');
-  CLOUDS.forEach((text, i) => {
+  CLOUD_ORDER.forEach((i) => {
     const o = el('option', { value: String(i) });
-    o.textContent = text;
+    o.textContent = CLOUDS[i];
     menu.append(o);
   });
   row.append(name, menu);

@@ -73,6 +73,7 @@ export class FlockSound {
   private lastCry = -Infinity;
   private birdVolume = 0; // gains, from the volume settings
   private windVolume = 0;
+  private weather = 0;
   private readonly recordings = new Map<string, Promise<AudioBuffer | null>>();
 
   constructor() {
@@ -112,6 +113,12 @@ export class FlockSound {
   }
 
   // The volume settings, 0 to 100 each.
+  // How windy the sky is, 0 calm to 1 a gale (SkyColours.wind): the windier,
+  // the more the air moves between gusts, and the stronger and more often they come.
+  setWeather(wind: number): void {
+    this.weather = Math.min(Math.max(wind, 0), 1);
+  }
+
   setVolumes(birds: number, wind: number): void {
     this.birdVolume = BIRDS_FULL * Math.max(0, birds) / 100;
     this.windVolume = WIND_FULL * Math.max(0, wind) / 100;
@@ -207,18 +214,18 @@ export class FlockSound {
     if (!this.blowing) {
       this.blowing = true;
       n.wind.gain.cancelScheduledValues(t);
-      n.wind.gain.setTargetAtTime(WIND_CALM, t, 1.5);
+      n.wind.gain.setTargetAtTime(WIND_CALM * (1 + 3 * this.weather), t, 1.5);
       if (this.nextGust < t) this.nextGust = t + 2 + Math.random() * GUST_EVERY;
     }
     if (t < this.nextGust) return;
 
     // A gust: it rises over a second or so, holds a moment, then falls away
     // more slowly; stronger gusts are brighter, and each leans to one side.
-    const strength = 0.4 + 0.6 * Math.random();
+    const strength = (0.4 + 0.6 * Math.random()) * (1 + 1.2 * this.weather);
     const rise = GUST_LENGTH * (0.25 + 0.2 * Math.random());
     const hold = GUST_LENGTH * 0.15 * Math.random();
     const fall = GUST_LENGTH * (0.4 + 0.3 * Math.random());
-    const calm = WIND_CALM;
+    const calm = WIND_CALM * (1 + 3 * this.weather);
     const peak = Math.max(calm, strength);
     const ramps: [AudioParam, number, number][] = [
       [n.wind.gain, calm, peak],
@@ -232,7 +239,7 @@ export class FlockSound {
     n.pan.pan.setTargetAtTime((Math.random() - 0.5) * 0.8, t, rise / 2);
     // The next comes once this one has passed, at random: on average about
     // GUST_EVERY seconds later.
-    this.nextGust = t + rise + hold + fall + GUST_EVERY * (0.3 - 0.7 * Math.log(1 - Math.random()));
+    this.nextGust = t + rise + hold + fall + GUST_EVERY * (1 - 0.7 * this.weather) * (0.3 - 0.7 * Math.log(1 - Math.random()));
   }
 
   // A bird that takes off does so when the flock takes fright, and otherwise

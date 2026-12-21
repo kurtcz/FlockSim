@@ -21,6 +21,12 @@ const WARM_TIME = 2; // seconds it may take at most, on a slow GPU
 const PREDATOR_BYTES = 80; // see Predator in common.wgsl
 const LOOK_BYTES = 160; // 10 vec4f, see Look in birds.wgsl
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
+// The wind in the 3D sky (SkyColours.wind, 0 to 1): at a gale, it blows
+// WIND_SPEED world units a second between gusts and WIND_GUST more at their
+// height; and the clouds race by CLOUD_RACE times as fast as on a still day.
+const WIND_SPEED = 0.07;
+const WIND_GUST = 0.09;
+const CLOUD_RACE = 5;
 const WORKGROUP = 64;
 const STATS_BYTES = 96; // 24 u32, see listen.wgsl
 const PREY_SLOT = 22; // and PREY_RANGE and PREY_CONE: as in flock.wgsl
@@ -371,6 +377,13 @@ export class Flock {
   // The wind in the 2D sky (Herding), world units a second, and how far the air has moved in all.
   wind: [number, number] = [0, 0];
   private aired: [number, number] = [0, 0];
+  // The 3D wind: the way it blows (radians, about up), veering slowly, and
+  // where its gusts are up to.
+  private windWay = Math.random() * Math.PI * 2;
+  private gustClock = Math.random() * 100;
+  // The clouds' clock (seconds), run faster in a wind, and when it last moved on.
+  private cloudClock = (performance.now() / 1000) % CLOUD_PERIOD;
+  private cloudAt = performance.now();
   // The player's falcon (Falcon), written into predator 0 each frame; null leaves predator 0 to the GPU.
   falcon: Falcon | null = null;
   // Falcon 3D: seen through its own eyes, so predator 0 is not drawn.
@@ -671,6 +684,7 @@ export class Flock {
       dt = 0;
     }
     this.time += dt;
+    if (this.is3d) this.wind = this.windNow(sky.wind, dt);
     this.aired[0] += this.wind[0] * dt;
     this.aired[1] += this.wind[1] * dt;
     this.writeParams(dt, camera, sky.light);
@@ -875,6 +889,15 @@ export class Flock {
 
   // Field order must match Look in birds.wgsl. The sun (or moon) and the
   // camera's rays are for 3D only.
+  // The clouds' clock, moved on by the time since it last was, the faster the windier.
+  private cloudsNow(wind: number): number {
+    const now = performance.now();
+    const since = Math.min(Math.max(now - this.cloudAt, 0), 1000) / 1000;
+    this.cloudAt = now;
+    this.cloudClock = (this.cloudClock + since * (1 + (CLOUD_RACE - 1) * wind)) % CLOUD_PERIOD;
+    return this.cloudClock;
+  }
+
   private writeLook(sky: SkyColours, camera: View): void {
     const { light } = sky;
     const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
@@ -891,8 +914,8 @@ export class Flock {
     }
     this.groundShare = down / 35;
     this.lookData.set([
-      ...sky.top, sky.cover,
-      ...sky.horizon, (performance.now() / 1000) % CLOUD_PERIOD, // the clouds' clock
+      ...sky.top, sky.cover + sky.storm, // 1 to 2: overcast, and how stormy
+      ...sky.horizon, this.cloudsNow(sky.wind), // the clouds' clock
       ...sky.bird, 1,
       ...light.dir, this.is3d ? 1 : 0,
       ...light.colour, light.strength,
@@ -998,6 +1021,20 @@ export class Flock {
     this.land = { texture, group };
   }
 
+  // The 3D wind under a sky as windy as `strength` (0 to 1), along x and z:
+  // steady, with gusts that come and go, a few seconds each, at no steady
+  // beat, and a way that veers a little back and forth.
+  private windNow(strength: number, dt: number): [number, number] {
+    if (strength <= 0) return [0, 0];
+    this.gustClock += dt;
+    const t = this.gustClock;
+    const n = (Math.sin(t * 0.9) + 0.7 * Math.sin(t * 2.3 + 1.3) + 0.8 * Math.sin(t * 0.37 + 4.1)) / 2.5;
+    const gust = Math.min(Math.max(n, 0) ** 1.5 / 0.75 ** 1.5, 1);
+    const speed = strength * (WIND_SPEED + WIND_GUST * gust);
+    const way = this.windWay + 0.35 * Math.sin(t * 0.05) + 0.15 * Math.sin(t * 0.31 + 2);
+    return [Math.cos(way) * speed, Math.sin(way) * speed];
+  }
+
   // Field order must match Params in common.wgsl.
   private writeParams(dt: number, camera: View, light: Light): void {
     const s = this.settings;
@@ -1082,7 +1119,7 @@ export class Flock {
       f(71 + k * 4, o ? KIND[o.kind] + (o.kind === 'turbine' ? turbineTurn(o, this.time) : 0) : 0);
     }
     const W = 68 + MAX_OBSTACLES * 4; // where the wind starts
-    const wind = this.is3d ? [0, 0] : this.wind;
+    const wind = this.wind; // in 3D along x and z
     f(W, wind[0]);
     f(W + 1, wind[1]);
     f(W + 2, this.aired[0]);

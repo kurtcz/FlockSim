@@ -4,7 +4,7 @@ import { DETAILS, Flock, LANDSCAPES, MODE_2D, OFFERED_LANDSCAPES, offeredLandsca
 import { OrbitCamera } from './camera';
 import { RaptorCameras } from './raptor-camera';
 import { BIRD_COLOURS, createPanel, loadSettings, saveSettings } from './panel';
-import { CLOUDS, PRESETS, clockHour, rgbFromNumber, skyAt, underClouds } from './sky';
+import { CLOUDS, PRESETS, clockHour, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
 import { createAbout } from './about';
 import { FlockSound } from './sound';
 
@@ -223,7 +223,7 @@ async function start(): Promise<void> {
       saveSettings(settings, STORAGE_KEY);
       showToast(`Detail: ${DETAILS[settings.detail]}`);
     } else if (e.key === 'w' || e.key === 'W') {
-      settings.clouds = (settings.clouds + 1) % CLOUDS.length;
+      settings.clouds = nextClouds(settings.clouds);
       panel.refresh();
       saveSettings(settings, STORAGE_KEY);
       showToast(`Clouds: ${CLOUDS[settings.clouds]}`);
@@ -258,6 +258,7 @@ async function start(): Promise<void> {
     // Clouds are drawn in 3D only; in 2D the sky stays clear.
     const sky = underClouds(skyAt(hour), flock.is3d ? settings.clouds : 0);
     if (settings.birdColour >= 0) sky.bird = rgbFromNumber(settings.birdColour);
+    sound.setWeather(sky.wind);
     flock.frame(paused ? 0 : dt, sky, view);
 
     frames++;
