@@ -24,14 +24,17 @@ interface Level {
   stars: [number, number]; // seconds within which a round wins three stars, and two
   hour: number; // the sun sets at 19.6
   hawks?: number; // rival hawks hunting the same flock, flown by the GPU
+  // Its eye for prey: how far off its heading (radians) and how far away a
+  // bird it can catch is ringed, and how fast a dive turns to it (radians a second).
+  aim: { cone: number; range: number; homing: number };
 }
 
 const LEVELS: Level[] = [
-  { goal: 3, seconds: 90, birds: 1200, crowd: 8, stars: [30, 55], hour: 19.2 },
-  { goal: 5, seconds: 100, birds: 1600, crowd: 7, stars: [45, 70], hour: 19.3 },
-  { goal: 6, seconds: 100, birds: 2000, crowd: 6, stars: [50, 75], hour: 19.42 },
-  { goal: 6, seconds: 100, birds: 2000, crowd: 5, stars: [50, 75], hour: 19.52, hawks: 1 },
-  { goal: 8, seconds: 120, birds: 2400, crowd: 4, stars: [65, 95], hour: 19.68, hawks: 2 },
+  { goal: 4, seconds: 90, birds: 1200, crowd: 5, stars: [35, 60], hour: 19.2, aim: { cone: 0.25, range: 0.7, homing: 0.5 } },
+  { goal: 5, seconds: 100, birds: 1600, crowd: 5, stars: [45, 70], hour: 19.3, aim: { cone: 0.22, range: 0.65, homing: 0.45 } },
+  { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.42, aim: { cone: 0.2, range: 0.6, homing: 0.4 } },
+  { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.52, hawks: 1, aim: { cone: 0.18, range: 0.55, homing: 0.35 } },
+  { goal: 8, seconds: 120, birds: 2400, crowd: 3, stars: [85, 110], hour: 19.68, hawks: 2, aim: { cone: 0.15, range: 0.5, homing: 0.3 } },
 ];
 
 // The flight, in world units (the flock's box is 3 wide and 2 tall) and
@@ -60,10 +63,11 @@ const CEILING = 1.7;
 const ROAM = 2.8;
 const SOFT = 2.2;
 const BANK = 0.75; // radians it banks at its sharpest turn
-// Its eye for prey: the GPU finds the best bird to catch ahead of it (see
-// Hearing.prey), ringed on the page, and a dive homes in on it, this hard,
-// for as long as the sighting is fresh.
-const HOMING = 5;
+// Its eye for prey: the GPU finds the best bird to catch nearly straight
+// ahead of it (see Hearing.prey and Level.aim), ringed on the page, and a
+// dive turns to it, no faster than the level lets it, for as long as the
+// sighting is fresh. The player still has to point the falcon at a bird:
+// the homing only mends a near miss.
 const SIGHTING = 0.3; // seconds
 
 // The cameras, which C goes through in turn.
@@ -266,11 +270,12 @@ async function start(): Promise<void> {
     flock.falcon = falcon;
     flock.paleOverSea = true;
     falcon.crowd = L.crowd;
+    falcon.aim = L.aim.cone;
     falcon.diving = false;
     placeFalcon();
     flock.onHear = (h) => {
       if (sound.on) sound.hear(h);
-      prey = h.prey ? { yaw: yaw + h.prey.right, pitch: pitch + h.prey.up, distance: h.prey.distance, seen: flown } : prey;
+      prey = h.prey && h.prey.distance < LEVELS[level].aim.range ? { yaw: yaw + h.prey.right, pitch: pitch + h.prey.up, distance: h.prey.distance, seen: flown } : prey;
       if (h.caught > caught) {
         caught = h.caught;
         if (h.caughtWhen > lastCatch) {
@@ -434,7 +439,7 @@ async function start(): Promise<void> {
       '← → turn, ↑ ↓ climb and sink. Hold Space to dive: only a dive catches. Diving, the falcon is fast, ' +
         'faster still from high up, but turns wide, and only for a breath at a time.',
       'A bird in the thick of the flock is safe: you can\'t pick one out of a crowd. Split one off, then catch it. ' +
-        'A gold ring marks the bird ahead you could catch: dive, and the falcon homes in on it.',
+        'Point the falcon at a lone bird: a gold ring marks it once you are close to on target, and a dive then mends a near miss.',
       ...(L.hawks ? [`${L.hawks === 1 ? 'A hawk hunts' : 'Two hawks hunt'} the same flock, scattering it as you do.`] : []),
       'C changes the camera: behind the falcon, through its eyes, or the whole flock. T changes the time of day, W the clouds.',
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
@@ -530,7 +535,8 @@ async function start(): Promise<void> {
       const back = angleTo(yaw, Math.atan2(-z, -x));
       if (Math.abs(back) > 0.25) wantTurn = mix(wantTurn, Math.sign(back) * TURN, smooth((out - SOFT) / (ROAM - SOFT)));
     }
-    if (target) wantTurn = Math.max(-1.6 * rate, Math.min(1.6 * rate, angleTo(yaw, target.yaw) * HOMING + wantTurn * 0.5));
+    const homing = LEVELS[level].aim.homing;
+    if (target) wantTurn += Math.max(-homing, Math.min(homing, angleTo(yaw, target.yaw) * 6));
     turning += (wantTurn - turning) * Math.min(5 * dt, 1);
     yaw += turning * dt;
     bank += (-turning / TURN * BANK - bank) * Math.min(4 * dt, 1);
@@ -538,7 +544,7 @@ async function start(): Promise<void> {
     // Climbing and sinking.
     const climb = (held('arrowup') ? 1 : 0) - (held('arrowdown') ? 1 : 0);
     let wantPitch = climb !== 0 ? climb * CLIMB : diving ? -STOOP : 0;
-    if (target) wantPitch = Math.max(-1.2, Math.min(0.6, target.pitch + 0.3 * climb * CLIMB));
+    if (target) wantPitch = pitch + Math.max(-homing * dt, Math.min(homing * dt, target.pitch - pitch)) + climb * PITCH_RATE * dt;
     if (y > CEILING - 0.4) wantPitch = Math.min(wantPitch, -0.25 * smooth((y - CEILING + 0.4) / 0.3));
     if (y < FLOOR + 0.4 && wantPitch < 0.1) wantPitch = mix(wantPitch, 0.1, smooth((FLOOR + 0.4 - y) / 0.35));
     pitch += Math.max(-PITCH_RATE * dt, Math.min(PITCH_RATE * dt, wantPitch - pitch));

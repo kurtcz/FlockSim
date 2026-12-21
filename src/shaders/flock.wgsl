@@ -524,7 +524,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   }
   // Falcon 3D's aim: of the birds it could catch, alone enough and not yet
   // caught, the nearest ahead of it, within PREY_RANGE and PREY_CONE of where
-  // it flies. Its key is how good a target it is (high bits, so atomicMax
+  // it flies, or the narrower cone falcon3d.ts sets in the falcon's timer. Its key is how good a target it is (high bits, so atomicMax
   // keeps the best) and which way it lies from the falcon (low bits, an angle
   // right and one up, 8 bits each), cleared to 0, none, each frame.
   if (p.player.x > 0.0 && p.extent.z > 0.0 && !tagged && f32(n) <= p.player.z) {
@@ -538,8 +538,9 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     let ax = atan2(dot(rel, right), fwd);
     let ay = atan2(dot(rel, up), fwd);
     let off = length(vec2f(ax, ay));
-    if (dist < PREY_RANGE && fwd > 0.0 && off < PREY_CONE) {
-      let score = clamp(1.0 - 0.5 * (dist / PREY_RANGE + off / PREY_CONE), 0.0, 1.0);
+    let cone = select(PREY_CONE, min(falcon.timer, PREY_CONE), falcon.timer > 0.0);
+    if (dist < PREY_RANGE && fwd > 0.0 && off < cone) {
+      let score = clamp(1.0 - 0.5 * (dist / PREY_RANGE + off / cone), 0.0, 1.0);
       let qx = u32(clamp((ax / PREY_CONE * 0.5 + 0.5) * 255.0, 0.0, 255.0));
       let qy = u32(clamp((ay / PREY_CONE * 0.5 + 0.5) * 255.0, 0.0, 255.0));
       let qd = u32(clamp(dist / PREY_RANGE * 255.0, 0.0, 255.0));

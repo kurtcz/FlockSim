@@ -205,6 +205,7 @@ export interface Falcon {
   reach: number; // how close it catches a bird, world units
   crowd: number; // the most neighbours a bird it catches may have
   cooldown: number; // seconds between catches
+  aim?: number; // Falcon 3D: radians off its heading it looks for prey (Hearing.prey), at most PREY_CONE
 }
 
 // Where a new flock starts: all together in a disc, flying one way (2D),
@@ -571,7 +572,7 @@ export class Flock {
     const f = new Float32Array(this.falconData);
     const u = new Uint32Array(this.falconData);
     const z = this.is3d ? fa.pos[2] ?? 0 : 0;
-    f.set([fa.pos[0], fa.pos[1], z, fa.phase, fa.vel[0], fa.vel[1], this.is3d ? fa.vel[2] ?? 0 : 0, 0, fa.pos[0], fa.pos[1], z]);
+    f.set([fa.pos[0], fa.pos[1], z, fa.phase, fa.vel[0], fa.vel[1], this.is3d ? fa.vel[2] ?? 0 : 0, fa.aim ?? 0, fa.pos[0], fa.pos[1], z]);
     f[11] = fa.diving ? 0 : 1; // ATTACKING (drawn flapping hard) or CRUISING (mostly gliding)
     u[12] = 0;
     u[13] = 1;
