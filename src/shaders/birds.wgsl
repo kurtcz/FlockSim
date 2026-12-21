@@ -11,8 +11,7 @@ struct Look {
   // xy: where the eye is over the sea, z: its height above it, both in
   // heights of the eye as the landing page first looks (which keeps it at
   // 0, 0, 1); w: flags, 1 to leave predator 0 undrawn (Falcon 3D, seen through
-  // its eyes), 2 to make birds pale against the sea (Falcon 3D, see fs), 4
-  // to draw predator 0 as a falcon (Falcon 3D, as the player chooses).
+  // its eyes), 2 to make birds pale against the sea (Falcon 3D, see fs).
   eye_sea: vec4f,
 }
 
@@ -1865,9 +1864,9 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
 // Birds of prey, in their own shape. Those not hunting are not drawn.
 @vertex
 fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -> VOut {
-  // The hawk's shape, or after it the falcon's, for the player's bird if it
-  // flies as a falcon; past the end of its shape, a vertex is not drawn.
-  let as_falcon = k == 0u && (u32(look.eye_sea.w) & 4u) != 0u;
+  // The hawk's shape, or after it the falcon's, as its kind; past the end
+  // of its shape, a vertex is not drawn.
+  let as_falcon = k < p.predators && predators[k].kind == FALCON_KIND;
   let first = select(0u, HAWK_VERTICES, as_falcon);
   let count = select(HAWK_VERTICES, FALCON_VERTICES, as_falcon);
   if (v >= count || k >= p.predators || (k == 0u && (u32(look.eye_sea.w) & 1u) != 0u)) {
@@ -2266,15 +2265,15 @@ fn hawk_plumage(q: vec4f, part: u32, detail: f32) -> Plumage {
       // A pale brow over its eye, dark in a yellow ring, on each side of its head.
       let brow = 1.0 - smoothstep(0.7, 1.0, length(vec2f((q.x - 0.7) / 0.06, (ang - 0.75) / 0.15)));
       above = mix(above, HAWK_PALE, 0.7 * brow);
-      let eye = length(vec2f((q.x - 0.705) / 0.026, (ang - 0.35) / 0.34));
+      let eye = length(vec2f((q.x - 0.705) / 0.026, (ang - 0.32) / 0.26));
       let ring = 1.0 - smoothstep(0.9, 1.0, eye);
       let pupil = 1.0 - smoothstep(0.55, 0.65, eye);
       let face = mix(mix(above, HAWK_CERE, ring), vec3f(0.03), pupil);
       above = face;
       below = mix(below, face, ring);
       // Its beak: yellow at its base, dark and hooked beyond.
-      let cere = smoothstep(0.765, 0.775, q.x);
-      let beak = smoothstep(0.795, 0.805, q.x);
+      let cere = step(0.5, q.w); // the beak, from its base (q.w 1) to its tip (2)
+      let beak = smoothstep(1.24, 1.3, q.w);
       above = mix(mix(above, HAWK_CERE, cere), HAWK_BEAK, beak);
       below = mix(mix(below, HAWK_CERE, cere), HAWK_BEAK, beak);
     }
@@ -2395,14 +2394,14 @@ fn falcon_plumage(q: vec4f, part: u32, detail: f32) -> Plumage {
       let mark = mix(mix(FALCON_WHITE, FALCON_WASH, 0.4), FALCON_DARK, max(hood, 0.95 * tash));
       above = mix(above, mark, head);
       below = mix(below, mark, head);
-      let eye = length(vec2f((q.x - 0.395) / 0.022, (ang - 0.4) / 0.3));
+      let eye = length(vec2f((q.x - 0.395) / 0.022, (ang - 0.36) / 0.23));
       let ring = 1.0 - smoothstep(0.9, 1.0, eye);
       let pupil = 1.0 - smoothstep(0.55, 0.65, eye);
       above = mix(mix(above, HAWK_CERE, ring), vec3f(0.03), pupil);
       below = mix(mix(below, HAWK_CERE, ring), vec3f(0.03), pupil);
       // Its beak: yellow at its base, dark and hooked beyond.
-      let cere = smoothstep(0.44, 0.45, q.x);
-      let beak = smoothstep(0.462, 0.47, q.x);
+      let cere = step(0.5, q.w); // the beak, from its base (q.w 1) to its tip (2)
+      let beak = smoothstep(1.24, 1.3, q.w);
       above = mix(mix(above, HAWK_CERE, cere), HAWK_BEAK, beak);
       below = mix(mix(below, HAWK_CERE, cere), HAWK_BEAK, beak);
     }

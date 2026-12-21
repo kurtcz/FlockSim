@@ -628,16 +628,22 @@ const STOOP_STEEP = 1.2; // how much further below than out to the side
 const STOOP_DROP = 1.0; // it dives from at least this far above (in fear radii), unseen until it does
 const STOOP_SUN_LOW = 0.45; // radians: by day it dives out of the sun, but from no lower than this
 const STOOP_FLOOR = -0.3; // of the box's height: not at a bird too near the ground to pull out
-const STOOP_CHANCE = 0.75; // in 3D, the share of attacks that are stoops
+const STOOP_CHANCE = vec2f(0.55, 0.9); // in 3D, the share of attacks that are stoops: a hawk's, a falcon's
 const STOOP_WAIT = 5.0; // seconds it will wait to get above a bird, before it chases instead
 const ATTACK_TIME = vec2f(3.0, 5.0); // seconds before it gives up, at least and at most
 const REST_TIME = vec2f(1.5, 3.0); // seconds cruising before it may attack again
-const ATTACK_TURN = 3.0; // how quickly it turns toward its prey (per second)
-const STOOP_TURN = 1.8; // diving, it turns less sharply
+const ATTACK_TURN = vec2f(3.2, 2.4); // how quickly it turns toward its prey (per second)
+const STOOP_TURN = vec2f(2.0, 1.5); // diving, it turns less sharply
 const ATTACK_SPEED = 1.5; // of hunt_speed: faster than a fleeing bird, so it closes in
-const STOOP_SPEED = 2.2; // of hunt_speed, at the steepest of a dive
-const CRUISE_TURN = 1.2;
-const CRUISE_SPEED = 0.32; // of hunt_speed: a slow, heavy glide, slower than the flock
+const STOOP_SPEED = vec2f(1.9, 2.6); // of hunt_speed, at the steepest of a dive
+const CRUISE_TURN = vec2f(1.3, 1.0);
+const CRUISE_SPEED = vec2f(0.3, 0.37); // of hunt_speed: a slow glide, slower than the flock
+// A hawk's broad wings turn it tighter; a falcon's pointed ones are faster,
+// and it stoops more often, faster, but turns wider. Of each pair of figures
+// above, the hawk's or the falcon's.
+fn of_kind(h: Predator, both: vec2f) -> f32 {
+  return select(both.x, both.y, h.kind == FALCON_KIND);
+}
 const CRUISE_CLIMB = vec2f(0.45, 0.25); // cruising, it climbs and sinks no steeper than this
 const MOUNT_SPEED = 0.6; // of hunt_speed, setting out: closing on its prey, or climbing above it to stoop
 const MOUNT_CLIMB = 0.7;
@@ -795,18 +801,18 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
   }
 
   var aim = h.aim;
-  var speed = p.hunt_speed * CRUISE_SPEED;
-  var turn = CRUISE_TURN;
+  var speed = p.hunt_speed * of_kind(h, CRUISE_SPEED);
+  var turn = of_kind(h, CRUISE_TURN);
   if (h.state == ATTACKING) {
     let prey = birds[h.prey];
     let gap = distance(h.pos, prey.pos);
     let stoop = h.style == STOOP;
     // It heads for where its prey is going, not where it is. Diving, it
     // gathers speed but turns less sharply.
-    speed = p.hunt_speed * select(ATTACK_SPEED, mix(ATTACK_SPEED, STOOP_SPEED, dive(h.vel, is3d)), stoop);
+    speed = p.hunt_speed * select(ATTACK_SPEED, mix(ATTACK_SPEED, of_kind(h, STOOP_SPEED), dive(h.vel, is3d)), stoop);
     let lead = min(gap / max(speed, 1e-3), 0.6);
     aim = prey.pos + prey.vel * lead;
-    turn = select(ATTACK_TURN, STOOP_TURN, stoop);
+    turn = select(of_kind(h, ATTACK_TURN), of_kind(h, STOOP_TURN), stoop);
     // A strike, an escape, a dive past its prey or an attack run too long: it
     // breaks off. It strikes at a bird within reach of its talons.
     let escape = select(ESCAPE_RANGE, STOOP_RANGE * 1.3, stoop) * p.fear_radius;
@@ -816,7 +822,7 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
       h.state = CRUISING;
       h.timer = mix(REST_TIME.x, REST_TIME.y, random01(h.seed + 1u));
       h.aim.y = cruise_height(h.seed);
-      h.style = select(CHASE, STOOP, is3d && random01(h.seed + 6u) < STOOP_CHANCE);
+      h.style = select(CHASE, STOOP, is3d && random01(h.seed + 6u) < of_kind(h, STOOP_CHANCE));
     }
   }
 

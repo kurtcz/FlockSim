@@ -123,7 +123,7 @@ const HTML = `
   </p>
   <p>
     Falcon 3D is the same hunt over the open sea at sunset: the arrows steer,
-    climb and sink, Space dives, and <kbd>C</kbd> changes the camera, from
+    climb and sink, Space dives, and <kbd>Tab</kbd> changes the camera, from
     behind the falcon, through its eyes, or the whole flock.
     <a href="falcon3d.html">Play Falcon 3D</a>.
   </p>
@@ -143,6 +143,7 @@ const HTML = `
     <dt><kbd>Space</kbd></dt><dd>Pause or resume</dd>
     <dt><kbd>R</kbd></dt><dd>Scatter the birds and start again</dd>
     <dt><kbd>C</kbd></dt><dd>Show or hide the controls</dd>
+    <dt><kbd>Tab</kbd></dt><dd>Change the camera (3D): the whole flock, or behind each bird of prey</dd>
     <dt><kbd>M</kbd></dt><dd>Sound on or off (mute)</dd>
     <dt><kbd>L</kbd></dt><dd>Change the landscape round the horizon (3D)</dd>
     <dt><kbd>W</kbd></dt><dd>Change the weather: a few clouds, overcast or clear (3D)</dd>

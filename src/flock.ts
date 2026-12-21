@@ -217,6 +217,15 @@ export interface Falcon {
   aim?: number; // Falcon 3D: radians off its heading it looks for prey (Hearing.prey), at most PREY_CONE
 }
 
+// A bird of prey as last brought back from the GPU (see Flock.predatorAt).
+export interface RaptorSighting {
+  pos: [number, number, number];
+  vel: [number, number, number];
+  bank: number; // its roll into a turn, radians, positive dropping its left wing
+  fold: number; // how far its wings are folded back for a dive, 0 to 1
+  falcon: boolean; // a falcon, or else a hawk
+}
+
 // Where a new flock starts: all together in a disc, flying one way (2D),
 // instead of spread over the sky.
 export interface FlockStart {
@@ -277,9 +286,16 @@ export class Flock {
   falcon: Falcon | null = null;
   // Falcon 3D: seen through its own eyes, so predator 0 is not drawn.
   hideFalcon = false;
-  // Falcon 3D: the player's bird (predator 0) is a falcon, drawn in its own
-  // shape; otherwise a hawk, as the hawks are.
+  // The player's bird (predator 0, when `falcon` is set) is a falcon, drawn
+  // in its own shape; otherwise a hawk.
   playerFalcon = false;
+
+  // Makes every bird of prey but the player's a hawk (Falcon 3D's rivals);
+  // otherwise they are hawks and falcons by turns.
+  onlyHawks(): void {
+    const kind = new Uint32Array([0]);
+    for (let k = 1; k < MAX_PREDATORS; k++) this.gpu.device.queue.writeBuffer(this.predatorBuffer, k * PREDATOR_BYTES + 18 * 4, kind);
+  }
   // Falcon 3D: birds seen against the sea are drawn pale, to stand out from it.
   paleOverSea = false;
   // In 3D, where the eye is over the sea: x and z, and its height over the
@@ -291,6 +307,32 @@ export class Flock {
   private readonly birdBuffer: GPUBuffer;
   private readonly predatorBuffer: GPUBuffer;
   private readonly falconData = new ArrayBuffer(PREDATOR_BYTES);
+  // While set, each frame also brings the birds of prey back from the GPU,
+  // for the landing page's cameras that follow them (see predatorAt).
+  watchPredators = false;
+  private readonly predatorReadbacks: GPUBuffer[] = [];
+  private watched: { time: number; f: Float32Array; u: Uint32Array } | null = null;
+  // How many birds of prey are flying.
+  get predatorCount(): number {
+    return this.predators();
+  }
+  // Where bird of prey k is `ahead` seconds after the last frame: as last
+  // brought back from the GPU, carried on at its velocity to then. Null
+  // until one has been brought back, or if there is no such bird.
+  predatorAt(k: number, ahead = 0): RaptorSighting | null {
+    if (!this.watched || k < 0 || k >= this.predators()) return null;
+    const { f, u } = this.watched;
+    const o = (k * PREDATOR_BYTES) / 4;
+    const t = this.time + ahead - this.watched.time;
+    const vel: [number, number, number] = [f[o + 4], f[o + 5], f[o + 6]];
+    return {
+      pos: [f[o] + vel[0] * t, f[o + 1] + vel[1] * t, f[o + 2] + vel[2] * t],
+      vel,
+      bank: f[o + 16],
+      fold: f[o + 17],
+      falcon: u[o + 18] === 1,
+    };
+  }
   // Seconds of flight so far: the clock the GPU's catches are timed by.
   get flown(): number {
     return this.time;
@@ -321,7 +363,10 @@ export class Flock {
     const cellCount = storage(MAX_CELLS * 4);
     const cellStart = storage(MAX_CELLS * 4);
     const slots = storage(count * 8);
-    const predators = storage(MAX_PREDATORS * PREDATOR_BYTES);
+    const predators = device.createBuffer({
+      size: MAX_PREDATORS * PREDATOR_BYTES,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
+    });
     this.look = device.createBuffer({ size: LOOK_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.stats = device.createBuffer({
       size: STATS_BYTES,
@@ -489,6 +534,11 @@ export class Flock {
       listen.end();
       encoder.copyBufferToBuffer(this.stats, 0, readback, 0, STATS_BYTES);
     }
+    let watch = this.watchPredators && this.is3d ? this.predatorReadbacks.pop() : undefined;
+    if (this.watchPredators && this.is3d && !watch && this.predatorReadbacks.length + this.watchedOut < READBACKS) {
+      watch = device.createBuffer({ size: MAX_PREDATORS * PREDATOR_BYTES, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    }
+    if (watch) encoder.copyBufferToBuffer(this.predatorBuffer, 0, watch, 0, MAX_PREDATORS * PREDATOR_BYTES);
 
     const render = encoder.beginRenderPass({
       colorAttachments: [
@@ -519,8 +569,7 @@ export class Flock {
     if (this.predators() > 0) {
       render.setPipeline(this.predatorPipeline);
       render.setBindGroup(0, this.predatorGroup);
-      // Each drawn as a hawk, or the player's bird (predator 0) as a falcon
-      // if it flies as one: enough vertices for either shape.
+      // Each drawn as the kind it is, hawk or falcon: enough vertices for either shape.
       render.draw(Math.max(HAWK_VERTICES, FALCON_VERTICES), MAX_PREDATORS);
     }
     if (this.showBox) {
@@ -537,6 +586,25 @@ export class Flock {
 
     device.queue.submit([encoder.finish()]);
     if (readback) this.hear(readback);
+    if (watch) this.watch(watch, this.time);
+  }
+
+  private watchedOut = 0; // predator readbacks waiting on the GPU
+  private watch(buffer: GPUBuffer, time: number): void {
+    this.watchedOut++;
+    buffer.mapAsync(GPUMapMode.READ).then(
+      () => {
+        this.watchedOut--;
+        const data = buffer.getMappedRange().slice(0);
+        buffer.unmap();
+        if (this.destroyed) return buffer.destroy();
+        this.predatorReadbacks.push(buffer);
+        if (!this.watched || time >= this.watched.time) this.watched = { time, f: new Float32Array(data), u: new Uint32Array(data) };
+      },
+      () => {
+        this.watchedOut--;
+      },
+    );
   }
 
   private hear(readback: GPUBuffer): void {
@@ -602,6 +670,7 @@ export class Flock {
     f[15] = this.is3d ? fa.jink ?? 0 : 0; // Falcon 3D: how hard the bird it dives on jinks (crowd: the GPU's hunt skips predator 0)
     f[16] = this.is3d ? fa.bank ?? 0 : 0;
     f[17] = this.is3d ? fa.fold ?? 0 : 0;
+    u[18] = this.playerFalcon ? 1 : 0; // FALCON_KIND or HAWK
     this.gpu.device.queue.writeBuffer(this.predatorBuffer, 0, this.falconData);
   }
 
@@ -620,7 +689,7 @@ export class Flock {
       ...x, light.moon ? 1 : 0,
       ...y, (performance.now() / 1000) % 1000,
       ...ahead, this.settings.landscape,
-      ...this.sea, (this.hideFalcon ? 1 : 0) + (this.paleOverSea ? 2 : 0) + (this.playerFalcon ? 4 : 0),
+      ...this.sea, (this.hideFalcon ? 1 : 0) + (this.paleOverSea ? 2 : 0),
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }
@@ -651,7 +720,7 @@ export class Flock {
 
   destroy(): void {
     this.destroyed = true;
-    for (const buffer of [...this.buffers, ...this.readbacks]) buffer.destroy();
+    for (const buffer of [...this.buffers, ...this.readbacks, ...this.predatorReadbacks]) buffer.destroy();
     this.depth?.destroy();
     this.land?.texture.destroy();
   }
@@ -861,6 +930,7 @@ function randomPredators(extent: [number, number, number]): Uint32Array {
   const f = new Float32Array(data);
   const u = new Uint32Array(data);
   const flat = extent[2] === 0;
+  const first = Math.random() < 0.5 ? 0 : 1; // a lone hunter is either
   for (let k = 0; k < MAX_PREDATORS; k++) {
     const o = (k * PREDATOR_BYTES) / 4;
     const side = Math.random() * Math.PI * 2;
@@ -874,6 +944,7 @@ function randomPredators(extent: [number, number, number]): Uint32Array {
     f[o + 11] = 1; // CRUISING
     u[o + 13] = (Math.random() * 0xffffffff) >>> 0; // seed
     u[o + 14] = !flat && Math.random() < 0.75 ? 1 : 0; // STOOP (its usual way, in 3D) or CHASE
+    u[o + 18] = (k + first) % 2; // hawks and falcons by turns (HAWK, FALCON_KIND)
   }
   return u;
 }

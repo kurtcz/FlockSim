@@ -2,6 +2,7 @@ import './style.css';
 import { initGpu } from './gpu';
 import { Flock, LANDSCAPES, MODE_2D, OFFERED_LANDSCAPES, offeredLandscape, MODE_3D, MODE_KEYS, defaultSettings, defaultsFor } from './flock';
 import { OrbitCamera } from './camera';
+import { RaptorCameras } from './raptor-camera';
 import { BIRD_COLOURS, createPanel, loadSettings, saveSettings } from './panel';
 import { CLOUDS, PRESETS, clockHour, rgbFromNumber, skyAt, underClouds } from './sky';
 import { createAbout } from './about';
@@ -38,9 +39,10 @@ async function start(): Promise<void> {
     toastTimer = window.setTimeout(() => toast.classList.remove('shown'), seconds * 1000);
   };
   // Moving the camera by hand stops its spin; the panel shows that.
+  // Following a bird of prey (see Tab), dragging neither turns it nor hunts.
   const camera = new OrbitCamera(
     canvas,
-    () => flock.is3d,
+    () => flock.is3d && !cameras.following,
     () => {
       if (settings.cameraSpin === 0) return;
       settings.cameraSpin = 0;
@@ -50,6 +52,7 @@ async function start(): Promise<void> {
     // Held still, the pointer hunts the flock instead (see huntRay).
     (hunting) => canvas.classList.toggle('hunting', hunting),
   );
+  const cameras = new RaptorCameras(camera);
 
   const sound = new FlockSound();
   // The sound is of the bird whose colour the flock has.
@@ -73,7 +76,8 @@ async function start(): Promise<void> {
     flock.destroy();
     flock = new Flock(gpu, settings);
     listen();
-    canvas.classList.toggle('orbit', flock.is3d);
+    if (!flock.is3d) cameras.reset();
+    canvas.classList.toggle('orbit', flock.is3d && !cameras.following);
     if (import.meta.env.DEV) Object.assign(window, { flock, camera });
   };
   canvas.classList.toggle('orbit', flock.is3d);
@@ -158,6 +162,14 @@ async function start(): Promise<void> {
 
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || about.isOpen) return;
+    // Tab changes the camera (3D): the whole flock, then behind each bird of prey.
+    if (e.key === 'Tab' && !e.shiftKey) {
+      if (!flock.is3d) return;
+      e.preventDefault();
+      showToast(`Camera: ${cameras.next(flock)}`);
+      canvas.classList.toggle('orbit', !cameras.following);
+      return;
+    }
     // Space on the Games menu opens it, as on any menu.
     if (e.key === ' ' && !(e.target instanceof HTMLElement && e.target.closest('summary'))) {
       e.preventDefault();
@@ -212,10 +224,11 @@ async function start(): Promise<void> {
     last = now;
     const hour = settings.followClock ? clockHour() : settings.hour;
     if (flock.is3d) camera.update(dt, settings.cameraSpin);
+    const view = flock.is3d ? cameras.view(paused ? 0 : dt, flock) : camera;
     // Clouds are drawn in 3D only; in 2D the sky stays clear.
     const sky = underClouds(skyAt(hour), flock.is3d ? settings.clouds : 0);
     if (settings.birdColour >= 0) sky.bird = rgbFromNumber(settings.birdColour);
-    flock.frame(paused ? 0 : dt, sky, camera);
+    flock.frame(paused ? 0 : dt, sky, view);
 
     frames++;
     if (now - since >= 500) {

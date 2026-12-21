@@ -175,6 +175,9 @@ interface Shape {
   tailHalf: number;
   tailRoot: number;
   tailLength: number;
+  // Its hooked beak: where its base is (x and the height of its middle) and
+  // how big it is, 1 for the hawk's.
+  beak: { x: number; z: number; size: number };
   kind: number; // 0, or FALCON
 }
 
@@ -182,16 +185,15 @@ interface Shape {
 // broad chest and shoulders.
 const HAWK: Shape = {
   body: [
-    [0.86, 0.0, 0.0, 0.0, -0.03], // the hooked tip of the beak
-    [0.8, 0.04, 0.03, 0.03, -0.01],
-    [0.76, 0.1, 0.055, 0.05, 0.005],
-    [0.67, 0.15, 0.075, 0.065, 0.01], // the head
-    [0.56, 0.17, 0.07, 0.08, 0.0],
-    [0.42, 0.26, 0.08, 0.11, -0.01], // the shoulders
-    [0.22, 0.31, 0.085, 0.13, -0.01],
-    [-0.04, 0.29, 0.08, 0.11, 0.0],
-    [-0.3, 0.19, 0.05, 0.06, 0.01], // where the tail begins
-    [-0.4, 0.12, 0.028, 0.03, 0.012],
+    [0.795, 0.0, 0.0, 0.0, 0.0], // its face, where its beak (see beak) begins
+    [0.76, 0.1, 0.07, 0.06, 0.005],
+    [0.67, 0.15, 0.1, 0.09, 0.01], // the head
+    [0.56, 0.17, 0.1, 0.115, 0.0],
+    [0.42, 0.26, 0.14, 0.18, -0.01], // the shoulders
+    [0.22, 0.31, 0.15, 0.21, -0.01], // a deep chest
+    [-0.04, 0.29, 0.13, 0.18, 0.0],
+    [-0.3, 0.19, 0.07, 0.085, 0.01], // where the tail begins
+    [-0.4, 0.12, 0.033, 0.036, 0.012],
     [-0.45, 0.0, 0.0, 0.0, 0.012], // inside the tail
   ],
   // Its arm and hand, out to where the fingers spread, as the outline was drawn.
@@ -244,6 +246,7 @@ const HAWK: Shape = {
   tailHalf: 0.31,
   tailRoot: -0.3,
   tailLength: 0.46,
+  beak: { x: 0.77, z: 0.0, size: 1 },
   kind: 0,
 };
 
@@ -254,16 +257,15 @@ const HAWK: Shape = {
 // trailing edge.
 const FALCON_SHAPE: Shape = {
   body: [
-    [0.5, 0.0, 0.0, 0.0, -0.02], // the tip of the beak
-    [0.46, 0.03, 0.02, 0.02, -0.005],
-    [0.42, 0.065, 0.04, 0.04, 0.005],
-    [0.36, 0.09, 0.055, 0.05, 0.01], // a round head
-    [0.29, 0.095, 0.05, 0.06, 0.0],
-    [0.2, 0.13, 0.06, 0.085, -0.01],
-    [0.05, 0.15, 0.065, 0.09, -0.01], // the chest
-    [-0.1, 0.13, 0.055, 0.075, 0.0],
-    [-0.22, 0.09, 0.035, 0.04, 0.01], // where the tail begins
-    [-0.3, 0.06, 0.02, 0.02, 0.012],
+    [0.455, 0.0, 0.0, 0.0, 0.005], // its face, where its beak (see beak) begins
+    [0.42, 0.065, 0.05, 0.048, 0.005],
+    [0.36, 0.09, 0.075, 0.07, 0.01], // a round head
+    [0.29, 0.095, 0.072, 0.082, 0.0],
+    [0.2, 0.13, 0.095, 0.12, -0.01],
+    [0.05, 0.15, 0.1, 0.13, -0.01], // a deep, rounded chest
+    [-0.1, 0.13, 0.085, 0.105, 0.0],
+    [-0.22, 0.09, 0.05, 0.055, 0.01], // where the tail begins
+    [-0.3, 0.06, 0.025, 0.025, 0.012],
     [-0.34, 0.0, 0.0, 0.0, 0.012], // inside the tail
   ],
   wingLead: [
@@ -316,6 +318,7 @@ const FALCON_SHAPE: Shape = {
   tailHalf: 0.17,
   tailRoot: -0.22,
   tailLength: 0.53,
+  beak: { x: 0.43, z: 0.008, size: 0.62 }, // short and deep
   kind: FALCON,
 };
 
@@ -336,9 +339,8 @@ function body(shape: Shape, out: number[]): void {
   tube(steps(rows[0][0], rows[rows.length - 1][0], 50, keys), 18, (x, v) => {
     const a = v * 2 * Math.PI;
     const s = Math.sin(a);
-    // A little squarer than an ellipse, so its outline from above is full.
-    const across = Math.sign(Math.cos(a)) * Math.pow(Math.abs(Math.cos(a)), 0.8);
-    return [x, Math.max(width(-x), 0) * across, line(-x) + Math.max(s > 0 ? top(-x) : bottom(-x), 0) * s];
+    // An ellipse round: seen head on, deep and rounded, not flat.
+    return [x, Math.max(width(-x), 0) * Math.cos(a), line(-x) + Math.max(s > 0 ? top(-x) : bottom(-x), 0) * s];
   }, PART.body + shape.kind, out);
 }
 
@@ -418,9 +420,43 @@ function tail(shape: Shape, out: number[]): void {
   }, PART.tail + shape.kind, out);
 }
 
+// The hooked beak, deep and narrow. Its upper half, seen from the side, is
+// a band curling down about a point below its base: its top, the culmen, an
+// arc; its cutting edge underneath sweeping out to meet it at the sharp tip
+// of the hook, which hangs down past the short lower half. Where on it a
+// point is goes from 1 at its base to 2 at its tip (0 is the rest of the body).
+function beak(shape: Shape, out: number[]): void {
+  const { x: x0, z: z0, size: s } = shape.beak;
+  const ox = x0;
+  const oz = z0 - 0.035 * s; // the point it curls about
+  const R = 0.075 * s;
+  const from = Math.PI / 2;
+  const to = -0.45; // radians: its tip, hooked down and back a little
+  tube(steps(0, 1, 18), 14, (t, v) => {
+    const angle = from + (to - from) * t;
+    const outer = R;
+    const inner = R * (0.07 + 0.93 * Math.pow(t, 1.6));
+    const middle = (outer + inner) / 2;
+    const half = (outer - inner) / 2;
+    const a = v * 2 * Math.PI;
+    // Narrow, and narrowest at its ridge; sharp at its tip.
+    const width = 0.028 * s * Math.pow(1 - t, 0.8) * (1 - 0.35 * Math.max(Math.sin(a), 0));
+    const r = middle + half * Math.sin(a);
+    return [ox + r * Math.cos(angle), width * Math.cos(a), oz + r * Math.sin(angle), 1 + t]; // 1 at its base to 2 at its tip
+  }, PART.body + shape.kind, out);
+  // The lower half: short and slim, under the upper half's cutting edge.
+  const length = 0.05 * s;
+  tube(steps(0, 1, 8), 10, (u, v) => {
+    const a = v * 2 * Math.PI;
+    const shrink = Math.sqrt(Math.max(1 - u * u, 0));
+    return [x0 - 0.005 * s + u * length, 0.022 * s * shrink * Math.cos(a), z0 - 0.034 * s - 0.006 * s * u + 0.009 * s * shrink * Math.sin(a), 1 + u];
+  }, PART.body + shape.kind, out);
+}
+
 function mesh(shape: Shape): Float32Array {
   const out: number[] = [];
   body(shape, out);
+  beak(shape, out);
   wing(shape, 1, out);
   wing(shape, -1, out);
   tail(shape, out);

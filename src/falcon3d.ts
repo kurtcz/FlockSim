@@ -12,7 +12,7 @@ import { FlockSound } from './sound';
 // The arrows steer (left and right turn, up and down climb and sink) and
 // Space dives, for a breath at a time: only a dive catches, and a dive from
 // high up is faster than one from low down. As in Falcon, a bird in the thick
-// of the flock is safe: split one off first. C changes the camera: behind the
+// of the flock is safe: split one off first. Tab changes the camera: behind the
 // falcon, through its eyes, or the landing page's view of the whole flock.
 // As on the landing page, T changes the time of day and W the clouds.
 
@@ -97,7 +97,7 @@ const BANK = 0.75; // radians it banks at its sharpest turn
 // the homing only mends a near miss.
 const SIGHTING = 0.3; // seconds
 
-// The cameras, which C goes through in turn.
+// The cameras, which Tab goes through in turn.
 type CameraMode = 'behind' | 'eye' | 'overview';
 const CAMERAS: { mode: CameraMode; name: string }[] = [
   { mode: 'behind', name: 'Behind the falcon' },
@@ -222,7 +222,7 @@ async function start(): Promise<void> {
   const lock = el('div', 'falcon-lock');
   lock.hidden = true;
   const cameraLabel = el('button', 'falcon-camera');
-  cameraLabel.title = 'Change the camera (C)';
+  cameraLabel.title = 'Change the camera (Tab)';
   const card = el('div', 'herd-card');
   card.hidden = true;
   const home = el('a', 'herd-home', '← FlockSim');
@@ -306,6 +306,7 @@ async function start(): Promise<void> {
     flock.falcon = falcon;
     flock.paleOverSea = true;
     flock.playerFalcon = bird === 'falcon';
+    flock.onlyHawks(); // the briefing says its rivals are hawks
     falcon.crowd = L.crowd;
     falcon.aim = L.aim.cone;
     falcon.jink = L.jink;
@@ -390,7 +391,7 @@ async function start(): Promise<void> {
     showCameraLabel();
   };
   const showCameraLabel = () => {
-    cameraLabel.textContent = `C · ${CAMERAS[cameraIndex].name.replace('the falcon', `the ${bird}`)}`;
+    cameraLabel.textContent = `Tab · ${CAMERAS[cameraIndex].name.replace('the falcon', `the ${bird}`)}`;
   };
   cameraLabel.addEventListener('click', () => {
     switchCamera();
@@ -500,7 +501,7 @@ async function start(): Promise<void> {
       'A bird in the thick of the flock is safe: you can\'t pick one out of a crowd. Split one off, then catch it. ' +
         `Point the ${bird} at a lone bird: a gold ring marks it once you are on target. Dive, and it breaks away: steer after it through the dive.`,
       ...(L.hawks ? [`${L.hawks === 1 ? 'A hawk hunts' : 'Two hawks hunt'} the same flock, scattering it as you do.`] : []),
-      `C changes the camera: behind the ${bird}, through its eyes, or the whole flock. T changes the time of day, W the clouds.`,
+      `Tab changes the camera: behind the ${bird}, through its eyes, or the whole flock. T changes the time of day, W the clouds.`,
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
     ], [
       ['Start', play],
@@ -542,7 +543,8 @@ async function start(): Promise<void> {
     const key = e.key.toLowerCase();
     if (key === 'm') {
       sound.setOn(sound.justStarted || !sound.playing);
-    } else if (key === 'c') {
+    } else if (e.key === 'Tab' && !e.shiftKey && playing) {
+      e.preventDefault();
       switchCamera();
     } else if (key === 't') {
       // The level's own sky, then each named sky, then the clock, then the level's again.
@@ -829,7 +831,7 @@ async function start(): Promise<void> {
         get camera() { return mode(); },
         get level() { return level; },
         set level(n: number) { level = n; brief(); },
-        start() { (card.querySelector('button') as HTMLButtonElement | null)?.click(); },
+        start() { (card.querySelector('.herd-buttons button') as HTMLButtonElement | null)?.click(); },
         // Plays on at 60 frames a second, for tuning with a bot: steer(t) is called each frame.
         async advance(seconds: number, steer?: (t: number) => void) {
           tuning = true;

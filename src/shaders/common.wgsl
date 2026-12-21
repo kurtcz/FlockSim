@@ -28,7 +28,10 @@ struct Predator {
   crowd: f32, // the share of the flock about its prey, as near as it can tell
   bank: f32, // its roll into a turn (3D), radians: positive drops its left wing
   fold: f32, // how far its wings are folded back for an attack dive (3D), 0 to 1
+  kind: u32, // HAWK or FALCON_KIND: how it is drawn and how it flies
 }
+const HAWK = 0u;
+const FALCON_KIND = 1u;
 
 // Mirrors writeParams() in flock.ts, field for field.
 struct Params {
