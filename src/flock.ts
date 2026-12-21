@@ -7,7 +7,7 @@ import common from './shaders/common.wgsl?raw';
 import flockCode from './shaders/flock.wgsl?raw';
 import birdsCode from './shaders/birds.wgsl?raw';
 import listenCode from './shaders/listen.wgsl?raw';
-import { HAWK_FLOATS, hawkMesh } from './hawk-mesh';
+import { RAPTOR_FLOATS, falconMesh, hawkMesh } from './raptor-mesh';
 import type { Light, SkyColours } from './sky';
 import { flatView, type View } from './camera';
 
@@ -39,8 +39,12 @@ const WING_BEAT = 1.15;
 const WING_BEAT_2D = 1.6;
 
 const BIRD_VERTICES = 150 + 51; // as in birds.wgsl
-const HAWK_MESH = hawkMesh(); // a bird of prey as a solid, as HawkVertex in birds.wgsl
-const HAWK_VERTICES = HAWK_MESH.length / HAWK_FLOATS;
+// The birds of prey as solids, as HawkVertex in birds.wgsl: the hawks, and
+// after them the player's falcon (Falcon, Falcon 3D).
+const HAWK_MESH = hawkMesh();
+const FALCON_MESH = falconMesh();
+const HAWK_VERTICES = HAWK_MESH.length / RAPTOR_FLOATS;
+const FALCON_VERTICES = FALCON_MESH.length / RAPTOR_FLOATS;
 
 // Birds of prey, relative to the flock: the scale of a hawk's hunt (the crowd
 // it looks for, how close it strikes from; in each mode's world units; birds
@@ -371,8 +375,12 @@ export class Flock {
         { binding: 2, resource: { buffer: this.look } },
       ],
     });
-    const hawk = device.createBuffer({ size: HAWK_MESH.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    const hawk = device.createBuffer({
+      size: HAWK_MESH.byteLength + FALCON_MESH.byteLength,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
     device.queue.writeBuffer(hawk, 0, HAWK_MESH);
+    device.queue.writeBuffer(hawk, HAWK_MESH.byteLength, FALCON_MESH);
     this.buffers.push(hawk);
     this.predatorPipeline = device.createRenderPipeline({
       layout: 'auto',
@@ -506,7 +514,13 @@ export class Flock {
     if (this.predators() > 0) {
       render.setPipeline(this.predatorPipeline);
       render.setBindGroup(0, this.predatorGroup);
-      render.draw(HAWK_VERTICES, MAX_PREDATORS);
+      if (this.falcon) {
+        // Predator 0 is the player's falcon; the rest are hawks.
+        render.draw(FALCON_VERTICES, 1, HAWK_VERTICES, 0);
+        render.draw(HAWK_VERTICES, MAX_PREDATORS - 1, 0, 1);
+      } else {
+        render.draw(HAWK_VERTICES, MAX_PREDATORS);
+      }
     }
     if (this.showBox) {
       render.setPipeline(this.boxPipeline);
