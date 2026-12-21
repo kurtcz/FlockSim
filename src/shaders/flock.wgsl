@@ -21,6 +21,10 @@
 const MAX_NEIGHBOURS: u32 = 64u;
 const SCAN_THREADS: u32 = 256u;
 
+// Falcon 3D's aim (see fly): how far and how wide of its heading it looks for a bird.
+const PREY_RANGE = 1.0;
+const PREY_CONE = 0.6;
+
 fn cell_of(pos: vec3f) -> vec3i {
   let c = vec3i(floor((pos + p.extent) / p.cell));
   // Birds pushed past the edge (or left outside by a resize) use the border cells.
@@ -516,6 +520,30 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
       }
     } else {
       atomicMax(&stats[19], now);
+    }
+  }
+  // Falcon 3D's aim: of the birds it could catch, alone enough and not yet
+  // caught, the nearest ahead of it, within PREY_RANGE and PREY_CONE of where
+  // it flies. Its key is how good a target it is (high bits, so atomicMax
+  // keeps the best) and which way it lies from the falcon (low bits, an angle
+  // right and one up, 8 bits each), cleared to 0, none, each frame.
+  if (p.player.x > 0.0 && p.extent.z > 0.0 && !tagged && f32(n) <= p.player.z) {
+    let falcon = predators[0];
+    let rel = b.pos - falcon.pos;
+    let dist = length(rel);
+    let ahead = normalize(falcon.vel + vec3f(1e-6, 0.0, 0.0));
+    let right = normalize(cross(ahead, vec3f(0.0, 1.0, 0.0)) + vec3f(0.0, 0.0, 1e-6));
+    let up = cross(right, ahead);
+    let fwd = dot(rel, ahead);
+    let ax = atan2(dot(rel, right), fwd);
+    let ay = atan2(dot(rel, up), fwd);
+    let off = length(vec2f(ax, ay));
+    if (dist < PREY_RANGE && fwd > 0.0 && off < PREY_CONE) {
+      let score = clamp(1.0 - 0.5 * (dist / PREY_RANGE + off / PREY_CONE), 0.0, 1.0);
+      let qx = u32(clamp((ax / PREY_CONE * 0.5 + 0.5) * 255.0, 0.0, 255.0));
+      let qy = u32(clamp((ay / PREY_CONE * 0.5 + 0.5) * 255.0, 0.0, 255.0));
+      let qd = u32(clamp(dist / PREY_RANGE * 255.0, 0.0, 255.0));
+      atomicMax(&stats[22], (u32(score * 255.0) << 24u) | (qd << 16u) | (qx << 8u) | qy);
     }
   }
 

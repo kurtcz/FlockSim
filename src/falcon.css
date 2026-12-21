@@ -63,3 +63,22 @@
   cursor: pointer;
 }
 .falcon-camera:hover { background: rgba(11, 16, 32, 0.8); color: #fff; }
+
+/* Falcon 3D: the bird the falcon has its eye on. */
+.falcon-lock {
+  position: fixed;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border: 2px solid rgba(255, 214, 102, 0.75);
+  border-radius: 50%;
+  pointer-events: none;
+  transition: width 0.15s, height 0.15s, margin 0.15s;
+}
+.falcon-lock.diving {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-color: #ffd666;
+  box-shadow: 0 0 8px rgba(255, 214, 102, 0.8);
+}

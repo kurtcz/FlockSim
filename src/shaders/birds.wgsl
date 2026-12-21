@@ -10,7 +10,8 @@ struct Look {
   ahead: vec4f,
   // xy: where the eye is over the sea, z: its height above it, both in
   // heights of the eye as the landing page first looks (which keeps it at
-  // 0, 0, 1); w: 1 to leave predator 0 undrawn (Falcon 3D, seen through its eyes).
+  // 0, 0, 1); w: flags, 1 to leave predator 0 undrawn (Falcon 3D, seen through
+  // its eyes), 2 to make birds pale against the sea (Falcon 3D, see fs).
   eye_sea: vec4f,
 }
 
@@ -2223,7 +2224,7 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
 // Birds of prey, in their own shape. Those not hunting are not drawn.
 @vertex
 fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -> VOut {
-  if (k >= p.predators || (k == 0u && look.eye_sea.w > 0.5)) {
+  if (k >= p.predators || (k == 0u && (u32(look.eye_sea.w) & 1u) != 0u)) {
     var out: VOut;
     out.pos = vec4f(2.0, 2.0, 2.0, 1.0); // off screen, and every vertex the same
     return out;
@@ -2324,6 +2325,14 @@ fn fs(in: VOut) -> @location(0) vec4f {
   // Alarmed, a bird banks and shows its darker side: a wave of panic runs
   // dark through the flock.
   colour = sunlit(colour, max(look.bird.rgb * 2.2, look.bird.rgb + 0.08), in);
+  // Falcon 3D looks down on the flock, whose backs, dark at sunset, would be
+  // lost against the dark sea: seen below the horizon, a bird's back catches
+  // the pale light of the sky, as a gull's does, and stands out from the water.
+  if ((u32(look.eye_sea.w) & 2u) != 0u) {
+    let below = smoothstep(0.0, -0.06, normalize(in.view).y);
+    let pale = max(look.sky_horizon.rgb * 1.15, vec3f(0.62, 0.58, 0.55));
+    colour = mix(colour, pale * mix(0.7, 1.0, in.shade), 0.8 * below);
+  }
   colour *= 1.0 - 0.45 * smoothstep(0.0, 0.6, in.alarm);
   // Caught by the falcon (Falcon): marked out in gold.
   if (in.alarm < -1.5) {

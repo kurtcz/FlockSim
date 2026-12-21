@@ -19,6 +19,9 @@ const LOOK_BYTES = 144; // 9 vec4f, see Look in birds.wgsl
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
 const WORKGROUP = 64;
 const STATS_BYTES = 96; // 24 u32, see listen.wgsl
+const PREY_SLOT = 22; // and PREY_RANGE and PREY_CONE: as in flock.wgsl
+const PREY_RANGE = 1.0;
+const PREY_CONE = 0.6;
 const HEARD_BYTES = 64; // the first 16, cleared for each listen; the rest last the round (Falcon)
 const LISTEN_SCALE = 256; // as in listen.wgsl
 const READBACKS = 3; // buffers in flight back from the GPU; with none free a frame is not heard
@@ -161,6 +164,9 @@ export interface Hearing {
   caught: number;
   caughtAt: [number, number];
   caughtWhen: number;
+  // Falcon 3D: the best bird to catch ahead of the falcon, as how far it is
+  // and how far right of and up from its heading (radians), or null.
+  prey: { distance: number; right: number; up: number } | null;
   crowdedWhen: number;
   // Migration: birds lost so far, and strays taken along.
   lost: number;
@@ -261,6 +267,8 @@ export class Flock {
   falcon: Falcon | null = null;
   // Falcon 3D: seen through its own eyes, so predator 0 is not drawn.
   hideFalcon = false;
+  // Falcon 3D: birds seen against the sea are drawn pale, to stand out from it.
+  paleOverSea = false;
   // In 3D, where the eye is over the sea: x and z, and its height over the
   // water, all in heights of the eye as the landing page first looks (see
   // sea in birds.wgsl). The landing page keeps it still; Falcon 3D flies over it.
@@ -440,6 +448,7 @@ export class Flock {
     if (this.falcon) this.writeFalcon(this.falcon);
 
     const encoder = device.createCommandEncoder();
+    if (this.falcon && this.is3d) encoder.clearBuffer(this.stats, PREY_SLOT * 4, 4);
     const compute = encoder.beginComputePass();
     compute.setBindGroup(0, this.computeGroup);
     for (const { pipeline, size } of this.passes) {
@@ -540,6 +549,11 @@ export class Flock {
           crowdedWhen: u[19] / 1000,
           lost: u[20],
           joined: u[21],
+          prey: u[PREY_SLOT] ? {
+            distance: ((u[PREY_SLOT] >>> 16) & 0xff) / 255 * PREY_RANGE,
+            right: (((u[PREY_SLOT] >>> 8) & 0xff) / 255 * 2 - 1) * PREY_CONE,
+            up: ((u[PREY_SLOT] & 0xff) / 255 * 2 - 1) * PREY_CONE,
+          } : null,
         });
       },
       () => {}, // destroyed while on its way back
@@ -581,7 +595,7 @@ export class Flock {
       ...x, light.moon ? 1 : 0,
       ...y, (performance.now() / 1000) % 1000,
       ...ahead, this.settings.landscape,
-      ...this.sea, this.hideFalcon ? 1 : 0,
+      ...this.sea, (this.hideFalcon ? 1 : 0) + (this.paleOverSea ? 2 : 0),
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }

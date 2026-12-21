@@ -4,8 +4,8 @@ import './falcon.css';
 import { initGpu } from './gpu';
 import { Flock, LANDSCAPES, MODE_3D, defaultsFor, type Falcon, type FlockSettings } from './flock';
 import { OrbitCamera, Rig, type Vec3 } from './camera';
-import { BIRD_COLOURS, loadSettings } from './panel';
-import { rgbFromNumber, skyAt } from './sky';
+import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
+import { CLOUDS, PRESETS, clockHour, rgbFromNumber, skyAt, underClouds } from './sky';
 import { FlockSound } from './sound';
 
 // Falcon 3D: Falcon over the open sea at sunset, flown in three dimensions.
@@ -14,6 +14,7 @@ import { FlockSound } from './sound';
 // high up is faster than one from low down. As in Falcon, a bird in the thick
 // of the flock is safe: split one off first. C changes the camera: behind the
 // falcon, through its eyes, or the landing page's view of the whole flock.
+// As on the landing page, T changes the time of day and W the clouds.
 
 interface Level {
   goal: number; // birds to catch
@@ -26,11 +27,11 @@ interface Level {
 }
 
 const LEVELS: Level[] = [
-  { goal: 3, seconds: 90, birds: 1200, crowd: 6, stars: [30, 55], hour: 19.2 },
-  { goal: 5, seconds: 100, birds: 1600, crowd: 5, stars: [45, 70], hour: 19.3 },
-  { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.42 },
-  { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.52, hawks: 1 },
-  { goal: 8, seconds: 120, birds: 2400, crowd: 3, stars: [65, 95], hour: 19.68, hawks: 2 },
+  { goal: 3, seconds: 90, birds: 1200, crowd: 8, stars: [30, 55], hour: 19.2 },
+  { goal: 5, seconds: 100, birds: 1600, crowd: 7, stars: [45, 70], hour: 19.3 },
+  { goal: 6, seconds: 100, birds: 2000, crowd: 6, stars: [50, 75], hour: 19.42 },
+  { goal: 6, seconds: 100, birds: 2000, crowd: 5, stars: [50, 75], hour: 19.52, hawks: 1 },
+  { goal: 8, seconds: 120, birds: 2400, crowd: 4, stars: [65, 95], hour: 19.68, hawks: 2 },
 ];
 
 // The flight, in world units (the flock's box is 3 wide and 2 tall) and
@@ -44,9 +45,9 @@ const CLIMB = 0.6; // radians up or down the arrows tip it
 const STOOP = 0.45; // radians down a dive tips it, unless ↑ or ↓ is held
 const PITCH_RATE = 1.4; // radians a second it can tip up or down
 const EASE = 2; // how quickly it picks up or loses speed (a second)
-const REACH = 0.08; // how close it catches a bird
+const REACH = 0.11; // how close it catches a bird
 const COOLDOWN = 1.2;
-const DIVE_TIME = 2.5; // the dive's breath runs down in this long,
+const DIVE_TIME = 3; // the dive's breath runs down in this long,
 const REFILL = 3; // fills again in this long, while not diving,
 const REARM = 0.3; // and, run empty, works again only from here
 const CROWD_HINT = 2.5;
@@ -59,6 +60,11 @@ const CEILING = 1.7;
 const ROAM = 2.8;
 const SOFT = 2.2;
 const BANK = 0.75; // radians it banks at its sharpest turn
+// Its eye for prey: the GPU finds the best bird to catch ahead of it (see
+// Hearing.prey), ringed on the page, and a dive homes in on it, this hard,
+// for as long as the sighting is fresh.
+const HOMING = 5;
+const SIGHTING = 0.3; // seconds
 
 // The cameras, which C goes through in turn.
 type CameraMode = 'behind' | 'eye' | 'overview';
@@ -179,13 +185,15 @@ async function start(): Promise<void> {
   const hint = el('div', 'falcon-hint');
   hint.hidden = true;
   const ring = el('div', 'falcon-target');
+  const lock = el('div', 'falcon-lock');
+  lock.hidden = true;
   const cameraLabel = el('button', 'falcon-camera');
   cameraLabel.title = 'Change the camera (C)';
   const card = el('div', 'herd-card');
   card.hidden = true;
   const home = el('a', 'herd-home', '← FlockSim');
   home.href = './';
-  document.body.append(ring, hud, hint, cameraLabel, card, home);
+  document.body.append(ring, lock, hud, hint, cameraLabel, card, home);
 
   let level = opened();
   let flock: Flock | null = null;
@@ -198,7 +206,19 @@ async function start(): Promise<void> {
   let breath = 1;
   let spent = false;
   let played = 0;
-  let hour = LEVELS[0].hour;
+  let hour = LEVELS[0].hour; // the level's
+  let skyHour: number | 'clock' | null = null; // the sky T chose instead, if any
+  const skyNow = () => (skyHour === null ? hour : skyHour === 'clock' ? clockHour() : skyHour);
+  let toastTimer = 0;
+  const toast = el('div', '');
+  toast.id = 'toast';
+  document.body.append(toast);
+  const showToast = (text: string, seconds = 1.5) => {
+    toast.textContent = text;
+    toast.classList.add('shown');
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => toast.classList.remove('shown'), seconds * 1000);
+  };
 
   // The falcon: which way it heads (yaw, round the y axis; pitch, up from
   // level), how fast, how fast it is turning, and how far it banks.
@@ -209,6 +229,10 @@ async function start(): Promise<void> {
   let turning = 0;
   let bank = 0;
   let dived = 0; // 0 to 1, eased, for the cameras
+  let flown = 0; // seconds, all told
+  // The bird it has its eye on: which way it lies (as yaw and pitch), how far, and when seen.
+  let prey: { yaw: number; pitch: number; distance: number; seen: number } | null = null;
+  const sighted = () => (prey && flown - prey.seen < SIGHTING ? prey : null);
   const keys = new Set<string>();
   const heading = (): Vec3 => [Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), Math.cos(pitch) * Math.sin(yaw)];
 
@@ -240,11 +264,13 @@ async function start(): Promise<void> {
     flock?.destroy();
     flock = new Flock(gpu, { ...settings, count: L.birds, predators: 1 + (L.hawks ?? 0), hour });
     flock.falcon = falcon;
+    flock.paleOverSea = true;
     falcon.crowd = L.crowd;
     falcon.diving = false;
     placeFalcon();
     flock.onHear = (h) => {
       if (sound.on) sound.hear(h);
+      prey = h.prey ? { yaw: yaw + h.prey.right, pitch: pitch + h.prey.up, distance: h.prey.distance, seen: flown } : prey;
       if (h.caught > caught) {
         caught = h.caught;
         if (h.caughtWhen > lastCatch) {
@@ -407,9 +433,10 @@ async function start(): Promise<void> {
       `You are the falcon, over the sea at sunset. Catch ${birdsText(L.goal)} within ${clock(L.seconds)}.`,
       '← → turn, ↑ ↓ climb and sink. Hold Space to dive: only a dive catches. Diving, the falcon is fast, ' +
         'faster still from high up, but turns wide, and only for a breath at a time.',
-      'A bird in the thick of the flock is safe: you can\'t pick one out of a crowd. Split one off, then catch it.',
+      'A bird in the thick of the flock is safe: you can\'t pick one out of a crowd. Split one off, then catch it. ' +
+        'A gold ring marks the bird ahead you could catch: dive, and the falcon homes in on it.',
       ...(L.hawks ? [`${L.hawks === 1 ? 'A hawk hunts' : 'Two hawks hunt'} the same flock, scattering it as you do.`] : []),
-      'C changes the camera: behind the falcon, through its eyes, or the whole flock.',
+      'C changes the camera: behind the falcon, through its eyes, or the whole flock. T changes the time of day, W the clouds.',
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
     ], [
       ['Start', play],
@@ -445,7 +472,7 @@ async function start(): Promise<void> {
   };
   const pause = () => show('Paused', [`${clock(left)} left.`], [['Go on', play], ['Start over', brief], ['Levels', levels]]);
 
-  const STEER_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' ', 'a', 'd', 'w', 's'];
+  const STEER_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '];
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.toLowerCase();
@@ -453,6 +480,17 @@ async function start(): Promise<void> {
       sound.setOn(sound.justStarted || !sound.playing);
     } else if (key === 'c') {
       switchCamera();
+    } else if (key === 't') {
+      // The level's own sky, then each named sky, then the clock, then the level's again.
+      const at = skyHour === null ? -1 : skyHour === 'clock' ? PRESETS.length : PRESETS.findIndex((p) => p.hour === skyHour);
+      const next = at + 1;
+      skyHour = next < PRESETS.length ? PRESETS[next].hour : next === PRESETS.length ? 'clock' : null;
+      showToast(`Sky: ${skyHour === null ? "The level's own" : skyHour === 'clock' ? 'Clock' : PRESETS[next].name}`);
+    } else if (key === 'w') {
+      // The clouds, kept with the landing page's settings, as it keeps them.
+      settings.clouds = (settings.clouds + 1) % CLOUDS.length;
+      saveSettings({ ...loadSettings(defaultsFor(MODE_3D), STORAGE_KEY), clouds: settings.clouds }, STORAGE_KEY);
+      showToast(`Clouds: ${CLOUDS[settings.clouds]}`);
     } else if (e.key === 'Escape' && playing) {
       pause();
     } else if (STEER_KEYS.includes(key) && playing) {
@@ -477,11 +515,13 @@ async function start(): Promise<void> {
       if (spent && breath >= REARM) spent = false;
     }
     falcon.diving = diving;
+    flown += dt;
+    const target = diving ? sighted() : null;
     dived += ((diving ? 1 : 0) - dived) * Math.min(3 * dt, 1);
     const [x, y, z] = falcon.pos;
 
     // Turning: left is toward smaller yaw.
-    const steer = (held('arrowleft', 'a') ? 1 : 0) - (held('arrowright', 'd') ? 1 : 0);
+    const steer = (held('arrowleft') ? 1 : 0) - (held('arrowright') ? 1 : 0);
     const rate = diving ? DIVE_TURN : TURN;
     let wantTurn = -steer * rate;
     const out = Math.hypot(x, z);
@@ -490,13 +530,15 @@ async function start(): Promise<void> {
       const back = angleTo(yaw, Math.atan2(-z, -x));
       if (Math.abs(back) > 0.25) wantTurn = mix(wantTurn, Math.sign(back) * TURN, smooth((out - SOFT) / (ROAM - SOFT)));
     }
+    if (target) wantTurn = Math.max(-1.6 * rate, Math.min(1.6 * rate, angleTo(yaw, target.yaw) * HOMING + wantTurn * 0.5));
     turning += (wantTurn - turning) * Math.min(5 * dt, 1);
     yaw += turning * dt;
     bank += (-turning / TURN * BANK - bank) * Math.min(4 * dt, 1);
 
     // Climbing and sinking.
-    const climb = (held('arrowup', 'w') ? 1 : 0) - (held('arrowdown', 's') ? 1 : 0);
+    const climb = (held('arrowup') ? 1 : 0) - (held('arrowdown') ? 1 : 0);
     let wantPitch = climb !== 0 ? climb * CLIMB : diving ? -STOOP : 0;
+    if (target) wantPitch = Math.max(-1.2, Math.min(0.6, target.pitch + 0.3 * climb * CLIMB));
     if (y > CEILING - 0.4) wantPitch = Math.min(wantPitch, -0.25 * smooth((y - CEILING + 0.4) / 0.3));
     if (y < FLOOR + 0.4 && wantPitch < 0.1) wantPitch = mix(wantPitch, 0.1, smooth((FLOOR + 0.4 - y) / 0.35));
     pitch += Math.max(-PITCH_RATE * dt, Math.min(PITCH_RATE * dt, wantPitch - pitch));
@@ -593,7 +635,7 @@ async function start(): Promise<void> {
     fly(dt);
     moveCamera(dt);
     if (flock) {
-      const sky = skyAt(hour);
+      const sky = underClouds(skyAt(skyNow()), settings.clouds);
       if (settings.birdColour >= 0) sky.bird = rgbFromNumber(settings.birdColour);
       flock.frame(dt, sky, rig);
     }
@@ -623,6 +665,15 @@ async function start(): Promise<void> {
       ring.style.top = `${at[1]}px`;
       ring.classList.toggle('diving', falcon.diving);
     }
+    // The bird it has its eye on.
+    const eyeOn = sighted();
+    const at2 = eyeOn ? onPage(add(falcon.pos as Vec3, [Math.cos(eyeOn.pitch) * Math.cos(eyeOn.yaw), Math.sin(eyeOn.pitch), Math.cos(eyeOn.pitch) * Math.sin(eyeOn.yaw)], eyeOn.distance)) : null;
+    lock.hidden = !at2 || !playing;
+    if (at2) {
+      lock.style.left = `${at2[0]}px`;
+      lock.style.top = `${at2[1]}px`;
+      lock.classList.toggle('diving', falcon.diving);
+    }
     frame = document.hidden ? 0 : requestAnimationFrame(tick);
   };
   let frame = requestAnimationFrame(tick);
@@ -644,6 +695,7 @@ async function start(): Promise<void> {
         falcon,
         keys,
         get caught() { return caught; },
+        get prey() { return sighted(); },
         get camera() { return mode(); },
         get level() { return level; },
         set level(n: number) { level = n; brief(); },
