@@ -1824,6 +1824,15 @@ const RAPTOR_KINDS = 4u; // parts to a kind of bird: part / RAPTOR_KINDS is 0 fo
 const FALCON = 1u;
 const HAWK_ROOT = 0.29; // a hawk's wings turn at the sides of its broad body
 const FALCON_ROOT = 0.15; // a falcon's at its slim one's
+// Its wings folded to stoop (see hawk_vertex): swung back about FOLD_PIVOT
+// (x, the middle of the wing where it meets the body) by FOLD_SWING radians,
+// past square so their tips meet behind its tail, easing in from the root,
+// FOLD_SHORTEN shorter and FOLD_NARROW narrower; its tail TAIL_CLOSE narrower.
+const FOLD_PIVOT = 0.08;
+const FOLD_SWING = 1.64;
+const FOLD_SHORTEN = 0.12;
+const FOLD_NARROW = 0.65;
+const TAIL_CLOSE = 0.6;
 
 @vertex
 fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
@@ -1896,29 +1905,39 @@ fn hawk_vertex(m: HawkVertex, pos: vec3f, vel: vec3f, w: vec3f, size: f32, bank:
   let is3d = p.extent.z > 0.0;
   // Its wings fold back as steep dives do, and in an attack dive (see fold).
   let tuck = max(dive(vel, is3d), fold);
-  let out_from = abs(m.pos.y);
-  let left = select(-1.0, 1.0, m.pos.y >= 0.0);
   let part = u32(m.part + 0.5);
   let piece = part % RAPTOR_KINDS;
+  let left = select(-1.0, 1.0, m.pos.y >= 0.0);
+  // Stooping, its tail closes from a fan to a narrow wedge.
+  let out_from = abs(m.pos.y) * select(1.0, 1.0 - TAIL_CLOSE * tuck, piece == HAWK_TAIL);
   let root = select(HAWK_ROOT, FALCON_ROOT, part / RAPTOR_KINDS == FALCON);
   let beats = select(0.0, 1.0, piece == HAWK_WING || piece == HAWK_FINGER);
   let from_root = max(out_from - root, 0.0) * beats;
-  let reach = from_root * (1.0 - 0.6 * tuck);
+  // Stooping, it folds its wings in close along its sides, their tips back
+  // past its tail, a dart: each wing swings back about its shoulder,
+  // shortening as its hand folds and narrowing as its feathers stack.
+  let swing = FOLD_SWING * tuck * beats * smoothstep(0.0, 0.2, from_root);
+  let span = from_root * (1.0 - FOLD_SHORTEN * tuck);
+  let chord = (m.pos.x - FOLD_PIVOT) * (1.0 - FOLD_NARROW * tuck * beats);
+  let folded_x = FOLD_PIVOT + chord * cos(swing) - span * sin(swing);
+  let reach = chord * sin(swing) + span * cos(swing); // out from its root, now
   let outer = 0.75 + 0.45 * smoothstep(0.3, 1.0, out_from);
   let flap = min(p.flap * 0.4 * (0.2 + 0.8 * w.x) * outer, 1.5);
   // Its thickness turns with the wing, eased in past the root so the wing
-  // does not crease where it meets the body.
-  let angle = mix(mix(0.12, 0.3, tuck), flap, w.z);
+  // does not crease where it meets the body. Folded, its wings lie close to
+  // its sides and do not beat.
+  let angle = mix(mix(0.12, 0.18, tuck), flap, w.z * (1.0 - tuck)); // folded, raised a little in a shallow V
   let turn = angle * smoothstep(0.0, 0.08, from_root);
   let c = cos(turn);
   let s = sin(turn);
-  let sweep = -reach * (0.1 * w.y * w.z + 0.9 * tuck); // a little forward on the way down; back in a dive
+  let sweep = -from_root * 0.1 * w.y * w.z * (1.0 - tuck); // a little forward on the way down
   let along = min(out_from, root) + reach * cos(angle) - m.pos.z * s;
   let height = reach * sin(angle) + m.pos.z * c;
-  let local = vec3f(m.pos.x + sweep, left * along, height) * size;
-  // Its normal turns with it: outward along the span, and up.
-  let n_out = left * m.normal.y;
-  let normal = vec3f(m.normal.x, left * (n_out * c - m.normal.z * s), n_out * s + m.normal.z * c);
+  let local = vec3f(select(m.pos.x, folded_x, beats > 0.0) + sweep, left * along, height) * size;
+  // Its normal turns with it: swung back, then outward along the span, and up.
+  let n_x = m.normal.x * cos(swing) - left * m.normal.y * sin(swing);
+  let n_out = m.normal.x * sin(swing) + left * m.normal.y * cos(swing);
+  let normal = vec3f(n_x, left * (n_out * c - m.normal.z * s), n_out * s + m.normal.z * c);
   var scale = 1.0;
   if (!is3d) {
     scale = 1.0 + 0.12 * w.x * w.z; // as bird_vertex
@@ -2055,8 +2074,10 @@ fn sunlit(colour: vec3f, albedo: vec3f, in: VOut) -> vec3f {
 // A bird of prey, as a red-shouldered hawk: above, dark brown, its coverts
 // spotted white and its flight feathers barred pale across, tipped pale; its
 // head streaked grey-brown with a pale brow; its tail dark with narrow pale
-// bands. Beneath, its body is rufous-brown, finely barred pale; its wings are
-// cream: their linings spotted brown, its flight feathers pale with narrow dark bars and dark tips. Its feathers
+// bands. Beneath, it is cream, thickly spotted with dark brown drops: its
+// breast and belly, heaviest in a band across its belly, and its wing linings,
+// dark along their leading edge; its flight feathers pale with narrow dark
+// bars and dark tips. Its feathers
 // are drawn from where on it a point is (in.local), so they stay put as it
 // beats its wings, and fade to their mean colour when too small to see,
 // rather than shimmer. At night, when the flock is pale in the moonlight, it
@@ -2068,8 +2089,8 @@ const HAWK_PALE = vec3f(0.72, 0.64, 0.52); // the spots above
 const HAWK_BUFF = vec3f(0.46, 0.36, 0.25); // the bars across its flight feathers above
 const HAWK_HEAD = vec3f(0.36, 0.3, 0.25); // grey-brown
 const HAWK_CREAM = vec3f(0.8, 0.72, 0.58); // beneath
-const HAWK_RUFOUS = vec3f(0.5, 0.25, 0.11); // its breast, the leading edge beneath its wings
-const HAWK_SPOT = vec3f(0.32, 0.2, 0.11); // the spots beneath its wings
+const HAWK_RUFOUS = vec3f(0.5, 0.25, 0.11); // its shoulders, and a warmth to its back
+const HAWK_DROP = vec3f(0.17, 0.1, 0.05); // the dark drops beneath it
 const HAWK_BAR = vec3f(0.3, 0.22, 0.16); // the bars of its flight feathers beneath
 const HAWK_BEAK = vec3f(0.15, 0.15, 0.17);
 const HAWK_CERE = vec3f(0.78, 0.62, 0.2); // the bare yellow skin at its beak, and round its eye
@@ -2093,6 +2114,35 @@ fn scales(along: f32, across: f32, spots: f32) -> vec3f {
   let spot = has * (1.0 - smoothstep(0.16, 0.26, length(vec2f((fa - 0.62) * 1.6, fb * 0.9))));
   let shaft = (1.0 - smoothstep(0.0, 0.16, abs(fb))) * (1.0 - fa);
   return vec3f(edge, spot, shaft);
+}
+
+// Dark drops scattered over pale feathers, as beneath a hawk: one to each
+// cell, `along` rising toward its tail and `across` round it, `cover` of
+// the cells with one, each a teardrop pointed forward, jittered and
+// varied in size about `big` (1 fills about half its cell's width). Far off, where `detail` is 0, their mean cover instead.
+fn drops(along_in: f32, across_in: f32, cover: f32, big: f32, detail: f32) -> f32 {
+  // Its rows wander, so they do not line up.
+  let along = along_in + 0.35 * sin(across_in * 1.3 + 2.1 * sin(along_in * 0.37));
+  let across = across_in + 0.3 * sin(along_in * 1.1 + 1.7 * sin(across_in * 0.53));
+  let row = floor(along);
+  let shifted = across + 0.5 * row + 0.37 * hawk_hash(vec2f(row, 1.9));
+  let cell = vec2f(row, floor(shifted));
+  // Patches more thickly spotted than others.
+  let clump = sin(along_in * 0.71 + 1.3) * sin(across_in * 0.63 + 0.4) * 0.5 + 0.5;
+  let has = step(hawk_hash(cell), cover * mix(0.65, 1.25, clump));
+  let jitter = vec2f(hawk_hash(cell + 7.3), hawk_hash(cell + 13.1)) - 0.5;
+  var u = fract(along) - 0.5 - 0.5 * jitter.x; // toward its tail
+  var v = fract(shifted) - 0.5 - 0.5 * jitter.y;
+  let tilt = (hawk_hash(cell + 5.9) - 0.5) * 0.9;
+  let ut = u * cos(tilt) - v * sin(tilt);
+  v = u * sin(tilt) + v * cos(tilt);
+  u = ut;
+  let size = (0.16 + 0.26 * hawk_hash(cell + 3.7)) * big;
+  let length_of = size * (1.0 + 0.9 * hawk_hash(cell + 9.4)); // some drops, some streaks
+  let width = size * mix(0.2, 0.62, smoothstep(-length_of, 0.5 * length_of, u)); // pointed forward, round behind
+  let d = length(vec2f(u / length_of, v / width));
+  let spot = has * (1.0 - smoothstep(0.8, 1.0, d));
+  return mix(0.3 * cover * big * big, spot, detail);
 }
 
 // Long feathers side by side, `f` one feather apart: 1 in the dark gap
@@ -2129,8 +2179,11 @@ fn hawk_plumage(q: vec4f, part: u32, detail: f32) -> Plumage {
       let sc = scales(c * 7.0, side / 0.055, 0.4) * detail;
       let qu = quills((side - 0.22) / 0.0855); // one feather to each notch of its trailing edge
       let gap = qu.x * detail;
-      let phase = 0.35 * hawk_hash(vec2f(qu.z, 3.0)) + 0.12 * qu.z;
-      let barred = bars(c, 9.0, phase, 0.3) * smoothstep(0.45, 0.6, c) * detail;
+      // Each feather barred its own way: its bars offset, spaced and wavering
+      // a little differently from its neighbours', so they do not line up.
+      let phase = hawk_hash(vec2f(qu.z, 3.0)) + 0.04 * sin(side * 37.0 + qu.z);
+      let spacing = 1.0 + 0.22 * (hawk_hash(vec2f(qu.z, 8.0)) - 0.5);
+      let barred = bars(c, 9.0 * spacing, phase, 0.3) * smoothstep(0.45, 0.6, c) * detail;
       let tip = smoothstep(0.92, 0.99, c); // pale tips along its trailing edge
       let hand = smoothstep(0.85, 1.18, side); // darker toward its fingers
       // Above: dark coverts spotted white, near its shoulder rufous; its
@@ -2146,10 +2199,10 @@ fn hawk_plumage(q: vec4f, part: u32, detail: f32) -> Plumage {
       // Beneath: cream linings thickly spotted brown, washed brown along
       // their leading edge; pale flight feathers barred dark, darkening at
       // their tips and toward its fingers.
-      let flecks = scales(c * 10.0, side / 0.04, 0.85) * detail;
-      var covert_below = mix(mix(HAWK_CREAM, HAWK_SPOT, 0.22), HAWK_RUFOUS * 0.9, 0.55 * (1.0 - smoothstep(0.05, 0.22, c)));
-      covert_below = mix(covert_below, HAWK_SPOT, 0.9 * flecks.y + 0.3 * flecks.z);
-      let thin = bars(c, 10.0, phase, 0.25) * smoothstep(0.45, 0.6, c) * detail;
+      let flecks = drops(c * 5.5, side / 0.08, 0.9, 1.3, detail);
+      var covert_below = mix(HAWK_CREAM, HAWK_DROP, 0.75 * (1.0 - smoothstep(0.04, 0.16, c))); // a dark bar along its leading edge
+      covert_below = mix(covert_below, HAWK_DROP, 0.92 * flecks);
+      let thin = bars(c, 10.0 * spacing, phase, 0.2 + 0.12 * hawk_hash(vec2f(qu.z, 11.0))) * smoothstep(0.45, 0.6, c) * detail;
       var quill_below = mix(HAWK_CREAM * 0.95, HAWK_BAR, 0.85 * thin + 0.35 * gap);
       quill_below = mix(quill_below, HAWK_BAR * 0.8, 0.75 * smoothstep(0.88, 0.97, c) + 0.3 * hand);
       below = mix(quill_below, covert_below, coverts);
@@ -2181,12 +2234,13 @@ fn hawk_plumage(q: vec4f, part: u32, detail: f32) -> Plumage {
       let streaks = smoothstep(0.3, 0.9, sin(ang * 22.0 + 3.0 * sin(q.x * 40.0))) * detail;
       let crown = mix(HAWK_HEAD, HAWK_DARK * 1.5, 0.6 * streaks);
       above = mix(back, crown, head);
-      // Beneath, brown too: rufous-brown, finely barred pale where its
-      // feathers' tips overlap, streaked at its throat.
-      let tips = scales(-q.x * 26.0, ang * 7.0, 0.5) * detail;
+      // Beneath: cream, thickly spotted with dark brown drops, each down the
+      // shaft of a feather, heaviest in a band across its belly; streaked at
+      // its throat.
+      let belly = 1.0 - smoothstep(0.1, 0.3, abs(q.x - 0.1)); // its belly band
+      let drop = drops(-q.x * 9.0, ang * 3.8, mix(0.8, 1.0, belly), mix(1.05, 1.4, belly), detail);
       let throat = smoothstep(0.55, 0.65, q.x);
-      below = mix(HAWK_RUFOUS * 0.85, HAWK_BROWN, 0.35 * tips.z);
-      below = mix(below, HAWK_CREAM * 0.85, (0.55 * tips.x + 0.35 * tips.y) * (1.0 - throat));
+      below = mix(HAWK_CREAM, HAWK_DROP, 0.92 * drop * (1.0 - throat));
       below = mix(below, mix(HAWK_HEAD, HAWK_DARK * 1.5, 0.5 * streaks), throat);
       // A pale brow over its eye, dark in a yellow ring, on each side of its head.
       let brow = 1.0 - smoothstep(0.7, 1.0, length(vec2f((q.x - 0.7) / 0.06, (ang - 0.75) / 0.15)));
