@@ -396,8 +396,8 @@ fn sky_seen(d: vec3f, detailed: bool) -> vec3f {
     } else if (range_solid(e1, az, 1, 0.01, 0.2)) {
       first = 1;
     }
-    if (first <= 0) { c = over_range(c, land, mist, d, e0, az, 0, 0.02, 0.26, 0.5, day); }
-    if (first <= 1) { c = over_range(c, land, mist, d, e1, az, 1, 0.01, 0.2, 0.3, day); }
+    if (first <= 0) { c = over_range(c, land, mist, d, e0, az, 0, 0.02, 0.26, 0.4, day); }
+    if (first <= 1) { c = over_range(c, land, mist, d, e1, az, 1, 0.01, 0.2, 0.25, day); }
     if (first <= 2) { c = over_range(c, land, mist, d, e2, az, 2, -0.005, 0.12, 0.18, day); }
     if (first <= 3) { c = over_range(c, land, mist, d, e3, az, 3, -0.025, 0.07, 0.12, day); }
     // the nearest, a dark wooded foreground, and the valley floor below it
@@ -442,8 +442,7 @@ fn sky_seen(d: vec3f, detailed: bool) -> vec3f {
 
 // Whether range `n` (as over_range draws it) stands solid along `elevation`.
 fn range_solid(elevation: f32, az: f32, n: i32, base: f32, rise: f32) -> bool {
-  let jag = clamp(1.0 - f32(n) * 0.3, 0.0, 1.0);
-  return elevation < base + rise * range_height(az, n, jag) - RIDGE_EDGE;
+  return elevation < base + rise * range_height(az, n) - RIDGE_EDGE;
 }
 
 // The elevation the valley floor starts below, and how soft its edge is.
@@ -464,38 +463,17 @@ fn hash1(x: f32) -> f32 {
 }
 
 // Mountains: range behind range, as seen through the air. The far ones are
-// tall and jagged, with snow on the highest peaks; the near ones lower and
-// wooded, their crests toothed with conifers. By day their faces take the
-// sun or lie in shade, scored by spurs and gullies running down from the
-// crest; the further away, the more the haze flattens them toward its own
-// pale colour. Toward dusk and at night they are silhouettes.
+// the tall ones, bare rock with snow on their heights; the near ones lower
+// and wooded, their crests toothed with conifers. No two are alike: some
+// stretches stand steep, more are broad massifs with rounded shoulders, and
+// the crest sags into saddles between them. By day their faces take the sun
+// or lie in shade, spurs running down from each peak and broadening as they
+// go, gullies between; the further away, the more the haze flattens them
+// toward its own pale colour. Toward dusk and at night they are silhouettes.
 const ROCK = vec3f(0.6, 0.56, 0.5);
 const SNOW = vec3f(0.95, 0.96, 1.0);
 const FOREST = vec3f(0.11, 0.18, 0.08);
 const MEADOW = vec3f(0.3, 0.37, 0.16);
-
-// A range's crest, 0 to 1, at azimuth `az`: rounded (`jag` 0) or jagged
-// (`jag` 1). Whole and half-whole frequencies (as |sin| repeats every half
-// turn), so it closes up round the horizon.
-fn range_height(az: f32, n: i32, jag: f32) -> f32 {
-  let s = f32(n) * 2.3 + 0.4;
-  var h = 0.0;
-  h += 0.40 * (1.0 - abs(sin(1.5 * az + s)));
-  h += 0.25 * (1.0 - abs(sin(3.5 * az + 1.9 * s)));
-  h += 0.20 * sin(9.0 * az + 0.6 * s);
-  h += 0.08 * sin(21.0 * az + 2.7 * s);
-  h += 0.04 * sin(47.0 * az + 1.1 * s);
-  h += 0.015 * sin(113.0 * az + 0.3 * s);
-  let rounded = clamp(0.25 + 0.75 * h, 0.0, 1.0);
-  var r = 0.0;
-  r += 0.45 * pow(1.0 - abs(sin(2.5 * az + s)), 1.5);
-  r += 0.3 * pow(1.0 - abs(sin(5.5 * az + 1.7 * s)), 2.0);
-  r += 0.17 * pow(1.0 - abs(sin(12.5 * az + 0.9 * s)), 2.0);
-  r += 0.09 * pow(1.0 - abs(sin(27.5 * az + 2.3 * s)), 2.0);
-  r += 0.035 * (1.0 - abs(sin(60.5 * az + 1.3 * s)));
-  let jagged = clamp(r * 1.1 - 0.05, 0.0, 1.0);
-  return mix(rounded, jagged, jag);
-}
 
 fn hash2(p: vec2f) -> f32 {
   return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453);
@@ -510,7 +488,7 @@ fn pnoise(p: vec2f, period: f32) -> f32 {
   // into numbers near a million, too big for the hash to stay accurate.
   let wraps = period < NO_WRAP;
   let x0 = select(i.x, i.x - period * floor(i.x / period), wraps);
-  let x1 = select(x0 + 1.0, x0 + 1.0 - period * step(period - 0.5, x0), wraps);
+  let x1 = select(x0 + 1.0, x0 + 1.0 - period * step(period - 1.5, x0), wraps);
   return mix(
     mix(hash2(vec2f(x0, i.y)), hash2(vec2f(x1, i.y)), u.x),
     mix(hash2(vec2f(x0, i.y + 1.0)), hash2(vec2f(x1, i.y + 1.0)), u.x),
@@ -518,28 +496,107 @@ fn pnoise(p: vec2f, period: f32) -> f32 {
   );
 }
 
-// The spurs and gullies on a face: ridged noise, stretched to run downhill.
-fn faces(q: vec2f, period: f32) -> f32 {
+// Noise along the horizon, `cells` (a whole number) of it round, so it closes up.
+fn around(az: f32, cells: f32, seed: f32) -> f32 {
+  return pnoise(vec2f(az / 6.2831853 * cells, seed), cells);
+}
+
+// Smooth maximum: the saddle between two peaks is rounded, not a notch.
+fn smax(a: f32, b: f32, k: f32) -> f32 {
+  let h = max(k - abs(a - b), 0.0) / k;
+  return max(a, b) + h * h * k * 0.25;
+}
+
+// How steep the mountains of range `n` stand along this stretch, 0 to 1.
+fn range_steep(az: f32, n: i32) -> f32 {
+  return smoothstep(0.25, 0.75, around(az, 5.0, 3.1 + f32(n) * 7.0));
+}
+
+// Range `n`'s crest, 0 to about 1, at azimuth `az`: a row of peaks, one to
+// each of a whole number of stretches round the horizon, each its own height,
+// breadth and shape (a rounded dome, a straight-sided pyramid, now and then
+// a horn with hollowed flanks), on a lower ridge that joins them, roughened
+// along its length. With `blur` (radians) it is as if smoothed that wide: how
+// the faces run below the crest, the spurs broadening as they go down and the
+// small notches and towers smoothing out.
+fn range_shape(az: f32, n: i32, blur: f32) -> f32 {
+  let k = f32(n);
+  let forested = n >= 3;
+  let cells = 15.0 + 6.0 * k;
+  let cell = 6.2831853 / cells; // radians
+  let x = az / cell;
+  let steep = range_steep(az, n);
+  let rugged = smoothstep(0.2, 0.8, around(az, 4.0, 9.7 + k * 5.0));
+  // The ridge joining the peaks, its waves smoothed out by the blur.
+  let sag = (around(az, 9.0, 1.3 + k * 4.0) - 0.5) * exp(-pow(blur / (6.2831853 / 9.0) * 2.0, 2.0));
+  var h = select(0.21 + 0.18 * sag, 0.4 + 0.2 * sag, forested);
+  let b = min(blur / cell, 1.6);
+  for (var o = -3; o <= 3; o++) {
+    let t = floor(x) + f32(o);
+    let id = t - cells * floor(t / cells) + k * 101.0;
+    let at = t + 0.5 + (hash1(id) - 0.5) * 0.6;
+    let tall = select(0.3 + 0.7 * pow(hash1(id + 0.13), 0.7), 0.55 + 0.45 * hash1(id + 0.13), forested);
+    // in cells either side; the taller a peak, the broader its foot
+    let wide = select(mix(1.45, 0.75, steep) * (0.75 + 0.45 * hash1(id + 0.29)), 1.4 + 0.5 * hash1(id + 0.29), forested) * (0.8 + 0.25 * tall);
+    let pointed = select(pow(hash1(id + 0.47), 2.0) * steep * select(0.4, 0.7, n <= 1), 0.0, forested);
+    // Most rounded only on top, some broad domes; one flank often steeper.
+    let round_top = select(pow(hash1(id + 0.61), 2.0) * (1.0 - steep), 0.8, forested);
+    let lean = select((hash1(id + 0.83) - 0.5) * 0.6, 0.0, forested);
+    let span = sqrt(wide * wide + b * b);
+    let tip = 0.06 * wide + 0.5 * b;
+    let dx = (x - at) * select(1.0 + lean, 1.0 - lean, x < at);
+    let u = min(sqrt(dx * dx + tip * tip) / span, 1.0);
+    let dome = 1.0 - u * u;
+    let horn = (1.0 - u) * (1.0 - u);
+    let pyramid = (1.0 - u) * (1.0 + 0.6 * u);
+    h = smax(h, tall * mix(mix(pyramid, dome, round_top), horn, pointed), 0.1);
+  }
+  // Notches, shoulders and small towers along the crest, finer and finer,
+  // each kept only while it is wider than the blur and than a pixel.
+  var detail = 0.0;
+  var amp = select(mix(0.06, 0.13, rugged), 0.02, forested);
+  var f = cells * 3.0;
+  let fuzz = max(blur, PIXEL_ANGLE * 1.5);
+  for (var o = 0; o < 5; o++) {
+    let wave = 6.2831853 / f;
+    let keep = exp(-pow(fuzz / wave * 2.0, 2.0));
+    detail += amp * keep * (around(az, f, 17.0 + k * 3.0 + f32(o) * 5.3) - 0.5);
+    f *= 2.0;
+    amp *= 0.5;
+  }
+  return clamp(h + detail * 2.0 * smoothstep(0.1, 0.5, h), 0.0, 1.1);
+}
+
+fn range_height(az: f32, n: i32) -> f32 {
+  return range_shape(az, n, 0.0);
+}
+
+// The gullies on a face, 0 in a gully's bed to 1 on the rib between two:
+// ridged noise, longer than wide, detail finer than a pixel left out.
+fn gullies(q: vec2f, period: f32, scale: f32) -> f32 {
   var h = 0.0;
   var a = 0.5;
   var p = q;
   var per = period;
+  var px = PIXEL_ANGLE * scale;
   for (var o = 0; o < 4; o++) {
-    h += a * (1.0 - abs(2.0 * pnoise(p, per) - 1.0));
+    let keep = 1.0 - smoothstep(0.35, 1.0, px);
+    h += a * mix(0.5, 1.0 - abs(2.0 * pnoise(p, per) - 1.0), keep);
     p = p * 2.0 + vec2f(0.0, 1.7);
     per *= 2.0;
+    px *= 2.0;
     a *= 0.5;
   }
-  return h;
+  return h / 0.9375;
 }
 
 // Range `n` over `c`: `base` and `rise` in radians above the horizon, its foot
 // and how much higher its crest; `haze`, how much of the air lies between.
 fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, n: i32, base: f32, rise: f32, haze: f32, day: f32) -> vec3f {
   let k = f32(n);
-  let jag = clamp(1.0 - k * 0.3, 0.0, 1.0);
-  let crest = range_height(az, n, jag);
-  var top = base + rise * crest;
+  let crest = range_height(az, n);
+  let ground_top = base + rise * crest;
+  var top = ground_top;
   let forested = n >= 3;
   if (forested) {
     // Conifers along the crest, standing out of the forest's mass: spaced,
@@ -566,38 +623,69 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   if (cover <= 0.0) {
     return c;
   }
-  let depth_in = top - elevation;
+  let depth_in = max(ground_top - elevation, 0.0);
   let down = depth_in / rise; // how far down the face, in crest heights
+  let range_dist = RANGE_DIST * pow(0.5, k);
+  let alt = elevation * range_dist; // eye heights above the ground out there
 
-  // Its faces: the crest's own slope near the top, spurs and gullies all over.
-  let period = round(70.0 * (1.0 + (4.0 - k) * 0.6));
+  // The lie of its faces: below each peak a spur running down, broadening as
+  // it goes, so each side of it faces its own way; under each saddle a hollow.
+  let blur = depth_in * 0.9;
+  let es = max(blur * 0.3, 0.003);
+  let lat = clamp((range_shape(az + es, n, blur) - range_shape(az - es, n, blur)) / (2.0 * es) * rise, -2.0, 2.0);
+  // Gullies over that, running down the fall line, slanting off the spurs.
+  let period = 20.0 * round(6.0 * (1.0 + (4.0 - k) * 0.6));
   let scale = period / 6.2831853;
-  let q = vec2f(az * scale, depth_in * scale * 0.8);
-  let e = 0.15;
-  let h0 = faces(q, period);
-  let dx = (faces(q + vec2f(e, 0.0), period) - h0) / e;
-  let dy = (faces(q + vec2f(0.0, e), period) - h0) / e;
-  let e2 = 0.02;
-  let steep = (range_height(az + e2, n, jag) - range_height(az - e2, n, jag)) / (2.0 * e2) * rise;
-  let near_top = 1.0 - smoothstep(0.0, 0.9, down);
-  let tilt = (steep * 3.5 * near_top + dx * 0.9 * mix(0.2, 1.0, jag)) * select(1.0, 0.4, forested);
+  var q = vec2f(az * scale + clamp(lat, -1.5, 1.5) * depth_in * scale * 0.9, depth_in * scale * 0.8);
+  q.x += 1.2 * (pnoise(vec2f(q.x * 0.35, q.y * 0.5 + 3.0), period * 0.35) - 0.5);
+  let e = 0.12;
+  let g0 = gullies(q, period, scale);
+  let gx = (gullies(q + vec2f(e, 0.0), period, scale) - g0) / e;
+  let gy = (gullies(q + vec2f(0.0, e), period, scale) - g0) / e;
+  let steep = range_steep(az, n);
+  let relief = select(1.0, 0.35, forested);
+  let side = lat + gx * 0.4 * relief;
+  // Steep high up, easing toward the foot; steeper where the range is.
+  let up = mix(0.3, 0.9, smoothstep(0.05, 1.0, down)) * mix(1.3, 0.7, steep) - gy * 0.1 * relief;
   let toward = vec3f(sin(az), 0.0, cos(az));
   let aside = vec3f(cos(az), 0.0, -sin(az));
   // Far below the horizon you look down on level ground.
   let level = select(0.0, smoothstep(0.0, 0.08, -elevation), n == 4);
-  let normal = normalize(mix(-toward - aside * tilt + vec3f(0.0, 0.45 + 0.15 * dy, 0.0), vec3f(0.0, 1.0, 0.0), level));
-  let sunlit = max(dot(normal, look.sun.xyz), 0.0);
+  let normal = normalize(mix(-toward - aside * side + vec3f(0.0, max(up, 0.05), 0.0), vec3f(0.0, 1.0, 0.0), level));
+  // The faces are lit as a little less steep than drawn: the ledges, spurs
+  // and slabs over them catch the sun from above even when it is behind.
+  let sunlit = max(dot(normalize(normal + vec3f(0.0, 0.45, 0.0)), look.sun.xyz), 0.0);
+  let flat = normal.y; // how level the ground is here
+  let channel = 1.0 - smoothstep(0.3, 0.55, g0); // in a gully's bed
 
-  // What covers it: forest up to a treeline (all over the near ranges), some
-  // clearings, bare rock above, snow on the highest peaks.
-  let treeline = select(mix(0.8, 0.45, k * 0.5), -1.0, forested);
-  let wooded = smoothstep(treeline - 0.08, treeline + 0.08, down + (h0 - 0.5) * 0.3);
-  let clearing = smoothstep(0.62, 0.78, pnoise(q * 0.5 + vec2f(0.0, 7.0), period * 0.5)) * wooded * select(0.0, 1.0, n >= 2 && n <= 3);
-  let snowy = select(0.0, 1.0, n <= 1) * smoothstep(0.62, 0.8, crest) * smoothstep(0.25, 0.05, down + (0.5 - h0) * 0.5);
-  var ground = mix(ROCK * (0.8 + 0.4 * h0), FOREST, wooded);
+  // The rock: grey or pale limestone, warm granite, dark slate, by stretches;
+  // in some, laid in beds that show as bands across the faces.
+  let tone = smoothstep(0.2, 0.8, around(az, 3.0, 21.0 + k * 2.0));
+  var rock = mix(vec3f(0.34, 0.33, 0.32), vec3f(0.62, 0.6, 0.56), tone);
+  rock = mix(rock, rock * vec3f(1.1, 0.93, 0.78), smoothstep(0.55, 0.85, around(az, 4.0, 27.0 + k * 3.0)));
+  let bedded = smoothstep(0.45, 0.8, around(az, 3.0, 61.0 + k)) * (1.0 - smoothstep(0.3, 1.0, PIXEL_ANGLE * scale * 6.0));
+  let beds = pnoise(vec2f(q.x * 0.1, elevation * scale * 6.0 + 4.0 * around(az, 6.0, 55.0)), period * 0.1);
+  rock *= (0.85 + 0.3 * g0) * (1.0 + 0.35 * bedded * (beds - 0.5));
+  // Scree fanning out of the gullies, paler, below the cliffs.
+  let scree = channel * smoothstep(0.35, 0.6, flat) * 0.6;
+  var ground = mix(rock, vec3f(0.6, 0.58, 0.54), scree);
+
+  // Grass and forest: forest up to a treeline (all over the near ranges),
+  // with clearings and, down the gullies, avalanche tracks; alpine grass
+  // above it, high up the gentler slopes in the green stretches; cliffs bare.
+  let wobble = (g0 - 0.5) * 2.0 + (pnoise(q * 0.4 + vec2f(0.0, 9.0), period * 0.4) - 0.5) * 2.0;
+  let treeline = mix(3.5, 7.5, around(az, 4.0, 71.0 + k));
+  let green = smoothstep(0.3, 0.75, around(az, 3.0, 33.0 + k * 4.0));
+  let grassline = treeline + mix(1.0, 16.0, green);
+  var wooded = smoothstep(0.5, -0.5, (alt - treeline) / max(treeline * 0.12, 0.3) + wobble) * smoothstep(0.12, 0.3, flat);
+  wooded *= 1.0 - 0.7 * channel * smoothstep(0.55, 0.35, flat);
+  wooded = select(wooded, 1.0, forested);
+  let grassy = smoothstep(0.5, -0.5, (alt - grassline) / (grassline * 0.1) + wobble) * smoothstep(0.38, 0.6, flat + 0.15 * green);
+  ground = mix(ground, MEADOW * (0.8 + 0.4 * g0), grassy);
   // Tree crowns: on the slopes, and below the horizon, the forest seen from
   // above, in perspective, blurring to an even tone far off.
-  var crowns = pnoise(q * 6.0, period * 6.0);
+  let qf = vec2f(az * scale * 1.2, depth_in * scale);
+  var crowns = pnoise(qf * 6.0, period * 7.2);
   if (elevation < 0.0) {
     let below = max(-d.y, 0.0005);
     let at = d.xz / below * 60.0;
@@ -605,26 +693,49 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
     let canopy = mix(pnoise(at, 1.0e6) * 0.6 + pnoise(at * 2.3, 1.0e6) * 0.4, 0.5, smoothstep(0.2, 0.8, footprint));
     crowns = mix(crowns, canopy, smoothstep(0.0, 0.03, -elevation));
   }
-  ground *= 1.0 - 0.6 * wooded * (1.0 - crowns);
-  ground = mix(ground, MEADOW, clearing);
-  ground = mix(ground, SNOW, snowy);
+  let clearing = smoothstep(0.62, 0.78, pnoise(qf * 0.5 + vec2f(0.0, 7.0), period * 0.6)) * select(0.0, 1.0, n >= 2 && n <= 3);
+  ground = mix(ground, mix(FOREST * (1.0 - 0.6 * (1.0 - crowns)), MEADOW, clearing), wooded);
+
+  // Snow above a snowline that differs from stretch to stretch, so the tall
+  // ranges are white on high and the lower ones only now and then. It lies
+  // where the ground is not too steep and runs down the gullies; on the
+  // steepest faces the rock shows through.
+  let snowline = mix(8.0, 40.0, smoothstep(0.15, 0.85, around(az, 2.0, 41.0) * 0.7 + around(az, 5.0, 45.0 + k) * 0.3));
+  let patchy = pnoise(q * 0.7 + vec2f(0.0, 13.0), period * 0.7) - 0.5;
+  let over = (alt - snowline) / snowline + 0.25 * channel + 0.15 * patchy;
+  let lie = smoothstep(0.12, 0.38, flat + 0.2 * channel);
+  // the ribs between the gullies blown bare where the face is steep
+  let ribs = smoothstep(0.55, 0.8, g0) * smoothstep(0.55, 0.25, flat);
+  let snow = smoothstep(-0.03, 0.03, over) * mix(lie, 1.0, 0.55 * smoothstep(0.0, 0.3, over)) * (1.0 - 0.75 * ribs) * select(1.0, 0.0, forested);
+  ground = mix(ground, SNOW, snow);
+
   // Lit by the sun, and in shade by the blue sky. Clouds' shadows fall on it
   // as on level ground this range's distance off (each nearer range about
-  // half as far), or, below the horizon, where you look down on the ground.
+  // half as far; its heights further back than its foot), or, below the
+  // horizon, where you look down on the ground.
   let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.4;
-  let range_dist = RANGE_DIST * pow(0.5, k);
-  var on_ground = toward.xz * range_dist;
+  var on_ground = toward.xz * range_dist * (1.0 + 2.5 * max(elevation, 0.0));
   if (elevation < 0.0) {
     on_ground = mix(on_ground, d.xz / max(-d.y, 0.0005), smoothstep(0.0, 0.03, -elevation));
   }
   let shade = sun_through(on_ground, PIXEL_ANGLE * range_dist * 3.0);
-  let daylit = ground * (look.light.rgb * 1.1 * sunlit * shade + ambient);
+  // The sky lights the faces that look up at it more than the steep ones,
+  // and reaches less into the gullies, so the relief shows even in shade,
+  // looking toward the sun; and against it the crests are rimmed with light.
+  let skylit = ambient * (0.35 + 1.0 * flat) * (0.55 + 0.7 * g0);
+  let behind = max(dot(toward.xz, normalize(look.sun.xz + vec2f(1e-4, 0.0))), 0.0);
+  let rim = pow(behind, 3.0) * smoothstep(0.06, 0.0, down) * smoothstep(-0.1, 0.3, look.sun.y) * 0.6;
+  // A forest's canopy stands level whatever the slope beneath, its crowns
+  // lit on top, the gaps between them dark, even with the sun behind.
+  let canopy_lit = max(dot(normalize(normal + vec3f(0.0, 1.6, 0.0)), look.sun.xyz), 0.0) * (0.45 + 0.9 * crowns);
+  let sun_on = mix(sunlit, canopy_lit, wooded * (1.0 - clearing));
+  let daylit = ground * (look.light.rgb * (1.1 * sun_on + rim) * shade + skylit);
   let land_here = mix(land, daylit, day);
 
   // Mist in the valley in front: a band below its crest, then the next
   // range's slopes hide the rest.
   let valley = smoothstep(0.0, 0.5, down) * smoothstep(1.2, 0.6, down) * select(1.0, 0.0, n == 4);
-  let thick = mix(haze, haze + (1.0 - haze) * 0.4, valley);
+  let thick = mix(haze, haze + (1.0 - haze) * 0.22, valley);
   return mix(c, mix(land_here, mist, thick), cover);
 }
 
@@ -2194,7 +2305,9 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   // angle below the horizon, so each is about the same few pixels wherever it
   // is, and they stay put on the water as the view turns. They share out the
   // same light the smooth path would give, only gathered into the dashes.
-  let dash_at = vec2f(atan2(rel.y, rel.x) / (PIXEL_ANGLE * 6.0), asin(min(down, 1.0)) / (PIXEL_ANGLE * 1.4));
+  // A whole number of them round the horizon, so the rows close up.
+  let dashes_round = round(6.2831853 / (PIXEL_ANGLE * 6.0));
+  let dash_at = vec2f((atan2(rel.y, rel.x) / 6.2831853 + 0.5) * dashes_round, asin(min(down, 1.0)) / (PIXEL_ANGLE * 1.4));
   let dash_cell = floor(dash_at);
   let dash_id = hash2(dash_cell);
   let dash_len = 0.35 + 0.6 * hash2(dash_cell + vec2f(5.3, 1.1));
