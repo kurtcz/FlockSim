@@ -1581,6 +1581,10 @@ struct VOut {
   @location(4) view: vec3f, // from the eye to it (3D)
   @location(5) lit: f32, // how much of the sun falls on the side we see (3D)
   @location(6) through: f32, // how much sun shines through its wings, against the light (3D)
+  // A bird of prey (see hawk_vertex): where on it, in its own units, for its
+  // feathers: x, y and z, and where on its part (HawkVertex.at); which part.
+  @location(7) local: vec4f,
+  @location(8) @interpolate(flat) part: u32,
 }
 
 const BIRD_VERTICES = 150u + 51u; // seen from above, then its body from the side
@@ -1801,400 +1805,22 @@ var<private> SIDE: array<vec3f, 51> = array<vec3f, 51>(
   vec3f(-0.350, -0.010, 0.73),
 );
 
-const HAWK_VERTICES = 321u + 57u; // seen from above, then its body from the side
-
-// A bird of prey, seen from above, in the same units as SHAPE but built
-// differently: long broad wings with a ragged trailing edge ending in five
-// splayed primaries ("fingers"), a short head with a hooked beak, a heavy
-// body and a broad fanned tail. Drawn as a solid silhouette, dark brown (see
-// fs_predator).
-var<private> HAWK: array<vec2f, 321> = array<vec2f, 321>(
-  vec2f(0.860, 0.000),
-  vec2f(0.800, 0.040),
-  vec2f(0.800, -0.040),
-  vec2f(0.800, 0.040),
-  vec2f(0.760, 0.100),
-  vec2f(0.760, -0.100),
-  vec2f(0.800, -0.040),
-  vec2f(0.760, 0.100),
-  vec2f(0.760, -0.100),
-  vec2f(0.800, 0.040),
-  vec2f(0.760, -0.100),
-  vec2f(0.800, -0.040),
-  vec2f(0.800, -0.040),
-  vec2f(0.800, 0.040),
-  vec2f(0.760, 0.100),
-  vec2f(0.760, 0.100),
-  vec2f(0.670, 0.150),
-  vec2f(0.670, -0.150),
-  vec2f(0.760, -0.100),
-  vec2f(0.670, 0.150),
-  vec2f(0.670, -0.150),
-  vec2f(0.760, 0.100),
-  vec2f(0.670, -0.150),
-  vec2f(0.760, -0.100),
-  vec2f(0.760, -0.100),
-  vec2f(0.760, 0.100),
-  vec2f(0.670, 0.150),
-  vec2f(0.670, 0.150),
-  vec2f(0.560, 0.170),
-  vec2f(0.560, -0.170),
-  vec2f(0.670, -0.150),
-  vec2f(0.560, 0.170),
-  vec2f(0.560, -0.170),
-  vec2f(0.670, 0.150),
-  vec2f(0.560, -0.170),
-  vec2f(0.670, -0.150),
-  vec2f(0.670, -0.150),
-  vec2f(0.670, 0.150),
-  vec2f(0.560, 0.170),
-  vec2f(0.560, 0.170),
-  vec2f(0.420, 0.260),
-  vec2f(0.420, -0.260),
-  vec2f(0.560, -0.170),
-  vec2f(0.420, 0.260),
-  vec2f(0.420, -0.260),
-  vec2f(0.560, 0.170),
-  vec2f(0.420, -0.260),
-  vec2f(0.560, -0.170),
-  vec2f(0.560, -0.170),
-  vec2f(0.560, 0.170),
-  vec2f(0.420, 0.260),
-  vec2f(0.420, 0.260),
-  vec2f(0.220, 0.310),
-  vec2f(0.220, -0.310),
-  vec2f(0.420, -0.260),
-  vec2f(0.220, 0.310),
-  vec2f(0.220, -0.310),
-  vec2f(0.420, 0.260),
-  vec2f(0.220, -0.310),
-  vec2f(0.420, -0.260),
-  vec2f(0.420, -0.260),
-  vec2f(0.420, 0.260),
-  vec2f(0.220, 0.310),
-  vec2f(0.220, 0.310),
-  vec2f(-0.040, 0.290),
-  vec2f(-0.040, -0.290),
-  vec2f(0.220, -0.310),
-  vec2f(-0.040, 0.290),
-  vec2f(-0.040, -0.290),
-  vec2f(0.220, 0.310),
-  vec2f(-0.040, -0.290),
-  vec2f(0.220, -0.310),
-  vec2f(0.220, -0.310),
-  vec2f(0.220, 0.310),
-  vec2f(-0.040, 0.290),
-  vec2f(-0.040, 0.290),
-  vec2f(-0.300, 0.190),
-  vec2f(-0.300, -0.190),
-  vec2f(-0.040, -0.290),
-  vec2f(-0.300, 0.190),
-  vec2f(-0.300, -0.190),
-  vec2f(-0.040, 0.290),
-  vec2f(-0.300, -0.190),
-  vec2f(-0.040, -0.290),
-  vec2f(-0.040, -0.290),
-  vec2f(-0.040, 0.290),
-  vec2f(-0.300, 0.190),
-  vec2f(-0.300, 0.190),
-  vec2f(-0.680, 0.310),
-  vec2f(-0.680, -0.310),
-  vec2f(-0.300, -0.190),
-  vec2f(-0.680, 0.310),
-  vec2f(-0.680, -0.310),
-  vec2f(-0.300, 0.190),
-  vec2f(-0.680, -0.310),
-  vec2f(-0.300, -0.190),
-  vec2f(-0.300, -0.190),
-  vec2f(-0.300, 0.190),
-  vec2f(-0.680, 0.310),
-  vec2f(-0.680, 0.000),
-  vec2f(-0.680, 0.310),
-  vec2f(-0.730, 0.240),
-  vec2f(-0.680, 0.000),
-  vec2f(-0.730, 0.240),
-  vec2f(-0.700, 0.180),
-  vec2f(-0.680, 0.000),
-  vec2f(-0.700, 0.180),
-  vec2f(-0.750, 0.120),
-  vec2f(-0.680, 0.000),
-  vec2f(-0.750, 0.120),
-  vec2f(-0.720, 0.060),
-  vec2f(-0.680, 0.000),
-  vec2f(-0.720, 0.060),
-  vec2f(-0.760, 0.000),
-  vec2f(-0.680, 0.000),
-  vec2f(-0.760, 0.000),
-  vec2f(-0.720, -0.060),
-  vec2f(-0.680, 0.000),
-  vec2f(-0.720, -0.060),
-  vec2f(-0.750, -0.120),
-  vec2f(-0.680, 0.000),
-  vec2f(-0.750, -0.120),
-  vec2f(-0.700, -0.180),
-  vec2f(-0.680, 0.000),
-  vec2f(-0.700, -0.180),
-  vec2f(-0.730, -0.240),
-  vec2f(-0.680, 0.000),
-  vec2f(-0.730, -0.240),
-  vec2f(-0.680, -0.310),
-  vec2f(0.340, 0.170),
-  vec2f(0.420, 0.550),
-  vec2f(-0.380, 0.550),
-  vec2f(0.340, -0.170),
-  vec2f(-0.380, -0.550),
-  vec2f(0.420, -0.550),
-  vec2f(0.340, 0.170),
-  vec2f(-0.380, 0.550),
-  vec2f(-0.180, 0.170),
-  vec2f(0.340, -0.170),
-  vec2f(-0.180, -0.170),
-  vec2f(-0.380, -0.550),
-  vec2f(0.420, 0.550),
-  vec2f(0.380, 0.950),
-  vec2f(-0.320, 0.950),
-  vec2f(0.420, -0.550),
-  vec2f(-0.320, -0.950),
-  vec2f(0.380, -0.950),
-  vec2f(0.420, 0.550),
-  vec2f(-0.320, 0.950),
-  vec2f(-0.380, 0.550),
-  vec2f(0.420, -0.550),
-  vec2f(-0.380, -0.550),
-  vec2f(-0.320, -0.950),
-  vec2f(0.380, 0.950),
-  vec2f(0.280, 1.180),
-  vec2f(-0.180, 1.180),
-  vec2f(0.380, -0.950),
-  vec2f(-0.180, -1.180),
-  vec2f(0.280, -1.180),
-  vec2f(0.380, 0.950),
-  vec2f(-0.180, 1.180),
-  vec2f(-0.320, 0.950),
-  vec2f(0.380, -0.950),
-  vec2f(-0.320, -0.950),
-  vec2f(-0.180, -1.180),
-  vec2f(-0.196, 0.220),
-  vec2f(-0.241, 0.305),
-  vec2f(-0.284, 0.283),
-  vec2f(-0.196, -0.220),
-  vec2f(-0.284, -0.283),
-  vec2f(-0.241, -0.305),
-  vec2f(-0.241, 0.305),
-  vec2f(-0.286, 0.391),
-  vec2f(-0.329, 0.368),
-  vec2f(-0.241, -0.305),
-  vec2f(-0.329, -0.368),
-  vec2f(-0.286, -0.391),
-  vec2f(-0.286, 0.391),
-  vec2f(-0.331, 0.476),
-  vec2f(-0.374, 0.454),
-  vec2f(-0.286, -0.391),
-  vec2f(-0.374, -0.454),
-  vec2f(-0.331, -0.476),
-  vec2f(-0.331, 0.476),
-  vec2f(-0.368, 0.562),
-  vec2f(-0.419, 0.539),
-  vec2f(-0.331, -0.476),
-  vec2f(-0.419, -0.539),
-  vec2f(-0.368, -0.562),
-  vec2f(-0.368, 0.562),
-  vec2f(-0.355, 0.647),
-  vec2f(-0.414, 0.625),
-  vec2f(-0.368, -0.562),
-  vec2f(-0.414, -0.625),
-  vec2f(-0.355, -0.647),
-  vec2f(-0.355, 0.647),
-  vec2f(-0.343, 0.733),
-  vec2f(-0.401, 0.710),
-  vec2f(-0.355, -0.647),
-  vec2f(-0.401, -0.710),
-  vec2f(-0.343, -0.733),
-  vec2f(-0.343, 0.733),
-  vec2f(-0.330, 0.818),
-  vec2f(-0.388, 0.795),
-  vec2f(-0.343, -0.733),
-  vec2f(-0.388, -0.795),
-  vec2f(-0.330, -0.818),
-  vec2f(-0.330, 0.818),
-  vec2f(-0.317, 0.904),
-  vec2f(-0.375, 0.881),
-  vec2f(-0.330, -0.818),
-  vec2f(-0.375, -0.881),
-  vec2f(-0.317, -0.904),
-  vec2f(-0.317, 0.904),
-  vec2f(-0.286, 0.989),
-  vec2f(-0.355, 0.966),
-  vec2f(-0.317, -0.904),
-  vec2f(-0.355, -0.966),
-  vec2f(-0.286, -0.989),
-  vec2f(-0.286, 0.989),
-  vec2f(-0.234, 1.075),
-  vec2f(-0.303, 1.052),
-  vec2f(-0.286, -0.989),
-  vec2f(-0.303, -1.052),
-  vec2f(-0.234, -1.075),
-  vec2f(-0.234, 1.075),
-  vec2f(-0.182, 1.160),
-  vec2f(-0.251, 1.137),
-  vec2f(-0.234, -1.075),
-  vec2f(-0.251, -1.137),
-  vec2f(-0.182, -1.160),
-  vec2f(0.278, 1.100),
-  vec2f(0.350, 1.463),
-  vec2f(0.268, 1.481),
-  vec2f(0.278, -1.100),
-  vec2f(0.268, -1.481),
-  vec2f(0.350, -1.463),
-  vec2f(0.278, 1.100),
-  vec2f(0.268, 1.481),
-  vec2f(0.190, 1.100),
-  vec2f(0.278, -1.100),
-  vec2f(0.190, -1.100),
-  vec2f(0.268, -1.481),
-  vec2f(0.350, 1.463),
-  vec2f(0.317, 1.509),
-  vec2f(0.268, 1.481),
-  vec2f(0.350, -1.463),
-  vec2f(0.268, -1.481),
-  vec2f(0.317, -1.509),
-  vec2f(0.186, 1.100),
-  vec2f(0.191, 1.519),
-  vec2f(0.107, 1.521),
-  vec2f(0.186, -1.100),
-  vec2f(0.107, -1.521),
-  vec2f(0.191, -1.519),
-  vec2f(0.186, 1.100),
-  vec2f(0.107, 1.521),
-  vec2f(0.098, 1.100),
-  vec2f(0.186, -1.100),
-  vec2f(0.098, -1.100),
-  vec2f(0.107, -1.521),
-  vec2f(0.191, 1.519),
-  vec2f(0.150, 1.558),
-  vec2f(0.107, 1.521),
-  vec2f(0.191, -1.519),
-  vec2f(0.107, -1.521),
-  vec2f(0.150, -1.558),
-  vec2f(0.094, 1.100),
-  vec2f(0.017, 1.511),
-  vec2f(-0.066, 1.495),
-  vec2f(0.094, -1.100),
-  vec2f(-0.066, -1.495),
-  vec2f(0.017, -1.511),
-  vec2f(0.094, 1.100),
-  vec2f(-0.066, 1.495),
-  vec2f(0.006, 1.100),
-  vec2f(0.094, -1.100),
-  vec2f(0.006, -1.100),
-  vec2f(-0.066, -1.495),
-  vec2f(0.017, 1.511),
-  vec2f(-0.032, 1.540),
-  vec2f(-0.066, 1.495),
-  vec2f(0.017, -1.511),
-  vec2f(-0.066, -1.495),
-  vec2f(-0.032, -1.540),
-  vec2f(0.002, 1.100),
-  vec2f(-0.142, 1.448),
-  vec2f(-0.219, 1.414),
-  vec2f(0.002, -1.100),
-  vec2f(-0.219, -1.414),
-  vec2f(-0.142, -1.448),
-  vec2f(0.002, 1.100),
-  vec2f(-0.219, 1.414),
-  vec2f(-0.086, 1.100),
-  vec2f(0.002, -1.100),
-  vec2f(-0.086, -1.100),
-  vec2f(-0.219, -1.414),
-  vec2f(-0.142, 1.448),
-  vec2f(-0.196, 1.465),
-  vec2f(-0.219, 1.414),
-  vec2f(-0.142, -1.448),
-  vec2f(-0.219, -1.414),
-  vec2f(-0.196, -1.465),
-  vec2f(-0.090, 1.100),
-  vec2f(-0.267, 1.359),
-  vec2f(-0.333, 1.307),
-  vec2f(-0.090, -1.100),
-  vec2f(-0.333, -1.307),
-  vec2f(-0.267, -1.359),
-  vec2f(-0.090, 1.100),
-  vec2f(-0.333, 1.307),
-  vec2f(-0.178, 1.100),
-  vec2f(-0.090, -1.100),
-  vec2f(-0.178, -1.100),
-  vec2f(-0.333, -1.307),
-  vec2f(-0.267, 1.359),
-  vec2f(-0.323, 1.363),
-  vec2f(-0.333, 1.307),
-  vec2f(-0.267, -1.359),
-  vec2f(-0.333, -1.307),
-  vec2f(-0.323, -1.363),
-);
+// A bird of prey as a solid (see hawk-mesh.ts): seen from above, long broad
+// wings ending in five splayed fingers, a heavy body and a broad fanned tail,
+// in the same units as SHAPE, with each point's outward normal. Drawn dark brown
+// (see fs_predator).
+struct HawkVertex {
+  pos: vec3f,
+  at: f32, // where on its part: across a wing (0 at its leading edge), along a finger or the tail
+  normal: vec3f,
+  part: f32, // HAWK_BODY, HAWK_WING, HAWK_FINGER or HAWK_TAIL
+}
+const HAWK_BODY = 0u;
+const HAWK_WING = 1u;
+const HAWK_FINGER = 2u;
+const HAWK_TAIL = 3u;
+@group(0) @binding(6) var<storage, read> hawk: array<HawkVertex>;
 const HAWK_ROOT = 0.29; // its wings turn at the sides of its broad body
-
-// The hawk's body seen from the side, standing upright through the middle of
-// HAWK, so it has depth seen from any side and not only from below: (x, z),
-// x forward, z up, in its units. The wings, thin as they are, stay flat.
-var<private> HAWK_SIDE: array<vec2f, 57> = array<vec2f, 57>(
-  vec2f(0.870, -0.040),
-  vec2f(0.800, 0.050),
-  vec2f(0.800, -0.070),
-  vec2f(0.800, 0.050),
-  vec2f(0.720, 0.100),
-  vec2f(0.720, -0.090),
-  vec2f(0.800, 0.050),
-  vec2f(0.720, -0.090),
-  vec2f(0.800, -0.070),
-  vec2f(0.720, 0.100),
-  vec2f(0.620, 0.120),
-  vec2f(0.620, -0.100),
-  vec2f(0.720, 0.100),
-  vec2f(0.620, -0.100),
-  vec2f(0.720, -0.090),
-  vec2f(0.620, 0.120),
-  vec2f(0.520, 0.100),
-  vec2f(0.520, -0.110),
-  vec2f(0.620, 0.120),
-  vec2f(0.520, -0.110),
-  vec2f(0.620, -0.100),
-  vec2f(0.520, 0.100),
-  vec2f(0.350, 0.120),
-  vec2f(0.350, -0.170),
-  vec2f(0.520, 0.100),
-  vec2f(0.350, -0.170),
-  vec2f(0.520, -0.110),
-  vec2f(0.350, 0.120),
-  vec2f(0.150, 0.120),
-  vec2f(0.150, -0.180),
-  vec2f(0.350, 0.120),
-  vec2f(0.150, -0.180),
-  vec2f(0.350, -0.170),
-  vec2f(0.150, 0.120),
-  vec2f(-0.050, 0.100),
-  vec2f(-0.050, -0.140),
-  vec2f(0.150, 0.120),
-  vec2f(-0.050, -0.140),
-  vec2f(0.150, -0.180),
-  vec2f(-0.050, 0.100),
-  vec2f(-0.300, 0.060),
-  vec2f(-0.300, -0.060),
-  vec2f(-0.050, 0.100),
-  vec2f(-0.300, -0.060),
-  vec2f(-0.050, -0.140),
-  vec2f(-0.300, 0.060),
-  vec2f(-0.500, 0.035),
-  vec2f(-0.500, -0.010),
-  vec2f(-0.300, 0.060),
-  vec2f(-0.500, -0.010),
-  vec2f(-0.300, -0.060),
-  vec2f(-0.500, 0.035),
-  vec2f(-0.760, 0.020),
-  vec2f(-0.760, 0.000),
-  vec2f(-0.500, 0.035),
-  vec2f(-0.760, 0.000),
-  vec2f(-0.500, -0.010),
-);
 
 @vertex
 fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
@@ -2241,12 +1867,79 @@ fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -
   } else {
     w.z = 1.0; // chasing, it flaps hard
   }
-  // Its long wings beat shallowly, so its spread span and fingers stay in view.
-  if (v < 321u) {
-    return bird_vertex(vec3f(HAWK[v], 1.0), 0.0, false, HAWK_ROOT, 0.4, h.pos, h.vel, w, p.predator_size);
+  return hawk_vertex(hawk[v], h.pos, h.vel, w, p.predator_size);
+}
+
+// A bird's frame flying along `vel`: forward, its left and its up. A bird's
+// left is level with the ground. Flying straight up or down it has none, so
+// near vertical it eases over to a fixed sideways axis rather than spinning
+// about as the level one swings round.
+fn bird_frame(vel: vec3f) -> mat3x3f {
+  let dir = normalize(vel);
+  let level = cross(p.up, dir);
+  let fallback = normalize(cross(vec3f(0.0, 0.0, 1.0), dir) + vec3f(0.0, 0.0, 1e-4));
+  let side = normalize(mix(fallback, normalize(level + vec3f(1e-6)), smoothstep(0.05, 0.3, length(level))));
+  return mat3x3f(dir, side, cross(dir, side));
+}
+
+// A point `m` of a bird of prey at `pos` flying along `vel`, its wings at `w`
+// (see wing_beat), `size` long. Its wings beat as a small bird's do (see
+// bird_vertex), but shallowly, so its long span stays in view; each wing turns
+// as a whole about its root, its thickness and its normals with it.
+fn hawk_vertex(m: HawkVertex, pos: vec3f, vel: vec3f, w: vec3f, size: f32) -> VOut {
+  let frame = bird_frame(vel);
+  let is3d = p.extent.z > 0.0;
+  let tuck = dive(vel, is3d);
+  let out_from = abs(m.pos.y);
+  let left = select(-1.0, 1.0, m.pos.y >= 0.0);
+  let part = u32(m.part + 0.5);
+  let beats = select(0.0, 1.0, part == HAWK_WING || part == HAWK_FINGER);
+  let from_root = max(out_from - HAWK_ROOT, 0.0) * beats;
+  let reach = from_root * (1.0 - 0.6 * tuck);
+  let outer = 0.75 + 0.45 * smoothstep(0.3, 1.0, out_from);
+  let flap = min(p.flap * 0.4 * (0.2 + 0.8 * w.x) * outer, 1.5);
+  // Its thickness turns with the wing, eased in past the root so the wing
+  // does not crease where it meets the body.
+  let angle = mix(mix(0.12, 0.3, tuck), flap, w.z);
+  let turn = angle * smoothstep(0.0, 0.08, from_root);
+  let c = cos(turn);
+  let s = sin(turn);
+  let sweep = -reach * (0.1 * w.y * w.z + 0.9 * tuck); // a little forward on the way down; back in a dive
+  let along = min(out_from, HAWK_ROOT) + reach * cos(angle) - m.pos.z * s;
+  let height = reach * sin(angle) + m.pos.z * c;
+  let local = vec3f(m.pos.x + sweep, left * along, height) * size;
+  // Its normal turns with it: outward along the span, and up.
+  let n_out = left * m.normal.y;
+  let normal = vec3f(m.normal.x, left * (n_out * c - m.normal.z * s), n_out * s + m.normal.z * c);
+  var scale = 1.0;
+  if (!is3d) {
+    scale = 1.0 + 0.12 * w.x * w.z; // as bird_vertex
   }
-  let s = HAWK_SIDE[v - 321u];
-  return bird_vertex(vec3f(s.x, 0.0, 1.0), s.y, true, HAWK_ROOT, 0.4, h.pos, h.vel, w, p.predator_size);
+  let world = pos + frame * local * scale;
+
+  var out: VOut;
+  out.pos = p.view_proj * vec4f(world, 1.0);
+  out.height = out.pos.y / out.pos.w * 0.5 + 0.5;
+  out.shade = 1.0;
+  out.fog = p.fog * smoothstep(p.fog_start, p.fog_end, distance(world, p.eye));
+  out.alarm = 0.0;
+  out.local = vec4f(m.pos, m.at);
+  out.part = part;
+  if (is3d) {
+    // Its back is dark and its belly paler (see fs_predator); the side of it
+    // turned to the sun is lit, and with the sun behind, light shines through
+    // its wings.
+    out.shade = smoothstep(-0.5, 0.4, normal.z);
+    let n = normalize(frame * normal);
+    let to_eye = normalize(p.eye - world);
+    let sun = look.sun.xyz;
+    let strength = look.light.w;
+    out.view = world - p.eye;
+    out.lit = max(dot(n, sun), 0.0) * strength;
+    let behind = max(-dot(to_eye, sun), 0.0);
+    out.through = pow(behind, 4.0) * max(-dot(n, sun), 0.0) * strength * select(0.0, 1.0, from_root > 0.0);
+  }
+  return out;
 }
 
 // A vertex of a bird at `pos` flying along `vel`, its wings at `w` (see
@@ -2255,14 +1948,10 @@ fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -
 // its middle, their beat scaled by `beat`. `height` raises it above the wings'
 // plane, for its body seen from the side (`profile`).
 fn bird_vertex(shape: vec3f, height: f32, profile: bool, root: f32, beat: f32, pos: vec3f, vel: vec3f, w: vec3f, size: f32) -> VOut {
-  let dir = normalize(vel);
-  // A bird's left is level with the ground. Flying straight up or down it has
-  // none, so near vertical it eases over to a fixed sideways axis rather than
-  // spinning about as the level one swings round.
-  let level = cross(p.up, dir);
-  let fallback = normalize(cross(vec3f(0.0, 0.0, 1.0), dir) + vec3f(0.0, 0.0, 1e-4));
-  let side = normalize(mix(fallback, normalize(level + vec3f(1e-6)), smoothstep(0.05, 0.3, length(level))));
-  let up = cross(dir, side);
+  let frame = bird_frame(vel);
+  let dir = frame[0];
+  let side = frame[1];
+  let up = frame[2];
   let is3d = p.extent.z > 0.0;
 
   // Wing beats: each wing turns about its root, the outer wing further. The
@@ -2355,15 +2044,157 @@ fn sunlit(colour: vec3f, albedo: vec3f, in: VOut) -> vec3f {
   return lit + look.light.rgb * 0.35 * in.through * moon;
 }
 
-// A bird of prey is dark brown. At night, when the flock is pale in the
-// moonlight, it is lit a little too, or it would be lost in the dark sky.
-const HAWK_BROWN = vec3f(0.24, 0.14, 0.07);
+// A bird of prey, as a red-shouldered hawk: above, dark brown, its coverts
+// spotted white and its flight feathers barred pale across, tipped pale; its
+// head streaked grey-brown with a pale brow; its tail dark with narrow pale
+// bands. Beneath, its body is rufous-brown, finely barred pale; its wings are
+// cream: their linings flecked rufous,
+// its flight feathers pale with narrow dark bars and dark tips. Its feathers
+// are drawn from where on it a point is (in.local), so they stay put as it
+// beats its wings, and fade to their mean colour when too small to see,
+// rather than shimmer. At night, when the flock is pale in the moonlight, it
+// is lit a little too, or it would be lost in the dark sky. In 3D its belly
+// shows as it banks (in.shade, 0 underneath, 1 on top); in 2D its back.
+const HAWK_BROWN = vec3f(0.2, 0.125, 0.07); // its back
+const HAWK_DARK = vec3f(0.09, 0.06, 0.04); // its darkest feathers, between feathers
+const HAWK_PALE = vec3f(0.72, 0.64, 0.52); // the spots above
+const HAWK_BUFF = vec3f(0.46, 0.36, 0.25); // the bars across its flight feathers above
+const HAWK_HEAD = vec3f(0.36, 0.3, 0.25); // grey-brown
+const HAWK_CREAM = vec3f(0.8, 0.72, 0.58); // beneath
+const HAWK_RUFOUS = vec3f(0.5, 0.25, 0.11); // the bars of its breast, the flecks beneath its wings
+const HAWK_BAR = vec3f(0.3, 0.22, 0.16); // the bars of its flight feathers beneath
+const HAWK_BEAK = vec3f(0.15, 0.15, 0.17);
+const HAWK_CERE = vec3f(0.78, 0.62, 0.2); // the bare yellow skin at its beak, and round its eye
+
+fn hawk_hash(c: vec2f) -> f32 {
+  return fract(sin(dot(c, vec2f(127.1, 311.7))) * 43758.5453);
+}
+
+// Rows of small overlapping feathers, like scales: `along` rises one row at a
+// time toward its tail, `across` one feather at a time. Gives the dark edge
+// between feathers, a spot near a feather's tip (on some feathers, at random,
+// as many as `spots`, 0 to 1), and how near its shaft.
+fn scales(along: f32, across: f32, spots: f32) -> vec3f {
+  let row = floor(along);
+  let shifted = across + 0.5 * row;
+  let fa = fract(along);
+  let fb = fract(shifted) * 2.0 - 1.0;
+  let tip = fa + 0.45 * fb * fb;
+  let edge = smoothstep(0.86, 0.98, tip);
+  let has = step(hawk_hash(vec2f(row, floor(shifted))), spots);
+  let spot = has * (1.0 - smoothstep(0.16, 0.26, length(vec2f((fa - 0.62) * 1.6, fb * 0.9))));
+  let shaft = (1.0 - smoothstep(0.0, 0.16, abs(fb))) * (1.0 - fa);
+  return vec3f(edge, spot, shaft);
+}
+
+// Long feathers side by side, `f` one feather apart: 1 in the dark gap
+// between two, how near the shaft of one, and which feather.
+fn quills(f: f32) -> vec3f {
+  let fb = abs(fract(f) * 2.0 - 1.0);
+  return vec3f(smoothstep(0.75, 0.97, fb), 1.0 - smoothstep(0.0, 0.12, fb), floor(f));
+}
+
+// Bars across a long feather, `n` to each unit of `t`, the feather's own `phase`
+// apart from its neighbours': 1 on a bar, `width` of each, 0 to 1.
+fn bars(t: f32, n: f32, phase: f32, width: f32) -> f32 {
+  let b = abs(fract(t * n + phase) * 2.0 - 1.0);
+  return smoothstep(1.0 - width - 0.12, 1.0 - width + 0.12, b);
+}
 
 @fragment
 fn fs_predator(in: VOut) -> @location(0) vec4f {
+  let q = in.local;
+  // How much of a feather a pixel covers: past a few, its pattern fades.
+  let detail = 1.0 - smoothstep(0.006, 0.025, length(fwidth(q.xyz)));
+  let side = abs(q.y);
+  var above = HAWK_BROWN;
+  var below = HAWK_CREAM;
+
+  switch in.part {
+    case 1u: { // a wing: coverts in front, flight feathers behind
+      let c = q.w; // 0 at its leading edge, 1 at its trailing edge
+      let coverts = 1.0 - smoothstep(0.42, 0.52, c);
+      let sc = scales(c * 7.0, side / 0.055, 0.4) * detail;
+      let qu = quills((side - 0.22) / 0.0855); // one feather to each notch of its trailing edge
+      let gap = qu.x * detail;
+      let phase = 0.35 * hawk_hash(vec2f(qu.z, 3.0)) + 0.12 * qu.z;
+      let barred = bars(c, 9.0, phase, 0.3) * smoothstep(0.45, 0.6, c) * detail;
+      let tip = smoothstep(0.92, 0.99, c); // pale tips along its trailing edge
+      let hand = smoothstep(0.85, 1.18, side); // darker toward its fingers
+      // Above: dark coverts spotted white, near its shoulder rufous; its
+      // flight feathers dark, barred pale.
+      let shoulder = (1.0 - smoothstep(0.25, 0.45, c)) * (1.0 - smoothstep(0.55, 0.8, side));
+      var covert_above = mix(HAWK_BROWN, HAWK_RUFOUS * 0.8, 0.55 * shoulder);
+      covert_above = mix(covert_above, HAWK_PALE, 0.9 * sc.y);
+      covert_above = mix(covert_above, HAWK_DARK, 0.6 * sc.x + 0.2 * sc.z);
+      var quill_above = mix(HAWK_BROWN * 0.85, HAWK_BUFF, 0.55 * barred * (1.0 - 0.4 * hand));
+      quill_above = mix(quill_above, HAWK_BUFF, 0.5 * tip);
+      quill_above = mix(quill_above, HAWK_DARK * 0.8, 0.7 * gap) + 0.04 * qu.y * detail;
+      above = mix(quill_above, covert_above, coverts);
+      // Beneath: cream linings flecked rufous; pale flight feathers with
+      // narrow dark bars, darkening at their tips and toward its fingers.
+      let flecks = scales(c * 12.0, side / 0.035, 0.45) * detail;
+      let covert_below = mix(HAWK_CREAM, HAWK_RUFOUS, 0.75 * flecks.y + 0.25 * flecks.z);
+      let thin = bars(c, 10.0, phase, 0.18) * smoothstep(0.45, 0.6, c) * detail;
+      var quill_below = mix(HAWK_CREAM * 0.95, HAWK_BAR, 0.7 * thin + 0.35 * gap);
+      quill_below = mix(quill_below, HAWK_BAR * 0.8, 0.75 * smoothstep(0.88, 0.97, c) + 0.3 * hand);
+      below = mix(quill_below, covert_below, coverts);
+    }
+    case 2u: { // a finger: dark, barred pale above and dark beneath, with a dark tip
+      let t = q.w; // 0 at its root, 1 at its tip
+      let barred = bars(t, 5.0, 0.0, 0.3) * detail;
+      let end = smoothstep(0.55, 0.85, t);
+      above = mix(mix(HAWK_DARK * 1.3, HAWK_BUFF, 0.45 * barred), HAWK_DARK, end);
+      below = mix(mix(HAWK_CREAM * 0.9, HAWK_BAR, 0.7 * barred), HAWK_DARK * 1.2, end);
+    }
+    case 3u: { // the tail: dark, its feathers fanned, with narrow pale bands and a pale tip
+      let u = q.w; // 0 at the body, 1 at its end
+      let fan = quills(atan2(q.y, -(q.x + 0.15)) / 0.09).x * detail;
+      let bands = bars(u, 5.5, 0.15, 0.22) * smoothstep(0.1, 0.25, u) * detail;
+      let tip = smoothstep(0.93, 0.99, u);
+      above = mix(mix(HAWK_BROWN * 0.8, HAWK_BUFF, 0.6 * bands), HAWK_DARK, 0.4 * fan);
+      above = mix(above, HAWK_BUFF, tip);
+      below = mix(mix(HAWK_BAR * 1.3, HAWK_CREAM, 0.85 * bands), HAWK_BAR, 0.3 * fan);
+      below = mix(below, HAWK_CREAM, tip);
+    }
+    default: { // the body: rows of small feathers; a streaked head; a barred breast
+      let ang = atan2(q.z, side); // -pi/2 beneath, 0 at its side, pi/2 on top
+      let sc = scales(-q.x * 16.0, ang * 4.0, 0.25) * detail;
+      let head = smoothstep(0.45, 0.58, q.x);
+      var back = mix(HAWK_BROWN, HAWK_RUFOUS * 0.7, 0.3 * sc.z);
+      back = mix(mix(back, HAWK_PALE, 0.7 * sc.y), HAWK_DARK, 0.6 * sc.x);
+      // Its head: grey-brown, streaked dark from front to back.
+      let streaks = smoothstep(0.3, 0.9, sin(ang * 22.0 + 3.0 * sin(q.x * 40.0))) * detail;
+      let crown = mix(HAWK_HEAD, HAWK_DARK * 1.5, 0.6 * streaks);
+      above = mix(back, crown, head);
+      // Beneath, brown too: rufous-brown, finely barred pale where its
+      // feathers' tips overlap, streaked at its throat.
+      let tips = scales(-q.x * 26.0, ang * 7.0, 0.5) * detail;
+      let throat = smoothstep(0.55, 0.65, q.x);
+      below = mix(HAWK_RUFOUS * 0.85, HAWK_BROWN, 0.35 * tips.z);
+      below = mix(below, HAWK_CREAM * 0.85, (0.55 * tips.x + 0.35 * tips.y) * (1.0 - throat));
+      below = mix(below, mix(HAWK_HEAD, HAWK_DARK * 1.5, 0.5 * streaks), throat);
+      // A pale brow over its eye, dark in a yellow ring, on each side of its head.
+      let brow = 1.0 - smoothstep(0.7, 1.0, length(vec2f((q.x - 0.7) / 0.06, (ang - 0.75) / 0.15)));
+      above = mix(above, HAWK_PALE, 0.7 * brow);
+      let eye = length(vec2f((q.x - 0.705) / 0.026, (ang - 0.35) / 0.34));
+      let ring = 1.0 - smoothstep(0.9, 1.0, eye);
+      let pupil = 1.0 - smoothstep(0.55, 0.65, eye);
+      let face = mix(mix(above, HAWK_CERE, ring), vec3f(0.03), pupil);
+      above = face;
+      below = mix(below, face, ring);
+      // Its beak: yellow at its base, dark and hooked beyond.
+      let cere = smoothstep(0.765, 0.775, q.x);
+      let beak = smoothstep(0.795, 0.805, q.x);
+      above = mix(mix(above, HAWK_CERE, cere), HAWK_BEAK, beak);
+      below = mix(mix(below, HAWK_CERE, cere), HAWK_BEAK, beak);
+    }
+  }
+
   let lum = dot(look.bird.rgb, vec3f(0.3, 0.59, 0.11));
   let lit = mix(1.0, 1.9, smoothstep(0.25, 0.5, lum));
-  let colour = sunlit(HAWK_BROWN * lit * mix(0.8, 1.0, in.shade), HAWK_BROWN * 2.0, in);
+  let base = mix(below, above, in.shade);
+  let colour = sunlit(base * lit, base * 2.0, in);
   return vec4f(mix(colour, sky_behind(in.view, in.height), in.fog), 1.0);
 }
 

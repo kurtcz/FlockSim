@@ -7,6 +7,7 @@ import common from './shaders/common.wgsl?raw';
 import flockCode from './shaders/flock.wgsl?raw';
 import birdsCode from './shaders/birds.wgsl?raw';
 import listenCode from './shaders/listen.wgsl?raw';
+import { HAWK_FLOATS, hawkMesh } from './hawk-mesh';
 import type { Light, SkyColours } from './sky';
 import { flatView, type View } from './camera';
 
@@ -38,7 +39,8 @@ const WING_BEAT = 1.15;
 const WING_BEAT_2D = 1.6;
 
 const BIRD_VERTICES = 150 + 51; // as in birds.wgsl
-const HAWK_VERTICES = 321 + 57; // as in birds.wgsl
+const HAWK_MESH = hawkMesh(); // a bird of prey as a solid, as HawkVertex in birds.wgsl
+const HAWK_VERTICES = HAWK_MESH.length / HAWK_FLOATS;
 
 // Birds of prey, relative to the flock: the scale of a hawk's hunt (the crowd
 // it looks for, how close it strikes from; in each mode's world units; birds
@@ -368,6 +370,9 @@ export class Flock {
         { binding: 2, resource: { buffer: this.look } },
       ],
     });
+    const hawk = device.createBuffer({ size: HAWK_MESH.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(hawk, 0, HAWK_MESH);
+    this.buffers.push(hawk);
     this.predatorPipeline = device.createRenderPipeline({
       layout: 'auto',
       vertex: { module: drawModule, entryPoint: 'vs_predator' },
@@ -381,6 +386,7 @@ export class Flock {
         { binding: 0, resource: { buffer: this.params } },
         { binding: 2, resource: { buffer: this.look } },
         { binding: 3, resource: { buffer: predators } },
+        { binding: 6, resource: { buffer: hawk } },
       ],
     });
     this.skyPipeline = device.createRenderPipeline({
