@@ -16,14 +16,14 @@ import type { Hearing } from './flock';
 // The two volumes are settings, 0 to 100 (see setVolumes); at 100 they are
 // these gains.
 const BIRDS_FULL = 0.6;
-const WIND_FULL = 0.04;
+const WIND_FULL = 0.08;
 // The wind's gusts, tuned by ear.
 const GUST_EVERY = 3; // seconds between gusts, on average
 const GUST_LENGTH = 10; // seconds a gust lasts, about
 const WIND_CALM = 0.12; // the air between gusts, as a share of a gust
 const WIND_TONE = 350; // Hz, the wind's low-pass at rest
 // A dive's rush of air, over the wind: a hiss, brighter the faster it goes.
-const RUSH_FULL = 12; // its gain at full speed: about six times as loud as the strongest gust, so a dive roars over the wind
+const RUSH_FULL = 6; // its gain at full speed: about three times as loud as the strongest gust, so a dive roars over the wind
 const RUSH_TONE = [500, 2600]; // Hz, its band at rest and at full speed
 
 const MASTER = 0.9;
