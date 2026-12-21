@@ -40,8 +40,8 @@ const GROUPS: { tab: Tab; title: string; only3d?: boolean; first?: Extra[]; cont
     controls: [
       { key: 'separation', label: 'Separation', hint: 'How hard a bird moves away from birds too close', min: 0, max: 10, digits: 2 },
       { key: 'separationRadius', label: 'Personal space', hint: 'Closer than this, a bird moves away', min: 0.002, max: 0.1, digits: 3 },
-      { key: 'alignment', label: 'Alignment', hint: 'How quickly a bird matches its neighbours’ heading', min: 0, max: 5, digits: 2 },
-      { key: 'cohesion', label: 'Cohesion', hint: 'How strongly a bird steers toward its neighbours’ centre', min: 0, max: 5, digits: 2 },
+      { key: 'alignment', label: 'Alignment', hint: 'How quickly a bird matches its neighbours’ heading', min: 0, max: 10, digits: 2 },
+      { key: 'cohesion', label: 'Cohesion', hint: 'How strongly a bird steers toward its neighbours’ centre', min: 0, max: 10, digits: 2 },
     ],
   },
   {
