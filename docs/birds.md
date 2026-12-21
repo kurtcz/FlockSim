@@ -1,8 +1,8 @@
-# The real birds of the Colour menu
+# The real birds of the Bird menu
 
-Each bird in the Colour menu has its own model (`src/species-mesh.ts`) and plumage
-(`src/shaders/species.wgsl`). *Match sky* and the user's own colours keep the
-generic bird.
+Each bird in the Bird menu has its own model (`src/species-mesh.ts`) and plumage
+(`src/shaders/species.wgsl`). *Plain, sky colour* and the user's own colours keep
+the generic bird.
 
 What is **sourced** comes from the references below. The rest, marked **field
 guide**, is general field-guide description: the RSPB, BTO, Cornell's All About
@@ -11,6 +11,11 @@ measurement. Legs are not modelled: in flight they are tucked away and too small
 to see.
 
 ## Shape
+
+Each is drawn at its real size beside the starling (the Bird size slider sets
+the starling's): by sqrt(length × span), the rook is 2.3 times a starling,
+the jackdaw 1.7, the swift 0.9, the sparrow 0.67, the pigeon 1.7 and the gull
+3.3. Its personal space grows or shrinks with it.
 
 Aspect ratio is span² / wing area for both wings. In the mesh it is measured by
 integrating each wing's chord along the span. The values below are what the

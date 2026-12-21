@@ -68,7 +68,7 @@ const BIRD_VERTICES = 150 + 51; // as in birds.wgsl
 // The birds of prey as solids, as HawkVertex in birds.wgsl: the hawks, and
 // after them the player's falcon (Falcon, Falcon 3D).
 const HAWK_MESH = hawkMesh();
-// The Colour menu's real birds, each in its own shape (species-mesh.ts).
+// The Bird menu's real birds, each in its own shape (species-mesh.ts).
 const SPECIES_MESHES = speciesMeshes();
 const INDIRECT_WORDS = 5; // a drawIndexedIndirect's arguments
 const FALCON_MESH = falconMesh();
@@ -542,7 +542,7 @@ export class Flock {
   private time = 0;
   private depth?: GPUTexture;
   private readonly predatorPipeline: GPURenderPipeline;
-  // The Colour menu's real birds: which is drawn (of SPECIES, or -1 for the
+  // The Bird menu's real birds: which is drawn (of SPECIES, or -1 for the
   // plain bird), their shapes, and the birds sorted by how near (see cull).
   private kind = -1;
   private readonly speciesPipeline: GPURenderPipeline;
@@ -875,7 +875,7 @@ export class Flock {
     if (this.is3d) this.wind = this.windNow(sky.wind, dt);
     this.aired[0] += this.wind[0] * dt;
     this.aired[1] += this.wind[1] * dt;
-    // A real bird's colour from the Colour menu draws the flock as that bird.
+    // A real bird's colour from the Bird menu draws the flock as that bird.
     this.kind = speciesOf(this.settings.birdColour);
     this.writeParams(dt, camera, sky.light);
     this.writeLook(sky, camera);
@@ -1245,7 +1245,12 @@ export class Flock {
     const s = this.settings;
     const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
     const extent = this.extent();
-    let cell = s.viewRadius;
+    // A real bird from the Bird menu is its own size beside a starling,
+    // and keeps its distance as a bird of that size would, seeing at least
+    // that far.
+    const real = this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].size : 1;
+    const view = Math.max(s.viewRadius, 1.5 * s.separationRadius * real);
+    let cell = view;
     const cellsAlong = (half: number) => Math.max(1, Math.ceil((2 * half) / cell));
     let grid = extent.map(cellsAlong);
     while (grid[0] * grid[1] * grid[2] > MAX_CELLS) {
@@ -1263,8 +1268,8 @@ export class Flock {
     grid.forEach((n, k) => u(4 + k, n));
     u(7, this.count);
     f(8, cell);
-    f(9, s.viewRadius);
-    f(10, s.separationRadius);
+    f(9, view);
+    f(10, s.separationRadius * real);
     f(11, s.separation);
     f(12, s.alignment);
     f(13, s.cohesion);
@@ -1272,7 +1277,7 @@ export class Flock {
     f(15, Math.max(s.minSpeed, s.maxSpeed));
     f(16, s.edgeMargin);
     f(17, s.edgeTurn);
-    f(18, s.birdSize);
+    f(18, s.birdSize * real);
     f(19, this.time);
 
     // Drawing: from below in 2D; through the orbiting camera in 3D, where

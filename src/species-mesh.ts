@@ -7,8 +7,10 @@
 // Each is measured here in centimetres, as a real bird of its kind, x forward
 // from the base of its bill (behind it is negative), y to its left, z up; and
 // then scaled so that every kind covers about as much of the sky as the plain
-// bird does (sqrt(length * span) the same), so the Size slider means the same
-// for all. Each is built three times, finer and finer, for birds far off,
+// bird does (sqrt(length * span) the same). How big each really is, beside
+// the starling, is its `size` (see speciesMeshes), by which the flock scales
+// the Size slider for it, so that a gull is drawn three times a starling's
+// size and a sparrow two thirds of it. Each is built three times, finer and finer, for birds far off,
 // nearer and close by (see cull in species.wgsl).
 //
 // Each vertex is 8 floats, as SpeciesVertex in species.wgsl: position, where
@@ -24,7 +26,7 @@ export const SPECIES_LODS = 3; // far, near, close
 
 const PART = { body: 0, wing: 1, tail: 2, bill: 3, finger: 4 }; // as in species.wgsl
 
-// The Colour menu's real birds: what each is called, its colour as the plain
+// The Bird menu's real birds: what each is called, its colour as the plain
 // bird is drawn in it, and the index of its shape (SPECIES, and the switch in
 // species.wgsl).
 export const BIRD_COLOURS: { name: string; colour: number }[] = [
@@ -649,9 +651,10 @@ function header(s: Species, scale: (x: number) => number, k: number, starts: num
 export interface SpeciesMeshes {
   vertices: Float32Array; // every kind's block, one after another
   indices: Uint32Array; // their triangles, as indices into `vertices`
-  // For each kind: its block's first record, and for each level of detail
-  // its first index and how many.
-  kinds: { base: number; lods: { first: number; count: number }[] }[];
+  // For each kind: its block's first record;
+  // its size beside a starling's (sqrt(length * span), measured as the plain
+  // bird is drawn); and for each level of detail its first index and how many.
+  kinds: { base: number; size: number; lods: { first: number; count: number }[] }[];
 }
 
 // Every kind, at every level of detail.
@@ -659,6 +662,7 @@ export function speciesMeshes(): SpeciesMeshes {
   const vertices: number[] = [];
   const indices: number[] = [];
   const kinds: SpeciesMeshes['kinds'] = [];
+  const starling = measure(STARLING);
   for (const s of SPECIES) {
     const { length, span } = measure(s);
     const k = Math.sqrt((PLAIN_LENGTH * PLAIN_SPAN) / (length * span));
@@ -695,12 +699,13 @@ export function speciesMeshes(): SpeciesMeshes {
       vertices.push(...m.vertices);
       return { first, count: m.indices.length };
     });
-    kinds.push({ base, lods });
+    const size = Math.sqrt((length * span) / (starling.length * starling.span));
+    kinds.push({ base, size, lods });
   }
   return { vertices: new Float32Array(vertices), indices: new Uint32Array(indices), kinds };
 }
 
-// Which of SPECIES a bird colour from the Colour menu is, or -1 for none (the
+// Which of SPECIES a bird colour from the Bird menu is, or -1 for none (the
 // sky's colour, or one of the user's own).
 export function speciesOf(colour: number): number {
   const name = BIRD_COLOURS.find((b) => b.colour === colour)?.name;

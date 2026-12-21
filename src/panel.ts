@@ -443,31 +443,32 @@ function createCloudsControl(settings: FlockSettings, handlers: PanelHandlers) {
   };
 }
 
-// Colours of real birds that flock, for the Colour menu (each drawn in its own
+// Real birds that flock, for the Bird menu (each drawn in its own
 // shape and plumage: see species-mesh.ts).
 export { BIRD_COLOURS };
 
-// The birds' colour: the one that goes with the sky (dark by day, pale at
-// night), or one of a few real birds' colours. The swatch shows the colour.
+// The kind of bird: a plain one in the colour that goes with the sky (dark by
+// day, pale at night), or one of a few real birds, each drawn in its own
+// shape, plumage and size. The swatch shows its colour.
 function createColourControl(settings: FlockSettings, handlers: PanelHandlers) {
   const SKY = 'sky';
-  const row = el('label', { title: 'The colour that goes with the sky, or the colour of a real bird' });
+  const row = el('label', { title: 'A plain bird in the colour that goes with the sky, or a real kind of bird, in its own shape, plumage and size' });
   row.classList.add('wide');
   const name = el('span');
-  name.textContent = 'Colour';
+  name.textContent = 'Bird';
   const controls = el('div', { className: 'colour-controls' });
   const menu = el('select');
-  menu.setAttribute('aria-label', 'Bird colour');
+  menu.setAttribute('aria-label', 'Kind of bird');
   const option = (value: string, text: string) => {
     const o = el('option', { value });
     o.textContent = text;
     menu.append(o);
     return o;
   };
-  option(SKY, 'Match sky');
+  option(SKY, 'Plain, sky colour');
   for (const { name, colour } of BIRD_COLOURS) option(String(colour), name);
   // A colour saved from before there was this list keeps its own entry.
-  const own = option('', 'Your colour');
+  const own = option('', 'Plain, your colour');
   const swatch = el('span', { className: 'colour-swatch' });
   swatch.setAttribute('aria-hidden', 'true');
   controls.append(menu, swatch);
