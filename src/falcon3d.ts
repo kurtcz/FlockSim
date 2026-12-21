@@ -545,6 +545,7 @@ async function start(): Promise<void> {
     turning += (wantTurn - turning) * Math.min(5 * dt, 1);
     yaw += turning * dt;
     bank += (-turning / TURN * BANK - bank) * Math.min(4 * dt, 1);
+    falcon.bank = bank; // drawn rolled into the turn, as the hawks are
 
     // Climbing and sinking.
     const climb = (held('arrowup') ? 1 : 0) - (held('arrowdown') ? 1 : 0);

@@ -700,6 +700,7 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
     return; // the player's falcon: flown from falcon.ts
   }
   var h = predators[k];
+  let was = h.vel;
   let is3d = p.extent.z > 0.0;
   h.timer -= p.dt;
   h.seed = hash(h.seed);
@@ -879,7 +880,28 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
   // It beats its wings slower and deeper than the flock does; cruising, slower still.
   let pace = select(0.45, 0.8, h.state == ATTACKING);
   h.phase = (h.phase + pace * wing_pace(length(h.vel), p.predator_size, k) * p.dt) % 6.28318;
+  h.bank = bank_into(h.bank, was, h.vel);
   predators[k] = h;
+}
+
+// A bird of prey banks into a turn as a real one does, its wings tilted so
+// their lift pulls it round: by atan(speed * turn rate / BANK_G), at most
+// BANK_MAX, easing to it at BANK_EASE a second. Turning left (seen from above)
+// it drops its left wing. falcon3d.ts banks the player's falcon the same way.
+const BANK_G = 0.6;
+const BANK_MAX = 1.1;
+const BANK_EASE = 5.0;
+
+fn bank_into(bank: f32, was: vec3f, vel: vec3f) -> f32 {
+  let a = vec2f(was.x, was.z);
+  let b = vec2f(vel.x, vel.z);
+  if (p.extent.z == 0.0 || p.dt <= 0.0 || length(a) < 1e-4 || length(b) < 1e-4) {
+    return bank * exp2(-p.dt * BANK_EASE);
+  }
+  // Signed turn, about p.up, from the old heading to the new; left is positive.
+  let turn = atan2(a.y * b.x - a.x * b.y, dot(a, b)) / p.dt;
+  let want = clamp(atan(length(vel) * turn / BANK_G), -BANK_MAX, BANK_MAX);
+  return mix(bank, want, min(BANK_EASE * p.dt, 1.0));
 }
 
 // How much a predator ready to stoop wants the bird at `at`: lower is better,

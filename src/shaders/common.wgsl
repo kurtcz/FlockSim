@@ -26,6 +26,7 @@ struct Predator {
   seed: u32, // for its random choices
   style: u32, // CHASE or STOOP: how it will attack next, or is attacking
   crowd: f32, // the share of the flock about its prey, as near as it can tell
+  bank: f32, // its roll into a turn (3D), radians: positive drops its left wing
 }
 
 // Mirrors writeParams() in flock.ts, field for field.
