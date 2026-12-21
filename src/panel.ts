@@ -1,6 +1,6 @@
 // The control panel: a slider for each setting, grouped, with its value beside it.
 
-import { LANDSCAPES, OFFERED_LANDSCAPES, type FlockSettings } from './flock';
+import { DETAILS, LANDSCAPES, OFFERED_LANDSCAPES, type FlockSettings } from './flock';
 import { CLOUDS, PRESETS, clockHour, formatHour, rgbToHex, skyAt } from './sky';
 
 type Key = keyof FlockSettings;
@@ -23,7 +23,7 @@ const TABS = ['Flock', 'Flight', 'Scene', 'Sound'] as const;
 type Tab = (typeof TABS)[number];
 
 // Rows that are not sliders, placed by name in their group.
-type Extra = 'mode' | 'landscape' | 'clouds' | 'sky' | 'colour';
+type Extra = 'mode' | 'landscape' | 'clouds' | 'detail' | 'sky' | 'colour';
 
 const GROUPS: { tab: Tab; title: string; only3d?: boolean; first?: Extra[]; controls: Control[] }[] = [
   {
@@ -73,7 +73,7 @@ const GROUPS: { tab: Tab; title: string; only3d?: boolean; first?: Extra[]; cont
     tab: 'Scene',
     title: '3D scene',
     only3d: true,
-    first: ['landscape', 'clouds'],
+    first: ['landscape', 'clouds', 'detail'],
     controls: [
       { key: 'cameraSpin', label: 'Spin', hint: 'How fast the camera circles the flock, in degrees per second; 0 holds it still. Moving the camera yourself stops it.', min: 0, max: 20, digits: 1 },
     ],
@@ -112,6 +112,7 @@ export interface Panel {
   refresh(): void; // show the current settings
   setStats(text: string): void;
   showHour(hour: number): void; // the time the sky is showing, while it follows the clock
+  showDetail(level: number): void; // the detail Auto has picked, 1 to 3 (DETAILS)
   togglePause(): void;
   toggleOpen(): void;
   showSound(on: boolean): void;
@@ -205,6 +206,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   const mode = createModeControl(settings, handlers);
   const landscape = createLandscapeControl(settings, handlers);
   const clouds = createCloudsControl(settings, handlers);
+  const detail = createDetailControl(settings, handlers);
   const colour = createColourControl(settings, handlers);
   // A new time of day can bring a new bird colour, which the swatch shows.
   const sky = createSkyControls(settings, {
@@ -222,7 +224,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     const legend = el('legend');
     legend.textContent = group.title;
     fieldset.append(legend);
-    const extras = { mode: mode.row, landscape: landscape.row, clouds: clouds.row, colour: colour.row } as const;
+    const extras = { mode: mode.row, landscape: landscape.row, clouds: clouds.row, detail: detail.row, colour: colour.row } as const;
     for (const extra of group.first ?? []) {
       if (extra === 'sky') sky.mount(fieldset);
       else fieldset.append(extras[extra]);
@@ -290,12 +292,16 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
       mode.refresh();
       landscape.refresh();
       clouds.refresh();
+      detail.refresh();
       colour.refresh();
       for (const fieldset of only3d) fieldset.hidden = settings.mode !== 1;
       for (const { input, output, control } of rows.values()) {
         input.value = String(toSlider(control, settings[control.key]));
         output.textContent = format(settings[control.key], control);
       }
+    },
+    showDetail(level) {
+      detail.show(level);
     },
     showHour(hour) {
       sky.showHour(hour);
@@ -373,6 +379,39 @@ function createLandscapeControl(settings: FlockSettings, handlers: PanelHandlers
     row,
     refresh() {
       menu.value = String(settings.landscape);
+    },
+  };
+}
+
+// How much of the ground near a low eye is drawn in 3D, and how finely.
+function createDetailControl(settings: FlockSettings, handlers: PanelHandlers) {
+  const row = el('label', { title: 'How finely the ground is drawn close by, following a bird of prey over Hills or Mountains (D). Low keeps it flat; High asks most of the graphics card; Auto picks as the frame rate allows' });
+  row.classList.add('wide');
+  const name = el('span');
+  name.textContent = 'Detail';
+  const menu = el('select');
+  menu.setAttribute('aria-label', 'Detail');
+  const options = DETAILS.map((text, i) => {
+    const o = el('option', { value: String(i) });
+    o.textContent = text;
+    menu.append(o);
+    return o;
+  });
+  row.append(name, menu);
+  menu.addEventListener('change', () => {
+    settings.detail = +menu.value;
+    handlers.onChange('detail');
+  });
+  let shown = 0;
+  return {
+    row,
+    refresh() {
+      menu.value = String(settings.detail);
+    },
+    show(level: number) {
+      if (level === shown) return;
+      shown = level;
+      options[0].textContent = `Auto (${DETAILS[level]})`;
     },
   };
 }

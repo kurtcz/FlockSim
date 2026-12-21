@@ -1,6 +1,6 @@
 import './style.css';
 import { initGpu } from './gpu';
-import { Flock, LANDSCAPES, MODE_2D, OFFERED_LANDSCAPES, offeredLandscape, MODE_3D, MODE_KEYS, defaultSettings, defaultsFor } from './flock';
+import { DETAILS, Flock, LANDSCAPES, MODE_2D, OFFERED_LANDSCAPES, offeredLandscape, MODE_3D, MODE_KEYS, defaultSettings, defaultsFor } from './flock';
 import { OrbitCamera } from './camera';
 import { RaptorCameras } from './raptor-camera';
 import { BIRD_COLOURS, createPanel, loadSettings, saveSettings } from './panel';
@@ -217,6 +217,11 @@ async function start(): Promise<void> {
       panel.refresh();
       saveSettings(settings, STORAGE_KEY);
       showToast(`Landscape: ${LANDSCAPES[settings.landscape]}`);
+    } else if (e.key === 'd' || e.key === 'D') {
+      settings.detail = (settings.detail + 1) % DETAILS.length;
+      panel.refresh();
+      saveSettings(settings, STORAGE_KEY);
+      showToast(`Detail: ${DETAILS[settings.detail]}`);
     } else if (e.key === 'w' || e.key === 'W') {
       settings.clouds = (settings.clouds + 1) % CLOUDS.length;
       panel.refresh();
@@ -260,6 +265,7 @@ async function start(): Promise<void> {
       const fps = Math.round((frames * 1000) / (now - since));
       if (settings.followClock) panel.showHour(hour);
       panel.setStats(`${flock.count.toLocaleString('en-US')} birds · ${fps} fps`);
+      panel.showDetail(flock.detailLevel);
       frames = 0;
       since = now;
     }

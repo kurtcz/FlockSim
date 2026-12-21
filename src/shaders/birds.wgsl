@@ -13,6 +13,7 @@ struct Look {
   // 0, 0, 1); w: flags, 1 to leave predator 0 undrawn (Falcon 3D, seen through
   // its eyes), 2 to make birds pale against the sea (Falcon 3D, see fs).
   eye_sea: vec4f,
+  detail: vec4f, // x: how finely the ground near the eye is drawn: 1 flat, 2 in relief, 3 finer and further (DETAILS)
 }
 
 @group(0) @binding(0) var<uniform> p: Params;
@@ -296,25 +297,31 @@ fn sky_seen(d: vec3f, detailed: bool) -> vec3f {
     let mist = mix(air, mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.7), 0.45) * 0.82;
     // Where a nearer range stands solid, those behind it don't show: start
     // from the nearest one that hides the rest (see range_solid).
+    // Each range as seen from the eye's own height (see lift).
+    let e0 = elevation - lift(RANGE_DIST);
+    let e1 = elevation - lift(RANGE_DIST * 0.5);
+    let e2 = elevation - lift(RANGE_DIST * 0.25);
+    let e3 = elevation - lift(RANGE_DIST * 0.125);
+    let e4 = elevation - lift(RANGE_DIST * 0.0625);
     var first = 0;
-    if (elevation < valley_edge(-0.06, az) - VALLEY_EDGE) {
+    if (elevation < valley_edge(-0.06, az) + lift(VALLEY_DIST) - VALLEY_EDGE) {
       first = 5;
-    } else if (range_solid(elevation, az, 4, -0.05, 0.05)) {
+    } else if (range_solid(e4, az, 4, -0.05, 0.05)) {
       first = 4;
-    } else if (range_solid(elevation, az, 3, -0.025, 0.07)) {
+    } else if (range_solid(e3, az, 3, -0.025, 0.07)) {
       first = 3;
-    } else if (range_solid(elevation, az, 2, -0.005, 0.12)) {
+    } else if (range_solid(e2, az, 2, -0.005, 0.12)) {
       first = 2;
-    } else if (range_solid(elevation, az, 1, 0.01, 0.2)) {
+    } else if (range_solid(e1, az, 1, 0.01, 0.2)) {
       first = 1;
     }
-    if (first <= 0) { c = over_range(c, land, mist, d, elevation, az, 0, 0.02, 0.26, 0.5, day); }
-    if (first <= 1) { c = over_range(c, land, mist, d, elevation, az, 1, 0.01, 0.2, 0.3, day); }
-    if (first <= 2) { c = over_range(c, land, mist, d, elevation, az, 2, -0.005, 0.12, 0.18, day); }
-    if (first <= 3) { c = over_range(c, land, mist, d, elevation, az, 3, -0.025, 0.07, 0.12, day); }
+    if (first <= 0) { c = over_range(c, land, mist, d, e0, az, 0, 0.02, 0.26, 0.5, day); }
+    if (first <= 1) { c = over_range(c, land, mist, d, e1, az, 1, 0.01, 0.2, 0.3, day); }
+    if (first <= 2) { c = over_range(c, land, mist, d, e2, az, 2, -0.005, 0.12, 0.18, day); }
+    if (first <= 3) { c = over_range(c, land, mist, d, e3, az, 3, -0.025, 0.07, 0.12, day); }
     // the nearest, a dark wooded foreground, and the valley floor below it
-    if (first <= 4) { c = over_range(c, land * 0.6, mist, d, elevation, az, 4, -0.05, 0.05, 0.03, day); }
-    return valley_floor(c, land * 0.6, mist, d, elevation, az, day, -0.06, false);
+    if (first <= 4) { c = over_range(c, land * 0.6, mist, d, e4, az, 4, -0.05, 0.05, 0.03, day); }
+    return valley_floor(c, land * 0.6, mist, d, elevation, az, day, -0.06, false, detailed);
   }
   if (kind == CITY) {
     c = over_ridge(c, land, air, elevation, az, 0, 0.004, 0.012, 0.55);
@@ -324,21 +331,26 @@ fn sky_seen(d: vec3f, detailed: bool) -> vec3f {
   }
   // Rolling farmland: ridge behind ridge, the haze paling the far ones.
   let mist = mix(air, mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.7), 0.4) * 0.9;
+  // Each ridge as seen from the eye's own height (see lift).
+  let e0 = elevation - lift(220.0);
+  let e1 = elevation - lift(90.0);
+  let e2 = elevation - lift(45.0);
+  let e3 = elevation - lift(25.0);
   var first = 0;
-  if (elevation < valley_edge(-0.06, az) - VALLEY_EDGE) {
+  if (elevation < valley_edge(-0.06, az) + lift(VALLEY_DIST) - VALLEY_EDGE) {
     first = 4;
-  } else if (elevation < -0.04 + 0.065 * ridge(az, 3) - RIDGE_EDGE) {
+  } else if (e3 < -0.04 + 0.065 * ridge(az, 3) - RIDGE_EDGE) {
     first = 3;
-  } else if (elevation < -0.015 + 0.06 * ridge(az, 2) - RIDGE_EDGE) {
+  } else if (e2 < -0.015 + 0.06 * ridge(az, 2) - RIDGE_EDGE) {
     first = 2;
-  } else if (elevation < 0.002 + 0.055 * ridge(az, 1) - RIDGE_EDGE) {
+  } else if (e1 < 0.002 + 0.055 * ridge(az, 1) - RIDGE_EDGE) {
     first = 1;
   }
-  if (first <= 0) { c = over_hills(c, land, mist, elevation, az, 0, 0.012, 0.045, 0.6, 220.0, day); }
-  if (first <= 1) { c = over_hills(c, land, mist, elevation, az, 1, 0.002, 0.055, 0.42, 90.0, day); }
-  if (first <= 2) { c = over_hills(c, land, mist, elevation, az, 2, -0.015, 0.06, 0.24, 45.0, day); }
-  if (first <= 3) { c = over_hills(c, land, mist, elevation, az, 3, -0.04, 0.065, 0.1, 25.0, day); }
-  return valley_floor(c, land, mist, d, elevation, az, day, -0.06, true);
+  if (first <= 0) { c = over_hills(c, land, mist, e0, az, 0, 0.012, 0.045, 0.6, 220.0, day); }
+  if (first <= 1) { c = over_hills(c, land, mist, e1, az, 1, 0.002, 0.055, 0.42, 90.0, day); }
+  if (first <= 2) { c = over_hills(c, land, mist, e2, az, 2, -0.015, 0.06, 0.24, 45.0, day); }
+  if (first <= 3) { c = over_hills(c, land, mist, e3, az, 3, -0.04, 0.065, 0.1, 25.0, day); }
+  return valley_floor(c, land, mist, d, elevation, az, day, -0.06, true, detailed);
 }
 
 // The landscapes are painted far to near, each layer over the ones behind.
@@ -519,7 +531,7 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   // as on level ground this range's distance off (each nearer range about
   // half as far), or, below the horizon, where you look down on the ground.
   let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.4;
-  let range_dist = 180.0 * pow(0.5, k);
+  let range_dist = RANGE_DIST * pow(0.5, k);
   var on_ground = toward.xz * range_dist;
   if (elevation < 0.0) {
     on_ground = mix(on_ground, d.xz / max(-d.y, 0.0005), smoothstep(0.0, 0.03, -elevation));
@@ -614,7 +626,7 @@ fn canopy(p: vec2f, fp: f32) -> vec3f {
 fn lone_trees(p: vec2f, fp: f32, density: f32) -> vec3f {
   let sun_way = toward_sun();
   let t = tree_dot(p, density);
-  let s = tree_dot(p + sun_way * shadow_reach(0.25), density).x * (1.0 - t.x);
+  let s = tree_dot(p + sun_way * shadow_reach(0.12), density).x * (1.0 - t.x);
   let lit = clamp(0.55 + 0.45 * dot(t.yz, sun_way), 0.15, 1.0);
   let far = smoothstep(0.08, 0.3, fp);
   let mean = density * 0.12;
@@ -668,7 +680,10 @@ fn hedges_and_woods(p: vec2f, f: Field, fp: f32, woods: f32) -> f32 {
 }
 
 // Farmland at `p`: rgb, its colour; a, how much of the sun reaches it.
-fn farmland(p: vec2f, fp: f32, woods: f32) -> vec4f {
+// `flat_trees`, how much of its trees and hedges to paint (near the eye
+// they stand in relief instead; their shadows there are cast in relief too,
+// all but the lone trees').
+fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32) -> vec4f {
   let f = field_at(p);
   let pick = hash2(f.cell + 61.0);
   let i = select(select(select(select(select(i32(pick / 0.6 * 3.0), 3, pick >= 0.6), 4, pick >= 0.74), 5, pick >= 0.8), 6, pick >= 0.9), 0, false);
@@ -679,7 +694,7 @@ fn farmland(p: vec2f, fp: f32, woods: f32) -> vec4f {
   crop = mix(crop, crop * 0.55, select(0.0, 0.6 * fine(vine, 0.16, fp), i == 6));
   crop *= 1.0 - 0.08 * fine(0.5 + 0.5 * sin(f.local.y * 6.2831853 * 2.5), 0.4, fp);
 
-  var trees = hedges_and_woods(p, f, fp, woods);
+  var trees = hedges_and_woods(p, f, fp, woods) * flat_trees;
   let cano = canopy(p, fp);
   let crowns = clamp(cano.x * 0.6, 0.0, 1.0);
   let lone = lone_trees(p, fp, 0.04 + 0.06 * woods);
@@ -687,64 +702,620 @@ fn farmland(p: vec2f, fp: f32, woods: f32) -> vec4f {
   var leaves = mix(TREES, vec3f(0.36, 0.33, 0.09), cano.y * 0.6);
   leaves = mix(leaves, vec3f(0.34, 0.18, 0.07), cano.z * 0.6);
   var colour = mix(crop, leaves * cano.x, trees);
-  colour = mix(colour, TREES * 1.6 * (0.6 + 0.8 * lone.z), lone.x);
+  colour = mix(colour, TREES * 1.6 * (0.6 + 0.8 * lone.z), lone.x * flat_trees);
 
   // Hedges and woods throw long shadows when the sun is low.
   let source = p + toward_sun() * shadow_reach(0.35);
-  let shade_trees = hedges_and_woods(source, field_at(source), fp, woods);
+  let shade_trees = hedges_and_woods(source, field_at(source), fp, woods) * flat_trees;
   let in_shadow = max(shade_trees * (1.0 - trees), lone.y);
-  let sun_in = (1.0 - 0.6 * in_shadow) * mix(1.0, 0.75 + 0.25 * crowns, max(trees, lone.x));
+  let sun_in = (1.0 - 0.6 * in_shadow) * mix(1.0, 0.75 + 0.25 * crowns, max(trees, lone.x * flat_trees));
   return vec4f(colour, sun_in);
+}
+
+// --- The ground near the eye, in relief (Hills and Mountains, 3D) ---
+// Far off, the valley floor is painted flat, as the ground looks from high
+// up. Near the eye, where a camera following a bird of prey low over it sees
+// it close, it stands up in relief: it swells and dips, with lakes lying in
+// the hollows; woods are a mass of round crowns, hedgerows run along the
+// field edges, bushes dot the field margins, vines stand in rows; in the
+// mountains, stands of firs, lone firs in the meadows and boulders. A ray
+// from the eye is marched through it to where it meets it. With distance
+// the relief sinks back into the flat painting, so the two meet unseen.
+// All in eye heights (as the landing page first looks), with level ground
+// at 0 and the eye look.eye_sea.z above it.
+
+const RELIEF_TOP = 0.2; // nothing in relief stands higher above level ground
+const RELIEF_LOW = -0.22; // nor lies lower
+const VALLEY_DIST = 16.7; // about how far off the valley floor meets the hills (1 / its edge's elevation)
+const RANGE_DIST = 180.0; // how far off the farthest mountain range is; each nearer one half as far
+
+const M_GROUND = 0;
+const M_WATER = 1;
+const M_WOOD = 2;
+const M_HEDGE = 3;
+const M_BUSH = 4;
+const M_FIR = 5;
+const M_ROCK = 6;
+const M_VINE = 7;
+const M_CROWN = 8; // a lone tree's crown
+const M_TRUNK = 9;
+
+fn eye_height() -> f32 {
+  return max(look.eye_sea.z, 1e-3);
+}
+
+// The landscapes round the horizon are painted as they look from 1 eye
+// height up. From lower down, what stands `dist` away rises this much
+// (radians) in the view, toward the horizon; from higher up it sinks.
+fn lift(dist: f32) -> f32 {
+  return (1.0 - eye_height()) / dist;
+}
+
+// How much the ground at `p` stands in relief: 1 near the eye, sinking to 0 by relief_reach().
+fn relief_fade(p: vec2f) -> f32 {
+  let reach = relief_reach();
+  return 1.0 - smoothstep(reach * 0.5, reach, length(p - look.eye_sea.xy));
+}
+
+fn high_detail() -> bool {
+  return look.detail.x > 2.5;
+}
+
+// How far from below the eye the ground stands in relief.
+fn relief_reach() -> f32 {
+  return select(7.0, 11.0, high_detail());
+}
+
+// A cheaper hash than hash2, for what only the relief needs.
+fn ihash(p: vec2f, salt: u32) -> f32 {
+  let c = bitcast<vec2u>(vec2i(floor(p)));
+  var h = (c.x * 1597334677u) ^ (c.y * 3812015801u) ^ (salt * 2654435769u);
+  h = (h ^ (h >> 16u)) * 2246822519u;
+  h = (h ^ (h >> 13u)) * 3266489917u;
+  h ^= h >> 16u;
+  return f32(h) / 4294967296.0;
+}
+
+// The lie of the land: its swells and hollows.
+fn swells(p: vec2f, farm: bool) -> f32 {
+  let n = pnoise(p * 0.21 + vec2f(3.7, 1.1), NO_WRAP) * 0.65 + pnoise(p * 0.63 + vec2f(8.2, 4.4), NO_WRAP) * 0.35;
+  return (n - 0.6) * select(0.32, 0.17, farm);
+}
+
+fn water_level(farm: bool) -> f32 {
+  return select(-0.15, -0.075, farm);
+}
+
+struct Ground {
+  h: f32, // how high it stands here
+  mat: i32, // what it is (M_...)
+  id: vec2f, // which plant or stone
+  up: f32, // how far up it, 0 at its foot to 1 at its top: the lower, the more shaded
+}
+
+fn take(g: ptr<function, Ground>, h: f32, mat: i32, id: vec2f, up: f32) {
+  if (h > (*g).h) {
+    (*g).h = h;
+    (*g).mat = mat;
+    (*g).id = id;
+    (*g).up = up;
+  }
+}
+
+// A cone of a fir, `r2` its squared distance out over its squared radius: in
+// tiers of drooping branches, each one's tips lower than its root.
+fn fir(r2: f32, tall: f32, tiers: f32) -> f32 {
+  let k = 1.0 - sqrt(r2);
+  return tall * k * (1.0 - 0.1 * fract(k * tiers));
+}
+
+// The ground at `p`, `lod` about a pixel's footprint there: what stands
+// there, and how high, the plants above the land's swells. Without `full`,
+// leaving out what is too small to matter to where a ray meets it (the
+// leaves' lumps, stones, vines), for marching rays through it.
+fn ground_at(p: vec2f, farm: bool, lod: f32, full: bool) -> Ground {
+  var g = Ground(0.0, M_GROUND, vec2f(0.0), 0.0);
+  let fade = relief_fade(p);
+  if (fade <= 0.0) {
+    return g;
+  }
+  // Lakes, where the valley floor's painting has them, fill the hollows.
+  let lake_n = pnoise(p * 0.045 + vec2f(3.1, 1.7), NO_WRAP) * 0.7 + pnoise(p * 0.14 + vec2f(7.7, 2.3), NO_WRAP) * 0.3;
+  let level = select(0.33, 0.24, farm);
+  let shore = smoothstep(level + 0.06, level, lake_n);
+  let wl = water_level(farm);
+  let base = mix(swells(p, farm), wl - 0.05, shore);
+  if (base < wl) {
+    g.h = wl * fade;
+    g.mat = M_WATER;
+    return g;
+  }
+  g.h = base;
+  let dry = smoothstep(0.75, 0.35, shore); // nothing tall grows at the water's edge
+  var lumps = 0.5;
+  if (full) {
+    lumps = fine(pnoise(p * 17.0, NO_WRAP), 0.06, lod);
+  }
+  let ground = base;
+  if (farm) {
+    let f = field_at(p);
+    // Hedgerows, with gaps, along the hedged field edges.
+    if (f.edge < 0.2) {
+      let width = 0.08 + 0.1 * select(0.5, pnoise(p * 3.0, NO_WRAP), full);
+      let gaps = smoothstep(0.2, 0.3, pnoise(p * 0.9 + vec2f(3.0, 0.0), NO_WRAP));
+      let hedge = sqrt(smoothstep(width, width * 0.35, f.edge)) * gaps * dry;
+      take(&g, ground + hedge * (0.035 + 0.03 * lumps), M_HEDGE, f.cell, hedge * lumps);
+    }
+    // Woods: round crowns crowding one another, sinking toward the wood's edge.
+    let stands = pnoise(p * 0.07 + vec2f(1.0, 5.0), NO_WRAP) * 0.6 + pnoise(p * 0.25, NO_WRAP) * 0.3 + pnoise(p * 0.9, NO_WRAP) * 0.1;
+    let wooded = sqrt(smoothstep(0.575, 0.625, stands)) * dry;
+    if (wooded > 0.0) {
+      let spacing = 0.2;
+      let q = p / spacing;
+      let c0 = floor(q - 0.5);
+      var top = 0.0;
+      var id = c0;
+      var up = 0.0;
+      for (var j = 0; j <= 1; j++) {
+        for (var i = 0; i <= 1; i++) {
+          let c = c0 + vec2f(f32(i), f32(j));
+          let centre = c + 0.5 + (vec2f(ihash(c, 3u), ihash(c, 11u)) - 0.5) * 0.5;
+          let rad = 0.55 + 0.2 * ihash(c, 29u);
+          let off = (q - centre) / rad;
+          let r2 = dot(off, off);
+          if (r2 < 1.0) {
+            let dome = sqrt(1.0 - r2);
+            let h = 0.05 + 0.03 * ihash(c, 37u) + rad * spacing * 0.5 * dome;
+            if (h > top) {
+              top = h;
+              id = c;
+              up = dome;
+            }
+          }
+        }
+      }
+      let under = 0.04 + 0.015 * lumps; // the undergrowth in the gaps
+      take(&g, ground + max(top + 0.012 * (lumps - 0.5), under) * wooded, M_WOOD, id, up * wooded);
+    }
+    // Bushes, most along the field edges.
+    let bq = p / 0.15;
+    let bc = floor(bq);
+    let density = (0.025 + 0.3 * smoothstep(0.55, 0.12, f.edge)) * (1.0 - wooded) * dry;
+    if (ihash(bc, 83u) < density) {
+      let centre = bc + 0.5 + (vec2f(ihash(bc, 89u), ihash(bc, 97u)) - 0.5) * 0.3;
+      let rad = 0.22 + 0.13 * ihash(bc, 101u);
+      let off = (bq - centre) / rad;
+      let r2 = dot(off, off);
+      if (r2 < 1.0) {
+        let dome = sqrt(1.0 - r2);
+        take(&g, ground + rad * 0.15 * 0.85 * dome * (0.75 + 0.5 * lumps), M_BUSH, bc, dome);
+      }
+    }
+    // Vines in rows.
+    if (full && hash2(f.cell + 61.0) >= 0.9) {
+      let row = 0.5 + 0.5 * cos(f.local.x * 6.2831853 * 6.0);
+      let h = 0.022 * smoothstep(0.5, 0.92, row) * smoothstep(0.08, 0.2, f.edge) * (0.8 + 0.4 * lumps);
+      take(&g, ground + mix(h, 0.004, smoothstep(0.02, 0.06, lod)), M_VINE, f.cell, row);
+    }
+  } else {
+    // Stands of firs, crowded, sinking toward the stand's edge.
+    let stands = pnoise(p * 0.33 + vec2f(5.3, 9.1), NO_WRAP) * 0.55 + pnoise(p * 0.9, NO_WRAP) * 0.3 + pnoise(p * 2.6, NO_WRAP) * 0.15;
+    let wooded = sqrt(smoothstep(0.48, 0.545, stands - (1.0 - dry) * 0.2));
+    if (wooded > 0.0) {
+      let spacing = 0.1;
+      let q = p / spacing;
+      let c0 = floor(q - 0.5);
+      var top = 0.0;
+      var id = c0;
+      var up = 0.0;
+      for (var j = 0; j <= 1; j++) {
+        for (var i = 0; i <= 1; i++) {
+          let c = c0 + vec2f(f32(i), f32(j));
+          if (ihash(c, 71u) < 0.9) {
+            let centre = c + 0.5 + (vec2f(ihash(c, 3u), ihash(c, 11u)) - 0.5) * 0.5;
+            let size = ihash(c, 29u);
+            let rad = 0.36 + 0.22 * size;
+            let off = (q - centre) / rad;
+            let r2 = dot(off, off);
+            if (r2 < 1.0) {
+              let h = fir(r2, 0.1 + 0.09 * size, 6.0 + 2.0 * ihash(c, 43u));
+              if (h > top) {
+                top = h;
+                id = c;
+                up = 1.0 - sqrt(r2);
+              }
+            }
+          }
+        }
+      }
+      take(&g, ground + max(top, 0.015 + 0.01 * lumps) * wooded, M_FIR, id, up * wooded);
+    }
+    // Lone firs in the meadows, where the painting has them.
+    let lq = p * 2.5;
+    let lc = floor(lq);
+    if (hash2(lc + 41.0) < 0.12 * dry * (1.0 - wooded)) {
+      let size = 0.1 + 0.07 * hash2(lc + 5.0);
+      let spot = fract(lq) - 0.5 - (vec2f(hash2(lc), hash2(lc + 17.0)) - 0.5) * 0.5;
+      let r2 = dot(spot, spot) / (size * size);
+      if (r2 < 1.0) {
+        take(&g, ground + fir(r2, 0.11 + 0.07 * ihash(lc, 7u), 6.0 + 2.0 * ihash(lc, 13u)), M_FIR, lc + 0.5, 1.0 - sqrt(r2));
+      }
+    }
+    // Low shrubs dotted over the meadows: juniper, alpenrose.
+    let sq = p / 0.12;
+    let sc = floor(sq);
+    if (ihash(sc, 107u) < 0.11 * dry * (1.0 - wooded) * smoothstep(0.3, 0.6, pnoise(p * 1.3 + vec2f(4.0, 2.0), NO_WRAP))) {
+      let centre = sc + 0.5 + (vec2f(ihash(sc, 109u), ihash(sc, 113u)) - 0.5) * 0.4;
+      let rad = 0.16 + 0.14 * ihash(sc, 127u);
+      let off = (sq - centre) / rad;
+      let r2 = dot(off, off) * (1.0 + 0.6 * (lumps - 0.5));
+      if (r2 < 1.0) {
+        let dome = sqrt(1.0 - r2);
+        take(&g, ground + rad * 0.12 * (0.55 + 0.4 * ihash(sc, 131u)) * dome, M_BUSH, sc, dome);
+      }
+    }
+    // Boulders.
+    let rq = p / 0.3;
+    let rc = floor(rq);
+    if (full && ihash(rc, 53u) < 0.14 * (1.0 - wooded) && lod < 0.03) {
+      let centre = rc + 0.5 + (vec2f(ihash(rc, 59u), ihash(rc, 61u)) - 0.5) * 0.4;
+      let rad = 0.04 + 0.07 * ihash(rc, 67u);
+      let off = (rq - centre) / rad;
+      let r2 = dot(off, off) * (1.0 + 0.5 * (lumps - 0.5));
+      if (r2 < 1.0) {
+        take(&g, ground + rad * 0.3 * 0.7 * sqrt(1.0 - r2), M_ROCK, rc, 1.0);
+      }
+    }
+  }
+  // Sinking back into the flat painting with distance; never up to the eye.
+  g.h = min(g.h * fade, eye_height() * 0.85);
+  return g;
+}
+
+struct ReliefHit {
+  found: bool,
+  t: f32, // how far along the ray
+  g: Ground,
+  n: vec3f, // for lone trees, which are not part of the ground's height (zero for the rest)
+}
+
+fn ellipsoid_hit(o: vec3f, d: vec3f, c: vec3f, r: vec3f) -> f32 {
+  let oc = (o - c) / r;
+  let dd = d / r;
+  let a = dot(dd, dd);
+  let b = dot(oc, dd);
+  let k = b * b - a * (dot(oc, oc) - 1.0);
+  if (k < 0.0) {
+    return -1.0;
+  }
+  return (-b - sqrt(k)) / a;
+}
+
+// The lone trees among the fields (farmland), where the painting has them
+// (tree_dot): a crown of three rounded masses on a trunk. Walks the grid of
+// their plots under the ray from `t0`, up to `t1`.
+fn lone_tree_hit(o: vec3f, d: vec3f, t0: f32, t1: f32, density: f32) -> ReliefHit {
+  var best = ReliefHit(false, t1, Ground(0.0, M_CROWN, vec2f(0.0), 0.0), vec3f(0.0, 1.0, 0.0));
+  let scale = 2.5;
+  let start = (o.xz + d.xz * t0) * scale;
+  var cell = floor(start);
+  let way = sign(d.xz) + vec2f(select(0.0, 1.0, d.x == 0.0), select(0.0, 1.0, d.z == 0.0));
+  let delta = 1.0 / max(abs(d.xz), vec2f(1e-6)) / scale;
+  let to_edge = select(fract(start), 1.0 - fract(start), way > vec2f(0.0));
+  var next = t0 + to_edge * delta;
+  for (var k = 0; k < 28; k++) {
+    if (hash2(cell + 41.0) < density) {
+      let size = (0.13 + 0.1 * hash2(cell + 5.0)) / scale;
+      let at = (cell + 0.5 + (vec2f(hash2(cell), hash2(cell + 17.0)) - 0.5) * 0.5) / scale;
+      let fade = relief_fade(at);
+      if (fade > 0.02) {
+        let foot = swells(at, true) * fade;
+        let r = size * 0.85;
+        let mid = foot + (0.035 + 1.15 * r) * fade;
+        let squash = max(fade, 0.05);
+        // The crown: one mass, and two smaller ones off to its sides.
+        for (var m = 0; m < 3; m++) {
+          let turn = 6.2831853 * (ihash(cell, 5u) + f32(m) * 0.37);
+          let off = select(vec3f(cos(turn) * r * 0.55, -0.2 * r, sin(turn) * r * 0.55), vec3f(0.0), m == 0);
+          let rad = r * select(0.72, 1.0, m == 0);
+          let c = vec3f(at.x, mid, at.y) + off * vec3f(1.0, squash, 1.0);
+          let radii = vec3f(rad, rad * 0.85 * squash, rad);
+          let t = ellipsoid_hit(o, d, c, radii);
+          if (t > 0.0 && t < best.t) {
+            best.found = true;
+            best.t = t;
+            best.g = Ground(o.y + d.y * t, M_CROWN, cell + f32(m) * 0.1, 1.0);
+            best.n = normalize((o + d * t - c) / (radii * radii));
+          }
+        }
+        // The trunk.
+        let tr = r * 0.12;
+        let rel = o.xz - at;
+        let a = dot(d.xz, d.xz);
+        let b = dot(rel, d.xz);
+        let k2 = b * b - a * (dot(rel, rel) - tr * tr);
+        if (k2 > 0.0) {
+          let t = (-b - sqrt(k2)) / a;
+          let y = o.y + d.y * t;
+          if (t > 0.0 && t < best.t && y > foot - 0.02 && y < mid) {
+            best.found = true;
+            best.t = t;
+            best.g = Ground(y, M_TRUNK, cell, (y - foot) / max(mid - foot, 1e-3));
+            best.n = normalize(vec3f(rel.x + d.x * t, 0.0, rel.y + d.z * t));
+          }
+        }
+      }
+    }
+    let t = min(next.x, next.y);
+    if (t > best.t || t > t1) {
+      break;
+    }
+    if (next.x < next.y) {
+      next.x += delta.x;
+      cell.x += way.x;
+    } else {
+      next.y += delta.y;
+      cell.y += way.y;
+    }
+  }
+  return best;
+}
+
+// Where the ray from `o` along `d` (downward) meets the ground in relief, if it does.
+fn relief_hit(o: vec3f, d: vec3f, farm: bool) -> ReliefHit {
+  var out = ReliefHit(false, 0.0, Ground(0.0, M_GROUND, vec2f(0.0), 0.0), vec3f(0.0));
+  let down = -d.y;
+  let across = length(d.xz);
+  let t_start = max((o.y - RELIEF_TOP) / down, 0.0);
+  let t_end = min((o.y - RELIEF_LOW) / down, relief_reach() / max(across, 1e-4));
+  let high = high_detail(); // more, shorter steps, through the ground's every bump
+  if (t_start >= t_end) {
+    return out;
+  }
+  var t_stop = t_end;
+  var tree = ReliefHit(false, t_end, out.g, out.n);
+  if (farm) {
+    tree = lone_tree_hit(o, d, t_start, t_end, 0.049);
+    t_stop = tree.t;
+  }
+  var t = t_start;
+  var before = t;
+  let steps = select(32, 64, high);
+  let least = select(vec2f(0.005, 0.014), vec2f(0.003, 0.007), high);
+  let slope = select(1.3, 2.0, farm || high); // steeper than this, a step can pass through a tree's tip
+  for (var i = 0; i < steps; i++) {
+    let lod = PIXEL_ANGLE * t;
+    let g = ground_at(o.xz + d.xz * t, farm, lod, high);
+    let gap = o.y + d.y * t - g.h;
+    if (gap < 0.0) {
+      // Close in on where it crossed.
+      var a = before;
+      var b = t;
+      for (var k = 0; k < select(4, 6, high); k++) {
+        let m = (a + b) * 0.5;
+        if (o.y + d.y * m < ground_at(o.xz + d.xz * m, farm, lod, high).h) {
+          b = m;
+        } else {
+          a = m;
+        }
+      }
+      out.found = true;
+      out.t = b;
+      out.g = ground_at(o.xz + d.xz * b, farm, lod, true);
+      return out;
+    }
+    before = t;
+    t += max(gap / (down + slope * across), least.x + least.y * t);
+    if (t > t_stop) {
+      break;
+    }
+  }
+  return tree;
+}
+
+// The ground's slope at `p`, as a normal.
+fn relief_normal(p: vec2f, farm: bool, lod: f32, h: f32) -> vec3f {
+  let e = max(0.003, lod * 0.7);
+  let hx = ground_at(p + vec2f(e, 0.0), farm, lod, true).h;
+  let hz = ground_at(p + vec2f(0.0, e), farm, lod, true).h;
+  return normalize(vec3f(h - hx, e, h - hz));
+}
+
+// How much sun reaches `at`, 0 to 1: a ray toward it, marched through the
+// ground in relief, softly shadowed by what it passes close over.
+fn relief_sun(at: vec3f, farm: bool) -> f32 {
+  let sun = look.sun.xyz;
+  if (sun.y <= 0.0) {
+    return 1.0;
+  }
+  var lit = 1.0;
+  var t = 0.008;
+  let high = high_detail(); // longer, sharper shadows
+  let reach = select(vec2f(0.02, 0.2), vec2f(0.01, 0.25), high);
+  for (var i = 0; i < select(5, 12, high); i++) {
+    let q = at + sun * t;
+    if (q.y > RELIEF_TOP) {
+      break;
+    }
+    let gap = q.y - ground_at(q.xz, farm, 0.02, high).h;
+    lit = min(lit, clamp(select(10.0, 16.0, high) * gap / t, 0.0, 1.0));
+    if (lit <= 0.0) {
+      break;
+    }
+    t += clamp(gap * 2.0, reach.x, reach.y);
+  }
+  return lit;
+}
+
+// The ground's colour in the flat painting at `p` (rgb), and how much sun
+// reaches it (a); `trees`, how much of the painted trees to draw (the rest
+// stand in relief).
+fn floor_colour(p: vec2f, fp: f32, foot: f32, shore: f32, farm: bool, trees: f32) -> vec4f {
+  if (farm) {
+    return farmland(p, fp, 0.15 + 0.5 * foot, trees);
+  }
+  let stands = pnoise(p * 0.33 + vec2f(5.3, 9.1), NO_WRAP) * 0.55 + pnoise(p * 0.9, NO_WRAP) * 0.3 + pnoise(p * 2.6, NO_WRAP) * 0.15;
+  var wooded = smoothstep(0.5, 0.54, stands + foot * 0.45 - shore * 0.15);
+  wooded = mix(wooded, 0.45 + 0.4 * foot, smoothstep(0.3, 1.0, fp / 2.0));
+  // Meadow: grass in sunlit swathes and darker hollows, paler at the shore.
+  let fields = fine(pnoise(p * 0.18 + vec2f(4.4, 8.8), NO_WRAP), 5.0, fp);
+  let swathe = fine(pnoise(p * 0.8 + vec2f(1.9, 0.0), NO_WRAP), 1.2, fp);
+  let tuft = fine(pnoise(p * 6.0, NO_WRAP), 0.17, fp);
+  var meadow = MEADOW * (0.65 + 0.3 * fields + 0.4 * swathe + 0.2 * tuft);
+  meadow = mix(meadow, vec3f(0.46, 0.44, 0.22), smoothstep(0.6, 0.8, fields) * 0.5); // drier, yellower grass
+  meadow = mix(meadow, vec3f(0.42, 0.42, 0.28), shore * 0.5);
+  // Forest: crowns and the gaps between them, in shade.
+  var ground = mix(meadow, FOREST * canopy(p, fp).x, wooded * trees);
+  let lone = lone_trees(p, fp, 0.12 * (1.0 - shore) * (1.0 - wooded));
+  ground = mix(ground, FOREST * (1.1 + 1.0 * lone.z), lone.x * trees);
+  return vec4f(ground, 1.0 - 0.7 * lone.y * trees);
+}
+
+// The colour of what a ray met in relief at `at`, lit (by day). `flat`,
+// the painting there, which it fades into with distance.
+fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f, fp: f32) -> vec3f {
+  let g = h.g;
+  let p = at.xz;
+  let fade = relief_fade(p);
+  var n = h.n;
+  if (g.mat != M_CROWN && g.mat != M_TRUNK) {
+    n = relief_normal(p, farm, fp, g.h);
+  }
+  // Leaves in clumps, and tufts of grass: the surface's own small bumps.
+  let leafy = g.mat == M_WOOD || g.mat == M_HEDGE || g.mat == M_BUSH || g.mat == M_CROWN || g.mat == M_VINE || g.mat == M_FIR;
+  let bump_scale = select(40.0, 22.0, leafy);
+  let bump = vec2f(pnoise(p * bump_scale + g.id * 3.7, NO_WRAP), pnoise(p * bump_scale + g.id * 3.7 + vec2f(5.2, 1.3), NO_WRAP)) - 0.5;
+  let bumpy = select(0.35, 1.1, leafy) * (1.0 - smoothstep(0.3, 1.0, fp * bump_scale));
+  n = normalize(n + vec3f(bump.x, 0.0, bump.y) * bumpy);
+
+  var albedo = flat_col.rgb;
+  var ao = 1.0;
+  switch (g.mat) {
+    case M_WOOD: {
+      // As the painting's woods: some crowns turning gold and rust.
+      let season = smoothstep(0.55, 0.8, pnoise(p * 0.25 + vec2f(8.0, 1.0), NO_WRAP));
+      let turned = step(ihash(g.id, 53u), 0.025 + 0.1 * season);
+      let rust = step(0.65, ihash(g.id, 67u));
+      albedo = mix(TREES, vec3f(0.36, 0.33, 0.09), turned * (1.0 - rust) * 0.6);
+      albedo = mix(albedo, vec3f(0.34, 0.18, 0.07), turned * rust * 0.6);
+      albedo *= 0.85 + 0.3 * ihash(g.id, 41u);
+      ao = mix(0.35, 1.0, g.up);
+    }
+    case M_HEDGE: {
+      albedo = TREES * (0.85 + 0.25 * hash2(g.id + 3.0));
+      ao = mix(0.5, 1.0, g.up);
+    }
+    case M_BUSH: {
+      albedo = mix(TREES, vec3f(0.2, 0.26, 0.1), ihash(g.id, 7u)) * select(1.45, 1.1, farm);
+      ao = mix(0.55, 1.0, g.up);
+    }
+    case M_VINE: {
+      albedo = vec3f(0.2, 0.3, 0.09);
+      ao = mix(0.5, 1.0, g.up);
+    }
+    case M_CROWN: {
+      albedo = TREES * 1.35 * (0.9 + 0.2 * ihash(floor(g.id), 9u));
+      ao = 0.75 + 0.25 * n.y;
+    }
+    case M_TRUNK: {
+      albedo = vec3f(0.16, 0.12, 0.09);
+      ao = 0.5;
+    }
+    case M_FIR: {
+      albedo = FOREST * (0.75 + 0.45 * ihash(g.id, 19u)) * (0.85 + 0.35 * g.up);
+      ao = mix(0.45, 1.0, g.up);
+    }
+    case M_ROCK: {
+      albedo = ROCK * (0.65 + 0.3 * ihash(g.id, 23u)) * (0.85 + 0.3 * bump.x);
+    }
+    default: {
+      // Grass and crops: in tussocks and patches, a little darker where the ground turns from the sky.
+      let tussock = fine(pnoise(p * 34.0 + vec2f(2.0, 7.0), NO_WRAP), 0.03, fp);
+      let patchy = pnoise(p * 7.0 + vec2f(9.0, 3.0), NO_WRAP);
+      albedo *= (0.78 + 0.4 * tussock) * (0.85 + 0.3 * patchy);
+      if (!farm) {
+        albedo = mix(albedo, albedo * vec3f(0.8, 0.95, 0.75), smoothstep(0.4, 0.7, patchy)); // greener, lusher hollows
+      }
+      ao = (0.6 + 0.4 * n.y) * (0.85 + 0.15 * tussock);
+    }
+  }
+  if (high_detail() && fade > 0.0) {
+    // The sky hidden by what stands round about: dark at the foot of a wood,
+    // under a hedge, between crowns.
+    var hidden = 0.0;
+    for (var k = 0; k < 6; k++) {
+      let a = f32(k) * 1.0471976 + ihash(floor(p * 40.0), 151u) * 1.0471976;
+      let r = select(0.05, 0.11, k % 2 == 1);
+      let rise = ground_at(p + vec2f(cos(a), sin(a)) * r, farm, fp, false).h - g.h;
+      hidden += clamp(rise / r, 0.0, 1.0);
+    }
+    ao *= 1.0 - 0.6 * hidden / 6.0;
+    // Blades of grass, and the light caught between them.
+    if (g.mat == M_GROUND) {
+      let blades = fine(pnoise(p * vec2f(150.0, 140.0) + vec2f(1.3, 8.1), NO_WRAP), 0.007, fp);
+      albedo *= 0.85 + 0.3 * blades;
+    }
+  }
+  albedo = mix(flat_col.rgb, albedo, fade);
+  let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.4 * (0.6 + 0.4 * n.y);
+  var sun_in = flat_col.a;
+  if (fade > 0.0 && look.sun.y > 0.0) {
+    sun_in = mix(sun_in, min(sun_in, relief_sun(at + n * 0.003, farm)), fade);
+  }
+  let facing = mix(max(look.sun.y, 0.0), max(dot(n, look.sun.xyz), 0.0), fade);
+  // Leaves let some light through, so a crown's shaded side is not black.
+  let through = select(0.0, 0.25 * max(look.sun.y, 0.0), leafy);
+  return albedo * (look.light.rgb * 1.1 * (facing + through) * sun_in * sun_through(p, fp) + ambient * mix(1.0, ao, fade));
 }
 
 // The ground in front of the nearest ridge, seen from above: with `farm`,
 // fields, hedges and woods and the odd pond; else alpine meadows, stands of
-// conifers and lakes. `edge`, the elevation it starts below.
-fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, day: f32, edge_at: f32, farm: bool) -> vec3f {
-  let edge = valley_edge(edge_at, az);
+// conifers and lakes. `edge`, the elevation it starts below. Near the eye,
+// `detailed`, it stands in relief (see ground_at).
+fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, day: f32, edge_at: f32, farm: bool, detailed: bool) -> vec3f {
+  let painted_edge = valley_edge(edge_at, az);
+  let edge = painted_edge + lift(VALLEY_DIST);
   let cover = smoothstep(edge + VALLEY_EDGE, edge - VALLEY_EDGE, elevation);
   if (cover <= 0.0) {
     return c;
   }
+  let h = eye_height();
   let below = max(-d.y, 0.001);
-  let p = d.xz / below; // where on the ground, in eye heights
-  let dist = length(p);
-  let fp = PIXEL_ANGLE * (1.0 + dist * dist); // a pixel's footprint there
+  let rel = d.xz / below;
+  let o = vec3f(look.eye_sea.x, h, look.eye_sea.y);
+  var p = o.xz + rel * h; // where on the ground, in eye heights
+  var dist = length(rel) * h;
+  var fp = PIXEL_ANGLE * h * (1.0 + dot(rel, rel)); // a pixel's footprint there
+
+  var hit = ReliefHit(false, 0.0, Ground(0.0, M_GROUND, vec2f(0.0), 0.0), vec3f(0.0));
+  if (detailed && look.detail.x > 1.5 && d.y < -0.002) {
+    hit = relief_hit(o, d, farm);
+    if (hit.found) {
+      p = o.xz + d.xz * hit.t;
+      dist = length(p - o.xz);
+      fp = max(PIXEL_ANGLE * hit.t, min(fp, PIXEL_ANGLE * h * (1.0 + dist * dist / (h * h))));
+    }
+  }
 
   // Toward the hills the trees close in; water lies out in the open.
-  let foot = smoothstep(edge - 0.035, edge, elevation);
+  let foot = smoothstep(painted_edge - 0.035, painted_edge, -atan(1.0 / max(dist, 1e-3)));
   let lake_n = pnoise(p * 0.045 + vec2f(3.1, 1.7), NO_WRAP) * 0.7 + pnoise(p * 0.14 + vec2f(7.7, 2.3), NO_WRAP) * 0.3;
   let lake_level = select(0.33, 0.24, farm) - 0.12 * foot;
   let soft = max(0.012, fp * 0.04);
-  let lake = smoothstep(lake_level + soft, lake_level - soft, lake_n);
+  var lake = smoothstep(lake_level + soft, lake_level - soft, lake_n);
   let shore = smoothstep(lake_level + 0.05, lake_level, lake_n);
 
-  var ground: vec3f;
-  var sun_in = 1.0;
-  if (farm) {
-    let f = farmland(p, fp, 0.15 + 0.5 * foot);
-    ground = f.rgb;
-    sun_in = f.a;
-  } else {
-    let stands = pnoise(p * 0.33 + vec2f(5.3, 9.1), NO_WRAP) * 0.55 + pnoise(p * 0.9, NO_WRAP) * 0.3 + pnoise(p * 2.6, NO_WRAP) * 0.15;
-    var wooded = smoothstep(0.5, 0.54, stands + foot * 0.45 - shore * 0.15);
-    wooded = mix(wooded, 0.45 + 0.4 * foot, smoothstep(0.3, 1.0, fp / 2.0));
-    // Meadow: grass in sunlit swathes and darker hollows, paler at the shore.
-    let fields = fine(pnoise(p * 0.18 + vec2f(4.4, 8.8), NO_WRAP), 5.0, fp);
-    let swathe = fine(pnoise(p * 0.8 + vec2f(1.9, 0.0), NO_WRAP), 1.2, fp);
-    let tuft = fine(pnoise(p * 6.0, NO_WRAP), 0.17, fp);
-    var meadow = MEADOW * (0.65 + 0.3 * fields + 0.4 * swathe + 0.2 * tuft);
-    meadow = mix(meadow, vec3f(0.46, 0.44, 0.22), smoothstep(0.6, 0.8, fields) * 0.5); // drier, yellower grass
-    meadow = mix(meadow, vec3f(0.42, 0.42, 0.28), shore * 0.5);
-    // Forest: crowns and the gaps between them, in shade.
-    ground = mix(meadow, FOREST * canopy(p, fp).x, wooded);
-    let lone = lone_trees(p, fp, 0.12 * (1.0 - shore) * (1.0 - wooded));
-    ground = mix(ground, FOREST * (1.1 + 1.0 * lone.z), lone.x);
-    sun_in = 1.0 - 0.7 * lone.y;
-  }
+  let fade = select(0.0, relief_fade(p), hit.found);
   let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.4;
-  sun_in *= sun_through(p, fp);
-  let daylit = ground * (look.light.rgb * 1.1 * max(look.sun.y, 0.0) * sun_in + ambient);
+  let flat_col = floor_colour(p, fp, foot, shore, farm, 1.0 - fade);
+  var daylit: vec3f;
+  if (hit.found) {
+    lake = mix(lake, select(0.0, 1.0, hit.g.mat == M_WATER), fade);
+    daylit = relief_colour(hit, o + d * hit.t, d, farm, flat_col, fp);
+  } else {
+    let sun_in = flat_col.a * sun_through(p, fp);
+    daylit = flat_col.rgb * (look.light.rgb * 1.1 * max(look.sun.y, 0.0) * sun_in + ambient);
+  }
   var here = mix(land, daylit, day);
 
   // The water: the sky mirrored, more so at a glancing angle, over dark water;
@@ -806,7 +1377,7 @@ fn over_hills(c: vec3f, land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i3
   let sunlit = max(dot(normal, look.sun.xyz), 0.0);
 
   let woods = 0.1 + 0.6 * near_top * hash1(k * 3.0 + 1.0);
-  var f = farmland(p, fp, woods);
+  var f = farmland(p, fp, woods, 1.0);
   if (depth_in < 0.0) {
     f = vec4f(TREES, 0.8); // the crest's trees against the sky
   }
@@ -1433,6 +2004,19 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
   } else {
     c = sky_at(in.height);
   }
+  return vec4f(c + dither(in.pos.xy), 1.0);
+}
+
+// While the eye flies low (following a bird of prey, or in Falcon 3D), the
+// ground near it stands in relief and costs much more to draw: the 3D sky is
+// then drawn at half the canvas's size, into sky_low, and spread over it here.
+@group(0) @binding(7) var sky_low: texture_2d<f32>;
+@group(0) @binding(8) var sky_low_sampler: sampler;
+
+@fragment
+fn fs_sky_low(in: SkyOut) -> @location(0) vec4f {
+  let uv = vec2f(in.ndc.x * 0.5 + 0.5, 0.5 - in.ndc.y * 0.5);
+  let c = textureSampleLevel(sky_low, sky_low_sampler, uv, 0.0).rgb;
   return vec4f(c + dither(in.pos.xy), 1.0);
 }
 

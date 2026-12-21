@@ -11,7 +11,9 @@ export async function initGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
   if (!navigator.gpu) throw new Error('This browser does not support WebGPU.');
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('No WebGPU adapter is available on this device.');
-  const device = await adapter.requestDevice();
+  // Timestamps, where offered, let the landing page time its frames on the GPU (see Flock.judgeDetail).
+  const timed = adapter.features.has('timestamp-query');
+  const device = await adapter.requestDevice(timed ? { requiredFeatures: ['timestamp-query'] } : undefined);
 
   const context = canvas.getContext('webgpu');
   if (!context) throw new Error('Could not create a WebGPU canvas context.');

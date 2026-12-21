@@ -19,7 +19,7 @@ const WARM_STEP = 1 / 30; // seconds to each step of warmUp, as a frame at 30 fp
 const WARM_STEPS = 30; // steps of it to each frame
 const WARM_TIME = 2; // seconds it may take at most, on a slow GPU
 const PREDATOR_BYTES = 80; // see Predator in common.wgsl
-const LOOK_BYTES = 144; // 9 vec4f, see Look in birds.wgsl
+const LOOK_BYTES = 160; // 10 vec4f, see Look in birds.wgsl
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
 const WORKGROUP = 64;
 const STATS_BYTES = 96; // 24 u32, see listen.wgsl
@@ -85,6 +85,7 @@ export interface FlockSettings {
   cameraSpin: number; // degrees per second the 3D camera circles the flock; 0 holds it still
   landscape: number; // what lies round the 3D horizon: an index into LANDSCAPES
   clouds: number; // the 3D sky's clouds: an index into CLOUDS (sky.ts)
+  detail: number; // how much of the ground near a low eye stands in 3D: an index into DETAILS
   birdColour: number; // 0xRRGGBB, or -1 to take the colour that goes with the sky
   // Sky (read by main.ts, not by the flock)
   followClock: number; // 1: the sky follows the local time; 0: it shows `hour`
@@ -113,6 +114,7 @@ export const defaultSettings: FlockSettings = {
   cameraSpin: 3,
   landscape: 1, // Sea (LANDSCAPES)
   clouds: 1, // a few
+  detail: 0, // Auto
   birdColour: -1,
   followClock: 1,
   hour: 19,
@@ -132,7 +134,13 @@ const defaults3d: Partial<FlockSettings> = {
 };
 
 // The settings that each mode keeps for itself; the sky, clouds, bird colour and landscape are shared.
-const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'followClock', 'hour', 'birdColour', 'landscape', 'clouds'];
+const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'followClock', 'hour', 'birdColour', 'landscape', 'clouds', 'detail'];
+
+// How much detail the ground near a low eye (following a bird of prey over
+// Hills or Mountains) is drawn with. Low: the flat painting; Medium: in 3D,
+// at half resolution; High: in 3D at full resolution, further out, with finer
+// shapes and shadows. Auto picks from the frame rate (see Flock.judgeDetail).
+export const DETAILS = ['Auto', 'Low', 'Medium', 'High'];
 export const MODE_KEYS = (Object.keys(defaultSettings) as (keyof FlockSettings)[]).filter(
   (k) => !SHARED_KEYS.includes(k),
 );
@@ -251,6 +259,12 @@ export class Flock {
   private readonly skyPipeline: GPURenderPipeline;
   private readonly drawModule: GPUShaderModule;
   private readonly skyGroup: GPUBindGroup;
+  // While the eye flies low, the 3D sky drawn at half size and spread over the canvas (see fs_sky_low).
+  private readonly skyLowPipeline: GPURenderPipeline;
+  private readonly skyBlitPipeline: GPURenderPipeline;
+  private readonly skySampler: GPUSampler;
+  private readonly skyLowGroup: GPUBindGroup;
+  private skyLow?: { texture: GPUTexture; group: GPUBindGroup };
   private readonly glarePipeline: GPURenderPipeline; // looking into the sun (3D)
   private readonly glareGroup: GPUBindGroup;
   private readonly boxPipeline: GPURenderPipeline;
@@ -258,6 +272,78 @@ export class Flock {
   private showBox = false;
   private readonly look: GPUBuffer;
   private readonly lookData = new Float32Array(LOOK_BYTES / 4);
+  // The detail the ground is drawn with, 1 to 3 (DETAILS). Under Auto, what
+  // the GPU can draw in time, judged every couple of seconds while the eye is
+  // low over Hills or Mountains and the ground fills most of the view (the sky
+  // costs little at any detail, so says nothing).
+  private level = 2;
+  private autoLevel = 2;
+  private judgedAt = 0;
+  private judgedFrames = 0;
+  private groundShare = 0; // how much of the view the ground fills, 0 to 1 (see writeLook)
+  private slow = 0; // judgements in a row that found it too slow
+  private readonly spent = [NaN, NaN, NaN, NaN]; // GPU ms a frame took at each level, last judged
+  private spentSize = ''; // the canvas size those were judged at
+  private readonly gpuTimes: number[] = []; // GPU ms of frames since the last judgement
+  private readonly timer?: { set: GPUQuerySet; resolve: GPUBuffer; free: GPUBuffer[] };
+
+  // The detail being drawn (1 Low, 2 Medium, 3 High), for the panel.
+  get detailLevel(): number {
+    return this.level;
+  }
+
+  private judgeDetail(lowEye: boolean): void {
+    const now = performance.now();
+    if (this.settings.detail > 0) {
+      this.level = this.settings.detail;
+      this.judgedAt = 0;
+      return;
+    }
+    this.level = this.autoLevel;
+    const relief = LANDSCAPES[this.settings.landscape] === 'Hills' || LANDSCAPES[this.settings.landscape] === 'Mountains';
+    if (!lowEye || !relief || this.groundShare < 0.5) {
+      this.judgedAt = 0;
+      return;
+    }
+    if (!this.judgedAt) {
+      this.judgedAt = now;
+      this.judgedFrames = 0;
+      this.gpuTimes.length = 0;
+      return;
+    }
+    this.judgedFrames++;
+    const span = now - this.judgedAt;
+    if (span < 2000) return;
+    const fps = (this.judgedFrames * 1000) / span;
+    const times = this.gpuTimes.splice(0).sort((a, b) => a - b);
+    this.judgedAt = now;
+    this.judgedFrames = 0;
+    if (span > 4000) return; // the page was hidden, or stalled: not a fair test
+    const size = `${this.gpu.canvas.width}x${this.gpu.canvas.height}`;
+    if (size !== this.spentSize) {
+      this.spent.fill(NaN); // a new size costs anew
+      this.spentSize = size;
+    }
+    const level = this.autoLevel;
+    // The GPU's time for a frame, when it can be timed (the median: the odd
+    // flock streaming past close by costs a moment, whatever the detail).
+    const ms = times.length >= 5 ? times[times.length >> 1] : NaN;
+    if (!Number.isNaN(ms)) this.spent[level] = ms;
+    const tooSlow = Number.isNaN(ms) ? fps < 45 : ms > 18;
+    this.slow = tooSlow ? this.slow + 1 : 0;
+    if (this.slow >= 2 && level > 1) {
+      this.slow = 0;
+      this.autoLevel--;
+    } else if (!tooSlow && level < 3) {
+      // Up only where the next detail is sure to keep up: as timed before,
+      // or as this one, times what the next costs more (about).
+      const known = this.spent[level + 1];
+      const guess = Number.isNaN(known) ? ms * (level === 1 ? 2.5 : 6) : known;
+      if (guess < 12) this.autoLevel++; // untimed (no GPU timestamps), it stays put
+    }
+    this.level = this.autoLevel;
+  }
+
   private cells = 0;
   private time = 0;
   private depth?: GPUTexture;
@@ -371,6 +457,13 @@ export class Flock {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
     });
     this.look = device.createBuffer({ size: LOOK_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    if (device.features.has('timestamp-query')) {
+      this.timer = {
+        set: device.createQuerySet({ type: 'timestamp', count: 2 }),
+        resolve: device.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }),
+        free: Array.from({ length: 3 }, () => device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST })),
+      };
+    }
     this.stats = device.createBuffer({
       size: STATS_BYTES,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
@@ -462,6 +555,24 @@ export class Flock {
       layout: this.skyPipeline.getBindGroupLayout(0),
       entries: [{ binding: 2, resource: { buffer: this.look } }],
     });
+    this.skyLowPipeline = device.createRenderPipeline({
+      layout: 'auto',
+      vertex: { module: drawModule, entryPoint: 'vs_sky' },
+      fragment: { module: drawModule, entryPoint: 'fs_sky', targets: [{ format }] },
+      primitive: { topology: 'triangle-list' },
+    });
+    this.skyBlitPipeline = device.createRenderPipeline({
+      layout: 'auto',
+      vertex: { module: drawModule, entryPoint: 'vs_sky' },
+      fragment: { module: drawModule, entryPoint: 'fs_sky_low', targets: [{ format }] },
+      primitive: { topology: 'triangle-list' },
+      depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'always' },
+    });
+    this.skyLowGroup = device.createBindGroup({
+      layout: this.skyLowPipeline.getBindGroupLayout(0),
+      entries: [{ binding: 2, resource: { buffer: this.look } }],
+    });
+    this.skySampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.glarePipeline = device.createRenderPipeline({
       layout: 'auto',
       vertex: { module: drawModule, entryPoint: 'vs_sky' },
@@ -586,6 +697,23 @@ export class Flock {
     }
     if (watch) encoder.copyBufferToBuffer(this.predatorBuffer, 0, watch, 0, MAX_PREDATORS * PREDATOR_BYTES);
 
+    // The eye low over the ground (see fs_sky_low): the sky first, at half size.
+    const lowEye = this.is3d && (this.sea[0] !== 0 || this.sea[1] !== 0 || this.sea[2] !== 1);
+    this.judgeDetail(lowEye);
+    const low = lowEye && this.level === 2 ? this.skyLowTarget() : null;
+    // Timed while Auto judges (see judgeDetail): from the start of the first pass to the end of the last.
+    const timer = this.judgedAt && this.timer && this.timer.free.length ? this.timer : undefined;
+    if (low) {
+      const pass = encoder.beginRenderPass({
+        colorAttachments: [{ view: low.texture.createView(), loadOp: 'clear', storeOp: 'store' }],
+        timestampWrites: timer && { querySet: timer.set, beginningOfPassWriteIndex: 0 },
+      });
+      pass.setPipeline(this.skyLowPipeline);
+      pass.setBindGroup(0, this.skyLowGroup);
+      pass.draw(3);
+      pass.end();
+    }
+
     const render = encoder.beginRenderPass({
       colorAttachments: [
         {
@@ -600,10 +728,14 @@ export class Flock {
         depthLoadOp: 'clear',
         depthStoreOp: 'discard',
       },
+      timestampWrites: timer && { querySet: timer.set, beginningOfPassWriteIndex: low ? undefined : 0, endOfPassWriteIndex: 1 },
     });
     if (this.land && !this.is3d) {
       render.setPipeline(this.landPipeline!);
       render.setBindGroup(0, this.land.group);
+    } else if (low) {
+      render.setPipeline(this.skyBlitPipeline);
+      render.setBindGroup(0, low.group);
     } else {
       render.setPipeline(this.skyPipeline);
       render.setBindGroup(0, this.skyGroup);
@@ -631,10 +763,29 @@ export class Flock {
       render.draw(3);
     }
     render.end();
+    const timing = timer?.free.pop();
+    if (timer && timing) {
+      encoder.resolveQuerySet(timer.set, 0, 2, timer.resolve, 0);
+      encoder.copyBufferToBuffer(timer.resolve, 0, timing, 0, 16);
+    }
 
     device.queue.submit([encoder.finish()]);
+    if (timer && timing) this.readTime(timer, timing);
     if (readback) this.hear(readback);
     if (watch) this.watch(watch, this.time);
+  }
+
+  private readTime(timer: NonNullable<Flock['timer']>, buffer: GPUBuffer): void {
+    buffer.mapAsync(GPUMapMode.READ).then(
+      () => {
+        if (this.destroyed) return buffer.destroy();
+        const [begin, end] = new BigUint64Array(buffer.getMappedRange());
+        buffer.unmap();
+        timer.free.push(buffer);
+        if (end > begin && this.judgedAt) this.gpuTimes.push(Number(end - begin) / 1e6);
+      },
+      () => {}, // the device was lost
+    );
   }
 
   private watchedOut = 0; // predator readbacks waiting on the GPU
@@ -728,6 +879,17 @@ export class Flock {
     const { light } = sky;
     const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
     const [x, y, ahead] = this.is3d ? camera.viewRays(aspect) : [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    // How much of the view looks down at the ground, from a grid of rays over it.
+    let down = 0;
+    for (let j = 0; j < 5; j++) {
+      for (let i = 0; i < 7; i++) {
+        const sx = (i / 6) * 2 - 1;
+        const sy = (j / 4) * 2 - 1;
+        const d = [0, 1, 2].map((k) => ahead[k] + x[k] * sx + y[k] * sy);
+        if (d[1] / Math.hypot(d[0], d[1], d[2]) < -0.05) down++;
+      }
+    }
+    this.groundShare = down / 35;
     this.lookData.set([
       ...sky.top, sky.cover,
       ...sky.horizon, (performance.now() / 1000) % CLOUD_PERIOD, // the clouds' clock
@@ -738,6 +900,7 @@ export class Flock {
       ...y, (performance.now() / 1000) % 1000,
       ...ahead, this.settings.landscape,
       ...this.sea, (this.hideFalcon ? 1 : 0) + (this.paleOverSea ? 2 : 0),
+      this.level, 0, 0, 0,
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }
@@ -756,6 +919,29 @@ export class Flock {
     return this.depth.createView();
   }
 
+  private skyLowTarget(): { texture: GPUTexture; group: GPUBindGroup } {
+    const { device, canvas, format } = this.gpu;
+    const width = Math.max(1, Math.ceil(canvas.width / 2));
+    const height = Math.max(1, Math.ceil(canvas.height / 2));
+    if (!this.skyLow || this.skyLow.texture.width !== width || this.skyLow.texture.height !== height) {
+      this.skyLow?.texture.destroy();
+      const texture = device.createTexture({
+        size: [width, height],
+        format,
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      });
+      const group = device.createBindGroup({
+        layout: this.skyBlitPipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 7, resource: texture.createView() },
+          { binding: 8, resource: this.skySampler },
+        ],
+      });
+      this.skyLow = { texture, group };
+    }
+    return this.skyLow;
+  }
+
   private predators(): number {
     if (this.holdPredators) return 0;
     const n = Math.round(this.settings.predators);
@@ -771,7 +957,10 @@ export class Flock {
     this.destroyed = true;
     for (const buffer of [...this.buffers, ...this.readbacks, ...this.predatorReadbacks]) buffer.destroy();
     this.depth?.destroy();
+    this.skyLow?.texture.destroy();
     this.land?.texture.destroy();
+    this.timer?.set.destroy();
+    this.timer?.resolve.destroy(); // its readbacks, mapped, go with the device's garbage
   }
 
   // Scenery for the 2D sky, painted by the page over the whole screen: red

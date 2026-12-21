@@ -183,6 +183,7 @@ async function start(): Promise<void> {
     birdVolume: saved.birdVolume,
     windVolume: saved.windVolume,
     clouds: saved.clouds,
+    detail: saved.detail,
     landscape: LANDSCAPES.indexOf('Sea'),
     followClock: 0,
     predators: 1, // the falcon, and any rival hawks
