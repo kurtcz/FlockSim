@@ -58,7 +58,7 @@ fn sky_at(height: f32) -> vec3f {
 const SKY_LOW = -0.2;
 const SKY_HIGH = 0.78;
 const SUN_SIZE = 0.03; // radians across the disc, larger than life
-const MOON_SIZE = 0.022;
+const MOON_SIZE = 0.03;
 
 // The 3D sky seen along `d` (a unit vector). Toward the sun it glows, most of
 // all along the horizon when the sun is low, and the far side of the sky is a
@@ -83,9 +83,70 @@ fn open_sky(d: vec3f, with_disc: bool) -> vec3f {
   c += look.light.rgb * strength * glow * select(1.0, 0.25, moon);
 
   let size = select(SUN_SIZE, MOON_SIZE, moon) * 0.5;
-  let disc = smoothstep(cos(size * 1.3), cos(size), k) * smoothstep(-0.004, 0.004, d.y);
-  let face = select(mix(look.light.rgb, vec3f(1.0, 0.98, 0.92), 0.7) * 1.3, vec3f(0.93, 0.95, 1.0), moon);
+  let disc = smoothstep(cos(size * select(1.3, 1.08, moon)), cos(size), k) * smoothstep(-0.004, 0.004, d.y);
+  var face = mix(look.light.rgb, vec3f(1.0, 0.98, 0.92), 0.7) * 1.3;
+  if (moon && with_disc && disc > 0.0) {
+    // Where on the disc, -1 to 1 across, with up as near the sky's up as it goes.
+    let right = normalize(cross(sun, vec3f(0.0, 1.0, 0.0)) + vec3f(1e-5, 0.0, 0.0));
+    let up = cross(right, sun);
+    face = moon_face(vec2f(dot(d, right), dot(d, up)) / size);
+  }
   return mix(c, face, disc * min(strength * 3.0, 1.0) * select(0.0, 1.0, with_disc));
+}
+
+// The full moon's near side, `p` -1 to 1 across the disc as seen from the
+// north: pale, cratered highlands, with the dark seas laid out as they are
+// (Imbrium upper left, Crisium alone by the right limb, Procellarum spread
+// down the left), the bright young craters Copernicus, Kepler and
+// Aristarchus, and Tycho low down with its rays splashed over half the face.
+const MARIA = array<vec4f, 14>(
+  // x, y, radius, how dark
+  vec4f(-0.30, 0.42, 0.27, 1.0), // Imbrium
+  vec4f(0.14, 0.40, 0.16, 1.0), // Serenitatis
+  vec4f(0.33, 0.12, 0.19, 0.95), // Tranquillitatis
+  vec4f(0.20, 0.02, 0.09, 0.7), // Tranquillitatis, its western bay
+  vec4f(0.70, 0.30, 0.11, 1.0), // Crisium
+  vec4f(0.58, -0.16, 0.14, 0.8), // Fecunditatis
+  vec4f(0.34, -0.30, 0.09, 0.85), // Nectaris
+  vec4f(-0.62, 0.10, 0.25, 0.85), // Procellarum, north
+  vec4f(-0.55, -0.22, 0.22, 0.8), // Procellarum, south
+  vec4f(-0.18, -0.34, 0.16, 0.75), // Nubium
+  vec4f(-0.52, -0.45, 0.09, 0.9), // Humorum
+  vec4f(0.02, 0.17, 0.08, 0.7), // Vaporis and Sinus Medii
+  vec4f(-0.15, 0.72, 0.09, 0.6), // Frigoris, west
+  vec4f(0.18, 0.70, 0.08, 0.6), // Frigoris, east
+);
+
+fn moon_face(p: vec2f) -> vec3f {
+  let r2 = dot(p, p);
+  // Soft, broken edges for the seas, and grain all over.
+  let n = pnoise(p * 7.0 + 3.1, NO_WRAP) * 0.6 + pnoise(p * 17.0 + 9.7, NO_WRAP) * 0.4;
+  let grain = pnoise(p * 40.0 + 1.3, NO_WRAP);
+  // Each sea a soft blob; where blobs meet they run together, as the seas do.
+  var field = 0.0;
+  var depth = 0.0;
+  for (var i = 0; i < 14; i++) {
+    let m = MARIA[i];
+    let q = length(p - m.xy) / m.z;
+    let w = exp(-1.5 * q * q);
+    field += w;
+    depth = max(depth, m.w * w);
+  }
+  let dark = smoothstep(0.06, 0.45, field + (n - 0.5) * 0.3) * mix(0.75, 1.0, smoothstep(0.2, 0.6, depth));
+  var b = mix(0.92, 0.66, dark) * (0.9 + 0.12 * grain);
+  // Rays from Tycho, fading with distance, and its bright floor.
+  let tycho = vec2f(-0.12, -0.68);
+  let t = p - tycho;
+  let td = length(t);
+  let a = atan2(t.y, t.x);
+  let rays = pow(pnoise(vec2f((a / 6.2831853 + 0.5) * 56.0, 0.5), 56.0), 4.0) * smoothstep(1.3, 0.1, td);
+  b += 0.22 * rays + 0.35 * smoothstep(0.07, 0.02, td);
+  b += 0.25 * smoothstep(0.06, 0.02, length(p - vec2f(-0.30, 0.10))); // Copernicus
+  b += 0.15 * smoothstep(0.045, 0.015, length(p - vec2f(-0.56, 0.08))); // Kepler
+  b += 0.3 * smoothstep(0.04, 0.012, length(p - vec2f(-0.74, 0.34))); // Aristarchus
+  // A full moon is almost as bright at its edge as its middle.
+  b *= 1.0 - 0.12 * r2 * r2;
+  return vec3f(1.0, 0.98, 0.94) * b;
 }
 
 // --- Clouds (3D): fair-weather cumulus on a deck high above, drifting
