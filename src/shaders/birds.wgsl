@@ -294,12 +294,26 @@ fn sky_seen(d: vec3f, detailed: bool) -> vec3f {
     // Range behind range, each nearer one darker, mist in the valleys between.
     // The haze is a little darker than the sky behind, so even the farthest range shows.
     let mist = mix(air, mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.7), 0.45) * 0.82;
-    c = over_range(c, land, mist, d, elevation, az, 0, 0.02, 0.26, 0.5, day);
-    c = over_range(c, land, mist, d, elevation, az, 1, 0.01, 0.2, 0.3, day);
-    c = over_range(c, land, mist, d, elevation, az, 2, -0.005, 0.12, 0.18, day);
-    c = over_range(c, land, mist, d, elevation, az, 3, -0.025, 0.07, 0.12, day);
+    // Where a nearer range stands solid, those behind it don't show: start
+    // from the nearest one that hides the rest (see range_solid).
+    var first = 0;
+    if (elevation < valley_edge(-0.06, az) - VALLEY_EDGE) {
+      first = 5;
+    } else if (range_solid(elevation, az, 4, -0.05, 0.05)) {
+      first = 4;
+    } else if (range_solid(elevation, az, 3, -0.025, 0.07)) {
+      first = 3;
+    } else if (range_solid(elevation, az, 2, -0.005, 0.12)) {
+      first = 2;
+    } else if (range_solid(elevation, az, 1, 0.01, 0.2)) {
+      first = 1;
+    }
+    if (first <= 0) { c = over_range(c, land, mist, d, elevation, az, 0, 0.02, 0.26, 0.5, day); }
+    if (first <= 1) { c = over_range(c, land, mist, d, elevation, az, 1, 0.01, 0.2, 0.3, day); }
+    if (first <= 2) { c = over_range(c, land, mist, d, elevation, az, 2, -0.005, 0.12, 0.18, day); }
+    if (first <= 3) { c = over_range(c, land, mist, d, elevation, az, 3, -0.025, 0.07, 0.12, day); }
     // the nearest, a dark wooded foreground, and the valley floor below it
-    c = over_range(c, land * 0.6, mist, d, elevation, az, 4, -0.05, 0.05, 0.03, day);
+    if (first <= 4) { c = over_range(c, land * 0.6, mist, d, elevation, az, 4, -0.05, 0.05, 0.03, day); }
     return valley_floor(c, land * 0.6, mist, d, elevation, az, day, -0.06, false);
   }
   if (kind == CITY) {
@@ -310,11 +324,39 @@ fn sky_seen(d: vec3f, detailed: bool) -> vec3f {
   }
   // Rolling farmland: ridge behind ridge, the haze paling the far ones.
   let mist = mix(air, mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.7), 0.4) * 0.9;
-  c = over_hills(c, land, mist, elevation, az, 0, 0.012, 0.045, 0.6, 220.0, day);
-  c = over_hills(c, land, mist, elevation, az, 1, 0.002, 0.055, 0.42, 90.0, day);
-  c = over_hills(c, land, mist, elevation, az, 2, -0.015, 0.06, 0.24, 45.0, day);
-  c = over_hills(c, land, mist, elevation, az, 3, -0.04, 0.065, 0.1, 25.0, day);
+  var first = 0;
+  if (elevation < valley_edge(-0.06, az) - VALLEY_EDGE) {
+    first = 4;
+  } else if (elevation < -0.04 + 0.065 * ridge(az, 3) - RIDGE_EDGE) {
+    first = 3;
+  } else if (elevation < -0.015 + 0.06 * ridge(az, 2) - RIDGE_EDGE) {
+    first = 2;
+  } else if (elevation < 0.002 + 0.055 * ridge(az, 1) - RIDGE_EDGE) {
+    first = 1;
+  }
+  if (first <= 0) { c = over_hills(c, land, mist, elevation, az, 0, 0.012, 0.045, 0.6, 220.0, day); }
+  if (first <= 1) { c = over_hills(c, land, mist, elevation, az, 1, 0.002, 0.055, 0.42, 90.0, day); }
+  if (first <= 2) { c = over_hills(c, land, mist, elevation, az, 2, -0.015, 0.06, 0.24, 45.0, day); }
+  if (first <= 3) { c = over_hills(c, land, mist, elevation, az, 3, -0.04, 0.065, 0.1, 25.0, day); }
   return valley_floor(c, land, mist, d, elevation, az, day, -0.06, true);
+}
+
+// The landscapes are painted far to near, each layer over the ones behind.
+// Below a layer's crest (its ground, not counting the trees along it, which
+// only stand higher) it covers them wholly, so they need not be worked out
+// at all: the picture is the same, and the land filling the view costs one
+// layer or two a pixel, not five or six.
+
+// Whether range `n` (as over_range draws it) stands solid along `elevation`.
+fn range_solid(elevation: f32, az: f32, n: i32, base: f32, rise: f32) -> bool {
+  let jag = clamp(1.0 - f32(n) * 0.3, 0.0, 1.0);
+  return elevation < base + rise * range_height(az, n, jag) - RIDGE_EDGE;
+}
+
+// The elevation the valley floor starts below, and how soft its edge is.
+const VALLEY_EDGE = 0.003;
+fn valley_edge(edge_at: f32, az: f32) -> f32 {
+  return edge_at + 0.012 * sin(3.0 * az + 1.3) + 0.006 * sin(11.0 * az + 0.4);
 }
 
 // The horizons (look.ahead.w).
@@ -659,8 +701,8 @@ fn farmland(p: vec2f, fp: f32, woods: f32) -> vec4f {
 // fields, hedges and woods and the odd pond; else alpine meadows, stands of
 // conifers and lakes. `edge`, the elevation it starts below.
 fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, day: f32, edge_at: f32, farm: bool) -> vec3f {
-  let edge = edge_at + 0.012 * sin(3.0 * az + 1.3) + 0.006 * sin(11.0 * az + 0.4);
-  let cover = smoothstep(edge + 0.003, edge - 0.003, elevation);
+  let edge = valley_edge(edge_at, az);
+  let cover = smoothstep(edge + VALLEY_EDGE, edge - VALLEY_EDGE, elevation);
   if (cover <= 0.0) {
     return c;
   }
@@ -706,13 +748,16 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
   var here = mix(land, daylit, day);
 
   // The water: the sky mirrored, more so at a glancing angle, over dark water;
-  // a faint ripple breaks the reflection up.
-  let ripple = (fine(pnoise(p * vec2f(1.5, 6.0) + look.ray_y.w * vec2f(0.0, 0.4), NO_WRAP), 0.15, fp) - 0.5) * 0.06;
-  let mirror = normalize(vec3f(d.x, below + ripple, d.z));
-  let mirrored = with_clouds(open_sky(mirror, false), mirror);
-  let fresnel = 0.03 + 0.97 * pow(1.0 - below, 6.0);
-  let water = mix(vec3f(0.02, 0.05, 0.06) * (0.3 + 0.7 * day), mirrored, fresnel * 0.9);
-  here = mix(here, water, lake);
+  // a faint ripple breaks the reflection up. (Only where there is water: the
+  // mirrored clouds cost as much as the land.)
+  if (lake > 0.0) {
+    let ripple = (fine(pnoise(p * vec2f(1.5, 6.0) + look.ray_y.w * vec2f(0.0, 0.4), NO_WRAP), 0.15, fp) - 0.5) * 0.06;
+    let mirror = normalize(vec3f(d.x, below + ripple, d.z));
+    let mirrored = with_clouds(open_sky(mirror, false), mirror);
+    let fresnel = 0.03 + 0.97 * pow(1.0 - below, 6.0);
+    let water = mix(vec3f(0.02, 0.05, 0.06) * (0.3 + 0.7 * day), mirrored, fresnel * 0.9);
+    here = mix(here, water, lake);
+  }
 
   // The air between, thicker far off.
   let thick = 0.04 * smoothstep(0.0, 20.0, dist);
@@ -1360,6 +1405,16 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   let hidden = smoothstep(0.6, 1.0, look.sky_top.w);
   water += gold * look.light.w * glint * up * (1.0 - 0.5 * haze) * (1.0 - hidden) * mix(0.1, 1.0, sunshine) * (1.0 - foam);
   return mix(c, water, smoothstep(0.0005, -0.0005, elevation));
+}
+
+// A bird's `colour`, faded into the sky behind it as far as it is fogged.
+// The sky behind can be the land, as dear as the sky pass's own pixels, and
+// birds overlap many deep: the near ones, not fogged at all, skip it.
+fn fogged(colour: vec3f, in: VOut) -> vec3f {
+  if (in.fog <= 0.0) {
+    return colour;
+  }
+  return mix(colour, sky_behind(in.view, in.height), in.fog);
 }
 
 // The sky behind a bird: by direction in 3D, by height on the screen in 2D.
@@ -2063,7 +2118,7 @@ fn fs(in: VOut) -> @location(0) vec4f {
   } else if (in.alarm < -0.5) {
     colour = TAG_GOLD * mix(0.8, 1.0, in.shade);
   }
-  return vec4f(mix(colour, sky_behind(in.view, in.height), in.fog), 1.0);
+  return vec4f(fogged(colour, in), 1.0);
 }
 
 // A bird's `colour` in sunlight (3D): toward its own lit colour, `albedo`
@@ -2466,7 +2521,7 @@ fn fs_predator(in: VOut) -> @location(0) vec4f {
   let lit = mix(1.0, 1.9, smoothstep(0.25, 0.5, lum));
   let base = mix(below, above, in.shade);
   let colour = sunlit(base * lit, base * 2.0, in);
-  return vec4f(mix(colour, sky_behind(in.view, in.height), in.fog), 1.0);
+  return vec4f(fogged(colour, in), 1.0);
 }
 
 // --- Box: the 12 edges of the 3D world, as lines, shown while the camera
