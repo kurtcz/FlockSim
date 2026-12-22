@@ -214,3 +214,40 @@ body.falcon-touching #view { touch-action: none; }
   color: #e6e9f0;
   font: inherit;
 }
+
+/* Falcon 3D's settings: a button at the top right while flying (❚❚ beside it
+   on a touchscreen), and on the card a tab for each page. */
+.falcon-settings {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 12px);
+  right: calc(env(safe-area-inset-right) + 12px);
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(11, 16, 32, 0.6);
+  color: rgba(255, 255, 255, 0.85);
+  font: 22px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.falcon-settings:hover { background: rgba(11, 16, 32, 0.8); color: #fff; }
+.falcon-settings[hidden] { display: none; }
+.falcon-pause { right: calc(env(safe-area-inset-right) + 64px); }
+.falcon-tabs { display: flex; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.15); }
+.falcon-tabs button {
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: rgba(230, 233, 240, 0.7);
+  font: inherit;
+  cursor: pointer;
+}
+.falcon-tabs button[aria-selected='true'] { color: #fff; border-bottom-color: #ffd666; }
+.herd-card.controls label output { text-align: right; font-variant-numeric: tabular-nums; }
+.herd-card.controls [hidden] { display: none; }
+/* Where the HUD fills the width, the buttons go below it. */
+@media (max-width: 560px) {
+  .falcon-settings, .falcon-pause { top: calc(env(safe-area-inset-top) + 84px); }
+}

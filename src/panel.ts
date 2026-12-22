@@ -258,7 +258,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     tabs.get(group.tab)!.page.append(fieldset);
   }
   // The Controls tab: the options and the list of keys and gestures.
-  const controls = createControlsPage(['watch', 'falcon']);
+  const controls = createControlsPage('watch');
   tabs.get('Controls')!.page.append(controls.root);
 
   let saved: string | null = null;

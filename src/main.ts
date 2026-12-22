@@ -2,6 +2,7 @@ import './style.css';
 import { prepareGpu, whenDrawn } from './loader';
 import { DETAILS, Flock, KIND_KEYS, LANDSCAPES, MODE_2D, OFFERED_LANDSCAPES, offeredLandscape, MODE_3D, MODE_KEYS, defaultSettings, defaultsFor, kindDefaults } from './flock';
 import { OrbitCamera } from './camera';
+import { dragSign } from './controls';
 import { RaptorCameras } from './raptor-camera';
 import { BIRD_COLOURS, createPanel, loadSettings, saveSettings } from './panel';
 import { speciesOf } from './species-mesh';
@@ -116,7 +117,8 @@ async function start(): Promise<void> {
     });
     canvas.addEventListener('pointermove', (e) => {
       if (!at || e.pointerId !== at.id) return;
-      cameras.lookBy(e.clientX - at.x, e.clientY - at.y);
+      const k = dragSign();
+      cameras.lookBy((e.clientX - at.x) * k.x, (e.clientY - at.y) * k.y);
       at.x = e.clientX;
       at.y = e.clientY;
     });

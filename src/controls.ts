@@ -1,7 +1,7 @@
-// The controls: how the scroll wheel, the pointer and the fingers are taken,
-// kept for the landing page and Falcon 3D alike, and the list of what every
-// key, button and gesture does, shown on the Controls tab and on Falcon 3D's
-// own Controls card.
+// The controls: how the landing page takes the scroll wheel, the pointer and
+// the fingers, and how Falcon 3D steers, each kept apart, with the list of
+// what every key, button and gesture does: on the landing page's Controls tab
+// and on Falcon 3D's own settings.
 
 // What a gesture does to the landing page's 3D view: turn it round the
 // flock, come closer or stand back, hunt the flock with the pointer, or nothing.
@@ -28,6 +28,14 @@ export interface ControlOptions {
   // What each gesture does to the landing page's 3D view. A mouse wheel and
   // a trackpad's swipe both come as scrolling; WheelKind tells them apart.
   gestures: Record<Gesture, ViewAction>;
+  // A drag or a swipe that turns the view (or looks about behind a bird of
+  // prey) turns it the other way, across and up and down: by default the
+  // view follows the fingers, as a map does; inverted, it turns the way the
+  // fingers go, as a game's camera does. The arrows keep their way.
+  invertX: boolean;
+  invertY: boolean;
+}
+export interface FalconOptions {
   // Falcon 3D: the bird follows the mouse or trackpad pointer, as on a
   // stick centred on the screen.
   pointerSteer: boolean;
@@ -44,36 +52,52 @@ export interface ControlOptions {
 }
 
 const KEY = 'flocksim.controls';
+const FALCON_KEY = 'flocksim.falcon3d.controls';
 const DEFAULT_GESTURES: Record<Gesture, ViewAction> = { move: 'none', drag: 'turn', hold: 'hunt', wheel: 'zoom', swipe: 'turn', pinch: 'zoom' };
-const DEFAULTS: ControlOptions = { gestures: DEFAULT_GESTURES, pointerSteer: true, tilt: false, invertClimb: false, sensitivity: 1 };
+const FALCON_DEFAULTS: FalconOptions = { pointerSteer: true, tilt: false, invertClimb: false, sensitivity: 1 };
 
-export const controlOptions: ControlOptions = load();
-
-function load(): ControlOptions {
+const read = (key: string): Record<string, unknown> | null => {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    const o: ControlOptions = { ...DEFAULTS, ...saved };
-    const g = { ...DEFAULT_GESTURES, ...(saved.gestures ?? {}) };
-    for (const { key, can } of GESTURES) if (!can.includes(g[key])) g[key] = DEFAULT_GESTURES[key];
-    o.gestures = g;
-    delete (o as { scroll?: unknown }).scroll; // the one Scrolling option, before each gesture had its own
-    o.pointerSteer = !!o.pointerSteer;
-    o.invertClimb = !!o.invertClimb;
-    o.tilt = !!o.tilt;
-    o.sensitivity = Math.min(2, Math.max(0.5, Number(o.sensitivity) || 1));
-    return o;
+    const v = JSON.parse(localStorage.getItem(key) ?? 'null');
+    return v && typeof v === 'object' ? v : null;
   } catch {
-    return { ...DEFAULTS };
+    return null;
   }
-}
-
-function save(): void {
+};
+const write = (key: string, value: object) => {
   try {
-    localStorage.setItem(KEY, JSON.stringify(controlOptions));
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // Blocked storage: the options last until the page closes.
   }
+};
+
+export const controlOptions: ControlOptions = loadControls();
+export const falconOptions: FalconOptions = loadFalcon();
+
+function loadControls(): ControlOptions {
+  const saved = read(KEY) ?? {};
+  const g = { ...DEFAULT_GESTURES, ...((saved.gestures as object) ?? {}) } as Record<Gesture, ViewAction>;
+  for (const { key, can } of GESTURES) if (!can.includes(g[key])) g[key] = DEFAULT_GESTURES[key];
+  return { gestures: g, invertX: saved.invertX === true, invertY: saved.invertY === true };
 }
+
+// Which way a drag of the fingers turns the view: 1, as they go, or -1.
+export const dragSign = (): { x: number; y: number } => ({ x: controlOptions.invertX ? -1 : 1, y: controlOptions.invertY ? -1 : 1 });
+
+function loadFalcon(): FalconOptions {
+  // Kept with the landing page's, before Falcon 3D had settings of its own.
+  const saved = read(FALCON_KEY) ?? read(KEY) ?? {};
+  const o = { ...FALCON_DEFAULTS, ...saved } as FalconOptions;
+  return {
+    pointerSteer: !!o.pointerSteer,
+    tilt: !!o.tilt,
+    invertClimb: !!o.invertClimb,
+    sensitivity: Math.min(2, Math.max(0.5, Number(o.sensitivity) || 1)),
+  };
+}
+
+const save = (section: Section) => (section === 'watch' ? write(KEY, controlOptions) : write(FALCON_KEY, falconOptions));
 
 // Whether the device can tell how it is tipped. A desktop's browser has the
 // event too but never fires it, so only a touchscreen is asked.
@@ -92,8 +116,14 @@ export async function allowTilt(): Promise<boolean> {
 }
 
 export function resetControlOptions(): void {
-  Object.assign(controlOptions, DEFAULTS, { gestures: { ...DEFAULT_GESTURES } });
-  save();
+  controlOptions.gestures = { ...DEFAULT_GESTURES };
+  controlOptions.invertX = false;
+  controlOptions.invertY = false;
+  save('watch');
+}
+export function resetFalconOptions(): void {
+  Object.assign(falconOptions, FALCON_DEFAULTS);
+  save('falcon');
 }
 
 // Tells a mouse wheel from a trackpad's two-finger swipe. A pinch
@@ -190,6 +220,7 @@ const FALCON: Record<Device, Binding[]> = {
     ['Space', 'Dive, for a breath at a time: only a dive catches'],
     ['Tab', 'Change the camera'],
     ['Esc', 'Pause'],
+    ['S', 'Settings, paused: the controls, the sound and the scene'],
     ['M', 'Sound on or off'],
     ['T', 'Change the time of day'],
     ['W', 'Change the weather'],
@@ -197,17 +228,17 @@ const FALCON: Record<Device, Binding[]> = {
   mouse: [
     ['Move the pointer', 'Steer: the further from the middle of the screen, the harder it turns, climbs or sinks'],
     ['Hold the button', 'Dive'],
-    ['Drag', 'Turn the view, with the camera on the whole flock'],
+    ['Drag', 'Turn the view, with the camera on the whole flock'],    ['Camera and ⚙ buttons', 'Change the camera, settings'],
   ],
   trackpad: [
     ['Move the pointer', 'Steer: the further from the middle of the screen, the harder it turns, climbs or sinks'],
-    ['Hold Space, or click and hold', 'Dive'],
+    ['Hold Space, or click and hold', 'Dive'],    ['Camera and ⚙ buttons', 'Change the camera, settings'],
   ],
   touch: [
     ['Tip the device (with Tilt steers)', 'Steer: like a steering wheel to turn, its top toward you to climb; a touch anywhere dives'],
     ['Put a finger down and move it', 'Steer, as on a stick centred where the finger landed'],
     ['Hold a second finger, or the Dive button', 'Dive'],
-    ['Camera and ❚❚ buttons', 'Change the camera, pause'],
+    ['Camera, ❚❚ and ⚙ buttons', 'Change the camera, pause, settings'],
   ],
 };
 
@@ -224,9 +255,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
   return e;
 };
 
-// The options and the list, as fieldsets for the settings panel (both pages'
-// controls) or Falcon 3D's card (its own). `onChange` hears of a changed option.
-export function createControlsPage(sections: Section[], onChange: () => void = () => {}): { root: HTMLElement; refresh(): void } {
+// The options and the list, as fieldsets: the landing page's ('watch', on its
+// settings panel) or Falcon 3D's (on its own). `onChange` hears of a changed option.
+export function createControlsPage(section: Section, onChange: () => void = () => {}): { root: HTMLElement; refresh(): void } {
   const root = el('div', 'controls-page');
 
   // The options.
@@ -242,7 +273,8 @@ export function createControlsPage(sections: Section[], onChange: () => void = (
   };
   // What each gesture does to the landing page's 3D view.
   const gestureMenus = new Map<Gesture, HTMLSelectElement>();
-  if (sections.includes('watch')) {
+  const inverts = new Map<'invertX' | 'invertY', HTMLInputElement>();
+  if (section === 'watch') {
     options.append(el('h4', 'controls-head', '3D view'));
     for (const { key, name, hint, can } of GESTURES) {
       const menu = el('select');
@@ -260,9 +292,20 @@ export function createControlsPage(sections: Section[], onChange: () => void = (
       row(name, hint, menu);
       gestureMenus.set(key, menu);
     }
+    for (const [key, label, hint] of [
+      ['invertX', 'Invert across', 'A drag or swipe that turns the view turns it the other way, left and right: the way the fingers go, not following them'],
+      ['invertY', 'Invert up, down', 'A drag or swipe that turns the view tilts it the other way, up and down'],
+    ] as const) {
+      const box = el('input');
+      box.type = 'checkbox';
+      box.addEventListener('change', () => {
+        controlOptions[key] = box.checked;
+        changed();
+      });
+      row(label, hint, box).classList.add('check');
+      inverts.set(key, box);
+    }
   }
-  if (sections.includes('watch') && sections.includes('falcon')) options.append(el('h4', 'controls-head', 'Falcon 3D'));
-
   const check = (label: string, hint: string, key: 'pointerSteer' | 'invertClimb' | 'tilt') => {
     const box = el('input');
     box.type = 'checkbox';
@@ -273,12 +316,16 @@ export function createControlsPage(sections: Section[], onChange: () => void = (
         tiltNote.hidden = false;
         return;
       }
-      controlOptions[key] = box.checked;
+      falconOptions[key] = box.checked;
       changed();
     });
     row(label, hint, box).classList.add('check');
-    if (!sections.includes('falcon')) box.closest('label')!.hidden = true;
     return box;
+  };
+  const falcon = section === 'falcon';
+  // Built for both, so refresh() need not ask, but shown only in Falcon 3D.
+  const shown = (r: HTMLElement | null) => {
+    if (r && !falcon) r.remove();
   };
   const steer = check('Pointer steers', 'Falcon 3D: the bird follows the mouse or trackpad pointer; the arrows still work', 'pointerSteer');
   const tiltBox = check('Tilt steers', 'Falcon 3D on a phone or tablet: tip it like a steering wheel to turn, lean its top toward you to climb; a touch then dives', 'tilt');
@@ -286,6 +333,9 @@ export function createControlsPage(sections: Section[], onChange: () => void = (
   tiltNote.hidden = true;
   options.append(tiltNote);
   if (!canTilt) tiltBox.closest('label')!.hidden = true;
+  shown(steer.closest('label'));
+  shown(tiltBox.closest('label'));
+  shown(tiltNote);
   const invert = check('Invert climb', 'Falcon 3D: ↑, or the pointer or a finger moved up, sinks instead of climbing, as a pilot\'s stick does', 'invertClimb');
 
   const sens = el('input');
@@ -298,15 +348,16 @@ export function createControlsPage(sections: Section[], onChange: () => void = (
   const toSens = (v: number) => 0.5 * 4 ** (v / 100);
   const fromSens = (s: number) => Math.round((Math.log(s / 0.5) / Math.log(4)) * 100);
   sens.addEventListener('input', () => {
-    controlOptions.sensitivity = Math.round(toSens(+sens.value) * 100) / 100;
-    sensOut.textContent = controlOptions.sensitivity.toFixed(2);
+    falconOptions.sensitivity = Math.round(toSens(+sens.value) * 100) / 100;
+    sensOut.textContent = falconOptions.sensitivity.toFixed(2);
     changed();
   });
   const sensRow = el('label');
   sensRow.title = 'Falcon 3D: how little the pointer or a finger has to move to steer hard';
   sensRow.append(el('span', '', 'Steering'), sens, sensOut);
   options.append(sensRow);
-  sensRow.hidden = !sections.includes('falcon');
+  shown(invert.closest('label'));
+  shown(sensRow);
 
   // The list, for one device at a time, so it stays short.
   const list = el('fieldset');
@@ -327,15 +378,12 @@ export function createControlsPage(sections: Section[], onChange: () => void = (
   function showList(): void {
     tables.replaceChildren();
     const d = device.value as Device;
-    for (const section of sections) {
-      if (sections.length > 1) tables.append(el('h4', 'controls-head', section === 'watch' ? 'Watching the flock' : 'Falcon 3D'));
-      const dl = el('dl', 'controls-list');
-      const bindings = section === 'watch' ? (d === 'keyboard' ? WATCH.keyboard : watchGestures(d)) : FALCON[d];
-      for (const [input, does] of bindings) {
-        dl.append(el('dt', '', input), el('dd', '', does));
-      }
-      tables.append(dl);
+    const dl = el('dl', 'controls-list');
+    const bindings = section === 'watch' ? (d === 'keyboard' ? WATCH.keyboard : watchGestures(d)) : FALCON[d];
+    for (const [input, does] of bindings) {
+      dl.append(el('dt', '', input), el('dd', '', does));
     }
+    tables.append(dl);
   }
   device.addEventListener('change', showList);
 
@@ -343,15 +391,16 @@ export function createControlsPage(sections: Section[], onChange: () => void = (
 
   function refresh(): void {
     for (const [key, menu] of gestureMenus) menu.value = controlOptions.gestures[key];
+    for (const [key, box] of inverts) box.checked = controlOptions[key];
     showList();
-    steer.checked = controlOptions.pointerSteer;
-    invert.checked = controlOptions.invertClimb;
-    tiltBox.checked = controlOptions.tilt;
-    sens.value = String(fromSens(controlOptions.sensitivity));
-    sensOut.textContent = controlOptions.sensitivity.toFixed(2);
+    steer.checked = falconOptions.pointerSteer;
+    invert.checked = falconOptions.invertClimb;
+    tiltBox.checked = falconOptions.tilt;
+    sens.value = String(fromSens(falconOptions.sensitivity));
+    sensOut.textContent = falconOptions.sensitivity.toFixed(2);
   }
   function changed(): void {
-    save();
+    save(section);
     onChange();
   }
   refresh();

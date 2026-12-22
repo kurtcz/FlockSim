@@ -9,7 +9,7 @@
 // prey, until it is let go: the flock flees the line from the eye through the
 // pointer (see huntRay). onHunt tells the app when that starts and stops.
 
-import { WheelKind, controlOptions, type ViewAction } from './controls';
+import { WheelKind, controlOptions, dragSign, type ViewAction } from './controls';
 
 export type Vec3 = [number, number, number];
 export type Mat4 = Float32Array; // column-major, as WGSL's mat4x4f
@@ -188,8 +188,9 @@ export class OrbitCamera implements View {
         // Only when a wheel and a swipe do different things does it matter which this is.
         const use = g.wheel === g.swipe ? g.wheel : this.wheel.isTrackpad(e) ? g.swipe : g.wheel;
         if (use === 'turn') {
-          // As a drag: the view follows the fingers.
-          this.turn(-dx, -dy);
+          // As a drag: the view follows the fingers (unless inverted).
+          const k = dragSign();
+          this.turn(-dx * k.x, -dy * k.y);
         } else if (use === 'zoom') {
           this.zoom(Math.exp((Math.abs(dy) >= Math.abs(dx) ? dy : dx) * 0.001 * (this.wheel.isTrackpad(e) ? 3 : 1)));
         }
@@ -223,8 +224,10 @@ export class OrbitCamera implements View {
   }
 
   private drag(act: ViewAction, dx: number, dy: number): void {
-    if (act === 'turn') this.turn(dx, dy);
-    else if (act === 'zoom') this.zoom(Math.exp(dy * 0.005));
+    if (act === 'turn') {
+      const k = dragSign();
+      this.turn(dx * k.x, dy * k.y);
+    } else if (act === 'zoom') this.zoom(Math.exp(dy * 0.005));
   }
 
   // Back where it first looks from.

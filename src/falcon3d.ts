@@ -3,11 +3,11 @@ import './herding.css';
 import './falcon.css';
 import { prepareGpu, whenDrawn } from './loader';
 import { Flock, LANDSCAPES, MODE_3D, defaultsFor, type Falcon, type FlockSettings } from './flock';
-import { allowTilt, canTilt, controlOptions, createControlsPage } from './controls';
+import { allowTilt, canTilt, createControlsPage, falconOptions, resetFalconOptions } from './controls';
 import { OrbitCamera, Rig, type Vec3 } from './camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
 import { speciesOf } from './species-mesh';
-import { CLOUDS, PRESETS, clockHour, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
+import { CLOUDS, CLOUD_ORDER, PRESETS, clockHour, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
 import { FlockSound } from './sound';
 
 // Falcon 3D: Falcon over the open sea at sunset, flown in three dimensions.
@@ -114,6 +114,7 @@ const BEST_KEY = 'flocksim.falcon3d.level';
 const STARS_KEY = 'flocksim.falcon3d.stars';
 const CAMERA_KEY = 'flocksim.falcon3d.camera';
 const BIRD_KEY = 'flocksim.falcon3d.bird'; // which bird the player flies
+const SETTINGS_TAB_KEY = 'flocksim.falcon3d.settings-tab'; // the settings' page last open
 
 const starsFor = (L: Level, time: number) => (time <= L.stars[0] ? 3 : time <= L.stars[1] ? 2 : 1);
 const starText = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
@@ -253,7 +254,11 @@ async function start(): Promise<void> {
   touchBar.append(diveButton);
   touchBar.hidden = true;
   pauseButton.hidden = true;
-  document.body.append(rush, aim, stickBase, ring, lock, hud, hint, cameraLabel, touchBar, pauseButton, card, home);
+  const settingsButton = el('button', 'falcon-settings', '⚙');
+  settingsButton.title = 'Settings (S)';
+  settingsButton.setAttribute('aria-label', 'Settings');
+  settingsButton.hidden = true;
+  document.body.append(rush, aim, stickBase, ring, lock, hud, hint, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
 
   let level = opened();
   let flock: Flock | null = null;
@@ -405,10 +410,12 @@ async function start(): Promise<void> {
     }, ms);
   };
 
-  const switchCamera = () => {
+  const switchCamera = () => setCamera((cameraIndex + 1) % CAMERAS.length);
+  const setCamera = (i: number) => {
+    if (i === cameraIndex) return;
     from = { ...pose };
     moved = 0;
-    cameraIndex = (cameraIndex + 1) % CAMERAS.length;
+    cameraIndex = i;
     store(CAMERA_KEY, mode());
     if (mode() === 'overview') {
       // Back where the landing page first looks from.
@@ -431,6 +438,8 @@ async function start(): Promise<void> {
 
   const show = (title: string, lines: string[], buttons: [string, () => void][], above?: HTMLElement) => {
     card.classList.remove('wide', 'controls');
+    cardShown = null;
+    inSettings = null;
     hud.style.visibility = '';
     card.replaceChildren(el('h1', '', title), ...lines.map((t) => el('p', '', t)));
     const row = el('div', 'herd-buttons');
@@ -466,6 +475,9 @@ async function start(): Promise<void> {
 
   const levels = () => {
     setUp();
+    cardShown = null;
+    inSettings = null;
+    card.classList.remove('controls');
     const stars = loadStars();
     const open = unlocked ? LEVELS.length - 1 : opened();
     const total = stars.reduce((a, n) => a + (n || 0), 0);
@@ -507,6 +519,8 @@ async function start(): Promise<void> {
   };
   const play = () => {
     card.hidden = true;
+    cardShown = null;
+    inSettings = null;
     playing = true;
     // Tilt starts from how the device is held now. iOS asks again on each
     // visit, and only from a tap, as Start or Go on is.
@@ -524,7 +538,7 @@ async function start(): Promise<void> {
   const REACH_TOUCH = 56; // px, the thumb moves to steer fully
   const shape = (v: number) => {
     const k = Math.max(0, Math.abs(v) - DEAD) / (1 - DEAD);
-    return Math.sign(v) * Math.min(1, k * controlOptions.sensitivity);
+    return Math.sign(v) * Math.min(1, k * falconOptions.sensitivity);
   };
   let thumb: { id: number; x: number; y: number } | null = null;
 
@@ -537,7 +551,7 @@ async function start(): Promise<void> {
   const TILT_CLIMB = 20 * DEG; // and leant this far, climbs or sinks fully
   let tiltZero: number | null = null;
   let tiltSeen = false;
-  const tilting = () => canTilt && controlOptions.tilt;
+  const tilting = () => canTilt && falconOptions.tilt;
   addEventListener('deviceorientation', (e) => {
     if (!tilting() || e.beta === null || e.gamma === null) return;
     tiltSeen = true;
@@ -579,7 +593,7 @@ async function start(): Promise<void> {
     }
     if (mouseAt && Math.hypot(e.clientX - mouseAt.x, e.clientY - mouseAt.y) > 4) keysLead = false;
     mouseAt = { x: e.clientX, y: e.clientY };
-    if (!controlOptions.pointerSteer) {
+    if (!falconOptions.pointerSteer) {
       stick.on = false;
       return;
     }
@@ -656,6 +670,7 @@ async function start(): Promise<void> {
     const shown = steering() && stick.on && !keysLead && !thumb && mouseAt !== null;
     aim.style.display = shown ? '' : 'none';
     pauseButton.hidden = !playing || touchBar.hidden;
+    settingsButton.hidden = !playing;
     if (!shown || !mouseAt) return;
     const cx = innerWidth / 2;
     const cy = innerHeight / 2;
@@ -671,11 +686,137 @@ async function start(): Promise<void> {
     aim.classList.toggle('diving', falcon.diving);
   };
 
-  // The keys and gestures, and the Controls tab's options, on a card of their own.
-  const controlsCard = (back: () => void) => {
-    show('Controls', [], [['Back', back]], createControlsPage(['falcon']).root);
+  // The settings, on a card of their own, pausing the game: the controls
+  // (the options, and every key and gesture), the sound, and the scene.
+  // `back` is the card it came from, or the game, to go on with.
+  type SettingsTab = 'Controls' | 'Sound' | 'Scene';
+  const SETTINGS_TABS: SettingsTab[] = ['Controls', 'Sound', 'Scene'];
+  let settingsTab: SettingsTab = SETTINGS_TABS.find((t) => t === localStorage.getItem(SETTINGS_TAB_KEY)) ?? 'Controls';
+  let cardShown: (() => void) | null = null; // the card on show that settings can come back to
+  let inSettings: (() => void) | null = null; // in the settings: the way back
+  let refreshSettings = () => {};
+  const settingsCard = (back: () => void, backLabel = 'Back') => {
+    const body = el('div', 'falcon-settings-body');
+    const tabBar = el('div', 'falcon-tabs');
+    tabBar.setAttribute('role', 'tablist');
+    const pages = el('div', '');
+    body.append(tabBar, pages);
+
+    const controls = createControlsPage('falcon');
+    const option = (label: string, control: HTMLElement, hint = '', className = 'wide') => {
+      const r = el('label', className);
+      r.title = hint;
+      r.append(el('span', '', label), control);
+      return r;
+    };
+    const menu = (label: string, names: string[], at: number, pick: (i: number) => void, hint = '') => {
+      const m = el('select', '');
+      names.forEach((n, i) => {
+        const o = el('option', '', n);
+        o.value = String(i);
+        m.append(o);
+      });
+      m.value = String(at);
+      m.addEventListener('change', () => pick(+m.value));
+      return option(label, m, hint);
+    };
+    const slider = (label: string, value: number, set: (v: number) => void, hint: string) => {
+      const r = el('input', '');
+      r.type = 'range';
+      r.min = '0';
+      r.max = '100';
+      r.value = String(value);
+      const out = el('output', '', String(value));
+      r.addEventListener('input', () => {
+        out.textContent = r.value;
+        set(+r.value);
+      });
+      const row = option(label, r, hint, '');
+      row.append(out);
+      return row;
+    };
+
+    // The sound: its volumes are the landing page's, as the speaker is the same.
+    const soundPage = el('fieldset', '');
+    const soundBox = el('input', '');
+    soundBox.type = 'checkbox';
+    soundBox.addEventListener('change', () => sound.setOn(soundBox.checked));
+    const saveVolumes = () => {
+      sound.setVolumes(settings.birdVolume, settings.windVolume);
+      saveSettings({ ...loadSettings(defaultsFor(MODE_3D), STORAGE_KEY), birdVolume: settings.birdVolume, windVolume: settings.windVolume }, STORAGE_KEY);
+    };
+    soundPage.append(
+      option('Sound on', soundBox, 'The birds\' calls, the wind and the rush of a dive (M)', 'check'),
+      slider('Bird calls', settings.birdVolume, (v) => { settings.birdVolume = v; saveVolumes(); }, 'How loud the birds are'),
+      slider('Wind', settings.windVolume, (v) => { settings.windVolume = v; saveVolumes(); }, 'How loud the wind and a dive\'s rush are'),
+    );
+
+    // The scene: the camera, the sky and the clouds.
+    const scenePage = el('fieldset', '');
+    const skies = ["The level's own", ...PRESETS.map((p) => p.name), 'Clock'];
+    const skyAtNow = () => (skyHour === null ? 0 : skyHour === 'clock' ? skies.length - 1 : 1 + PRESETS.findIndex((p) => p.hour === skyHour));
+    const cloudOrder = CLOUD_ORDER;
+    scenePage.append(
+      menu('Camera', CAMERAS.map((c) => c.name.replace('the falcon', `the ${bird}`)), cameraIndex, (i) => setCamera(i), 'Which camera to fly with (Tab)'),
+      menu('Time of day', skies, skyAtNow(), (i) => {
+        skyHour = i === 0 ? null : i === skies.length - 1 ? 'clock' : PRESETS[i - 1].hour;
+      }, 'The sky of the level, or another (T)'),
+      menu('Weather', cloudOrder.map((c) => CLOUDS[c]), cloudOrder.indexOf(settings.clouds), (i) => setClouds(cloudOrder[i]), 'The clouds (W)'),
+    );
+
+    const page: Record<SettingsTab, HTMLElement> = { Controls: controls.root, Sound: soundPage, Scene: scenePage };
+    const tabs = new Map<SettingsTab, HTMLButtonElement>();
+    const showTab = (t: SettingsTab) => {
+      settingsTab = t;
+      store(SETTINGS_TAB_KEY, t);
+      for (const [n, b] of tabs) {
+        b.setAttribute('aria-selected', String(n === t));
+        b.tabIndex = n === t ? 0 : -1;
+      }
+      pages.replaceChildren(page[t]);
+    };
+    for (const t of SETTINGS_TABS) {
+      const b = el('button', '', t);
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.addEventListener('click', () => showTab(t));
+      tabBar.append(b);
+      tabs.set(t, b);
+    }
+    tabBar.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const i = SETTINGS_TABS.indexOf(settingsTab) + (e.key === 'ArrowRight' ? 1 : -1);
+      const next = SETTINGS_TABS[(i + SETTINGS_TABS.length) % SETTINGS_TABS.length];
+      showTab(next);
+      tabs.get(next)!.focus();
+      e.stopPropagation();
+    });
+    refreshSettings = () => {
+      soundBox.checked = sound.on;
+      controls.refresh();
+    };
+    refreshSettings();
+    showTab(settingsTab);
+
+    show('Settings', [], [
+      [backLabel, back],
+      ['Defaults', () => {
+        resetFalconOptions();
+        controls.refresh();
+      }],
+    ], body);
     card.classList.add('controls');
+    inSettings = back;
   };
+  const openSettings = () => {
+    if (inSettings) return;
+    if (playing) settingsCard(play, 'Go on');
+    else if (cardShown) settingsCard(cardShown);
+  };
+  settingsButton.addEventListener('click', () => {
+    settingsButton.blur();
+    openSettings();
+  });
   // The choice of bird, each with its picture; choosing one briefs again.
   const birdChoice = () => {
     const row = el('div', 'falcon-birds');
@@ -707,13 +848,15 @@ async function start(): Promise<void> {
       'A bird in the thick of the flock is safe: you can\'t pick one out of a crowd. Split one off, then catch it. ' +
         `Point the ${bird} at a lone bird: a gold ring marks it once you are on target. Dive, and it breaks away: steer after it through the dive.`,
       ...(L.hawks ? [`${L.hawks === 1 ? 'A hawk hunts' : 'Two hawks hunt'} the same flock, scattering it as you do.`] : []),
-      `Tab changes the camera: behind the ${bird}, through its eyes, or the whole flock. T changes the time of day, W the clouds.`,
+      `Tab changes the camera: behind the ${bird}, through its eyes, or the whole flock. T changes the time of day, W the clouds. ` +
+        'Settings (⚙ or S) pauses, for the controls, the sound and the scene.',
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
     ], [
       ['Start', play],
       ['Levels', levels],
-      ['Controls', () => controlsCard(brief)],
+      ['Settings', () => settingsCard(brief)],
     ], birdChoice());
+    cardShown = brief;
   };
   const won = () => {
     const time = played;
@@ -742,14 +885,29 @@ async function start(): Promise<void> {
       ['Levels', levels],
     ]);
   };
-  const pause = () => show('Paused', [`${clock(left)} left.`], [['Go on', play], ['Start over', brief], ['Levels', levels], ['Controls', () => controlsCard(pause)]]);
+  const pause = () => {
+    show('Paused', [`${clock(left)} left.`], [['Go on', play], ['Start over', brief], ['Levels', levels], ['Settings', () => settingsCard(pause)]]);
+    cardShown = pause;
+  };
+  // The clouds, kept with the landing page's settings, as it keeps them.
+  const setClouds = (c: number) => {
+    settings.clouds = c;
+    saveSettings({ ...loadSettings(defaultsFor(MODE_3D), STORAGE_KEY), clouds: settings.clouds }, STORAGE_KEY);
+  };
 
   const STEER_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '];
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.toLowerCase();
+    if ((e.target as HTMLElement | null)?.closest?.('select, input')) {
+      if (e.key !== 'Escape') return;
+    }
     if (key === 'm') {
       sound.setOn(sound.justStarted || !sound.playing);
+      refreshSettings();
+    } else if (key === 's') {
+      if (inSettings) inSettings();
+      else openSettings();
     } else if (e.key === 'Tab' && !e.shiftKey && playing) {
       e.preventDefault();
       switchCamera();
@@ -760,10 +918,10 @@ async function start(): Promise<void> {
       skyHour = next < PRESETS.length ? PRESETS[next].hour : next === PRESETS.length ? 'clock' : null;
       showToast(`Sky: ${skyHour === null ? "The level's own" : skyHour === 'clock' ? 'Clock' : PRESETS[next].name}`);
     } else if (key === 'w') {
-      // The clouds, kept with the landing page's settings, as it keeps them.
-      settings.clouds = nextClouds(settings.clouds);
-      saveSettings({ ...loadSettings(defaultsFor(MODE_3D), STORAGE_KEY), clouds: settings.clouds }, STORAGE_KEY);
+      setClouds(nextClouds(settings.clouds));
       showToast(`Clouds: ${CLOUDS[settings.clouds]}`);
+    } else if (e.key === 'Escape' && inSettings) {
+      inSettings();
     } else if (e.key === 'Escape' && playing) {
       pause();
     } else if (STEER_KEYS.includes(key) && playing) {
@@ -821,7 +979,7 @@ async function start(): Promise<void> {
     falcon.bank = bank; // drawn rolled into the turn, as the hawks are
 
     // Climbing and sinking.
-    const climb = climbKeys || (pointing ? stick.y * (controlOptions.invertClimb ? -1 : 1) : 0);
+    const climb = climbKeys || (pointing ? stick.y * (falconOptions.invertClimb ? -1 : 1) : 0);
     // Diving, a little climb only lifts the stoop a little.
     let wantPitch = climb !== 0 ? (diving ? mix(-STOOP, Math.sign(climb) * f.climb, Math.abs(climb)) : climb * f.climb) : diving ? -STOOP : 0;
     if (target) wantPitch = pitch + Math.max(-homing * dt, Math.min(homing * dt, target.pitch - pitch)) + climb * PITCH_RATE * dt;
