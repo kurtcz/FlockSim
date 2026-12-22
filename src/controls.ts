@@ -31,6 +31,10 @@ export interface ControlOptions {
   // Falcon 3D: the bird follows the mouse or trackpad pointer, as on a
   // stick centred on the screen.
   pointerSteer: boolean;
+  // Falcon 3D, on a phone or tablet: tipping it steers, as a steering wheel
+  // (turn) and leaning its top toward you (climb) or away (sink), from the
+  // way it is held when the level starts.
+  tilt: boolean;
   // Falcon 3D: pushing up (↑, the pointer above the middle, a finger moved
   // up) sinks instead of climbing, as a pilot's stick does.
   invertClimb: boolean;
@@ -41,7 +45,7 @@ export interface ControlOptions {
 
 const KEY = 'flocksim.controls';
 const DEFAULT_GESTURES: Record<Gesture, ViewAction> = { move: 'none', drag: 'turn', hold: 'hunt', wheel: 'zoom', swipe: 'turn', pinch: 'zoom' };
-const DEFAULTS: ControlOptions = { gestures: DEFAULT_GESTURES, pointerSteer: true, invertClimb: false, sensitivity: 1 };
+const DEFAULTS: ControlOptions = { gestures: DEFAULT_GESTURES, pointerSteer: true, tilt: false, invertClimb: false, sensitivity: 1 };
 
 export const controlOptions: ControlOptions = load();
 
@@ -55,6 +59,7 @@ function load(): ControlOptions {
     delete (o as { scroll?: unknown }).scroll; // the one Scrolling option, before each gesture had its own
     o.pointerSteer = !!o.pointerSteer;
     o.invertClimb = !!o.invertClimb;
+    o.tilt = !!o.tilt;
     o.sensitivity = Math.min(2, Math.max(0.5, Number(o.sensitivity) || 1));
     return o;
   } catch {
@@ -67,6 +72,22 @@ function save(): void {
     localStorage.setItem(KEY, JSON.stringify(controlOptions));
   } catch {
     // Blocked storage: the options last until the page closes.
+  }
+}
+
+// Whether the device can tell how it is tipped. A desktop's browser has the
+// event too but never fires it, so only a touchscreen is asked.
+export const canTilt = typeof DeviceOrientationEvent !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+
+// iOS asks before a page may read how the device is tipped, and only from a
+// tap or a click: true once allowed (at once where nothing asks).
+export async function allowTilt(): Promise<boolean> {
+  const ask = (DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> }).requestPermission;
+  if (typeof ask !== 'function') return true;
+  try {
+    return (await ask.call(DeviceOrientationEvent)) === 'granted';
+  } catch {
+    return false;
   }
 }
 
@@ -183,6 +204,7 @@ const FALCON: Record<Device, Binding[]> = {
     ['Hold Space, or click and hold', 'Dive'],
   ],
   touch: [
+    ['Tip the device (with Tilt steers)', 'Steer: like a steering wheel to turn, its top toward you to climb; a touch anywhere dives'],
     ['Put a finger down and move it', 'Steer, as on a stick centred where the finger landed'],
     ['Hold a second finger, or the Dive button', 'Dive'],
     ['Camera and ❚❚ buttons', 'Change the camera, pause'],
@@ -241,10 +263,16 @@ export function createControlsPage(sections: Section[], onChange: () => void = (
   }
   if (sections.includes('watch') && sections.includes('falcon')) options.append(el('h4', 'controls-head', 'Falcon 3D'));
 
-  const check = (label: string, hint: string, key: 'pointerSteer' | 'invertClimb') => {
+  const check = (label: string, hint: string, key: 'pointerSteer' | 'invertClimb' | 'tilt') => {
     const box = el('input');
     box.type = 'checkbox';
-    box.addEventListener('change', () => {
+    box.addEventListener('change', async () => {
+      // Tilt needs the device's leave first, asked for now, from the tap.
+      if (key === 'tilt' && box.checked && !(await allowTilt())) {
+        box.checked = false;
+        tiltNote.hidden = false;
+        return;
+      }
       controlOptions[key] = box.checked;
       changed();
     });
@@ -253,6 +281,11 @@ export function createControlsPage(sections: Section[], onChange: () => void = (
     return box;
   };
   const steer = check('Pointer steers', 'Falcon 3D: the bird follows the mouse or trackpad pointer; the arrows still work', 'pointerSteer');
+  const tiltBox = check('Tilt steers', 'Falcon 3D on a phone or tablet: tip it like a steering wheel to turn, lean its top toward you to climb; a touch then dives', 'tilt');
+  const tiltNote = el('p', 'controls-note', 'The device did not allow reading its tilt. On an iPhone or iPad, reload the page and allow Motion & Orientation access when asked.');
+  tiltNote.hidden = true;
+  options.append(tiltNote);
+  if (!canTilt) tiltBox.closest('label')!.hidden = true;
   const invert = check('Invert climb', 'Falcon 3D: ↑, or the pointer or a finger moved up, sinks instead of climbing, as a pilot\'s stick does', 'invertClimb');
 
   const sens = el('input');
@@ -313,6 +346,7 @@ export function createControlsPage(sections: Section[], onChange: () => void = (
     showList();
     steer.checked = controlOptions.pointerSteer;
     invert.checked = controlOptions.invertClimb;
+    tiltBox.checked = controlOptions.tilt;
     sens.value = String(fromSens(controlOptions.sensitivity));
     sensOut.textContent = controlOptions.sensitivity.toFixed(2);
   }

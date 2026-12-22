@@ -589,3 +589,11 @@ body {
   margin: 0;
   color: rgb(230 233 240 / 0.8);
 }
+
+.controls-note {
+  margin: 4px 0 6px;
+  color: rgb(255 214 102 / 0.85);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.controls-note[hidden] { display: none; }

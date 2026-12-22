@@ -3,7 +3,7 @@ import './herding.css';
 import './falcon.css';
 import { prepareGpu, whenDrawn } from './loader';
 import { Flock, LANDSCAPES, MODE_3D, defaultsFor, type Falcon, type FlockSettings } from './flock';
-import { controlOptions, createControlsPage } from './controls';
+import { allowTilt, canTilt, controlOptions, createControlsPage } from './controls';
 import { OrbitCamera, Rig, type Vec3 } from './camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
 import { speciesOf } from './species-mesh';
@@ -508,6 +508,10 @@ async function start(): Promise<void> {
   const play = () => {
     card.hidden = true;
     playing = true;
+    // Tilt starts from how the device is held now. iOS asks again on each
+    // visit, and only from a tap, as Start or Go on is.
+    tiltZero = null;
+    if (tilting()) void allowTilt();
   };
 
   // The pointer. A mouse (or a pen) steers by where it is from the middle of
@@ -523,6 +527,40 @@ async function start(): Promise<void> {
     return Math.sign(v) * Math.min(1, k * controlOptions.sensitivity);
   };
   let thumb: { id: number; x: number; y: number } | null = null;
+
+  // Tilt to steer (the Controls tab's Tilt steers). How the device is tipped
+  // gives which way up is, on the screen: across it (x, right), up it (y)
+  // and out of it (z). Tipped like a steering wheel, up leans across the
+  // screen: that turns. Leaning the top toward you or away climbs or sinks,
+  // from where it was held at the start (tiltZero).
+  const TILT_TURN = 25 * DEG; // tipped this far, it turns fully
+  const TILT_CLIMB = 20 * DEG; // and leant this far, climbs or sinks fully
+  let tiltZero: number | null = null;
+  let tiltSeen = false;
+  const tilting = () => canTilt && controlOptions.tilt;
+  addEventListener('deviceorientation', (e) => {
+    if (!tilting() || e.beta === null || e.gamma === null) return;
+    tiltSeen = true;
+    const b = e.beta * DEG;
+    const g = e.gamma * DEG;
+    // Up, in the device's own frame (x right, y to its top, z out of the screen).
+    const ux = -Math.sin(g) * Math.cos(b);
+    const uy = Math.sin(b);
+    const uz = Math.cos(g) * Math.cos(b);
+    // Turned to the screen as it is shown, upright or on its side.
+    const a = ((screen.orientation?.angle ?? (window as { orientation?: number }).orientation ?? 0) * Math.PI) / 180;
+    const sx = ux * Math.cos(a) - uy * Math.sin(a);
+    const sy = ux * Math.sin(a) + uy * Math.cos(a);
+    const lean = Math.atan2(uz, sy);
+    if (tiltZero === null) tiltZero = lean;
+    if (!steering() || thumb) return;
+    const turn = Math.asin(Math.max(-1, Math.min(1, -sx)));
+    stick.x = shape(turn / TILT_TURN);
+    // Its top leant away from you flattens it (lean grows): that sinks, as a stick pushed forward.
+    stick.y = shape(-(lean - tiltZero) / TILT_CLIMB);
+    stick.on = true;
+    keysLead = false;
+  });
   let mouseAt: { x: number; y: number } | null = null;
   const steering = () => playing && mode() !== 'overview';
   canvas.addEventListener('pointermove', (e) => {
@@ -560,7 +598,10 @@ async function start(): Promise<void> {
     if (!steering()) return;
     if (e.pointerType === 'touch') {
       showTouch(true);
-      if (!thumb) {
+      if (tilting() && tiltSeen) {
+        // Tilt steers, so any touch on the view dives.
+        diveBy.add('touch');
+      } else if (!thumb) {
         thumb = { id: e.pointerId, x: e.clientX, y: e.clientY };
         try { canvas.setPointerCapture(e.pointerId); } catch { /* gone already */ }
         stickBase.style.left = `${e.clientX}px`;
