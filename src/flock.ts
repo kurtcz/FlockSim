@@ -37,7 +37,8 @@ const WARM_STEPS = 30; // steps of it to each frame
 const WARM_TIME = 2; // seconds it may take at most, on a slow GPU
 const PREDATOR_BYTES = 80; // see Predator in common.wgsl
 const LOOK_BYTES = 160; // 10 vec4f, see Look in birds.wgsl
-const CREST_BYTES = 5 * 32768 * 4; // five ranges, CREST_SAMPLES each (see range_height in birds.wgsl)
+const CREST_BYTES = 5 * 32768 * 4;
+const TREE_BAND_BYTES = 1 << 21; // of the trees' atlas, sent up to the GPU each frame // five ranges, CREST_SAMPLES each (see range_height in birds.wgsl)
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
 // The wind in the 3D sky (SkyColours.wind, 0 to 1): at a gale, it blows
 // WIND_SPEED world units a second between gusts and WIND_GUST more at their
@@ -72,7 +73,7 @@ const HAWK_MESH = hawkMesh();
 // No bird comes closer than this many of its lengths to another (as in flock.wgsl).
 const WING_CLEAR = 3.0;
 
-// The Bird menu's real birds, each in its own shape (species-mesh.ts).
+// The Kind menu's real birds, each in its own shape (species-mesh.ts).
 const SPECIES_MESHES = speciesMeshes();
 const INDIRECT_WORDS = 5; // a drawIndexedIndirect's arguments
 const FALCON_MESH = falconMesh();
@@ -549,7 +550,7 @@ export class Flock {
   private time = 0;
   private depth?: GPUTexture;
   private readonly predatorPipeline: GPURenderPipeline;
-  // The Bird menu's real birds: which is drawn (of SPECIES, or -1 for the
+  // The Kind menu's real birds: which is drawn (of SPECIES, or -1 for the
   // plain bird), their shapes, and the birds sorted by how near (see cull).
   private kind = -1;
   private readonly speciesPipeline: GPURenderPipeline;
@@ -660,6 +661,9 @@ export class Flock {
   // The lone trees as they stand near the eye: pictures of them from all round (trees.ts).
   private readonly treeLook: GPUTexture;
   private readonly treeMore: GPUTexture;
+  // The atlas still to go up, a band each frame, and the textures it goes into first.
+  private treeUploads: (() => void)[] = [];
+  private treeStaging: GPUTexture[] = [];
 
   // `settings` is read every frame, so changes to it apply live (except count).
   constructor(
@@ -722,12 +726,12 @@ export class Flock {
     this.listenPipeline = pipelines.compute.listen;
 
     // Empty, so without trees, until the atlas is baked.
-    const atlas = () =>
+    const atlas = (usage: number = GPUTextureUsage.TEXTURE_BINDING) =>
       device.createTexture({
         size: [TREE_WIDE, TREE_HIGH],
         format: 'rgba8unorm',
         mipLevelCount: TREE_LEVELS,
-        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+        usage: usage | GPUTextureUsage.COPY_DST,
       });
     this.treeLook = atlas();
     this.treeMore = atlas();
@@ -749,15 +753,43 @@ export class Flock {
       { binding: 11, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }) },
       { binding: 16, resource: { buffer: crests } },
     ];
+    // The baked atlas goes up to the GPU a band at a time, one each frame (see
+    // frame): all at once, its tens of megabytes held up the frames for a second
+    // or two. The bands fill a texture of their own, copied over whole at the end,
+    // so the trees come in all together rather than a strip at a time.
     void bakedTrees().then((baked) => {
       if (this.destroyed) return;
+      const staging = [atlas(GPUTextureUsage.COPY_SRC), atlas(GPUTextureUsage.COPY_SRC)];
+      this.treeStaging = staging;
       for (let level = 0; level < TREE_LEVELS; level++) {
         const wide = TREE_WIDE >> level;
         const high = TREE_HIGH >> level;
-        for (const [texture, data] of [[this.treeLook, baked.look[level]], [this.treeMore, baked.more[level]]] as const) {
-          device.queue.writeTexture({ texture, mipLevel: level }, data, { bytesPerRow: wide * 4 }, [wide, high]);
-        }
+        const band = Math.max(1, Math.floor(TREE_BAND_BYTES / (wide * 4)));
+        [baked.look[level], baked.more[level]].forEach((data, i) => {
+          for (let y = 0; y < high; y += band) {
+            const rows = Math.min(band, high - y);
+            this.treeUploads.push(() =>
+              device.queue.writeTexture(
+                { texture: staging[i], mipLevel: level, origin: [0, y] },
+                data,
+                { offset: y * wide * 4, bytesPerRow: wide * 4 },
+                [wide, rows],
+              ),
+            );
+          }
+        });
       }
+      this.treeUploads.push(() => {
+        const encoder = device.createCommandEncoder();
+        for (let level = 0; level < TREE_LEVELS; level++) {
+          const size = [TREE_WIDE >> level, TREE_HIGH >> level];
+          encoder.copyTextureToTexture({ texture: staging[0], mipLevel: level }, { texture: this.treeLook, mipLevel: level }, size);
+          encoder.copyTextureToTexture({ texture: staging[1], mipLevel: level }, { texture: this.treeMore, mipLevel: level }, size);
+        }
+        device.queue.submit([encoder.finish()]);
+        for (const texture of staging) texture.destroy(); // once the copy is done
+        this.treeStaging = [];
+      });
     });
     this.drawPipeline = pipelines.render.draw;
     this.drawGroup = device.createBindGroup({
@@ -896,6 +928,7 @@ export class Flock {
   // `camera` is used in 3D only.
   frame(dt: number, sky: SkyColours, camera: View): void {
     const { device, context } = this.gpu;
+    this.treeUploads.shift()?.();
     const warming = this.warming > 0;
     if (warming) {
       this.warmSome(camera, sky.light);
@@ -905,7 +938,7 @@ export class Flock {
     if (this.is3d) this.wind = this.windNow(sky.wind, dt);
     this.aired[0] += this.wind[0] * dt;
     this.aired[1] += this.wind[1] * dt;
-    // A real bird's colour from the Bird menu draws the flock as that bird.
+    // A real bird's colour from the Kind menu draws the flock as that bird.
     this.kind = speciesOf(this.settings.birdColour);
     const world = this.growsWorld && this.is3d && this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].size : 1;
     this.world = this.world > 0 ? world + (this.world - world) * Math.exp(-1.5 * dt) : world;
@@ -1235,6 +1268,7 @@ export class Flock {
     this.land?.texture.destroy();
     this.treeLook.destroy();
     this.treeMore.destroy();
+    for (const texture of this.treeStaging) texture.destroy();
     this.timer?.set.destroy();
     this.timer?.resolve.destroy(); // its readbacks, mapped, go with the device's garbage
   }
@@ -1286,7 +1320,7 @@ export class Flock {
     const s = this.settings;
     const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
     const extent = this.extent();
-    // A real bird from the Bird menu is its own size beside a starling.
+    // A real bird from the Kind menu is its own size beside a starling.
     // Each keeps its distance as a bird of its size would (see
     // sizeReference), seeing at least that far.
     // The flock is the same flock at any size, only larger: the distances
