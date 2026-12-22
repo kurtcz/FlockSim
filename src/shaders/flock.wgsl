@@ -47,6 +47,9 @@ const PREY_CONE = 1.3;
 // it than one it would pick, so that it isn't lost as others pass.
 const PREY_LOCK = 0.12;
 const PREY_LOCK_CROWD = 4.0;
+// A bird flying at the falcon is past it before it can be steered after: it
+// counts for this much of one flying the falcon's way.
+const PREY_ONCOMING = 0.3;
 
 fn cell_of(pos: vec3f) -> vec3i {
   let c = vec3i(floor((pos + p.extent) / p.cell));
@@ -656,7 +659,8 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   }
   // Falcon 3D's aim: of the birds it could catch, alone enough and not yet
   // caught, the nearest ahead of it, within PREY_RANGE and PREY_CONE of where
-  // it flies, or the narrower cone falcon3d.ts sets in the falcon's timer. Its key is how good a target it is (high bits, so atomicMax
+  // it flies, or the shorter range and narrower cone falcon3d.ts sets in the
+  // falcon's seed and timer, and rather one flying its way than at it. Its key is how good a target it is (high bits, so atomicMax
   // keeps the best) and which way it lies from the falcon (low bits, an angle
   // right and one up, 8 bits each), cleared to 0, none, each frame.
   if (p.player.x > 0.0 && p.extent.z > 0.0 && !tagged && f32(n) <= crowd_limit) {
@@ -672,8 +676,10 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     let off = length(vec2f(ax, ay));
     // Breaking away close by, the bird it dives on is soon far off its nose: it still sees it.
     let cone = select(PREY_CONE, min(falcon.timer, PREY_CONE), falcon.timer > 0.0 && lock_off >= PREY_LOCK);
-    if (dist < PREY_RANGE && fwd > 0.0 && off < cone) {
-      let fresh = clamp(1.0 - 0.5 * (dist / PREY_RANGE + off / cone), 0.0, 1.0);
+    let range = select(min(bitcast<f32>(falcon.seed), PREY_RANGE), PREY_RANGE, lock_off < PREY_LOCK);
+    if (dist < range && fwd > 0.0 && off < cone) {
+      let along = dot(b.vel, ahead) / max(length(b.vel), 1e-4); // 1 flying the falcon's way, -1 at it
+      let fresh = clamp(1.0 - 0.5 * (dist / PREY_RANGE + off / cone), 0.0, 1.0) * mix(PREY_ONCOMING, 1.0, smoothstep(-0.5, 0.5, along));
       // The bird it already has its eye on comes before any other.
       let score = select(0.5 * fresh, 1.0 - 0.5 * lock_off / PREY_LOCK, lock_off < PREY_LOCK);
       let qx = u32(clamp((ax / PREY_CONE * 0.5 + 0.5) * 255.0, 0.0, 255.0));

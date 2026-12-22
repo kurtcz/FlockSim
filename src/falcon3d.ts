@@ -468,6 +468,7 @@ async function start(): Promise<void> {
     flock.onlyHawks(); // the briefing says its rivals are hawks
     falcon.crowd = L.crowd;
     falcon.aim = L.aim.cone;
+    falcon.range = L.aim.range;
     falcon.jink = L.jink;
     falcon.diving = false;
     falcon.fold = 0;
