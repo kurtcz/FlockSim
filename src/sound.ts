@@ -22,8 +22,19 @@ const GUST_EVERY = 3; // seconds between gusts, on average
 const GUST_LENGTH = 10; // seconds a gust lasts, about
 const WIND_CALM = 0.12; // the air between gusts, as a share of a gust
 const WIND_TONE = 350; // Hz, the wind's low-pass at rest
-// The rain: a steady hiss of drops with the patter of near ones over it,
-// this loud at a downpour (under the wind's volume setting).
+// The rain: a recording of rain on a porch that builds from medium to heavy
+// (see the About box), two steady stretches of it trimmed, levelled (-38 and
+// -35 LUFS, the birds' loops about -35) and looped. RAIN_MIX is how loud each
+// plays at a given rain (SkyColours.rain: Rain is 0.7, a storm 1), weaker rain
+// between none and the first a share of it; RAIN_FULL is the whole at the
+// wind's volume setting's full. (Rain made up from noise, tried first,
+// crackled like hail; a light rain and rain on a terrace, layered over it,
+// added little, the terrace's drips a crackle.)
+const RAIN_LAYERS = ['rain-medium', 'rain-heavy'];
+const RAIN_MIX: [number, number[]][] = [
+  [0.7, [1, 0]], // steady rain
+  [1, [0, 1]], // a downpour
+];
 const RAIN_FULL = 0.5;
 // A dive's rush of air, over the wind: a hiss, brighter the faster it goes.
 const RUSH_FULL = 6; // its gain at full speed: about three times as loud as the strongest gust, so a dive roars over the wind
@@ -78,6 +89,7 @@ export class FlockSound {
   private windVolume = 0;
   private weather = 0;
   private raining = 0;
+  private rainLayers: GainNode[] | null = null; // loaded the first time it rains
   private readonly recordings = new Map<string, Promise<AudioBuffer | null>>();
 
   constructor() {
@@ -221,7 +233,12 @@ export class FlockSound {
     n.birdTone.frequency.setTargetAtTime(1500 + 14000 * level * level, t, 0.5);
     n.birdPan.pan.setTargetAtTime(h.pan * 0.6, t, 0.5);
     this.takeOffs(h, t);
-    n.rain.gain.setTargetAtTime(RAIN_FULL * this.raining, t, 1);
+    n.rain.gain.setTargetAtTime(RAIN_FULL, t, 1);
+    if (this.raining > 0 && !this.rainLayers) this.rainLayers = this.loadRain();
+    if (this.rainLayers) {
+      const mix = rainMix(this.raining);
+      this.rainLayers.forEach((layer, i) => layer.gain.setTargetAtTime(mix[i], t, 1));
+    }
     // Between gusts, the air barely moves.
     if (!this.blowing) {
       this.blowing = true;
@@ -314,6 +331,23 @@ export class FlockSound {
     this.voice = { source, gain };
   }
 
+  // The rain's layers, each silent until heard, looping from a random point
+  // once its recording is in.
+  private loadRain(): GainNode[] {
+    const ctx = this.ctx!;
+    return RAIN_LAYERS.map((name) => {
+      const gain = new GainNode(ctx, { gain: 0 });
+      gain.connect(this.nodes!.rain);
+      void this.recording(name, true).then((buffer) => {
+        if (!buffer) return;
+        const source = new AudioBufferSourceNode(ctx, { buffer, loop: true });
+        source.connect(gain);
+        source.start(0, Math.random() * buffer.duration);
+      });
+      return gain;
+    });
+  }
+
   // A recording, fetched and decoded once; made seamless if it is to loop.
   // Without it (offline, an old browser) that bird is silent.
   private recording(name: string, loop: boolean): Promise<AudioBuffer | null> {
@@ -355,14 +389,10 @@ function buildGraph(ctx: AudioContext) {
   const rush = new GainNode(ctx, { gain: 0 });
   rumbleCut.connect(rushTone).connect(rush).connect(windVolume);
 
-  // The rain: its own noise, high and bright, panned not at all.
-  const rainSource = new AudioBufferSourceNode(ctx, { buffer: rainNoise(ctx, 5), loop: true });
-  const rainTone = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 700, Q: 0.5 });
-  const rainTop = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 9000, Q: 0.5 });
+  // The rain: its layers (see loadRain), panned not at all.
   const rain = new GainNode(ctx, { gain: 0 });
   const rainVolume = new GainNode(ctx, { gain: 1 });
-  rainSource.connect(rainTone).connect(rainTop).connect(rain).connect(rainVolume).connect(master);
-  rainSource.start(0, Math.random() * 4);
+  rain.connect(rainVolume).connect(master);
 
   // The birds, through a low-pass that dulls them when the flock is far.
   const birds = new GainNode(ctx, { gain: 0 });
@@ -402,26 +432,20 @@ function peak(recording: AudioBuffer, from: number, seconds: number): number {
   return most;
 }
 
-// Rain: a soft hiss of far drops, and near ones over it, each a tick of
-// noise that dies away in a few milliseconds, some louder, at random.
-function rainNoise(ctx: AudioContext, seconds: number): AudioBuffer {
-  const rate = ctx.sampleRate;
-  const length = Math.round(rate * seconds);
-  const buffer = ctx.createBuffer(1, length, rate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * 0.12;
-  const drops = Math.round(seconds * 500);
-  for (let k = 0; k < drops; k++) {
-    const at = Math.floor(Math.random() * length);
-    const loud = 0.15 + 0.85 * Math.random() ** 3;
-    const decay = rate * (0.001 + 0.004 * Math.random());
-    // Wrapped round the end, so the loop has no seam.
-    for (let j = 0; j < decay * 5; j++) data[(at + j) % length] += (Math.random() * 2 - 1) * loud * Math.exp(-j / decay);
+// How loud each of RAIN_LAYERS plays when it rains this hard: between two of
+// RAIN_MIX's rains, a blend; under the first, a share of it.
+function rainMix(rain: number): number[] {
+  const [first, firstMix] = RAIN_MIX[0];
+  if (rain <= first) return firstMix.map((w) => (w * rain) / first);
+  for (let k = 1; k < RAIN_MIX.length; k++) {
+    const [from, a] = RAIN_MIX[k - 1];
+    const [to, b] = RAIN_MIX[k];
+    if (rain <= to) {
+      const f = (rain - from) / (to - from);
+      return a.map((w, i) => w + (b[i] - w) * f);
+    }
   }
-  let most = 0;
-  for (let i = 0; i < length; i++) most = Math.max(most, Math.abs(data[i]));
-  for (let i = 0; i < length; i++) data[i] *= 0.9 / most;
-  return buffer;
+  return RAIN_MIX[RAIN_MIX.length - 1][1];
 }
 
 // Pink noise (Paul Kellet's filter).

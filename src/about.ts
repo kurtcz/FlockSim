@@ -7,7 +7,7 @@ const REPO = 'https://github.com/kurtcz/FlockSim';
 // A recording's credit: its title and author linked to Freesound, and its licence.
 function credit(id: string, author: string, title: string, of: string, licence = 'CC0'): string {
   const page = `https://freesound.org/people/${encodeURIComponent(author)}/sounds/${id}/`;
-  const terms = licence === 'CC0' ? 'CC0' : `<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">${licence}</a>`;
+  const terms = licence === 'CC0' ? 'CC0' : `<a href="https://creativecommons.org/licenses/by/${licence.split(' ').pop()}/" target="_blank" rel="noopener">${licence}</a>`;
   return `<li>The ${of}: <a href="${page}" target="_blank" rel="noopener">${title}</a> by ${author} (${terms})</li>`;
 }
 
@@ -109,7 +109,8 @@ const HTML = `
     birds whose colour the flock has (starlings for any other colour), louder
     and clearer the nearer the flock, and soft gusts of wind made up as it
     plays. Pigeons take off with a clatter of wings now and then, and when
-    the flock takes fright, when the hawk cries too. The recordings, here trimmed, levelled and
+    the flock takes fright, when the hawk cries too. In the 3D rain you hear it
+    fall, harder in a storm. The recordings, here trimmed, levelled and
     looped, are shared on Freesound:
   </p>
   <ul class="about-sounds">
@@ -120,6 +121,7 @@ const HTML = `
     ${credit('554806', 'Tom Corax', 'Colony Blackheaded Gulls Zwillbrock', 'gulls')}
     ${credit('616623', 'TRP', 'Pigeon flock fly away, wing flaps', 'pigeons')}
     ${credit('875513', 'loganzsound', 'Red Tailed Hawk Cries', 'hawk')}
+    ${credit('454146', 'kyles', 'rain porch light medium heavy', 'rain')}
   </ul>
 
   <h3>Other games</h3>
