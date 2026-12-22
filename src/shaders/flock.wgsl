@@ -41,7 +41,12 @@ const SCAN_THREADS: u32 = 256u;
 
 // Falcon 3D's aim (see fly): how far and how wide of its heading it looks for a bird.
 const PREY_RANGE = 1.0;
-const PREY_CONE = 0.6;
+const PREY_CONE = 1.3;
+// Diving, it keeps its eye on the bird it dives on: the one nearest where it
+// last saw it, within PREY_LOCK. That one may have this many more birds about
+// it than one it would pick, so that it isn't lost as others pass.
+const PREY_LOCK = 0.12;
+const PREY_LOCK_CROWD = 4.0;
 
 fn cell_of(pos: vec3f) -> vec3i {
   let c = vec3i(floor((pos + p.extent) / p.cell));
@@ -632,9 +637,11 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   // off first. It is only marked, not killed, and flares off in alarm, which
   // spreads through the flock. One catch at a time, a little apart.
   var tagged = is_tagged(b.phase);
+  let lock_off = select(1e3, distance(b.pos, predators[0].aim), p.player.x > 0.0 && p.extent.z > 0.0);
+  let crowd_limit = p.player.z + select(0.0, PREY_LOCK_CROWD, lock_off < PREY_LOCK);
   if (p.player.x > 1.5 && !tagged && p.dt > 0.0 && distance(b.pos, predators[0].pos) < p.player.y) {
     let now = u32(p.time * 1000.0);
-    if (f32(n) <= p.player.z) {
+    if (f32(n) <= crowd_limit) {
       let last = atomicLoad(&stats[17]);
       if (now >= last + u32(p.player.w * 1000.0) && atomicCompareExchangeWeak(&stats[17], last, now).exchanged) {
         tagged = true;
@@ -652,7 +659,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   // it flies, or the narrower cone falcon3d.ts sets in the falcon's timer. Its key is how good a target it is (high bits, so atomicMax
   // keeps the best) and which way it lies from the falcon (low bits, an angle
   // right and one up, 8 bits each), cleared to 0, none, each frame.
-  if (p.player.x > 0.0 && p.extent.z > 0.0 && !tagged && f32(n) <= p.player.z) {
+  if (p.player.x > 0.0 && p.extent.z > 0.0 && !tagged && f32(n) <= crowd_limit) {
     let falcon = predators[0];
     let rel = b.pos - falcon.pos;
     let dist = length(rel);
@@ -663,9 +670,12 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     let ax = atan2(dot(rel, right), fwd);
     let ay = atan2(dot(rel, up), fwd);
     let off = length(vec2f(ax, ay));
-    let cone = select(PREY_CONE, min(falcon.timer, PREY_CONE), falcon.timer > 0.0);
+    // Breaking away close by, the bird it dives on is soon far off its nose: it still sees it.
+    let cone = select(PREY_CONE, min(falcon.timer, PREY_CONE), falcon.timer > 0.0 && lock_off >= PREY_LOCK);
     if (dist < PREY_RANGE && fwd > 0.0 && off < cone) {
-      let score = clamp(1.0 - 0.5 * (dist / PREY_RANGE + off / cone), 0.0, 1.0);
+      let fresh = clamp(1.0 - 0.5 * (dist / PREY_RANGE + off / cone), 0.0, 1.0);
+      // The bird it already has its eye on comes before any other.
+      let score = select(0.5 * fresh, 1.0 - 0.5 * lock_off / PREY_LOCK, lock_off < PREY_LOCK);
       let qx = u32(clamp((ax / PREY_CONE * 0.5 + 0.5) * 255.0, 0.0, 255.0));
       let qy = u32(clamp((ay / PREY_CONE * 0.5 + 0.5) * 255.0, 0.0, 255.0));
       let qd = u32(clamp(dist / PREY_RANGE * 255.0, 0.0, 255.0));

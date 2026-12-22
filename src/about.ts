@@ -35,10 +35,11 @@ const HTML = `
   <h3>Falcon 3D</h3>
   <p>
     The game: be the bird of prey over the open sea at sunset. Fly a hawk or
-    a falcon; the arrows steer, climb and sink, Space dives, spending
-    height for speed, and <kbd>Tab</kbd> changes the camera. A bird in the
-    thick of the flock is safe, so split one off, then dive at it and steer
-    after it as it dodges, to the side or down. Nobody gets hurt: a caught bird is only marked in gold.
+    a falcon; the arrows or the mouse steer, and Space dives. A short
+    tutorial teaches the rest. <kbd>Tab</kbd> changes the camera,
+    <kbd>T</kbd> the time of day and <kbd>W</kbd> the clouds; drag with the
+    right button, or swipe on a trackpad, to look around.
+    Nobody gets hurt: a caught bird is only marked in gold.
     <a href="falcon3d.html">Play Falcon 3D</a> (or press <kbd>G</kbd>).
   </p>
 

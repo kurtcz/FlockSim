@@ -47,6 +47,29 @@
 }
 .falcon-hint[hidden] { display: none; }
 
+/* Falcon 3D's tutorial: what to do now, below the HUD, and any hint below it. */
+.falcon-lesson {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 80px);
+  left: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(460px, calc(100vw - 32px));
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: rgba(11, 16, 32, 0.8);
+  color: #fff;
+  font: 600 16px/1.35 system-ui, sans-serif;
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+}
+.falcon-lesson.done { color: #a8dca0; }
+.falcon-lesson[hidden] { display: none; }
+.falcon-lesson:not([hidden]) + .falcon-hint { top: calc(env(safe-area-inset-top) + 156px); }
+.herd-hud.stamina .falcon-wings { outline: 2px solid #ffd76a; outline-offset: 2px; }
+
 #view { cursor: none; }
 
 /* Falcon 3D: the camera, and the key that changes it. */
@@ -94,6 +117,9 @@
   --rush: 0;
   background: radial-gradient(ellipse at center, transparent 55%, rgba(5, 8, 18, calc(0.45 * var(--rush))) 100%);
 }
+
+/* A card taller than the screen scrolls. */
+.herd-card { max-height: calc(100dvh - 24px); overflow: auto; }
 
 /* Falcon 3D: the choice of bird to fly, each button with its silhouette. */
 .falcon-birds {
@@ -255,6 +281,8 @@ body.falcon-touching #view { touch-action: none; }
 /* Where the HUD fills the width, the buttons go below it. */
 @media (max-width: 560px) {
   .falcon-settings, .falcon-pause { top: calc(env(safe-area-inset-top) + 94px); }
+  .falcon-lesson { top: calc(env(safe-area-inset-top) + 148px); }
+  .falcon-lesson:not([hidden]) + .falcon-hint { top: calc(env(safe-area-inset-top) + 236px); }
 }
 
 /* Falcon 3D's free flight: its button on the levels page, the choices on its
@@ -291,6 +319,10 @@ body.falcon-touching #view { touch-action: none; }
 .falcon-choice button:hover { background: rgba(255, 255, 255, 0.12); color: #e6e9f0; }
 .falcon-choice button.chosen { border-color: #e6e9f0; background: rgba(255, 255, 255, 0.18); color: #fff; }
 .herd-hud.free .herd-bar { display: none; }
+
+.falcon-free.first { margin-top: 10px; background: #e6e9f0; color: #14162a; }
+.falcon-free + .falcon-free { margin-top: 8px; }
+.herd-card .falcon-ways { margin: 8px 0 0; color: rgba(230, 233, 240, 0.75); font-size: 0.85rem; }
 
 /* Falcon 3D's bars, each with its name before it: the birds caught, and its
    stamina. */

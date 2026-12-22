@@ -65,6 +65,12 @@ const LEVELS: Level[] = [
   { goal: 8, seconds: 120, birds: 2400, crowd: 3, stars: [85, 110], hour: 19.68, hawks: 2, aim: { cone: 0.15, range: 0.5, homing: 1 }, jink: 1.9 },
 ];
 
+// The tutorial's flight: a smaller flock, and birds easier to aim at and catch.
+const PRACTICE: Level = {
+  goal: 1, seconds: 0, birds: 1000, crowd: 6, stars: [0, 0], hour: 19.2, aim: { cone: 0.28, range: 0.8, homing: 1.9 }, jink: 1.2,
+};
+const PRAISE = 1.2; // seconds each lesson's tick shows before the next
+
 // The flight, in world units (the flock's box is 3 wide and 2 tall) and
 // seconds. The flock flies at 0.14 to 0.3, fleeing up to about 0.55.
 // The player flies a hawk or a falcon, each in its own way. A hawk's broad
@@ -93,8 +99,8 @@ const FLIGHTS: Record<BirdKind, Flight> = {
 const BIRD_NAMES: Record<BirdKind, string> = { hawk: 'Hawk', falcon: 'Falcon' };
 // What the briefing says of each.
 const BIRD_WAYS: Record<BirdKind, string> = {
-  hawk: 'A hawk\'s broad wings turn it tightly and lift it easily, but it dives slower.',
-  falcon: 'A falcon\'s pointed wings make it fast, its dive the fastest, but it turns wider and climbs slowly.',
+  hawk: 'Turns tightly and climbs well, but dives slower.',
+  falcon: 'Dives the fastest, but turns wide and climbs slowly.',
 };
 // Each, as seen from below for its button: the hawk's wings broad, their
 // tips fingered, its tail a fan; the falcon's narrow, pointed and swept back.
@@ -103,7 +109,8 @@ const BIRD_PICTURES: Record<BirdKind, string> = {
   falcon: 'M24 6.5c1.3 0 2.1 1.2 2.3 2.8l.7 1.6C33 12.8 40 15.6 47 20.5c-6.6-1.2-13.3-3.2-19.6-3.6l-.6 2.3 2 7.8c-1.2.8-3.1 1.2-4.8 1.2s-3.6-.4-4.8-1.2l2-7.8-.6-2.3C14.3 17.3 7.6 19.3 1 20.5 8 15.6 15 12.8 21 10.9l.7-1.6c.2-1.6 1-2.8 2.3-2.8z',
 };
 const DIVE = 0.85; // a dive's speed, for how strongly it looks and feels fast
-const STOOP = 0.45; // radians down a dive tips it, unless ↑ or ↓ is held
+const STOOP = 0.45; // radians down a dive with no bird ringed tips it, unless ↑ or ↓ is held
+const DIVE_TIPS = 0.15; // and at least this far for a ringed bird, until it has its speed; else straight at it
 const PITCH_RATE = 1.4; // radians a second it can tip up or down
 const EASE = 2; // how quickly it picks up or loses speed (a second)
 const REACH = 0.11; // how close it catches a bird
@@ -145,6 +152,7 @@ const BANK = 0.75; // radians it banks at its sharpest turn
 // as long as the sighting is fresh. The homing only mends a near miss: with
 // no hand on the falcon, there is none.
 const SIGHTING = 0.3; // seconds
+const NEXT_BIRD = 0.6; // seconds from losing sight of one bird in a dive to marking the next
 const HAND_HOLDS = 0.88; // how much less hard birds dodge a dive that is steered after them
 const HAND_LASTS = 1.5; // the help stays this long after the hand is still, at most (seconds)
 const HAND_MOVES = 3; // how much a moving hand counts for: a third of the way over, all of it
@@ -171,6 +179,7 @@ const STORAGE_KEY = 'flocksim.settings';
 const BEST_KEY = 'flocksim.falcon3d.level';
 const STARS_KEY = 'flocksim.falcon3d.stars';
 const CAMERA_KEY = 'flocksim.falcon3d.camera';
+const LEARNT_KEY = 'flocksim.falcon3d.tutorial'; // the tutorial has been flown to its end
 const BIRD_KEY = 'flocksim.falcon3d.bird'; // which bird the player flies
 const SETTINGS_TAB_KEY = 'flocksim.falcon3d.settings-tab'; // the settings' page last open
 
@@ -297,6 +306,9 @@ async function start(): Promise<void> {
   hud.append(hudLevel, hudCaught, hudTime, barLabel, bar, wingLabel, wingMeter);
   const hint = el('div', 'falcon-hint');
   hint.hidden = true;
+  const lessonBox = el('div', 'falcon-lesson'); // what the tutorial asks for now
+  lessonBox.setAttribute('role', 'status');
+  lessonBox.hidden = true;
   const ring = el('div', 'falcon-target');
   const lock = el('div', 'falcon-lock');
   lock.hidden = true;
@@ -334,11 +346,14 @@ async function start(): Promise<void> {
   settingsButton.title = 'Settings (S)';
   settingsButton.setAttribute('aria-label', 'Settings');
   settingsButton.hidden = true;
-  document.body.append(rush, aim, stickBase, ring, lock, hud, hint, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
+  document.body.append(rush, aim, stickBase, ring, lock, hud, lessonBox, hint, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
 
   let level = opened();
   let free = false; // flying freely, rather than a level
-  const current = () => (free ? freeLevel() : LEVELS[level]);
+  let learning = false; // the tutorial: a free flight with lessons
+  let lesson = 0;
+  let praised = 0; // seconds the lesson's tick still shows, before the next
+  const current = () => (learning ? PRACTICE : free ? freeLevel() : LEVELS[level]);
   let flock: Flock | null = null;
   let playing = false;
   let left = 0;
@@ -379,8 +394,13 @@ async function start(): Promise<void> {
   const motes: Vec3[] = [];
   let flown = 0; // seconds, all told
   // The bird it has its eye on: which way it lies (as yaw and pitch), how far, and when seen.
-  let prey: { yaw: number; pitch: number; distance: number; seen: number } | null = null;
-  const sighted = () => (prey && flown - prey.seen < SIGHTING ? prey : null);
+  let prey: { at: Vec3; seen: number } | null = null;
+  // The bird it has its eye on: which way it is, and how far.
+  const sighted = () => {
+    if (!prey || flown - prey.seen >= SIGHTING) return null;
+    const [x, y, z] = add(prey.at, falcon.pos as Vec3, -1);
+    return { yaw: Math.atan2(z, x), pitch: Math.atan2(y, Math.hypot(x, z)), distance: Math.hypot(x, y, z), at: prey.at };
+  };
   const keys = new Set<string>();
   // The pointer's steer and climb, -1 to 1 each (right and up), while it
   // steers; how the dive is held other than with Space; and whether the
@@ -431,14 +451,14 @@ async function start(): Promise<void> {
   const setUp = () => {
     const L = current();
     hour = L.hour;
-    const land = free ? FREE_LANDSCAPES[freeChoice.landscape] : 'Sea';
+    const land = free && !learning ? FREE_LANDSCAPES[freeChoice.landscape] : 'Sea';
     settings.landscape = LANDSCAPES.indexOf(land);
     floor = land === 'Sea' ? FLOOR : SEA + RELIEF_TOP * eyeHeight + 0.05;
     thermals.reset(land !== 'Sea', floor);
     toldOfLift = false;
     overLand = land !== 'Sea';
     toldOfSlope = false;
-    toldOfStamina = false;
+    toldOfStamina = learning; // a lesson tells of it
     toldOfTired = false;
     flock?.destroy();
     flock = new Flock(gpu, { ...settings, count: L.birds, predators: 1 + (L.hawks ?? 0), hour });
@@ -454,7 +474,9 @@ async function start(): Promise<void> {
     placeFalcon();
     flock.onHear = (h) => {
       if (sound.on) sound.hear(h);
-      prey = h.prey && h.prey.distance < current().aim.range ? { yaw: yaw + h.prey.right, pitch: pitch + h.prey.up, distance: h.prey.distance, seen: flown } : prey;
+      // A bird missed in a dive: a moment passes before the ring marks another.
+      const other = h.prey && prey && diveHeld() && flown - prey.seen < NEXT_BIRD && Math.hypot(...add(h.prey.at, prey.at, -1)) > 0.15;
+      prey = h.prey && !other && h.prey.distance < current().aim.range ? { at: h.prey.at, seen: flown } : prey;
       if (h.caught > caught) {
         caught = h.caught;
         if (h.caughtWhen > lastCatch) {
@@ -479,7 +501,9 @@ async function start(): Promise<void> {
     wings = 1;
     tired = false;
     hint.hidden = true;
-    hudLevelText.data = free ? 'Free flight' : `Level ${level + 1}`;
+    lessonBox.hidden = true;
+    hud.classList.remove('stamina');
+    hudLevelText.data = learning ? 'Tutorial' : free ? 'Free flight' : `Level ${level + 1}`;
     hud.classList.toggle('free', free);
     if (import.meta.env.DEV) Object.assign(window, { flock, sound, thermals });
   };
@@ -577,6 +601,7 @@ async function start(): Promise<void> {
   });
 
   const levels = () => {
+    learning = false;
     setUp();
     cardShown = null;
     inSettings = null;
@@ -585,6 +610,10 @@ async function start(): Promise<void> {
     const open = unlocked ? LEVELS.length - 1 : opened();
     const total = stars.reduce((a, n) => a + (n || 0), 0);
     card.replaceChildren(el('h1', '', 'Falcon 3D'), el('p', 'herd-total', `${total} of ${3 * LEVELS.length} ★`));
+    const learnt = localStorage.getItem(LEARNT_KEY) !== null || total > 0;
+    const learnButton = el('button', learnt ? 'falcon-free' : 'falcon-free first', learnt ? 'Tutorial' : 'New here? Start with the tutorial');
+    learnButton.addEventListener('click', tutorial);
+    if (!learnt) card.append(learnButton);
     card.append(el('h2', '', '1 · Sunset over the sea'));
     const grid = el('div', 'herd-levels');
     let focus: HTMLButtonElement | null = null;
@@ -610,6 +639,7 @@ async function start(): Promise<void> {
       freeBrief();
     });
     card.append(freeButton);
+    if (learnt) card.append(learnButton);
     const row = el('div', 'herd-buttons');
     const back = el('button', '', 'Back to FlockSim');
     back.addEventListener('click', () => {
@@ -622,7 +652,7 @@ async function start(): Promise<void> {
     hud.style.visibility = 'hidden';
     playing = false;
     letGo();
-    (focus as HTMLButtonElement | null)?.focus();
+    (learnt ? focus as HTMLButtonElement | null : learnButton)?.focus();
   };
   const play = () => {
     card.hidden = true;
@@ -998,7 +1028,9 @@ async function start(): Promise<void> {
       });
       row.append(b);
     }
-    return row;
+    const box = el('div', '');
+    box.append(row, el('p', 'falcon-ways', BIRD_WAYS[bird]));
+    return box;
   };
   // A row of choices, one of them chosen, for the free flight's briefing.
   const choiceRow = (label: string, names: string[], chosen: number, pick: (i: number) => void) => {
@@ -1030,23 +1062,20 @@ async function start(): Promise<void> {
       choiceRow('Over', FREE_LANDSCAPES, freeChoice.landscape, (i) => { freeChoice.landscape = i; }),
     );
     show('Falcon 3D · Free flight', [
-      `Fly the ${bird} for as long as you like, with no clock and no goal: hunt, or just fly. ` +
-        'Choose how big the flock is, how many hawks hunt it with you, and whether you fly over the sea, the hills or the mountains. ' +
-        'Over land, the sun warms the ground and the air rises off it: where specks circle up, or under a cumulus on a day of scattered cloud, circle to climb without a wingbeat. ' +
-        'There is none over the sea, at night, in rain or a gale, and little when overcast. ' +
-        'When the wind blows, it rises where it meets a slope or a wood: low over the side facing the wind, it holds a bird aloft, day or night; behind the rise, the air sinks.',
-      `Steer with the mouse or trackpad, a thumb on a touchscreen, or ← → ↑ ↓; hold the button, Space, a second finger or Dive to dive. ` +
-        'Climbing uses up its stamina, and with none left it cannot climb: fly level, or glide down, to get it back. Pull up out of a dive to zoom high on its speed, hardly beating them. ' +
-        'Drag with the right button, or swipe with two fingers on a trackpad, to look around. ' +
-        'Tab changes the camera, T the time of day, W the clouds; Settings (the cog, or S) pauses.',
+      'No clock and no goal: hunt, or just fly.',
     ], [
       ['Start', play],
+      ['Tutorial', tutorial],
       ['Levels', levels],
       ['Settings', () => settingsCard(freeBrief)],
     ], above);
     cardShown = freeBrief;
   };
   const brief = () => {
+    if (learning) {
+      tutorial();
+      return;
+    }
     if (free) {
       freeBrief();
       return;
@@ -1055,23 +1084,101 @@ async function start(): Promise<void> {
     setUp();
     const best = loadStars()[level] ?? 0;
     show(`Falcon 3D · Level ${level + 1}`, [
-      `You are the ${bird}, over the sea at sunset. Catch ${birdsText(L.goal)} within ${clock(L.seconds)}.`,
-      `Steer with the mouse or trackpad, the pointer's way from the middle, or a thumb on a touchscreen, or with ← → ↑ ↓. ` +
-        `Hold the button, Space, a second finger or Dive to dive: only a dive catches. Diving, the ${bird} is fast, ` +
-        'the steeper the faster, but turns wide. A dive spends height: down low, or levelled out, it soon slows and is over. ' + BIRD_WAYS[bird] +
-        ` Climbing uses up its stamina, and with none left it can't climb: fly level, or glide down, to get it back. Pull up out of a dive to zoom high on its speed, hardly beating them. Birds that see you below them climb away, and out-climb you: get above them first.`,
-      'A bird in the thick of the flock is safe: you can\'t pick one out of a crowd. Split one off, then catch it. ' +
-        `Point the ${bird} at a lone bird: a gold ring marks it once you are on target. Dive and keep steering after it: at the last moment it dodges, to the side or down, but a bird you follow can't shake you off so well. Diving blindly through the flock catches nothing.`,
-      ...(L.hawks ? [`${L.hawks === 1 ? 'A hawk hunts' : 'Two hawks hunt'} the same flock, scattering it as you do.`] : []),
-      `Tab changes the camera: behind the ${bird}, through its eyes, or the whole flock. Drag with the right button, or swipe with two fingers on a trackpad, to look around. T changes the time of day, W the clouds. ` +
-        'Settings (the cog, or S) pauses, for the controls, the sound and the scene.',
+      `Catch ${birdsText(L.goal)} within ${clock(L.seconds)}.`,
+      ...(L.hawks ? [`${L.hawks === 1 ? 'A hawk hunts' : 'Two hawks hunt'} the same flock.`] : []),
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
     ], [
       ['Start', play],
+      ['Tutorial', tutorial],
       ['Levels', levels],
       ['Settings', () => settingsCard(brief)],
     ], birdChoice());
     cardShown = brief;
+  };
+  // The tutorial: a flight with no clock and a lesson at a time, each done by
+  // doing it.
+  const touching = () => document.body.classList.contains('falcon-touching');
+  let turnedLeft = 0; // radians, this lesson
+  let turnedRight = 0;
+  let rested = 0; // seconds gliding, this lesson
+  let ringed = 0; // seconds with a bird in the ring, this lesson
+  let caughtBefore = 0; // the birds caught before this lesson
+  const LESSONS: { text: () => string; done: () => boolean; stamina?: boolean }[] = [
+    {
+      text: () => (touching() ? 'Steer: slide your thumb left, then right.' : 'Steer: move the mouse left, then right. Or press ← and →.'),
+      done: () => turnedLeft > 0.4 && turnedRight > 0.4,
+    },
+    {
+      text: () => `Climb: ${touching() ? 'slide your thumb' : 'move the mouse'} ${falconOptions.invertClimb ? 'down' : 'up'}${touching() ? '' : ', or press ↑'}. It uses up stamina, the green bar.`,
+      done: () => wings < 0.65 || falcon.pos[1] > CEILING - 0.45,
+      stamina: true,
+    },
+    {
+      text: () => 'Glide: fly level, or gently down, and the stamina comes back.',
+      done: () => rested > 2 && wings > 0.85,
+      stamina: true,
+    },
+    {
+      text: () => 'Aim: from above the flock, point at a bird on its own until a gold ring marks it.',
+      done: () => ringed > 0.5,
+    },
+    {
+      text: () => `Catch it: ${touching() ? 'hold Dive' : falconOptions.gestures.press === 'dive' ? 'hold the mouse button or Space' : 'hold Space'} to dive, and keep steering after the bird as it dodges.`,
+      done: () => caught > caughtBefore,
+    },
+  ];
+  const showLesson = () => {
+    turnedLeft = turnedRight = rested = ringed = praised = 0;
+    caughtBefore = caught;
+    const L = LESSONS[lesson];
+    lessonBox.textContent = L.text();
+    lessonBox.classList.remove('done');
+    lessonBox.hidden = false;
+    hud.classList.toggle('stamina', !!L.stamina);
+  };
+  const tutorial = () => {
+    free = learning = true;
+    lesson = 0;
+    setUp();
+    // The pointer doesn't steer in the view of the whole flock.
+    if (mode() === 'overview') setCamera(CAMERAS.findIndex((c) => c.mode === 'behind'));
+    hud.style.visibility = '';
+    card.classList.remove('wide', 'controls');
+    showLesson();
+    play();
+  };
+  const teach = (dt: number) => {
+    if (praised > 0) {
+      praised -= dt;
+      if (praised > 0) return;
+      lesson++;
+      if (lesson < LESSONS.length) showLesson();
+      else taught();
+      return;
+    }
+    if (turning < 0) turnedLeft -= turning * dt;
+    else turnedRight += turning * dt;
+    if (Math.sin(pitch) < CLIMBING) rested += dt;
+    if (sighted()) ringed += dt;
+    if (!LESSONS[lesson].done()) return;
+    praised = PRAISE;
+    lessonBox.textContent = `✓ ${['Well steered', 'Good climb', 'Rested', 'On target', 'Caught!'][lesson]}`;
+    lessonBox.classList.add('done');
+  };
+  const taught = () => {
+    store(LEARNT_KEY, '1');
+    lessonBox.hidden = true;
+    show('Ready to hunt', [
+      'Birds in the thick of the flock are safe: go for those on their own.',
+      touching() ? 'The button at the bottom right changes the camera.' : 'Tab changes the camera, T the time of day, W the clouds. Drag with the right button to look around.',
+    ], [
+      [`Level ${level + 1}`, () => {
+        free = learning = false;
+        brief();
+      }],
+      ['Again', tutorial],
+      ['Levels', levels],
+    ]);
   };
   const won = () => {
     const time = played;
@@ -1101,7 +1208,7 @@ async function start(): Promise<void> {
     ]);
   };
   const pause = () => {
-    show('Paused', [free ? `Flying for ${clock(played)}, ${birdsText(caught)} caught.` : `${clock(left)} left.`], [['Go on', play], ['Start over', brief], ['Levels', levels], ['Settings', () => settingsCard(pause)]]);
+    show('Paused', [learning ? `Tutorial: step ${lesson + 1} of ${LESSONS.length}.` : free ? `Flying for ${clock(played)}, ${birdsText(caught)} caught.` : `${clock(left)} left.`], [['Go on', play], ['Start over', brief], ['Levels', levels], ['Settings', () => settingsCard(pause)]]);
     cardShown = pause;
   };
   // The clouds, kept with the landing page's settings, as it keeps them.
@@ -1173,6 +1280,9 @@ async function start(): Promise<void> {
     falcon.aim = diving ? Math.min(2 * current().aim.cone, 0.5) : current().aim.cone;
     flown += dt;
     const target = diving ? sighted() : null;
+    // From the moment it folds its wings it keeps to one bird.
+    const marked = folding ? sighted() : null;
+    falcon.lock = marked?.at ?? null;
     dived += ((diving ? 1 : 0) - dived) * Math.min(3 * dt, 1);
     const [x, y, z] = falcon.pos;
 
@@ -1223,7 +1333,7 @@ async function start(): Promise<void> {
     const zoom = smooth((speed - f.cruise) / (ZOOM_FULL * f.cruise));
     const steepest = mix(f.climb, ZOOM_PITCH, zoom);
     // Diving, a little climb only lifts the stoop a little.
-    let wantPitch = climb !== 0 ? (diving ? mix(-STOOP, Math.sign(climb) * f.climb, Math.abs(climb)) : climb * (climb > 0 ? steepest : f.climb)) : folding ? -STOOP : 0;
+    let wantPitch = climb !== 0 ? (diving ? mix(-STOOP, Math.sign(climb) * f.climb, Math.abs(climb)) : climb * (climb > 0 ? steepest : f.climb)) : folding ? (marked ? Math.min(marked.pitch, speed > DIVE_COASTS * f.cruise ? ZOOM_PITCH : -DIVE_TIPS) : -STOOP) : 0;
     if (target && homing > 0) wantPitch = pitch + Math.max(-homing * dt, Math.min(homing * dt, target.pitch - pitch)) + climb * PITCH_RATE * dt;
     // Its wings tired out, it can only fly level or glide down, or zoom up on its speed.
     if (tired) wantPitch = Math.min(wantPitch, ZOOM_PITCH * zoom);
@@ -1379,7 +1489,8 @@ async function start(): Promise<void> {
     if (playing) {
       left -= dt;
       played += dt;
-      if (free) { /* no end */ } else if (caught >= L.goal) won();
+      if (learning) teach(dt);
+      else if (free) { /* no end */ } else if (caught >= L.goal) won();
       else if (left <= 0) lost();
     }
     // The flock flies on behind the cards, and the falcon glides about.
@@ -1468,8 +1579,8 @@ async function start(): Promise<void> {
     step(dt);
     const L = current();
     hudStars.textContent = free ? '' : starText(starsFor(L, played));
-    hudCaught.textContent = free ? `${caught} caught` : `${caught} of ${L.goal} caught`;
-    hudTime.textContent = clock(free ? played : left);
+    hudCaught.textContent = learning ? `Step ${Math.min(lesson + 1, LESSONS.length)} of ${LESSONS.length}` : free ? `${caught} caught` : `${caught} of ${L.goal} caught`;
+    hudTime.textContent = learning ? '' : clock(free ? played : left);
     hudTime.classList.toggle('short', playing && !free && left < 10);
     barFill.style.width = `${Math.min(caught / L.goal, 1) * 100}%`;
     wingFill.style.width = `${(wings * 100).toFixed(1)}%`;
@@ -1489,7 +1600,7 @@ async function start(): Promise<void> {
     }
     // The bird it has its eye on.
     const eyeOn = sighted();
-    const at2 = eyeOn ? onPage(add(falcon.pos as Vec3, [Math.cos(eyeOn.pitch) * Math.cos(eyeOn.yaw), Math.sin(eyeOn.pitch), Math.cos(eyeOn.pitch) * Math.sin(eyeOn.yaw)], eyeOn.distance)) : null;
+    const at2 = eyeOn ? onPage(eyeOn.at) : null;
     lock.hidden = !at2 || !playing;
     if (at2) {
       lock.style.left = `${at2[0]}px`;
@@ -1528,6 +1639,7 @@ async function start(): Promise<void> {
         slopeLift,
         get lift() { const [x, y, z] = falcon.pos; return slopeLift(x, y, z); },
         get level() { return level; },
+        get lesson() { return learning ? lesson : -1; },
         set level(n: number) { level = n; brief(); },
         start() { (card.querySelector('.herd-buttons button') as HTMLButtonElement | null)?.click(); },
         // Plays on at 60 frames a second, for tuning with a bot: steer(t) is called each frame.

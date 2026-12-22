@@ -56,7 +56,7 @@ const WORKGROUP = 64;
 const STATS_BYTES = 96; // 24 u32, see listen.wgsl
 const PREY_SLOT = 22; // and PREY_RANGE and PREY_CONE: as in flock.wgsl
 const PREY_RANGE = 1.0;
-const PREY_CONE = 0.6;
+const PREY_CONE = 1.3;
 const HEARD_BYTES = 64; // the first 16, cleared for each listen; the rest last the round (Falcon)
 const LISTEN_SCALE = 256; // as in listen.wgsl
 const READBACKS = 3; // buffers in flight back from the GPU; with none free a frame is not heard
@@ -278,13 +278,26 @@ export interface Hearing {
   caught: number;
   caughtAt: [number, number];
   caughtWhen: number;
-  // Falcon 3D: the best bird to catch ahead of the falcon, as how far it is
-  // and how far right of and up from its heading (radians), or null.
-  prey: { distance: number; right: number; up: number } | null;
+  // Falcon 3D: the best bird to catch ahead of the falcon, how far it was and
+  // where (world units), or null.
+  prey: { distance: number; at: [number, number, number] } | null;
   crowdedWhen: number;
   // Migration: birds lost so far, and strays taken along.
   lost: number;
   joined: number;
+}
+
+// A bird `right` of and `up` from a falcon's heading (radians), as flock.wgsl
+// measures it: where it is in the world.
+function seenFrom(pos: number[], vel: number[], distance: number, right: number, up: number): NonNullable<Hearing['prey']> {
+  const speed = Math.hypot(vel[0], vel[1], vel[2]) || 1;
+  const [ax, ay, az] = [vel[0] / speed, vel[1] / speed, vel[2] / speed];
+  const flat = Math.hypot(ax, az) || 1;
+  const [rx, rz] = [-az / flat, ax / flat]; // ahead × up
+  const [x, y] = [Math.tan(right), Math.tan(up)];
+  const dir = [ax + rx * x - rz * ay * y, ay + (rz * ax - rx * az) * y, az + rz * x + rx * ay * y];
+  const k = distance / Math.hypot(dir[0], dir[1], dir[2]);
+  return { distance, at: [pos[0] + dir[0] * k, pos[1] + dir[1] * k, pos[2] + dir[2] * k] };
 }
 
 // Migration, the side-scroller: how the player steers the flock (see run in
@@ -323,6 +336,7 @@ export interface Falcon {
   fold?: number; // Falcon 3D: how far its wings are folded back for a dive, 0 to 1
   bank?: number; // Falcon 3D: its roll into a turn, radians, positive dropping its left wing (see bank_into in flock.wgsl)
   jink?: number; // Falcon 3D: how hard a lone bird it dives on breaks away (world units a second, a second)
+  lock?: number[] | null; // Falcon 3D: where the bird it is diving on was last seen: it keeps its eye on that one
   aim?: number; // Falcon 3D: radians off its heading it looks for prey (Hearing.prey), at most PREY_CONE
 }
 
@@ -1225,6 +1239,8 @@ export class Flock {
   }
 
   private hear(readback: GPUBuffer): void {
+    // The falcon flies on while the reading is on its way: what it saw is from where it was.
+    const eye = this.falcon ? { pos: [...this.falcon.pos], vel: [...this.falcon.vel] } : null;
     readback.mapAsync(GPUMapMode.READ).then(
       () => {
         const u = new Uint32Array(readback.getMappedRange().slice(0));
@@ -1257,11 +1273,13 @@ export class Flock {
           crowdedWhen: u[19] / 1000,
           lost: u[20],
           joined: u[21],
-          prey: u[PREY_SLOT] ? {
-            distance: ((u[PREY_SLOT] >>> 16) & 0xff) / 255 * PREY_RANGE,
-            right: (((u[PREY_SLOT] >>> 8) & 0xff) / 255 * 2 - 1) * PREY_CONE,
-            up: ((u[PREY_SLOT] & 0xff) / 255 * 2 - 1) * PREY_CONE,
-          } : null,
+          prey: u[PREY_SLOT] && eye ? seenFrom(
+            eye.pos,
+            eye.vel,
+            ((u[PREY_SLOT] >>> 16) & 0xff) / 255 * PREY_RANGE,
+            (((u[PREY_SLOT] >>> 8) & 0xff) / 255 * 2 - 1) * PREY_CONE,
+            ((u[PREY_SLOT] & 0xff) / 255 * 2 - 1) * PREY_CONE,
+          ) : null,
         });
       },
       () => {}, // destroyed while on its way back
@@ -1279,7 +1297,7 @@ export class Flock {
     const f = new Float32Array(this.falconData);
     const u = new Uint32Array(this.falconData);
     const z = this.is3d ? fa.pos[2] ?? 0 : 0;
-    f.set([fa.pos[0], fa.pos[1], z, fa.phase, fa.vel[0], fa.vel[1], this.is3d ? fa.vel[2] ?? 0 : 0, fa.aim ?? 0, fa.pos[0], fa.pos[1], z]);
+    f.set([fa.pos[0], fa.pos[1], z, fa.phase, fa.vel[0], fa.vel[1], this.is3d ? fa.vel[2] ?? 0 : 0, fa.aim ?? 0, ...(this.is3d ? fa.lock ?? [1e3, 1e3, 1e3] : [fa.pos[0], fa.pos[1], z])]);
     f[11] = fa.diving || fa.flapping ? 0 : 1; // ATTACKING (drawn flapping hard) or CRUISING (mostly gliding)
     u[12] = 0;
     u[13] = 1;
