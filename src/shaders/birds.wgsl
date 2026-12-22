@@ -413,6 +413,77 @@ fn in_rain(c: vec3f, d: vec3f, rain: f32) -> vec3f {
   return mix(w, veil, rain * 0.55 * exp(-abs(d.y) * 9.0));
 }
 
+// The rain landing on water, at `p` (eye heights) over a pixel `foot` wide:
+// each drop throws up a little splash where it lands, then a ring spreads
+// out from it and fades. x: how much ring is here, 0 to 1; y: how much
+// splash. Two scatterings of drops, one finer, more of them the harder it
+// rains. Too small to see apart, further off, the rings roughen the water
+// evenly, what they average to, and the splashes are white flecks a pixel or
+// so across that come and go: so many drops land in each that one always
+// shows somewhere, which is how rain on water looks from high up.
+const SPLASH_CELL = 0.014; // eye heights between drops, the coarser scattering
+fn rain_splash(p: vec2f, foot: f32) -> vec2f {
+  let rain = sky_rain();
+  if (rain <= 0.0) {
+    return vec2f(0.0);
+  }
+  let t = look.ray_y.w;
+  var ring = 0.0;
+  var splash = 0.0;
+  var far = 0.0;
+  for (var k = 0; k < 2; k++) {
+    let cell = SPLASH_CELL * select(1.0, 0.55, k == 1);
+    let near = smoothstep(cell * 0.35, cell * 0.1, foot);
+    let q = p / cell + vec2f(17.3, 5.1) * f32(k);
+    let id = floor(q);
+    let seed = id + vec2f(31.7, 11.3) * f32(k);
+    // One drop to a cell, at its own spot and time; in a light rain most cells stay still.
+    let falls = step(hash2(seed + vec2f(7.7, 2.9)), 0.35 + 0.65 * rain);
+    let at = vec2f(hash2(seed), hash2(seed + vec2f(3.1, 8.7))) * 0.5 + 0.25;
+    let age = fract(t * (0.9 + 0.5 * hash2(seed + vec2f(5.5, 1.3))) + hash2(seed + vec2f(9.1, 4.2)));
+    let r = length(fract(q) - at);
+    let width = 0.035 + 0.05 * age;
+    let edge = (r - 0.04 - 0.42 * age) / width;
+    ring += near * falls * exp(-edge * edge) * (1.0 - age) * (1.0 - age);
+    splash += near * falls * smoothstep(0.08, 0.0, age) * smoothstep(0.07, 0.02, r);
+    far += (1.0 - near) * (0.35 + 0.65 * rain) * 0.1;
+  }
+  // The flecks: laid out in cells about three pixels across, at the nearest
+  // two sizes in steps of two, blended, so they keep their size on screen
+  // and grow no grid as the view moves.
+  let fine_cell = SPLASH_CELL * 0.55;
+  let level = max(log2(foot * 3.0 / fine_cell), 0.0);
+  let shown = smoothstep(0.0, 1.0, log2(foot * 3.0 / fine_cell) + 1.0); // none where the splashes show as they are
+  var fleck = 0.0;
+  for (var k = 0; k < 2; k++) {
+    let l = floor(level) + f32(k);
+    let weight = select(fract(level), 1.0 - fract(level), k == 0);
+    let q = p / (fine_cell * exp2(l)) + vec2f(4.3, 9.7) * l;
+    let id = floor(q);
+    let flash = floor(t * 7.0 + 13.0 * hash2(id + vec2f(l, 2.2)));
+    let seed = id + vec2f(flash * 0.37, flash * 1.91 + l);
+    let on = step(hash2(seed), 0.16 * (0.35 + 0.65 * rain));
+    let spot = vec2f(hash2(seed + vec2f(1.3, 6.1)), hash2(seed + vec2f(8.2, 0.4))) * 0.6 + 0.2;
+    fleck += weight * on * smoothstep(0.36, 0.12, length(fract(q) - spot));
+  }
+  splash += shown * fleck * 1.3;
+  return vec2f(min(ring + far, 1.0), min(splash, 1.0)) * rain;
+}
+
+// Water `c` with the rain landing on it at `p` over a pixel `foot` wide: the
+// rings, tilted up, mirror the sky higher up and break up what the water
+// mirrors; the splashes are white.
+fn rained_on(c: vec3f, p: vec2f, foot: f32) -> vec3f {
+  let s = rain_splash(p, foot);
+  if (s.x + s.y <= 0.0) {
+    return c;
+  }
+  let lit = look.light.rgb * look.light.w * max(look.sun.y, 0.0) * 0.4 + mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.5) * 0.7;
+  let sky = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.4);
+  let w = mix(c, sky, s.x * 0.55);
+  return mix(w, lit, s.y);
+}
+
 // --- Cumuli (Falcon 3D): a fair-weather cloud atop each thermal, where the
 // rising air cools and its moisture condenses. Each is a few round puffs
 // on one flat base, the middle one towering as the cloud grows; seen from
@@ -2225,7 +2296,7 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
     // where the water lies, which would show through).
     let lit = look.light.rgb * 1.1 * max(look.sun.y, 0.0) * sunshine + ambient;
     let bottom = mix(land, LAKE_BED * lit, day);
-    let water = mix(mix(deep, bottom, shallow * 0.5), mirrored, fresnel * 0.9);
+    let water = rained_on(mix(mix(deep, bottom, shallow * 0.5), mirrored, fresnel * 0.9), p, fp);
     here = mix(here, water, lake);
   }
 
@@ -2674,7 +2745,7 @@ fn city_ground(c: vec3f, land: vec3f, air: vec3f, d: vec3f, elevation: f32, day:
   let mirrored = with_clouds(open_sky(mirror, false), mirror);
   let fresnel = 0.03 + 0.97 * pow(1.0 - below, 6.0);
   let river = mix(vec3f(0.1, 0.16, 0.17) * (ambient * 2.0 + light * max(sun.y, 0.0) * 0.3), mirrored, 0.25 + 0.6 * fresnel);
-  colour = mix(colour, river, water);
+  colour = mix(colour, rained_on(river, p, fp), water);
 
   // Street lamps, more of them as it gets dark, and their light on the water.
   let dark = city_dark();
@@ -2825,6 +2896,7 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   let lit = look.light.rgb * look.light.w * max(look.sun.y, 0.0) * mix(0.3, 1.0, sunshine);
   let white = lit * 0.85 + mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.5) * 0.55;
   water = mix(water, white, foam * 0.9);
+  water = rained_on(water, at, footprint);
   // A haze where it meets the sky, thickest along the horizon.
   let haze = exp(-down * 25.0) * 0.9;
   water = mix(water, air, haze);
