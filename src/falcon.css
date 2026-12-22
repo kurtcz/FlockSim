@@ -35,7 +35,7 @@
 /* A hint, under the HUD. */
 .falcon-hint {
   position: fixed;
-  top: calc(env(safe-area-inset-top) + 98px);
+  top: calc(env(safe-area-inset-top) + 114px);
   left: 50%;
   transform: translateX(-50%);
   padding: 6px 12px;
@@ -281,9 +281,9 @@ body.falcon-touching #view { touch-action: none; }
 .herd-card.controls [hidden] { display: none; }
 /* Where the HUD fills the width, the buttons go below it. */
 @media (max-width: 560px) {
-  .falcon-settings, .falcon-pause { top: calc(env(safe-area-inset-top) + 94px); }
-  .falcon-lesson { top: calc(env(safe-area-inset-top) + 148px); }
-  .falcon-lesson:not([hidden]) + .falcon-hint { top: calc(env(safe-area-inset-top) + 236px); }
+  .falcon-settings, .falcon-pause { top: calc(env(safe-area-inset-top) + 112px); }
+  .falcon-lesson { top: calc(env(safe-area-inset-top) + 164px); }
+  .falcon-lesson:not([hidden]) + .falcon-hint { top: calc(env(safe-area-inset-top) + 252px); }
 }
 
 /* Falcon 3D's free flight: its button on the levels page, the choices on its
@@ -367,3 +367,16 @@ body.falcon-touching #view { touch-action: none; }
 .falcon-wings.soaring {
   box-shadow: 0 0 6px rgba(255, 236, 180, 0.8);
 }
+
+/* The combo: how long it waits for the next catch. */
+.falcon-combo .herd-meter-fill { background: #ffcc4d; }
+.falcon-bar-label.on { color: #ffcc4d; opacity: 1; font-weight: 600; }
+.herd-hud.learning .falcon-combo,
+.herd-hud.learning .falcon-bar-label:has(+ .falcon-combo) { display: none; }
+.falcon-burst small { display: block; margin-top: 4px; font-size: 14px; text-align: center; white-space: nowrap; }
+.falcon-burst { text-align: center; }
+@media (max-width: 560px) { .falcon-score { display: none; } }
+
+/* Five chapters of levels: close together, to fit a laptop's screen. */
+.herd-card.wide h2 { margin: 8px 0 4px; font-size: 0.85rem; }
+.herd-card.wide .herd-levels button { padding: 5px 0 4px; gap: 0; }

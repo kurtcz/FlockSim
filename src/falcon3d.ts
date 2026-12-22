@@ -12,7 +12,8 @@ import { CLOUDS, CLOUD_ORDER, PRESETS, WINDS, clockHour, nextClouds, rgbFromNumb
 import { FlockSound } from './sound';
 import { Thermals } from './thermals';
 
-// Falcon 3D: Falcon over the open sea at sunset, flown in three dimensions.
+// Falcon 3D: Falcon flown in three dimensions, over the sea, the hills and
+// the mountains, from one sunset to the next.
 // The arrows steer (left and right turn, up and down climb and sink) and
 // Space dives: only a dive catches, and it lasts as long as there is height
 // to spend on it, the steeper the faster. As in Falcon, a bird in the thick
@@ -32,6 +33,19 @@ interface Level {
   // bird it can catch is ringed, and how fast a dive turns to it (radians a second).
   aim: { cone: number; range: number; homing: number };
   jink: number; // how hard a bird about to be struck dodges (see flock.wgsl)
+  // Over the hills the sun raises thermals, whatever sky the player looks at.
+  land?: 'Hills' | 'Mountains';
+  clouds?: number; // the sky it opens with (an index into CLOUDS), rather than the player's own
+  wind?: number; // and its wind (an index into WINDS), likewise
+  until?: number; // the hour it has become as the clock runs out: the light changes as it is flown
+  gusts?: number; // how hard the wind throws the falcon about, 0 to 1
+  heat?: number; // how many times as fast flapping to climb tires its wings
+  airOnly?: boolean; // only rising air rests them
+  // What `goal` counts: the birds caught if left out; else only those from a
+  // high dive; the combo to reach; or the points to score.
+  rule?: 'high' | 'combo' | 'points';
+  tip?: string; // said on its briefing: what is new
+  misses?: number; // how many dives at a ringed bird may catch nothing: one more loses
 }
 
 // Free flight: no clock, goal or stars; the player picks the flock's size and
@@ -58,12 +72,66 @@ const freeLevel = (): Level => ({
 });
 
 const LEVELS: Level[] = [
+  // Sunset at sea
   { goal: 4, seconds: 90, birds: 1200, crowd: 5, stars: [35, 60], hour: 19.2, aim: { cone: 0.25, range: 0.7, homing: 1.7 }, jink: 1.5 },
   { goal: 5, seconds: 100, birds: 1600, crowd: 5, stars: [45, 70], hour: 19.3, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.42, aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
   { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.52, hawks: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
   { goal: 7, seconds: 120, birds: 2400, crowd: 4, stars: [85, 110], hour: 19.68, hawks: 2, aim: { cone: 0.17, range: 0.55, homing: 1.1 }, jink: 1.8 },
+  // Warm air
+  { goal: 4, tip: 'Climbing tires you fast here. Circle in the rising specks to climb for free.', seconds: 140, birds: 1600, crowd: 5, stars: [70, 105], hour: 12, land: 'Hills', clouds: 1, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 5, seconds: 150, birds: 2000, crowd: 4, stars: [80, 115], hour: 13.5, land: 'Hills', clouds: 1, heat: 2, hawks: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 3, rule: 'high', seconds: 150, birds: 2000, crowd: 4, stars: [85, 120], hour: 14.5, land: 'Hills', clouds: 1, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 3, rule: 'combo', seconds: 150, birds: 2200, crowd: 4, stars: [70, 110], hour: 14.8, land: 'Hills', clouds: 3, heat: 1.5, hawks: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 7, tip: 'Stamina comes back only in rising air.', seconds: 180, birds: 2400, crowd: 4, stars: [125, 155], hour: 15.5, until: 17, land: 'Hills', clouds: 1, heat: 2, airOnly: true, hawks: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  // The ridge
+  { goal: 4, tip: 'The wind rises where it meets a slope: ride it up for free.', seconds: 140, birds: 1600, crowd: 5, stars: [70, 105], hour: 7, until: 8, land: 'Mountains', clouds: 0, wind: 3, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 900, rule: 'points', seconds: 150, birds: 2000, crowd: 4, stars: [80, 115], hour: 8.5, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 6, seconds: 150, birds: 2200, crowd: 4, stars: [95, 125], hour: 10, land: 'Mountains', clouds: 3, wind: 3, heat: 2, hawks: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 4, misses: 5, seconds: 150, birds: 2200, crowd: 4, stars: [80, 115], hour: 11.5, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, hawks: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 6, tip: 'Stamina comes back only in rising air.', seconds: 180, birds: 2400, crowd: 4, stars: [125, 155], hour: 12.5, land: 'Mountains', clouds: 2, wind: 4, heat: 2, airOnly: true, hawks: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  // The storm
+  { goal: 5, tip: 'Gusts push you off your line: steer against them.', seconds: 110, birds: 1800, crowd: 5, stars: [60, 85], hour: 14, clouds: 2, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 3, rule: 'combo', seconds: 130, birds: 2000, crowd: 4, stars: [60, 95], hour: 15, clouds: 5, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 4, rule: 'high', seconds: 140, birds: 2200, crowd: 4, stars: [75, 105], hour: 16, clouds: 5, wind: 3, gusts: 0.6, hawks: 1, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 1500, rule: 'points', seconds: 130, birds: 2200, crowd: 4, stars: [75, 105], hour: 16.5, clouds: 4, wind: 4, gusts: 1, hawks: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 8, seconds: 160, birds: 2600, crowd: 4, stars: [115, 140], hour: 17.5, until: 19, clouds: 4, wind: 4, gusts: 1, hawks: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  // Last light
+  { goal: 5, tip: 'The rising specks fade with the sun. Then ride the wind up the slopes.', seconds: 140, birds: 2000, crowd: 4, stars: [80, 110], hour: 17.5, until: 19.3, land: 'Hills', clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 5, misses: 5, seconds: 150, birds: 2200, crowd: 4, stars: [90, 120], hour: 18.6, until: 19.8, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, hawks: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 4, rule: 'combo', seconds: 150, birds: 2400, crowd: 4, stars: [80, 115], hour: 19.3, until: 20.3, clouds: 1, hawks: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 1600, rule: 'points', seconds: 160, birds: 2400, crowd: 4, stars: [105, 135], hour: 19.6, until: 20.8, land: 'Hills', clouds: 0, wind: 3, heat: 1.5, hawks: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  { goal: 12, tip: 'The last hunt: from sunset into the night.', seconds: 240, birds: 4000, crowd: 4, stars: [165, 205], hour: 19, until: 22, clouds: 1, hawks: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
 ];
+
+// The levels come in chapters, each bringing in one thing. A chapter's first
+// level opens once the level `after` is won, or the one before it.
+const CHAPTERS: { name: string; where: string; first: number; after?: number }[] = [
+  { name: 'Sunset at sea', where: 'over the sea', first: 0 },
+  { name: 'Warm air', where: 'over the hills', first: 5, after: 2 },
+  { name: 'The ridge', where: 'in the mountains', first: 10, after: 7 },
+  { name: 'The storm', where: 'over a rough sea', first: 15, after: 12 },
+  { name: 'Last light', where: 'as night falls', first: 20, after: 17 },
+];
+const chapterOf = (i: number) => CHAPTERS.filter((c) => c.first <= i).at(-1)!;
+
+// The score. A catch soon after another builds a combo, which multiplies its
+// points; one from a dive begun high above it earns more; and a bird only
+// just missed keeps the combo going a little longer.
+const POINTS = 100;
+const HIGH_DIVE = 0.55; // world units the dive falls before it catches
+const HIGH_POINTS = 50;
+const CLOSE = 0.2; // how near a missed bird came
+const CLOSE_POINTS = 25;
+const CLOSE_KEEPS = 5; // seconds it adds
+const TIME_POINTS = 5; // for each second left on the clock
+const COMBO_TIME = 15; // seconds a combo waits for the next catch
+const COMBO_TIME_LAND = 22; // where the way back up is longer
+const COMBO_TIME_GOAL = 22; // over the sea, where the combo is the goal
+const COMBO_MOST = 5;
+const MISS_FALLS = 0.2; // world units a dive falls, at a ringed bird, to count as a miss
+const WORD_COMES = 0.4; // seconds after a dive by which word of a catch has come
+const GUST = 0.16; // world units a second the hardest gust carries the falcon
 
 // The tutorial's flight: a smaller flock, and birds easier to aim at and catch.
 const PRACTICE: Level = {
@@ -188,6 +256,7 @@ const DEG = Math.PI / 180;
 const STORAGE_KEY = 'flocksim.settings';
 const BEST_KEY = 'flocksim.falcon3d.level';
 const STARS_KEY = 'flocksim.falcon3d.stars';
+const SCORES_KEY = 'flocksim.falcon3d.scores'; // the best score on each level
 const CAMERA_KEY = 'flocksim.falcon3d.camera';
 const LEARNT_KEY = 'flocksim.falcon3d.tutorial'; // the tutorial has been flown to its end
 const BIRD_KEY = 'flocksim.falcon3d.bird'; // which bird the player flies
@@ -195,20 +264,28 @@ const SETTINGS_TAB_KEY = 'flocksim.falcon3d.settings-tab'; // the settings' page
 
 const starsFor = (L: Level, time: number) => (time <= L.stars[0] ? 3 : time <= L.stars[1] ? 2 : 1);
 const starText = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
-const loadStars = (): number[] => {
+const loadNumbers = (key: string): number[] => {
   try {
-    const saved = JSON.parse(localStorage.getItem(STARS_KEY) ?? '[]') as unknown;
+    const saved = JSON.parse(localStorage.getItem(key) ?? '[]') as unknown;
     return Array.isArray(saved) ? saved.map((n) => Number(n) || 0) : [];
   } catch {
     return [];
   }
 };
-const opened = () => {
-  let won = -1;
-  loadStars().forEach((n, i) => {
-    if (n > 0) won = i;
-  });
-  return Math.min(Math.max(Number(localStorage.getItem(BEST_KEY)) || 0, won + 1), LEVELS.length - 1);
+const loadStars = () => loadNumbers(STARS_KEY);
+// Whether level i can be flown: the first, any won, the one after a level
+// won, and a chapter's first once its `after` is won.
+const isOpen = (i: number, stars = loadStars()) => {
+  const best = Number(localStorage.getItem(BEST_KEY)) || 0; // kept by earlier versions, and the cheat
+  const won = (n: number) => (stars[n] ?? 0) > 0 || n < best;
+  const { first, after } = chapterOf(i);
+  return i === 0 || won(i) || won(i - 1) || (i === first && after !== undefined && won(after));
+};
+// The level to go on with: the first open one not won yet.
+const nextUp = () => {
+  const stars = loadStars();
+  const i = LEVELS.findIndex((_, n) => isOpen(n, stars) && !stars[n]);
+  return i < 0 ? LEVELS.length - 1 : i;
 };
 const store = (key: string, value: string) => {
   try {
@@ -228,6 +305,7 @@ const clock = (s: number) => {
   const t = Math.max(0, Math.ceil(s));
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 };
+const pointsText = (n: number) => n.toLocaleString('en');
 const birdsText = (n: number) => `${n} bird${n === 1 ? '' : 's'}`;
 
 // Vectors.
@@ -285,6 +363,10 @@ async function start(): Promise<void> {
   let soaring = false; // in rising air, this frame
   let toldOfLift = false; // the toast that says so, once a flight
   let overLand = false;
+  let levelClouds: number | null = null; // the level's own sky, until the player picks another
+  const cloudsNow = () => levelClouds ?? settings.clouds;
+  let levelWind: number | null = null; // and its own wind
+  const windNow = () => levelWind ?? settings.wind;
   let toldOfSlope = false;
   let toldOfStamina = false;
   let toldOfTired = false;
@@ -313,7 +395,15 @@ async function start(): Promise<void> {
   wingMeter.append(wingFill);
   const wingLabel = el('span', 'falcon-bar-label', 'Stamina');
   hudLevel.append(hudLevelText, hudStars);
-  hud.append(hudLevel, hudCaught, hudTime, barLabel, bar, wingLabel, wingMeter);
+  // The combo, and how long it still waits for the next catch.
+  const comboMeter = el('div', 'herd-meter falcon-combo');
+  const comboFill = el('div', 'herd-meter-fill');
+  comboMeter.append(comboFill);
+  const comboLabel = el('span', 'falcon-bar-label', 'Combo');
+  const hudCaughtText = document.createTextNode('');
+  const hudScore = el('span', 'falcon-score');
+  hudCaught.append(hudCaughtText, hudScore);
+  hud.append(hudLevel, hudCaught, hudTime, barLabel, bar, wingLabel, wingMeter, comboLabel, comboMeter);
   const hint = el('div', 'falcon-hint');
   hint.hidden = true;
   const lessonBox = el('div', 'falcon-lesson'); // what the tutorial asks for now
@@ -359,7 +449,7 @@ async function start(): Promise<void> {
   settingsButton.hidden = true;
   document.body.append(rush, aim, stickBase, ring, lock, hud, lessonBox, hint, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
 
-  let level = opened();
+  let level = nextUp();
   let free = false; // flying freely, rather than a level
   let learning = false; // the tutorial: a free flight with lessons
   let lesson = 0;
@@ -371,6 +461,27 @@ async function start(): Promise<void> {
   let caught = 0;
   let lastCatch = 0;
   let lastCrowd = 0;
+  let score = 0;
+  let combo = 0; // catches in a row, each soon after the last
+  let comboLeft = 0; // seconds it still waits
+  let bestCombo = 0;
+  let divedFrom = 0; // how high the dive began, or last peaked
+  let nearest = Infinity; // how near the ringed bird has come, this dive
+  let missedAt = Infinity; // when a near miss counts, unless word of a catch comes first
+  let high = 0; // the birds caught from high dives
+  let missed = 0; // the dives at a ringed bird that caught nothing
+  let striking = false; // this dive has had a bird ringed, and caught none yet
+  let emptyAt = Infinity; // when it counts as missed, unless word of a catch comes first
+  // How far along the level's goal is.
+  const reached = (L: Level) => (L.rule === 'high' ? high : L.rule === 'combo' ? bestCombo : L.rule === 'points' ? score : caught);
+  const reachedText = (L: Level) => {
+    if (L.rule === 'high') return `${high} of ${L.goal} high dives`;
+    if (L.rule === 'combo') return `Combo ${combo} of ${L.goal}`;
+    if (L.rule === 'points') return `${pointsText(score)} of ${pointsText(L.goal)}`;
+    if (L.misses !== undefined) return `${caught} of ${L.goal} · ${Math.max(L.misses - missed, 0)} spare`;
+    return `${caught} of ${L.goal} caught`;
+  };
+  const comboTime = () => (overLand ? COMBO_TIME_LAND : !free && current().rule === 'combo' ? COMBO_TIME_GOAL : COMBO_TIME);
   let hinted = -Infinity;
   let wings = 1; // its wings' strength, 0 to 1
   let steered = [0, 0]; // the steer and climb of the step before
@@ -462,7 +573,9 @@ async function start(): Promise<void> {
   const setUp = () => {
     const L = current();
     hour = L.hour;
-    const land = free && !learning ? FREE_LANDSCAPES[freeChoice.landscape] : 'Sea';
+    const land = free && !learning ? FREE_LANDSCAPES[freeChoice.landscape] : L.land ?? 'Sea';
+    levelClouds = L.clouds ?? null;
+    levelWind = L.wind ?? null;
     settings.landscape = LANDSCAPES.indexOf(land);
     floor = land === 'Sea' ? FLOOR : SEA + RELIEF_TOP * eyeHeight + 0.05;
     thermals.reset(land !== 'Sea', floor);
@@ -490,10 +603,11 @@ async function start(): Promise<void> {
       const other = h.prey && prey && diveHeld() && flown - prey.seen < NEXT_BIRD && Math.hypot(...add(h.prey.at, prey.at, -1)) > 0.15;
       prey = h.prey && !other && h.prey.distance < current().aim.range ? { at: h.prey.at, seen: flown } : prey;
       if (h.caught > caught) {
+        const more = h.caught - caught;
         caught = h.caught;
         if (h.caughtWhen > lastCatch) {
           lastCatch = h.caughtWhen;
-          if (playing) burst();
+          if (playing) for (let i = 0; i < more; i++) scoreCatch();
         }
       }
       if (h.crowdedWhen > lastCrowd) {
@@ -509,6 +623,10 @@ async function start(): Promise<void> {
     caught = 0;
     lastCatch = 0;
     lastCrowd = 0;
+    score = combo = comboLeft = bestCombo = 0;
+    nearest = missedAt = emptyAt = Infinity;
+    high = missed = 0;
+    striking = false;
     hinted = -Infinity;
     wings = 1;
     tired = false;
@@ -517,6 +635,7 @@ async function start(): Promise<void> {
     hud.classList.remove('stamina');
     hudLevelText.data = learning ? 'Tutorial' : free ? 'Free flight' : `Level ${level + 1}`;
     hud.classList.toggle('free', free);
+    hud.classList.toggle('learning', learning);
     if (import.meta.env.DEV) Object.assign(window, { flock, sound, thermals });
   };
 
@@ -531,15 +650,49 @@ async function start(): Promise<void> {
     return [r.left + (x / w * 0.5 + 0.5) * r.width, r.top + (0.5 - y / w * 0.5) * r.height];
   };
 
-  // A catch: its count rising where the falcon is.
-  const burst = () => {
+  // A catch, or a near one: what it earned, rising where the falcon is.
+  const burst = (text: string, more = '') => {
     const at = onPage(falcon.pos as Vec3);
     const r = canvas.getBoundingClientRect();
-    const b = el('div', 'falcon-burst', `${caught}`);
+    const b = el('div', 'falcon-burst', text);
+    if (more) b.append(el('small', '', more));
     b.style.left = `${at ? at[0] : r.left + r.width / 2}px`;
     b.style.top = `${at ? at[1] - 30 : r.top + r.height * 0.4}px`;
-    document.body.append(b);
+    card.before(b); // under a card that comes up
     b.addEventListener('animationend', () => b.remove());
+  };
+  const scoreCatch = () => {
+    nearest = missedAt = emptyAt = Infinity;
+    striking = false;
+    if (learning) {
+      burst(`${caught}`);
+      return;
+    }
+    combo = Math.min(combo + 1, COMBO_MOST);
+    bestCombo = Math.max(bestCombo, combo);
+    comboLeft = comboTime();
+    const fromHigh = divedFrom - falcon.pos[1] > HIGH_DIVE;
+    if (fromHigh) high++;
+    const points = (POINTS + (fromHigh ? HIGH_POINTS : 0)) * combo;
+    score += points;
+    burst(`+${points}`, [combo > 1 ? `Combo ×${combo}` : '', fromHigh ? 'High dive' : current().rule === 'high' ? 'Too low to count' : ''].filter(Boolean).join(' · '));
+  };
+  // The combo runs down; and a dive that came close, and caught nothing, counts a little.
+  const stepScore = (dt: number) => {
+    if (learning) return;
+    comboLeft = Math.max(comboLeft - dt, 0);
+    if (comboLeft === 0) combo = 0;
+    if (flown >= emptyAt) {
+      emptyAt = Infinity;
+      missed++;
+      const { misses } = current();
+      if (misses !== undefined && !free) showToast(missed > misses ? 'Missed' : `Missed: ${misses - missed} to spare`);
+    }
+    if (flown < missedAt) return;
+    missedAt = Infinity;
+    score += CLOSE_POINTS;
+    if (combo > 0) comboLeft = Math.min(comboLeft + CLOSE_KEEPS, comboTime());
+    burst(`+${CLOSE_POINTS}`, 'So close');
   };
   let hintTimer = 0;
   const showHint = (text: string, ms = 2000) => {
@@ -634,30 +787,33 @@ async function start(): Promise<void> {
     inSettings = null;
     card.classList.remove('controls');
     const stars = loadStars();
-    const open = unlocked ? LEVELS.length - 1 : opened();
     const total = stars.reduce((a, n) => a + (n || 0), 0);
     card.replaceChildren(el('h1', '', 'Falcon 3D'), el('p', 'herd-total', `${total} of ${3 * LEVELS.length} ★`));
     const learnt = localStorage.getItem(LEARNT_KEY) !== null || total > 0;
     const learnButton = el('button', learnt ? 'falcon-free' : 'falcon-free first', learnt ? 'Tutorial' : 'New here? Start with the tutorial');
     learnButton.addEventListener('click', tutorial);
     if (!learnt) card.append(learnButton);
-    const grid = el('div', 'herd-levels');
+    let grid = el('div', '');
     let focus: HTMLButtonElement | null = null;
     LEVELS.forEach((_, i) => {
+      const chapter = CHAPTERS.find((c) => c.first === i);
+      if (chapter) {
+        grid = el('div', 'herd-levels');
+        card.append(el('h2', '', chapter.name), grid);
+      }
+      const open = unlocked || isOpen(i, stars);
       const b = el('button', '');
-      b.append(el('span', 'herd-level-number', String(i + 1)), el('span', 'herd-level-stars', i <= open ? starText(stars[i] ?? 0) : '🔒'));
-      b.disabled = i > open;
-      b.title = i > open ? 'Win the level before to open it' : `Level ${i + 1}`;
+      b.append(el('span', 'herd-level-number', String(i + 1)), el('span', 'herd-level-stars', open ? starText(stars[i] ?? 0) : '🔒'));
+      b.disabled = !open;
+      b.title = open ? `Level ${i + 1}` : `Win level ${chapter?.after !== undefined ? chapter.after + 1 : i} to open it`;
       b.addEventListener('click', () => {
         level = i;
         free = false;
         brief();
       });
-      if (!focus && i <= open && (stars[i] ?? 0) < 3) focus = b;
-      if (i === open && !focus) focus = b;
+      if (open && (i === nextUp() || !focus)) focus = b;
       grid.append(b);
     });
-    card.append(grid);
     const freeButton = el('button', 'falcon-free', 'Free flight');
     freeButton.title = 'No clock and no goal: hunt, or just fly';
     freeButton.addEventListener('click', () => {
@@ -976,8 +1132,8 @@ async function start(): Promise<void> {
       menu('Time of day', skies, skyAtNow(), (i) => {
         skyHour = i === 0 ? null : i === skies.length - 1 ? 'clock' : PRESETS[i - 1].hour;
       }, 'The sky of the level, or another (T)'),
-      menu('Weather', cloudOrder.map((c) => CLOUDS[c]), cloudOrder.indexOf(settings.clouds), (i) => setClouds(cloudOrder[i]), 'The clouds, and rain (W)'),
-      menu('Wind', WINDS, settings.wind, (i) => setWind(i), 'How hard the wind blows: as the weather has it, or as strong as you choose'),
+      menu('Weather', cloudOrder.map((c) => CLOUDS[c]), cloudOrder.indexOf(cloudsNow()), (i) => setClouds(cloudOrder[i]), 'The clouds, and rain (W)'),
+      menu('Wind', WINDS, windNow(), (i) => setWind(i), 'How hard the wind blows: as the weather has it, or as strong as you choose'),
       menu('Detail', DETAILS, settings.detail, (i) => setDetail(i), 'How much is drawn: less for a smoother flight, more for a finer view'),
     );
 
@@ -1093,6 +1249,14 @@ async function start(): Promise<void> {
     addCorners(freeBrief, levels);
     cardShown = freeBrief;
   };
+  // What a level asks for, on its briefing.
+  const goalText = (L: Level) => {
+    const within = `within ${clock(L.seconds)}`;
+    if (L.rule === 'high') return `Catch ${birdsText(L.goal)} ${within}, each from a high dive: climb well above the flock first.`;
+    if (L.rule === 'combo') return `Build a combo of ${L.goal} ${within}: catch again before the yellow bar runs out.`;
+    if (L.rule === 'points') return `Score ${pointsText(L.goal)} points ${within}. Combos and high dives earn more.`;
+    return `Catch ${birdsText(L.goal)} ${within}${L.misses !== undefined ? `, with at most ${L.misses} missed dives` : ''}.`;
+  };
   const brief = () => {
     if (learning) {
       tutorial();
@@ -1105,10 +1269,12 @@ async function start(): Promise<void> {
     const L = LEVELS[level];
     setUp();
     const best = loadStars()[level] ?? 0;
+    const bestScore = loadNumbers(SCORES_KEY)[level] ?? 0;
     show(`Level ${level + 1}`, [
-      `Catch ${birdsText(L.goal)} within ${clock(L.seconds)}.`,
+      goalText(L),
+      ...(L.tip ? [L.tip] : []),
       ...(L.hawks ? [`${L.hawks === 1 ? 'A hawk hunts' : 'Two hawks hunt'} the same flock.`] : []),
-      `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
+      `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}${bestScore ? `, ${pointsText(bestScore)} points` : ''}` : ''),
     ], [
       ['Start', play],
     ], birdChoice());
@@ -1200,10 +1366,10 @@ async function start(): Promise<void> {
       ['Levels', levels],
     ]);
   };
+  const scoreLine = () => `${pointsText(score)} points${bestCombo > 1 ? `, best combo ×${bestCombo}` : ''}.`;
   const won = () => {
     const time = played;
     const last = level === LEVELS.length - 1;
-    store(BEST_KEY, String(Math.max(opened(), Math.min(level + 1, LEVELS.length - 1))));
     const stars = starsFor(LEVELS[level], time);
     const all = loadStars();
     const before = all[level] ?? 0;
@@ -1212,17 +1378,32 @@ async function start(): Promise<void> {
       all[level] = stars;
       store(STARS_KEY, JSON.stringify(Array.from(all, (n) => n ?? 0)));
     }
-    show(last ? 'The sea is yours' : 'Well flown!', [
+    score += Math.floor(Math.max(left, 0)) * TIME_POINTS;
+    const scores = loadNumbers(SCORES_KEY);
+    const bestScore = scores[level] ?? 0;
+    if (score > bestScore) {
+      scores[level] = score;
+      store(SCORES_KEY, JSON.stringify(Array.from(scores, (n) => n ?? 0)));
+    }
+    const opens = before === 0 ? CHAPTERS.find((c) => c.after === level) : undefined;
+    show(last ? 'The sky is yours' : 'Well flown!', [
       starText(stars) + (better && before > 0 ? ' · new best' : ''),
       `Level ${level + 1}: ${birdsText(caught)} caught in ${clock(time)}.`,
+      scoreLine() + (bestScore === 0 ? '' : score > bestScore ? ' New best!' : ` Your best: ${pointsText(bestScore)}.`),
+      ...(opens ? [`New levels: ${opens.name}, ${opens.where}.`] : []),
       ...(stars < 3 ? [`${starText(stars + 1)} within ${clock(LEVELS[level].stars[3 - stars - 1])}.`] : []),
-      ...(last ? [`All levels: ${all.reduce((a, n) => a + (n || 0), 0)} of ${3 * LEVELS.length} stars.`, 'That was the last level, for now.'] : []),
+      ...(last ? [`All levels: ${all.reduce((a, n) => a + (n || 0), 0)} of ${3 * LEVELS.length} stars.`] : []),
     ], last
       ? [['Levels', levels], ['Play again', brief]]
       : [['Next level', () => { level++; brief(); }], ['Play again', brief], ['Levels', levels]]);
   };
   const lost = () => {
-    show("Time's up", [`${birdsText(caught)} caught; ${LEVELS[level].goal} needed.`], [
+    const L = LEVELS[level];
+    const got = L.rule === 'high' ? `${birdsText(high)} caught from high dives; ${L.goal} needed.`
+      : L.rule === 'combo' ? `Your best combo was ${bestCombo}; ${L.goal} needed.`
+      : L.rule === 'points' ? `${pointsText(L.goal)} points needed.`
+      : `${birdsText(caught)} caught; ${L.goal} needed.`;
+    show(left > 0 ? 'Too many misses' : "Time's up", [got, scoreLine()], [
       ['Try again', brief],
       ['Levels', levels],
     ]);
@@ -1234,10 +1415,12 @@ async function start(): Promise<void> {
   // The clouds, kept with the landing page's settings, as it keeps them.
   const setClouds = (c: number) => {
     settings.clouds = c;
+    levelClouds = null;
     saveSettings({ ...loadSettings(defaultsFor(MODE_3D), STORAGE_KEY), clouds: settings.clouds }, STORAGE_KEY);
   };
   const setWind = (w: number) => {
     settings.wind = w;
+    levelWind = null;
     saveSettings({ ...loadSettings(defaultsFor(MODE_3D), STORAGE_KEY), wind: settings.wind }, STORAGE_KEY);
   };
   // The detail, kept with the landing page's settings too, and drawn at once.
@@ -1270,7 +1453,7 @@ async function start(): Promise<void> {
       skyHour = next < PRESETS.length ? PRESETS[next].hour : next === PRESETS.length ? 'clock' : null;
       showToast(`Sky: ${skyHour === null ? "The level's own" : skyHour === 'clock' ? 'Clock' : PRESETS[next].name}`);
     } else if (key === 'w') {
-      setClouds(nextClouds(settings.clouds));
+      setClouds(nextClouds(cloudsNow()));
       showToast(`Clouds: ${CLOUDS[settings.clouds]}`);
     } else if (e.key === 'Escape' && inSettings) {
       inSettings();
@@ -1293,13 +1476,25 @@ async function start(): Promise<void> {
     const folding = playing && diveHeld(); // it means to dive, and tips down to
     const diving = folding && (Math.sin(pitch) < -DIVE_FALLS || speed > DIVE_COASTS * flight().cruise);
     // It cries as it starts a dive, though not at every tap of Space.
-    if (diving && !falcon.diving) sound.cry(0, DIVE_CRY_REST);
+    if (diving && !falcon.diving) {
+      sound.cry(0, DIVE_CRY_REST);
+      divedFrom = falcon.pos[1];
+      nearest = missedAt = Infinity;
+      striking = false;
+    } else if (!diving && falcon.diving) {
+      if (nearest < CLOSE) missedAt = flown + WORD_COMES;
+      if (striking && divedFrom - falcon.pos[1] > MISS_FALLS) emptyAt = flown + WORD_COMES;
+      striking = false;
+    }
+    if (diving) divedFrom = Math.max(divedFrom, falcon.pos[1]);
     falcon.diving = diving;
     // Diving, it keeps its eye on a bird that jinks off its line, if the
     // player steers after it: the ring holds over a wider cone.
     falcon.aim = diving ? Math.min(2 * current().aim.cone, 0.5) : current().aim.cone;
     flown += dt;
     const target = diving ? sighted() : null;
+    if (target) nearest = Math.min(nearest, target.distance);
+    if (target && playing) striking = true;
     // From the moment it folds its wings it keeps to one bird.
     const marked = folding ? sighted() : null;
     falcon.lock = marked?.at ?? null;
@@ -1379,16 +1574,16 @@ async function start(): Promise<void> {
     }
     const flapping = playing && rise > CLIMBING && zoom < 1;
     if (flapping) {
-      wings = Math.max(wings - (dt / f.climbTime) * (rise / Math.sin(f.climb)) * (1 - zoom), 0);
+      wings = Math.max(wings - (dt / f.climbTime) * (current().heat ?? 1) * (rise / Math.sin(f.climb)) * (1 - zoom), 0);
       if (wings === 0) tired = true;
       if (tired && !toldOfTired) {
         toldOfTired = true;
-        showToast('Out of stamina: glide', 3);
+        showToast(current().airOnly ? 'Out of stamina: find rising air' : 'Out of stamina: glide', 3);
       } else if (wings < 0.6 && !toldOfStamina) {
         toldOfStamina = true;
-        showToast('Glide to regain stamina', 3);
+        showToast(current().airOnly ? 'Only rising air restores stamina' : 'Glide to regain stamina', 3);
       }
-    } else if (playing) {
+    } else if (playing && (soaring || !current().airOnly)) {
       wings = Math.min(wings + dt / (diving || soaring || rise < -CLIMBING ? f.glideRest : f.levelRest), 1);
       if (tired && wings >= RESTED) tired = false;
     }
@@ -1404,6 +1599,14 @@ async function start(): Promise<void> {
     const dir = heading();
     let pos: Vec3 = add([x, y, z], dir, speed * dt);
     pos[1] += lift * dt;
+    // The gusts carry it downwind, now harder, now hardly at all.
+    const gusts = current().gusts ?? 0;
+    if (playing && gusts > 0 && flock) {
+      const [wx, wz] = flock.wind;
+      const w = Math.hypot(wx, wz);
+      const blows = smooth(0.5 + 0.5 * Math.sin(played * 0.7) + 0.35 * Math.sin(played * 1.9 + 1));
+      if (w > 0) pos = add(pos, [wx / w, 0.25 * Math.sin(played * 2.6), wz / w], GUST * gusts * blows * dt);
+    }
     if (pos[1] < floor) {
       pos[1] = floor;
       pitch = Math.max(pitch, 0);
@@ -1509,13 +1712,16 @@ async function start(): Promise<void> {
     if (playing) {
       left -= dt;
       played += dt;
+      if (L.until !== undefined) hour = mix(L.hour, L.until, Math.min(played / L.seconds, 1));
+      stepScore(dt);
       if (learning) teach(dt);
-      else if (free) { /* no end */ } else if (caught >= L.goal) won();
+      else if (free) { /* no end */ } else if (reached(L) >= L.goal) won();
+      else if (L.misses !== undefined && missed > L.misses) lost();
       else if (left <= 0) lost();
     }
     // The flock flies on behind the cards, and the falcon glides about.
-    const sky = underClouds(skyAt(skyNow()), settings.clouds, settings.wind);
-    thermals.weather(sky);
+    const sky = underClouds(skyAt(skyNow()), cloudsNow(), windNow());
+    thermals.weather(!free && L.land ? underClouds(skyAt(hour), L.clouds ?? 1, L.wind) : sky);
     thermals.step(dt);
     fly(dt);
     moveCamera(dt);
@@ -1599,10 +1805,15 @@ async function start(): Promise<void> {
     step(dt);
     const L = current();
     hudStars.textContent = free ? '' : starText(starsFor(L, played));
-    hudCaught.textContent = learning ? `Step ${Math.min(lesson + 1, LESSONS.length)} of ${LESSONS.length}` : free ? `${caught} caught` : `${caught} of ${L.goal} caught`;
+    hudCaughtText.data = learning ? `Step ${Math.min(lesson + 1, LESSONS.length)} of ${LESSONS.length}` : free ? `${caught} caught` : reachedText(L);
+    barLabel.textContent = L.rule ? 'Goal' : 'Caught';
+    hudScore.textContent = learning || L.rule === 'points' ? '' : ` · ${pointsText(score)}`;
+    comboLabel.textContent = combo > 0 ? `Combo ×${combo}` : 'Combo';
+    comboLabel.classList.toggle('on', combo > 1);
+    comboFill.style.width = `${(comboLeft / comboTime()) * 100}%`;
     hudTime.textContent = learning ? '' : clock(free ? played : left);
     hudTime.classList.toggle('short', playing && !free && left < 10);
-    barFill.style.width = `${Math.min(caught / L.goal, 1) * 100}%`;
+    barFill.style.width = `${Math.min((L.rule === 'combo' ? combo : reached(L)) / L.goal, 1) * 100}%`;
     wingFill.style.width = `${(wings * 100).toFixed(1)}%`;
     wingMeter.classList.toggle('spent', tired);
     wingMeter.classList.toggle('low', !tired && wings < 0.25);
@@ -1659,6 +1870,10 @@ async function start(): Promise<void> {
         slopeLift,
         get lift() { const [x, y, z] = falcon.pos; return slopeLift(x, y, z); },
         get level() { return level; },
+        get wings() { return wings; },
+        get score() { return { score, combo, bestCombo, high, missed }; },
+        get reached() { return reached(current()); },
+        get hour() { return hour; },
         get lesson() { return learning ? lesson : -1; },
         set level(n: number) { level = n; brief(); },
         start() { (card.querySelector('.herd-buttons button') as HTMLButtonElement | null)?.click(); },
