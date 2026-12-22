@@ -32,6 +32,24 @@ interface Level {
   jink: number; // how hard a lone bird breaks away from a dive on it (see flock.wgsl)
 }
 
+// Free flight: no clock, goal or stars; the player picks the flock's size and
+// how many hawks hunt it too, and hunts or just flies as they like.
+const FREE_SIZES = [{ name: 'Small', birds: 1200 }, { name: 'Medium', birds: 2400 }, { name: 'Large', birds: 4000 }];
+const FREE_HAWKS = ['None', 'One', 'Two'];
+const FREE_KEY = 'flocksim.falcon3d.free';
+const freeChoice = (() => {
+  try {
+    const c = JSON.parse(localStorage.getItem(FREE_KEY) ?? '{}');
+    return { size: FREE_SIZES[c.size] ? c.size : 1, hawks: FREE_HAWKS[c.hawks] ? c.hawks : 0 };
+  } catch {
+    return { size: 1, hawks: 0 };
+  }
+})();
+const freeLevel = (): Level => ({
+  goal: 0, seconds: 0, birds: FREE_SIZES[freeChoice.size].birds, crowd: 4, stars: [0, 0], hour: 19.3,
+  hawks: freeChoice.hawks, aim: { cone: 0.22, range: 0.65, homing: 0.45 }, jink: 2.3,
+});
+
 const LEVELS: Level[] = [
   { goal: 4, seconds: 90, birds: 1200, crowd: 5, stars: [35, 60], hour: 19.2, aim: { cone: 0.25, range: 0.7, homing: 0.5 }, jink: 2 },
   { goal: 5, seconds: 100, birds: 1600, crowd: 5, stars: [45, 70], hour: 19.3, aim: { cone: 0.22, range: 0.65, homing: 0.45 }, jink: 2.3 },
@@ -261,6 +279,8 @@ async function start(): Promise<void> {
   document.body.append(rush, aim, stickBase, ring, lock, hud, hint, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
 
   let level = opened();
+  let free = false; // flying freely, rather than a level
+  const current = () => (free ? freeLevel() : LEVELS[level]);
   let flock: Flock | null = null;
   let playing = false;
   let left = 0;
@@ -334,7 +354,7 @@ async function start(): Promise<void> {
   };
 
   const setUp = () => {
-    const L = LEVELS[level];
+    const L = current();
     hour = L.hour;
     flock?.destroy();
     flock = new Flock(gpu, { ...settings, count: L.birds, predators: 1 + (L.hawks ?? 0), hour });
@@ -350,7 +370,7 @@ async function start(): Promise<void> {
     placeFalcon();
     flock.onHear = (h) => {
       if (sound.on) sound.hear(h);
-      prey = h.prey && h.prey.distance < LEVELS[level].aim.range ? { yaw: yaw + h.prey.right, pitch: pitch + h.prey.up, distance: h.prey.distance, seen: flown } : prey;
+      prey = h.prey && h.prey.distance < current().aim.range ? { yaw: yaw + h.prey.right, pitch: pitch + h.prey.up, distance: h.prey.distance, seen: flown } : prey;
       if (h.caught > caught) {
         caught = h.caught;
         if (h.caughtWhen > lastCatch) {
@@ -375,7 +395,8 @@ async function start(): Promise<void> {
     breath = 1;
     spent = false;
     hint.hidden = true;
-    hudLevelText.data = `Level ${level + 1}`;
+    hudLevelText.data = free ? 'Free flight' : `Level ${level + 1}`;
+    hud.classList.toggle('free', free);
     if (import.meta.env.DEV) Object.assign(window, { flock, sound });
   };
 
@@ -492,6 +513,7 @@ async function start(): Promise<void> {
       b.title = i > open ? 'Win the level before to open it' : `Level ${i + 1}`;
       b.addEventListener('click', () => {
         level = i;
+        free = false;
         brief();
       });
       if (!focus && i <= open && (stars[i] ?? 0) < 3) focus = b;
@@ -499,6 +521,13 @@ async function start(): Promise<void> {
       grid.append(b);
     });
     card.append(grid);
+    card.append(el('h2', '', 'Free flight'));
+    const freeButton = el('button', 'falcon-free', 'Fly freely: no clock, no goal');
+    freeButton.addEventListener('click', () => {
+      free = true;
+      freeBrief();
+    });
+    card.append(freeButton);
     const row = el('div', 'herd-buttons');
     const back = el('button', '', 'Back to FlockSim');
     back.addEventListener('click', () => {
@@ -838,7 +867,51 @@ async function start(): Promise<void> {
     }
     return row;
   };
+  // A row of choices, one of them chosen, for the free flight's briefing.
+  const choiceRow = (label: string, names: string[], chosen: number, pick: (i: number) => void) => {
+    const row = el('div', 'falcon-choice');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', label);
+    row.append(el('span', '', label));
+    names.forEach((name, i) => {
+      const b = el('button', i === chosen ? 'chosen' : '', name);
+      b.setAttribute('aria-pressed', String(i === chosen));
+      b.addEventListener('click', () => {
+        if (i === chosen) return;
+        pick(i);
+        store(FREE_KEY, JSON.stringify(freeChoice));
+        freeBrief();
+        (card.querySelector(`[aria-label="${label}"] button:nth-of-type(${i + 1})`) as HTMLButtonElement | null)?.focus();
+      });
+      row.append(b);
+    });
+    return row;
+  };
+  const freeBrief = () => {
+    setUp();
+    const above = el('div', '');
+    above.append(
+      birdChoice(),
+      choiceRow('Flock', FREE_SIZES.map((f) => f.name), freeChoice.size, (i) => { freeChoice.size = i; }),
+      choiceRow('Hawks', FREE_HAWKS, freeChoice.hawks, (i) => { freeChoice.hawks = i; }),
+    );
+    show('Falcon 3D · Free flight', [
+      `Fly the ${bird} over the sea for as long as you like, with no clock and no goal: hunt, or just fly. ` +
+        'Choose how big the flock is and how many hawks hunt it with you.',
+      `Steer with the mouse or trackpad, a thumb on a touchscreen, or ← → ↑ ↓; hold the button, Space, a second finger or Dive to dive. ` +
+        'Tab changes the camera, T the time of day, W the clouds; Settings (⚙ or S) pauses.',
+    ], [
+      ['Start', play],
+      ['Levels', levels],
+      ['Settings', () => settingsCard(freeBrief)],
+    ], above);
+    cardShown = freeBrief;
+  };
   const brief = () => {
+    if (free) {
+      freeBrief();
+      return;
+    }
     const L = LEVELS[level];
     setUp();
     const best = loadStars()[level] ?? 0;
@@ -888,7 +961,7 @@ async function start(): Promise<void> {
     ]);
   };
   const pause = () => {
-    show('Paused', [`${clock(left)} left.`], [['Go on', play], ['Start over', brief], ['Levels', levels], ['Settings', () => settingsCard(pause)]]);
+    show('Paused', [free ? `Flying for ${clock(played)}, ${birdsText(caught)} caught.` : `${clock(left)} left.`], [['Go on', play], ['Start over', brief], ['Levels', levels], ['Settings', () => settingsCard(pause)]]);
     cardShown = pause;
   };
   // The clouds, kept with the landing page's settings, as it keeps them.
@@ -953,7 +1026,7 @@ async function start(): Promise<void> {
     falcon.diving = diving;
     // Diving, it keeps its eye on a bird that jinks off its line, if the
     // player steers after it: the ring holds over a wider cone.
-    falcon.aim = diving ? Math.min(2 * LEVELS[level].aim.cone, 0.5) : LEVELS[level].aim.cone;
+    falcon.aim = diving ? Math.min(2 * current().aim.cone, 0.5) : current().aim.cone;
     flown += dt;
     const target = diving ? sighted() : null;
     dived += ((diving ? 1 : 0) - dived) * Math.min(3 * dt, 1);
@@ -973,7 +1046,7 @@ async function start(): Promise<void> {
       const back = angleTo(yaw, Math.atan2(-z, -x));
       if (Math.abs(back) > 0.25) wantTurn = mix(wantTurn, Math.sign(back) * f.turn, smooth((out - SOFT) / (ROAM - SOFT)));
     }
-    const homing = LEVELS[level].aim.homing;
+    const homing = current().aim.homing;
     if (target) wantTurn += Math.max(-homing, Math.min(homing, angleTo(yaw, target.yaw) * 6));
     turning += (wantTurn - turning) * Math.min(5 * dt, 1);
     yaw += turning * dt;
@@ -1079,11 +1152,11 @@ async function start(): Promise<void> {
   };
 
   const step = (dt: number) => {
-    const L = LEVELS[level];
+    const L = current();
     if (playing) {
       left -= dt;
       played += dt;
-      if (caught >= L.goal) won();
+      if (free) { /* no end */ } else if (caught >= L.goal) won();
       else if (left <= 0) lost();
     }
     // The flock flies on behind the cards, and the falcon glides about.
@@ -1153,11 +1226,11 @@ async function start(): Promise<void> {
     const dt = Math.min((now - last) / 1000, 1 / 30);
     last = now;
     step(dt);
-    const L = LEVELS[level];
-    hudStars.textContent = starText(starsFor(L, played));
-    hudCaught.textContent = `${caught} of ${L.goal} caught`;
-    hudTime.textContent = clock(left);
-    hudTime.classList.toggle('short', playing && left < 10);
+    const L = current();
+    hudStars.textContent = free ? '' : starText(starsFor(L, played));
+    hudCaught.textContent = free ? `${caught} caught` : `${caught} of ${L.goal} caught`;
+    hudTime.textContent = clock(free ? played : left);
+    hudTime.classList.toggle('short', playing && !free && left < 10);
     barFill.style.width = `${Math.min(caught / L.goal, 1) * 100}%`;
     meterFill.style.width = `${(breath * 100).toFixed(1)}%`;
     meter.classList.toggle('spent', spent);

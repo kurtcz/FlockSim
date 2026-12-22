@@ -251,3 +251,38 @@ body.falcon-touching #view { touch-action: none; }
 @media (max-width: 560px) {
   .falcon-settings, .falcon-pause { top: calc(env(safe-area-inset-top) + 84px); }
 }
+
+/* Falcon 3D's free flight: its button on the levels page, the choices on its
+   briefing, and no goal's bar while flying. */
+.falcon-free {
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #e6e9f0;
+  font: 600 0.95rem system-ui, sans-serif;
+  cursor: pointer;
+}
+.falcon-free:hover, .falcon-free:focus-visible { background: rgba(255, 255, 255, 0.24); }
+.falcon-choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.falcon-choice span { width: 56px; text-align: right; margin-right: 4px; color: rgba(230, 233, 240, 0.75); font-size: 0.85rem; }
+.falcon-choice button {
+  min-width: 72px;
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(230, 233, 240, 0.75);
+  font: 600 0.85rem system-ui, sans-serif;
+  cursor: pointer;
+}
+.falcon-choice button:hover { background: rgba(255, 255, 255, 0.12); color: #e6e9f0; }
+.falcon-choice button.chosen { border-color: #e6e9f0; background: rgba(255, 255, 255, 0.18); color: #fff; }
+.herd-hud.free .herd-bar { display: none; }
