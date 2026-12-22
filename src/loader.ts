@@ -9,20 +9,28 @@ import { preparePipelines } from './flock';
 const SLOW = 2500; // ms of compiling after which the screen says a first visit is slow
 const HOLD = 400; // ms the full bar is held before fading, after a wait long enough to notice one
 const NOTICED = 1000; // ms: a load shorter than this is gone without holding
-const CREEP = 2.5; // seconds: while waiting, the bar creeps on towards the next step this slowly
+const STEP = 2; // seconds a short step is taken to last
+const COMPILE = 10; // seconds compiling is taken to last on a first visit, until this browser has shown how long
+const COMPILE_KEY = 'flocksim-compile'; // how long it last took here, when it was long enough to notice
 
 let at = 0.03; // how far the bar is, 0 to 1
-let toward = 0.03; // and how far it may creep before the next step
+let toward = 0.03; // how far it goes before the next step
+let lasts = STEP; // and in about how many seconds
 let since = performance.now();
 let creeping = 0;
 
 const element = (name: string) => document.querySelector<HTMLElement>(name);
 
+// How far through a step the bar is, `x` its time over the time expected: at
+// a steady pace for most of it, then ever slower, so it never stands still
+// however late the step ends.
+const pace = (x: number) => (x < 0.8 ? x : 1 - 0.2 * Math.exp((0.8 - x) / 0.2));
+
 function show(): void {
   const fill = element('.loader-fill');
   if (!fill) return;
   const t = (performance.now() - since) / 1000;
-  const shown = at + (toward - at) * (1 - Math.exp(-t / CREEP));
+  const shown = at + (toward - at) * pace(t / lasts);
   fill.style.setProperty('--loaded', shown.toFixed(3));
   element('#loader')?.setAttribute('aria-valuenow', String(Math.round(shown * 100)));
 }
@@ -32,11 +40,12 @@ function say(status: string): void {
   if (line) line.textContent = status;
 }
 
-function step(now: number, next: number, status?: string): void {
+function step(now: number, next: number, status?: string, seconds = STEP): void {
   show(); // from where it has crept to
   const crept = Number(element('.loader-fill')?.style.getPropertyValue('--loaded')) || at;
   at = Math.max(at, crept, now);
   toward = Math.max(at, next);
+  lasts = seconds;
   since = performance.now();
   if (status !== undefined) say(status);
   show();
@@ -50,17 +59,38 @@ function step(now: number, next: number, status?: string): void {
   }
 }
 
+function compileTime(): number {
+  try {
+    const kept = Number(localStorage.getItem(COMPILE_KEY));
+    return kept > 0 ? Math.min(kept, 60) : COMPILE;
+  } catch {
+    return COMPILE; // storage blocked
+  }
+}
+
+function keepCompileTime(seconds: number): void {
+  try {
+    localStorage.setItem(COMPILE_KEY, seconds.toFixed(1));
+  } catch {
+    // Storage blocked: the usual time, then.
+  }
+}
+
 // Sets up WebGPU and compiles the flock's shaders, showing how far it has got.
 export async function prepareGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
   step(0.05, 0.15, 'Gathering the flock…');
   const gpu = await initGpu(canvas);
-  // Compiling the shaders: the long part, on a first visit. The first of
-  // them takes much of it, so the bar creeps on two steps ahead meanwhile.
-  step(0.15, 0.3, 'Catching the updraft…');
+  // Compiling the shaders: the long part, on a first visit. The long ones
+  // finish together, at the end, so how many are ready says nothing of how
+  // far it has got: the bar goes by the time it took before.
+  step(0.15, 0.92, 'Catching the updraft…', compileTime());
+  const began = performance.now();
   const slow = window.setTimeout(() => say('Catching the updraft… a first visit takes a moment'), SLOW);
-  await preparePipelines(gpu, (done, total) => step(0.15 + (0.75 * done) / total, 0.15 + (0.75 * Math.min(done + 2, total)) / total));
+  await preparePipelines(gpu);
   clearTimeout(slow);
-  step(0.9, 0.98, 'Taking flight!');
+  const took = (performance.now() - began) / 1000;
+  if (took * 1000 > NOTICED) keepCompileTime(took);
+  step(0.92, 0.98, 'Taking flight!');
   return gpu;
 }
 

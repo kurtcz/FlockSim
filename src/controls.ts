@@ -264,16 +264,16 @@ const FALCON: Record<Device, [string, string][]> = {
     ['W', 'Change the weather'],
   ],
   mouse: [
-    ['Camera and ⚙ buttons', 'Change the camera, settings'],
+    ['Camera and cog buttons', 'Change the camera, settings'],
   ],
   trackpad: [
     ['Hold Space', 'Dive'],
-    ['Camera and ⚙ buttons', 'Change the camera, settings'],
+    ['Camera and cog buttons', 'Change the camera, settings'],
   ],
   touch: [
     ['Tip the device (with Tilt steers)', 'Steer: like a steering wheel to turn, its top toward you to climb'],
     ['Hold the Dive button', 'Dive'],
-    ['Camera, ❚❚ and ⚙ buttons', 'Change the camera, pause, settings'],
+    ['Camera, ❚❚ and cog buttons', 'Change the camera, pause, settings'],
   ],
 };
 // Falcon 3D's gestures while flying, each with its menu, then what is fixed.

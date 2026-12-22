@@ -140,8 +140,8 @@ fn moon_face(p: vec2f) -> vec3f {
   // thins gradually, mottled within. So the seas here are soft overlapping
   // blobs whose shades add up, pushed about by broad, gentle noise, and no
   // finer than a few pixels on screen, lest they sparkle.
-  let n = pnoise(p * 3.5 + 3.1, NO_WRAP) * 0.6 + pnoise(p * 7.0 + 9.7, NO_WRAP) * 0.4;
-  let mottle = pnoise(p * 9.0 + 1.3, NO_WRAP);
+  let n = noise(p * 3.5 + 3.1) * 0.6 + noise(p * 7.0 + 9.7) * 0.4;
+  let mottle = noise(p * 9.0 + 1.3);
   var field = 0.0;
   for (var i = 0; i < 14; i++) {
     let m = MARIA[i];
@@ -207,7 +207,7 @@ fn cloud_density(q: vec2f, fine: f32, t: f32) -> f32 {
     let keep = select(1.0, fine, o >= 2);
     let way = f32(o) * 2.4 + 0.7; // each octave its own way
     let churn = vec2f(cos(way), sin(way)) * CLOUD_CHURN * t;
-    h += a * mix(0.5, pnoise(p + churn, NO_WRAP), keep);
+    h += a * mix(0.5, noise(p + churn), keep);
     p = p * 2.03 + vec2f(1.7, 9.2);
     a *= 0.5;
   }
@@ -557,7 +557,7 @@ fn with_cumuli(c: vec3f, d: vec3f) -> vec3f {
       }
       // Its rim eaten into by billows and wisps.
       let q = (closest.xz + vec2f(closest.y * 0.7, -closest.y * 0.5)) / pr;
-      let n = 0.6 * pnoise(q * 2.2 + seed, NO_WRAP) + 0.4 * pnoise(q * 5.1 + seed.yx, NO_WRAP);
+      let n = 0.6 * noise(q * 2.2 + seed) + 0.4 * noise(q * 5.1 + seed.yx);
       let edge = 1.0 - m / pr + 0.5 * (n - 0.5);
       let a = smoothstep(0.0, 0.28, edge) * smoothstep(0.0, 0.08 * pr, leave - to_base);
       if (a <= 0.0) {
@@ -880,16 +880,38 @@ fn pnoise(p: vec2f, period: f32) -> f32 {
   let i = floor(p);
   let f = fract(p);
   let u = f * f * (3.0 - 2.0 * f);
-  // On open ground (NO_WRAP) leave x as it is: wrapped, negative x would turn
-  // into numbers near a million, too big for the hash to stay accurate.
-  let wraps = period < NO_WRAP;
-  let x0 = select(i.x, i.x - period * floor(i.x / period), wraps);
-  let x1 = select(x0 + 1.0, x0 + 1.0 - period * step(period - 1.5, x0), wraps);
+  let x0 = i.x - period * floor(i.x / period);
+  let x1 = x0 + 1.0 - period * step(period - 1.5, x0);
   return mix(
     mix(hash2(vec2f(x0, i.y)), hash2(vec2f(x1, i.y)), u.x),
     mix(hash2(vec2f(x0, i.y + 1.0)), hash2(vec2f(x1, i.y + 1.0)), u.x),
     u.y,
   );
+}
+
+// The same noise on open ground, which doesn't wrap, read from a table: the
+// ground near the eye asks for it hundreds of times a pixel. Each texel holds
+// the four corners of its cell, so one read is enough. (The table repeats
+// every NOISE_SIDE cells, too far apart to be seen.)
+const NOISE_SIDE = 512;
+@group(0) @binding(19) var noise_baked: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(20) var noise_table: texture_2d<f32>;
+
+@compute @workgroup_size(8, 8)
+fn bake_noise(@builtin(global_invocation_id) id: vec3u) {
+  // Its middle at the origin, where the hash is most accurate.
+  let at = vec2i(id.xy);
+  let i = vec2f(select(at, at - NOISE_SIDE, at >= vec2i(NOISE_SIDE / 2)));
+  textureStore(noise_baked, at, vec4f(hash2(i), hash2(i + vec2f(1.0, 0.0)), hash2(i + vec2f(0.0, 1.0)), hash2(i + 1.0)));
+}
+
+fn noise(p: vec2f) -> f32 {
+  let i = floor(p);
+  let f = p - i;
+  let u = f * f * (3.0 - 2.0 * f);
+  let c = textureLoad(noise_table, vec2i(i) & vec2i(NOISE_SIDE - 1), 0);
+  let across = mix(c.xz, c.yw, u.x);
+  return mix(across.x, across.y, u.y);
 }
 
 // Noise along the horizon, `cells` (a whole number) of it round, so it closes up.
@@ -1050,8 +1072,8 @@ fn conifers(az: f32, n: i32) -> f32 {
   let w = 6.2831853 / trees;
   let at = (az + 3.14159265) / w; // counted from behind, so the row closes up
   let way = vec2f(sin(az), cos(az));
-  let stretch = 0.55 + 0.9 * pnoise(way * 9.0 + vec2f(k * 13.0, 0.0), NO_WRAP);
-  var crown = w * 0.5 * (0.8 + 0.4 * pnoise(way * 60.0 + vec2f(0.0, k * 5.0), NO_WRAP)); // the mass
+  let stretch = 0.55 + 0.9 * noise(way * 9.0 + vec2f(k * 13.0, 0.0));
+  var crown = w * 0.5 * (0.8 + 0.4 * noise(way * 60.0 + vec2f(0.0, k * 5.0))); // the mass
   for (var o = -1; o <= 1; o++) {
     let t = floor(at) + f32(o);
     let id = t - trees * floor(t / trees) + k * 3001.0;
@@ -1256,7 +1278,7 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
     let below = max(-d.y, 0.0005);
     let at = d.xz / below * 60.0;
     let footprint = PIXEL_ANGLE * (1.0 + dot(d.xz, d.xz) / (below * below)) * 60.0;
-    let canopy = mix(pnoise(at, 1.0e6) * 0.6 + pnoise(at * 2.3, 1.0e6) * 0.4, 0.5, smoothstep(0.2, 0.8, footprint));
+    let canopy = mix(noise(at) * 0.6 + noise(at * 2.3) * 0.4, 0.5, smoothstep(0.2, 0.8, footprint));
     crowns = mix(crowns, canopy, as_ground);
   }
   // Clearings in the forest of the nearer ranges: small, ragged-edged, a few
@@ -1313,7 +1335,6 @@ fn fine(n: f32, size: f32, footprint: f32) -> f32 {
   return mix(n, 0.5, smoothstep(0.25, 1.0, footprint / size));
 }
 
-const NO_WRAP = 1.0e6; // a period for pnoise on ground that doesn't wrap
 const TREES = vec3f(0.12, 0.22, 0.07); // broadleaf crowns, seen from above
 
 // Where the sun casts a shadow from: the way toward it along the ground, and
@@ -1365,19 +1386,19 @@ fn canopy(p: vec2f, fp: f32) -> vec3f {
   let r2 = min(dot(spot, spot), 1.0);
   let inside = smoothstep(0.0, 0.06, top);
   // Its leafy surface: a dome, lumpy, lit on the sunny side.
-  let lump = vec2f(pnoise(p * 28.0 + id * 7.0, NO_WRAP), pnoise(p * 28.0 + id * 7.0 + vec2f(5.2, 1.3), NO_WRAP)) - 0.5;
+  let lump = vec2f(noise(p * 28.0 + id * 7.0), noise(p * 28.0 + id * 7.0 + vec2f(5.2, 1.3))) - 0.5;
   let up = sqrt(1.0 - r2);
   let normal = normalize(vec3f(spot.x + lump.x * 0.9, up + 0.2, spot.y + lump.y * 0.9));
   let lit = max(dot(normal, look.sun.xyz), 0.0);
   let rim = 1.0 - 0.35 * smoothstep(0.5, 1.0, r2); // darker toward its edge, where it meets the next
   var shade = mix(0.5, (0.65 + 0.6 * lit) * rim * (0.85 + 0.3 * hash2(id + 41.0)), inside);
   // Autumn: now and then a crown turning, more of them in some stretches.
-  let season = smoothstep(0.55, 0.8, pnoise(p * 0.25 + vec2f(8.0, 1.0), NO_WRAP));
+  let season = smoothstep(0.55, 0.8, noise(p * 0.25 + vec2f(8.0, 1.0)));
   let turning = 0.025 + 0.1 * season;
   let turned = step(hash2(id + 53.0), turning) * inside;
   let rust = step(0.65, hash2(id + 67.0));
   let far = smoothstep(0.15, 0.5, fp / spacing);
-  let distant = 0.97 * (0.85 + 0.3 * fine(pnoise(p * 1.2 + vec2f(2.0, 9.0), NO_WRAP), 0.8, fp));
+  let distant = 0.97 * (0.85 + 0.3 * fine(noise(p * 1.2 + vec2f(2.0, 9.0)), 0.8, fp));
   shade = mix(shade, distant, far);
   return vec3f(shade, mix(turned * (1.0 - rust), turning * 0.65, far), mix(turned * rust, turning * 0.35, far));
 }
@@ -1413,7 +1434,7 @@ struct Field {
 
 // Fields at `p`: rows of fields of varied widths, gently curving, some edges hedged.
 fn field_at(p: vec2f) -> Field {
-  let q = p + (vec2f(pnoise(p * 0.04, NO_WRAP), pnoise(p * 0.04 + vec2f(9.3, 0.0), NO_WRAP)) - 0.5) * 10.0;
+  let q = p + (vec2f(noise(p * 0.04), noise(p * 0.04 + vec2f(9.3, 0.0))) - 0.5) * 10.0;
   let tall = 3.0;
   let row = floor(q.y / tall);
   let wide = 2.5 + 4.5 * hash1(row * 1.7 + 3.0);
@@ -1432,11 +1453,11 @@ fn field_at(p: vec2f) -> Field {
 // How much of `p` is under trees: hedgerows (with gaps) and woods, `woods`
 // 0 to 1 how wooded the country is.
 fn hedges_and_woods(p: vec2f, f: Field, fp: f32, woods: f32) -> f32 {
-  let width = 0.08 + 0.1 * pnoise(p * 3.0, NO_WRAP);
-  let gaps = smoothstep(0.2, 0.3, pnoise(p * 0.9 + vec2f(3.0, 0.0), NO_WRAP));
+  let width = 0.08 + 0.1 * noise(p * 3.0);
+  let gaps = smoothstep(0.2, 0.3, noise(p * 0.9 + vec2f(3.0, 0.0)));
   var hedge = smoothstep(width, width * 0.5, f.edge) * gaps;
   hedge = mix(hedge, 0.07, smoothstep(0.04, 0.25, fp));
-  let stands = pnoise(p * 0.07 + vec2f(1.0, 5.0), NO_WRAP) * 0.6 + pnoise(p * 0.25, NO_WRAP) * 0.3 + pnoise(p * 0.9, NO_WRAP) * 0.1;
+  let stands = noise(p * 0.07 + vec2f(1.0, 5.0)) * 0.6 + noise(p * 0.25) * 0.3 + noise(p * 0.9) * 0.1;
   let wooded = smoothstep(0.64 - woods * 0.3, 0.67 - woods * 0.3, stands);
   return max(hedge, wooded);
 }
@@ -1450,7 +1471,7 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32) -> vec4f {
   let pick = hash2(f.cell + 61.0);
   let i = select(select(select(select(select(i32(pick / 0.6 * 3.0), 3, pick >= 0.6), 4, pick >= 0.74), 5, pick >= 0.8), 6, pick >= 0.9), 0, false);
   var crop = CROPS[min(i, 6)] * (0.85 + 0.3 * hash2(f.cell + 7.0));
-  crop *= 0.88 + 0.24 * fine(pnoise(p * 0.7 + vec2f(2.0, 0.0), NO_WRAP), 1.4, fp);
+  crop *= 0.88 + 0.24 * fine(noise(p * 0.7 + vec2f(2.0, 0.0)), 1.4, fp);
   // Rows of vines; tractor lines in the rest.
   let vine = 0.5 + 0.5 * sin(f.local.x * 6.2831853 * 6.0);
   crop = mix(crop, crop * 0.55, select(0.0, 0.6 * fine(vine, 0.16, fp), i == 6));
@@ -1515,6 +1536,11 @@ fn lift(dist: f32) -> f32 {
   return (1.0 - eye_height()) / dist;
 }
 
+// Whether a pipeline draws the ground in relief at all: only the sky's own do.
+// It is by far the longest part to compile, and the birds and the glare, which
+// need only the haze behind them, are compiled without it (see flock.ts).
+override RELIEF: bool = true;
+
 // How much the ground at `p` stands in relief: 1 near the eye, sinking to 0 by relief_reach().
 fn relief_fade(p: vec2f) -> f32 {
   let reach = max(relief_reach(), 0.01);
@@ -1543,7 +1569,7 @@ fn ihash(p: vec2f, salt: u32) -> f32 {
 
 // The lie of the land: its swells and hollows, none so deep as the lakes' water.
 fn swells(p: vec2f, farm: bool) -> f32 {
-  let n = pnoise(p * 0.21 + vec2f(3.7, 1.1), NO_WRAP) * 0.65 + pnoise(p * 0.63 + vec2f(8.2, 4.4), NO_WRAP) * 0.35;
+  let n = noise(p * 0.21 + vec2f(3.7, 1.1)) * 0.65 + noise(p * 0.63 + vec2f(8.2, 4.4)) * 0.35;
   return max((n - 0.6) * select(0.32, 0.17, farm), water_level(farm) + 0.008);
 }
 
@@ -1640,8 +1666,8 @@ fn fir_stands(p: vec2f) -> f32 {
 // The same with what is finer than the footprint `fp` left out. Further out
 // the woods gather in some parts of the valley and leave others open.
 fn fir_stands_seen(p: vec2f, fp: f32) -> f32 {
-  let broad = (pnoise(p * 0.045 + vec2f(2.7, 6.1), NO_WRAP) - 0.52) * 0.5 * smoothstep(8.0, 22.0, length(p));
-  return broad + pnoise(p * 0.33 + vec2f(5.3, 9.1), NO_WRAP) * 0.55 + fine(pnoise(p * 0.9, NO_WRAP), 1.1, fp) * 0.3 + fine(pnoise(p * 2.6, NO_WRAP), 0.4, fp) * 0.15;
+  let broad = (noise(p * 0.045 + vec2f(2.7, 6.1)) - 0.52) * 0.5 * smoothstep(8.0, 22.0, length(p));
+  return broad + noise(p * 0.33 + vec2f(5.3, 9.1)) * 0.55 + fine(noise(p * 0.9), 1.1, fp) * 0.3 + fine(noise(p * 2.6), 0.4, fp) * 0.15;
 }
 
 // The lone firs a ray meets, as cones, from `t0` up to `t1`: each found
@@ -1744,20 +1770,20 @@ fn ground_at(p: vec2f, farm: bool, lod: f32, full: bool) -> Ground {
   let dry = smoothstep(0.75, 0.35, shore); // nothing tall grows at the water's edge
   var lumps = 0.5;
   if (full) {
-    lumps = fine(pnoise(p * 17.0, NO_WRAP), 0.06, lod);
+    lumps = fine(noise(p * 17.0), 0.06, lod);
   }
   let ground = base;
   if (farm) {
     let f = field_at(p);
     // Hedgerows, with gaps, along the hedged field edges.
     if (f.edge < 0.2) {
-      let width = 0.08 + 0.1 * select(0.5, pnoise(p * 3.0, NO_WRAP), full);
-      let gaps = smoothstep(0.2, 0.3, pnoise(p * 0.9 + vec2f(3.0, 0.0), NO_WRAP));
+      let width = 0.08 + 0.1 * select(0.5, noise(p * 3.0), full);
+      let gaps = smoothstep(0.2, 0.3, noise(p * 0.9 + vec2f(3.0, 0.0)));
       let hedge = sqrt(smoothstep(width, width * 0.35, f.edge)) * gaps * dry;
       take(&g, ground + hedge * (0.035 + 0.03 * lumps), M_HEDGE, f.cell, hedge * lumps);
     }
     // Woods: round crowns crowding one another, sinking toward the wood's edge.
-    let stands = pnoise(p * 0.07 + vec2f(1.0, 5.0), NO_WRAP) * 0.6 + pnoise(p * 0.25, NO_WRAP) * 0.3 + pnoise(p * 0.9, NO_WRAP) * 0.1;
+    let stands = noise(p * 0.07 + vec2f(1.0, 5.0)) * 0.6 + noise(p * 0.25) * 0.3 + noise(p * 0.9) * 0.1;
     let wooded = sqrt(smoothstep(0.575, 0.625, stands)) * dry;
     if (wooded > 0.0) {
       let spacing = 0.2;
@@ -1850,7 +1876,7 @@ fn ground_at(p: vec2f, farm: bool, lod: f32, full: bool) -> Ground {
     let sc = floor(sq);
     // (Too small to stand up further off: there they are painted, in floor_colour.)
     let low = 1.0 - smoothstep(0.0015, 0.0035, lod);
-    if (low > 0.0 && ihash(sc, 107u) < 0.11 * dry * (1.0 - wooded) * smoothstep(0.3, 0.6, pnoise(p * 1.3 + vec2f(4.0, 2.0), NO_WRAP))) {
+    if (low > 0.0 && ihash(sc, 107u) < 0.11 * dry * (1.0 - wooded) * smoothstep(0.3, 0.6, noise(p * 1.3 + vec2f(4.0, 2.0)))) {
       let centre = sc + 0.5 + (vec2f(ihash(sc, 109u), ihash(sc, 113u)) - 0.5) * 0.4;
       let rad = 0.16 + 0.14 * ihash(sc, 127u);
       let off = (sq - centre) / rad;
@@ -2104,7 +2130,7 @@ fn relief_hit(o: vec3f, d: vec3f, farm: bool) -> ReliefHit {
   var t = t_start;
   var before = t;
   let steps = select(32, 64, high);
-  let least = select(vec2f(0.005, 0.014), vec2f(0.003, 0.007), high);
+  let least = select(vec2f(0.005, 0.014), vec2f(0.004, 0.012), high);
   let slope = select(1.3, 2.0, farm || high); // steeper than this, a step can pass through a tree's tip
   for (var i = 0; i < steps; i++) {
     let lod = PIXEL_ANGLE * t;
@@ -2182,18 +2208,18 @@ fn floor_colour(p: vec2f, fp: f32, foot: f32, shore: f32, farm: bool, trees: f32
   var wooded = smoothstep(0.5 - blur, 0.54 + blur, stands + foot * 0.45 - shore * 0.15);
   wooded = mix(wooded, 0.45 + 0.4 * foot, smoothstep(0.3, 1.0, fp / 2.0));
   // Meadow: grass in sunlit swathes and darker hollows, paler at the shore.
-  let fields = fine(pnoise(p * 0.18 + vec2f(4.4, 8.8), NO_WRAP), 5.0, fp);
-  let swathe = fine(pnoise(p * 0.8 + vec2f(1.9, 0.0), NO_WRAP), 1.2, fp);
-  let tuft = fine(pnoise(p * 6.0, NO_WRAP), 0.17, fp);
+  let fields = fine(noise(p * 0.18 + vec2f(4.4, 8.8)), 5.0, fp);
+  let swathe = fine(noise(p * 0.8 + vec2f(1.9, 0.0)), 1.2, fp);
+  let tuft = fine(noise(p * 6.0), 0.17, fp);
   var meadow = MEADOW * (0.65 + 0.3 * fields + 0.4 * swathe + 0.2 * tuft);
   meadow = mix(meadow, vec3f(0.46, 0.44, 0.22), smoothstep(0.6, 0.8, fields) * 0.5); // drier, yellower grass
   meadow = mix(meadow, vec3f(0.42, 0.42, 0.28), shore * 0.5);
   // Greener, lusher hollows.
-  let patchy = fine(pnoise(p * 7.0 + vec2f(9.0, 3.0), NO_WRAP), 0.15, fp);
+  let patchy = fine(noise(p * 7.0 + vec2f(9.0, 3.0)), 0.15, fp);
   meadow *= mix(vec3f(1.0), vec3f(0.8, 0.95, 0.75), smoothstep(0.4, 0.7, patchy)) * (0.85 + 0.3 * patchy);
   // Low shrubs, where they stand in relief close by (see ground_at).
   let sc = floor(p / 0.12);
-  let shrubby = 0.11 * (1.0 - shore) * (1.0 - wooded) * smoothstep(0.3, 0.6, pnoise(p * 1.3 + vec2f(4.0, 2.0), NO_WRAP));
+  let shrubby = 0.11 * (1.0 - shore) * (1.0 - wooded) * smoothstep(0.3, 0.6, noise(p * 1.3 + vec2f(4.0, 2.0)));
   let shrub_off = (p / 0.12 - sc - 0.5 - (vec2f(ihash(sc, 109u), ihash(sc, 113u)) - 0.5) * 0.4) / (0.16 + 0.14 * ihash(sc, 127u));
   let shrub = mix(step(ihash(sc, 107u), shrubby) * smoothstep(1.0, 0.7, length(shrub_off)), shrubby * 0.17, smoothstep(0.02, 0.06, fp));
   let leafy = leaves_lit();
@@ -2221,7 +2247,7 @@ fn lone_fir_dot(p: vec2f) -> vec3f {
 // A stand of firs from above, the same trees as in ground_at: how bright, for
 // the painting, blurring to the average far off.
 fn firs_from_above(p: vec2f, fp: f32) -> f32 {
-  let mean = 1.1 * (0.85 + 0.3 * fine(pnoise(p * 1.2 + vec2f(2.0, 9.0), NO_WRAP), 0.8, fp));
+  let mean = 1.1 * (0.85 + 0.3 * fine(noise(p * 1.2 + vec2f(2.0, 9.0)), 0.8, fp));
   let far = smoothstep(0.02, 0.065, fp);
   if (far >= 1.0) {
     return mean;
@@ -2290,7 +2316,7 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
   // Leaves in clumps, and tufts of grass: the surface's own small bumps.
   let leafy = g.mat == M_WOOD || g.mat == M_HEDGE || g.mat == M_BUSH || g.mat == M_CROWN || g.mat == M_VINE || g.mat == M_FIR;
   let bump_scale = select(40.0, 22.0, leafy);
-  let bump = vec2f(pnoise(p * bump_scale + g.id * 3.7, NO_WRAP), pnoise(p * bump_scale + g.id * 3.7 + vec2f(5.2, 1.3), NO_WRAP)) - 0.5;
+  let bump = vec2f(noise(p * bump_scale + g.id * 3.7), noise(p * bump_scale + g.id * 3.7 + vec2f(5.2, 1.3))) - 0.5;
   // (The lone trees' pictures have their own.)
   let bumpy = select(select(0.35, 1.1, leafy), 0.2, g.mat == M_CROWN || g.mat == M_TRUNK) * (1.0 - smoothstep(0.3, 1.0, fp * bump_scale));
   n = normalize(n + vec3f(bump.x, 0.0, bump.y) * bumpy);
@@ -2300,7 +2326,7 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
   switch (g.mat) {
     case M_WOOD: {
       // As the painting's woods: some crowns turning gold and rust.
-      let season = smoothstep(0.55, 0.8, pnoise(p * 0.25 + vec2f(8.0, 1.0), NO_WRAP));
+      let season = smoothstep(0.55, 0.8, noise(p * 0.25 + vec2f(8.0, 1.0)));
       let turned = step(ihash(g.id, 53u), 0.025 + 0.1 * season);
       let rust = step(0.65, ihash(g.id, 67u));
       albedo = mix(TREES, vec3f(0.36, 0.33, 0.09), turned * (1.0 - rust) * 0.6);
@@ -2363,8 +2389,8 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
     }
     default: {
       // Grass and crops: in tussocks and patches, a little darker where the ground turns from the sky.
-      let tussock = fine(pnoise(p * 34.0 + vec2f(2.0, 7.0), NO_WRAP), 0.03, fp);
-      let patchy = pnoise(p * 7.0 + vec2f(9.0, 3.0), NO_WRAP);
+      let tussock = fine(noise(p * 34.0 + vec2f(2.0, 7.0)), 0.03, fp);
+      let patchy = noise(p * 7.0 + vec2f(9.0, 3.0));
       albedo *= (0.78 + 0.4 * tussock) * select(1.0, 0.85 + 0.3 * patchy, farm);
       ao = (0.6 + 0.4 * n.y) * (0.85 + 0.15 * tussock);
     }
@@ -2382,7 +2408,7 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
     ao *= 1.0 - 0.6 * hidden / 6.0;
     // Blades of grass, and the light caught between them.
     if (g.mat == M_GROUND) {
-      let blades = fine(pnoise(p * vec2f(150.0, 140.0) + vec2f(1.3, 8.1), NO_WRAP), 0.007, fp);
+      let blades = fine(noise(p * vec2f(150.0, 140.0) + vec2f(1.3, 8.1)), 0.007, fp);
       albedo *= 0.85 + 0.3 * blades;
     }
   }
@@ -2425,7 +2451,7 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
   var fp = PIXEL_ANGLE * h * (1.0 + dot(rel, rel)); // a pixel's footprint there
 
   var hit = ReliefHit(false, 0.0, Ground(0.0, M_GROUND, vec2f(0.0), 0.0), vec3f(0.0));
-  if (detailed && relief_reach() > 0.05 && d.y < -0.002) {
+  if (RELIEF && detailed && relief_reach() > 0.05 && d.y < -0.002) {
     hit = relief_hit(o, d, farm);
     if (hit.found) {
       p = o.xz + d.xz * hit.t;
@@ -2465,7 +2491,7 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
   // a faint ripple breaks the reflection up. (Only where there is water: the
   // mirrored clouds cost as much as the land.)
   if (lake > 0.0) {
-    let ripple = (fine(pnoise(p * vec2f(1.5, 6.0) + look.ray_y.w * vec2f(0.0, 0.4), NO_WRAP), 0.15, fp) - 0.5) * 0.06;
+    let ripple = (fine(noise(p * vec2f(1.5, 6.0) + look.ray_y.w * vec2f(0.0, 0.4)), 0.15, fp) - 0.5) * 0.06;
     let mirror = normalize(vec3f(d.x, below + ripple, d.z));
     let mirrored = with_clouds(open_sky(mirror, false), mirror);
     let fresnel = 0.03 + 0.97 * pow(1.0 - below, 6.0);
@@ -2503,7 +2529,7 @@ fn over_hills(c: vec3f, land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i3
   let cell = floor((az + 3.14159265) / w);
   let x = fract((az + 3.14159265) / w) * 2.0 - 1.0;
   let way = vec2f(sin(az), cos(az));
-  let clump = smoothstep(0.5, 0.56, pnoise(way * dist * 0.34 + vec2f(k * 7.0, 0.0), NO_WRAP));
+  let clump = smoothstep(0.5, 0.56, noise(way * dist * 0.34 + vec2f(k * 7.0, 0.0)));
   let r = hash1(cell + k * 53.0);
   let round_tree = clump * step(0.25, r) * sqrt(max(1.0 - x * x, 0.0)) * w * (0.7 + 0.6 * hash1(cell + 7.0));
   let cypress = step(0.96, r) * max(1.0 - abs(x) * 1.8, 0.0) * w * (1.7 + 0.5 * hash1(cell + 3.0)); // tall, but not towering
@@ -2524,9 +2550,9 @@ fn over_hills(c: vec3f, land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i3
   let steep = (ridge(az + e, n) - ridge(az - e, n)) / (2.0 * e) * rise;
   let near_top = 1.0 - smoothstep(0.0, rise * 0.8, depth_in);
   let swell = p * 0.05;
-  let u0 = pnoise(swell, NO_WRAP);
-  let ux = pnoise(swell + vec2f(0.3, 0.0), NO_WRAP) - u0;
-  let uy = pnoise(swell + vec2f(0.0, 0.3), NO_WRAP) - u0;
+  let u0 = noise(swell);
+  let ux = noise(swell + vec2f(0.3, 0.0)) - u0;
+  let uy = noise(swell + vec2f(0.0, 0.3)) - u0;
   let toward = vec3f(sin(az), 0.0, cos(az));
   let aside = vec3f(cos(az), 0.0, -sin(az));
   let normal = normalize(-toward * (0.8 + uy * 7.0) - aside * (steep * 10.0 * near_top + ux * 7.0) + vec3f(0.0, 1.0, 0.0));
@@ -2732,7 +2758,7 @@ const RIVER = 0.3;
 const CITY_LEVELS: array<f32, 11> = array<f32, 11>(0.26, 0.2, 0.15, 0.11, 0.08, 0.06, 0.045, 0.036, 0.028, 0.015, 0.0);
 
 fn urban_at(p: vec2f) -> Urban {
-  let modern = smoothstep(0.55, 0.65, pnoise(p * 0.05 + vec2f(2.0, 6.0), NO_WRAP));
+  let modern = smoothstep(0.55, 0.65, noise(p * 0.05 + vec2f(2.0, 6.0)));
   let none = vec2f(0.0);
   // Embankments along the river, with a row of trees.
   let r = river_at(p);
@@ -2741,7 +2767,7 @@ fn urban_at(p: vec2f) -> Urban {
     return Urban(select(U_STREET, U_TREE, row), none, none, none, 0.0, modern);
   }
   // Streets crook in the old town, run straight in the new.
-  let q = p + (vec2f(pnoise(p * 0.35, NO_WRAP), pnoise(p * 0.35 + vec2f(4.0, 0.0), NO_WRAP)) - 0.5) * mix(0.6, 0.08, modern);
+  let q = p + (vec2f(noise(p * 0.35), noise(p * 0.35 + vec2f(4.0, 0.0))) - 0.5) * mix(0.6, 0.08, modern);
   let g = q / BLOCK;
   let cell = floor(g);
   let u = fract(g);
@@ -2794,7 +2820,7 @@ fn urban_at(p: vec2f) -> Urban {
     let face = select(-out, out, inside < deep * 0.5);
     return Urban(U_HOUSE, id, pitch, face, 0.028 + 0.016 * hash2(id + 0.5), modern);
   }
-  let yard_tree = pnoise(q * 22.0, NO_WRAP) > 0.62;
+  let yard_tree = noise(q * 22.0) > 0.62;
   return Urban(select(U_YARD, U_TREE, yard_tree), cell, none, none, 0.0, modern);
 }
 
@@ -2888,7 +2914,7 @@ fn city_ground(c: vec3f, land: vec3f, air: vec3f, d: vec3f, elevation: f32, day:
   } else if (here.kind == U_SQUARE) {
     albedo = vec3f(0.62, 0.58, 0.52) * (0.92 + 0.08 * step(0.5, fract((p.x + p.y) * 30.0)));
   } else if (here.kind == U_PARK) {
-    let crowns = fine(pnoise(p * 9.0, NO_WRAP), 0.11, fp);
+    let crowns = fine(noise(p * 9.0), 0.11, fp);
     let path = step(abs(fract(dot(p, vec2f(0.7, 0.7)) * 3.0) - 0.5), 0.03);
     albedo = mix(vec3f(0.3, 0.46, 0.15), TREES * (0.7 + 0.8 * crowns), smoothstep(0.45, 0.55, crowns));
     albedo = mix(albedo, vec3f(0.6, 0.56, 0.48), path);
@@ -2912,10 +2938,10 @@ fn city_ground(c: vec3f, land: vec3f, air: vec3f, d: vec3f, elevation: f32, day:
   mid = select(select(vec3f(0.5, 0.33, 0.26), vec3f(0.5, 0.5, 0.49), here.modern > 0.5), vec3f(0.22, 0.34, 0.13), here.kind == U_PARK);
   mid *= select(0.8 + 0.4 * tone, 0.45, here.kind == U_STREET); // streets in the shade of their houses
   // far off: old roofs, grey new districts, the green of parks, in patches
-  let patches = pnoise(p * 0.12 + vec2f(9.0, 3.0), NO_WRAP);
+  let patches = noise(p * 0.12 + vec2f(9.0, 3.0));
   var tone_far = mix(vec3f(0.42, 0.31, 0.26), vec3f(0.43, 0.43, 0.43), smoothstep(0.45, 0.65, patches + 0.3 * here.modern));
-  tone_far = mix(tone_far, vec3f(0.22, 0.32, 0.14), 0.6 * smoothstep(0.62, 0.72, pnoise(p * 0.2 + vec2f(1.0, 7.0), NO_WRAP)));
-  tone_far *= 0.85 + 0.3 * fine(pnoise(p * 2.0, NO_WRAP), 0.5, fp);
+  tone_far = mix(tone_far, vec3f(0.22, 0.32, 0.14), 0.6 * smoothstep(0.62, 0.72, noise(p * 0.2 + vec2f(1.0, 7.0))));
+  tone_far *= 0.85 + 0.3 * fine(noise(p * 2.0), 0.5, fp);
   let flat = light * max(sun.y, 0.0) * 0.8 + ambient;
   var ground = mix(detail, mid * flat, smoothstep(0.06, 0.12, fp));
   ground = mix(ground, tone_far * flat, smoothstep(0.1, 0.25, fp));
@@ -2926,7 +2952,7 @@ fn city_ground(c: vec3f, land: vec3f, air: vec3f, d: vec3f, elevation: f32, day:
   let bridge = step(abs(fract(p.x / 4.0) - 0.5) * 4.0, 0.06);
   let soft = max(0.01, fp);
   var water = smoothstep(RIVER + soft, RIVER - soft, r) * (1.0 - bridge);
-  let ripple = (fine(pnoise(p * vec2f(1.5, 8.0) + look.ray_y.w * vec2f(0.0, 0.5), NO_WRAP), 0.12, fp) - 0.5) * 0.05;
+  let ripple = (fine(noise(p * vec2f(1.5, 8.0) + look.ray_y.w * vec2f(0.0, 0.5)), 0.12, fp) - 0.5) * 0.05;
   let mirror = normalize(vec3f(d.x, below + ripple, d.z));
   let mirrored = with_clouds(open_sky(mirror, false), mirror);
   let fresnel = 0.03 + 0.97 * pow(1.0 - below, 6.0);
@@ -2949,7 +2975,7 @@ fn city_ground(c: vec3f, land: vec3f, air: vec3f, d: vec3f, elevation: f32, day:
   let pool = 0.25 * smoothstep(0.03, 0.0, to_lamp);
   let lamps = mix(on_street * (point * 2.0 + pool + 0.08), 0.18, smoothstep(0.02, 0.1, fp));
   colour += vec3f(1.0, 0.72, 0.4) * lamps * dark * 0.7;
-  colour += vec3f(1.0, 0.72, 0.4) * water * dark * 0.12 * fine(pnoise(p * vec2f(3.0, 20.0), NO_WRAP), 0.05, fp);
+  colour += vec3f(1.0, 0.72, 0.4) * water * dark * 0.12 * fine(noise(p * vec2f(3.0, 20.0)), 0.05, fp);
   // Haze toward the horizon.
   let haze = exp(-below * 30.0) * 0.7;
   return mix(c, mix(colour, air, haze), cover);
@@ -3068,13 +3094,13 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   let deep = mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.3) * vec3f(0.22, 0.34, 0.38) * mix(0.7, 1.15, sunshine * look.light.w);
   var water = mix(deep, with_clouds(open_sky(r, false), r) * 0.6, fresnel);
   // Whitecaps. Patches of sea where the wind blows harder break more.
-  let gust = smoothstep(0.3, 0.75, pnoise(at * 0.12 + vec2f(t * 0.015, 3.0), NO_WRAP));
+  let gust = smoothstep(0.3, 0.75, noise(at * 0.12 + vec2f(t * 0.015, 3.0)));
   let rise = crest / sqrt(total) + 0.7 * lift;
   var foam = smoothstep(FOAM_FROM, FOAM_FROM + 0.6, rise + 0.5 * gust);
   // Torn into streaks and blotches near by; far off, where a pixel spans
   // many crests, an even pale sheen in their place.
   let near = smoothstep(0.03, 0.008, footprint);
-  let torn = smoothstep(0.35, 0.7, pnoise(at * SEA_SCALE * vec2f(14.0, 9.0) + vec2f(0.0, t * 0.3), NO_WRAP));
+  let torn = smoothstep(0.35, 0.7, noise(at * SEA_SCALE * vec2f(14.0, 9.0) + vec2f(0.0, t * 0.3)));
   foam *= mix(0.5, torn, near);
   foam += FOAM_FAR * (0.5 + gust) * (1.0 - seen / total);
   foam = clamp(foam, 0.0, 1.0);

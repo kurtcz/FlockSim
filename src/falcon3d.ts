@@ -147,6 +147,9 @@ const BANK = 0.75; // radians it banks at its sharpest turn
 const SIGHTING = 0.3; // seconds
 const HOMING_HAND = 2; // how much of the full homing each bit of steering brings: half the way over, all of it
 
+// The settings button's cog: a ring with eight teeth, 24 across.
+const COG = 'M9.2 4.6L10.0 0.7L14.0 0.7L14.8 4.6A7.9 7.9 0 0 1 15.3 4.8L18.6 2.6L21.4 5.4L19.2 8.7A7.9 7.9 0 0 1 19.4 9.2L23.3 10.0L23.3 14.0L19.4 14.8A7.9 7.9 0 0 1 19.2 15.3L21.4 18.6L18.6 21.4L15.3 19.2A7.9 7.9 0 0 1 14.8 19.4L14.0 23.3L10.0 23.3L9.3 19.4A7.9 7.9 0 0 1 8.7 19.2L5.4 21.4L2.6 18.6L4.8 15.3A7.9 7.9 0 0 1 4.6 14.8L0.7 14.0L0.7 10.0L4.6 9.3A7.9 7.9 0 0 1 4.8 8.7L2.6 5.4L5.4 2.6L8.7 4.8A7.9 7.9 0 0 1 9.2 4.6ZM12 8.1a3.9 3.9 0 1 0 0 7.8a3.9 3.9 0 1 0 0 -7.8Z';
+
 // The cameras, which Tab goes through in turn.
 type CameraMode = 'behind' | 'eye' | 'overview';
 const CAMERAS: { mode: CameraMode; name: string }[] = [
@@ -317,7 +320,8 @@ async function start(): Promise<void> {
   touchBar.append(diveButton);
   touchBar.hidden = true;
   pauseButton.hidden = true;
-  const settingsButton = el('button', 'falcon-settings', '⚙');
+  const settingsButton = el('button', 'falcon-settings');
+  settingsButton.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${COG}"/></svg>`;
   settingsButton.title = 'Settings (S)';
   settingsButton.setAttribute('aria-label', 'Settings');
   settingsButton.hidden = true;
@@ -1021,7 +1025,7 @@ async function start(): Promise<void> {
       `Steer with the mouse or trackpad, a thumb on a touchscreen, or ← → ↑ ↓; hold the button, Space, a second finger or Dive to dive. ` +
         'Climbing tires its wings (the Wings bar): fly level, or glide down, to rest them. Pull up out of a dive to zoom high on its speed, hardly beating them. ' +
         'Drag with the right button, or swipe with two fingers on a trackpad, to look around. ' +
-        'Tab changes the camera, T the time of day, W the clouds; Settings (⚙ or S) pauses.',
+        'Tab changes the camera, T the time of day, W the clouds; Settings (the cog, or S) pauses.',
     ], [
       ['Start', play],
       ['Levels', levels],
@@ -1047,7 +1051,7 @@ async function start(): Promise<void> {
         `Point the ${bird} at a lone bird: a gold ring marks it once you are on target. Dive, and at the last moment it dodges, to the side or down: steer after it. Diving blindly through the flock catches nothing.`,
       ...(L.hawks ? [`${L.hawks === 1 ? 'A hawk hunts' : 'Two hawks hunt'} the same flock, scattering it as you do.`] : []),
       `Tab changes the camera: behind the ${bird}, through its eyes, or the whole flock. Drag with the right button, or swipe with two fingers on a trackpad, to look around. T changes the time of day, W the clouds. ` +
-        'Settings (⚙ or S) pauses, for the controls, the sound and the scene.',
+        'Settings (the cog, or S) pauses, for the controls, the sound and the scene.',
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
     ], [
       ['Start', play],

@@ -38,6 +38,7 @@ const WARM_STEPS = 30; // steps of it to each frame
 const WARM_TIME = 2; // seconds it may take at most, on a slow GPU
 const PREDATOR_BYTES = 80; // see Predator in common.wgsl
 const LOOK_BYTES = 272; // 17 vec4f, see Look in birds.wgsl
+const NOISE_SIDE = 512; // the ground's noise table's, as in birds.wgsl
 const CREST_BYTES = 5 * 32768 * 4;
 const TREE_BAND_BYTES = 1 << 21; // of the trees' atlas, sent up to the GPU each frame // five ranges, CREST_SAMPLES each (see range_height in birds.wgsl)
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
@@ -190,6 +191,7 @@ const LOW_SCALE = 0.7; // Low draws the 3D picture at this share of the screen's
 // at full size, the ground near the eye costs High four times as much. (Low's
 // half is of its smaller picture, LOW_SCALE: smaller again than Medium's.)
 const SKY_SCALES = [0.4, 0.5, 0.4, 0.7];
+const SKY_PIXELS = 650_000; // and of no more pixels than this, so a large window isn't slower than one of 1500 by 900
 export const MODE_KEYS = (Object.keys(defaultSettings) as (keyof FlockSettings)[]).filter(
   (k) => !SHARED_KEYS.includes(k),
 );
@@ -345,8 +347,8 @@ export interface FlockStart {
 // The flock's pipelines: the same for every Flock on a device, so compiled
 // once for the page. Their shaders are large, and a first visit, before the
 // browser has them cached, can take seconds to compile them: preparePipelines
-// does that in the background, saying how far it has got, so the page can
-// show its progress instead of a black screen. A Flock made without it
+// does that in the background, so the page can show a loading screen instead
+// of a black one. A Flock made without it
 // compiles them itself, holding up the page while it does.
 const COMPUTE_PASSES = [
   ['clear', 'cells'],
@@ -359,7 +361,7 @@ const COMPUTE_PASSES = [
 const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyLow', 'skyBlit', 'glare', 'rain', 'box', 'land'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
-  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeCrests' | 'bakeLie', GPUComputePipeline>;
+  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie', GPUComputePipeline>;
   render: Record<(typeof RENDER_PIPELINES)[number], GPURenderPipeline>;
 }
 interface PipelineDescriptors {
@@ -369,6 +371,10 @@ interface PipelineDescriptors {
 }
 const prepared = new WeakMap<GPUDevice, Pipelines>();
 const preparing = new WeakMap<GPUDevice, Promise<Pipelines>>();
+
+// For what needs only the haze behind it: compiled without the ground in
+// relief, the longest part by far (see RELIEF in birds.wgsl).
+const FAR_ONLY = { RELIEF: 0 };
 
 function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
   const visibility = GPUShaderStage.COMPUTE;
@@ -403,6 +409,8 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
       listen: computing('listen'),
       // The real birds' levels of detail (see cull in species.wgsl).
       cull: { layout: 'auto', compute: { module: draw, entryPoint: 'cull' } },
+      // The ground's noise, worked out once (see noise).
+      bakeNoise: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_noise' } },
       // The mountain ranges' crests, worked out once (see range_height).
       bakeCrests: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_crests' } },
       // The lie of the land, for the wind up its slopes (see updraught.ts).
@@ -412,21 +420,21 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
       draw: {
         layout: 'auto',
         vertex: { module: draw, entryPoint: 'vs' },
-        fragment: { module: draw, entryPoint: 'fs', targets: [{ format }] },
+        fragment: { module: draw, entryPoint: 'fs', constants: FAR_ONLY, targets: [{ format }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
       },
       species: {
         layout: 'auto',
         vertex: { module: draw, entryPoint: 'vs_species' },
-        fragment: { module: draw, entryPoint: 'fs_species', targets: [{ format }] },
+        fragment: { module: draw, entryPoint: 'fs_species', constants: FAR_ONLY, targets: [{ format }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
       },
       predator: {
         layout: 'auto',
         vertex: { module: draw, entryPoint: 'vs_predator', constants: { HAWK_VERTICES, FALCON_VERTICES } },
-        fragment: { module: draw, entryPoint: 'fs_predator', targets: [{ format }] },
+        fragment: { module: draw, entryPoint: 'fs_predator', constants: FAR_ONLY, targets: [{ format }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
       },
@@ -435,7 +443,7 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
       skyBlit: sky('fs_sky_low', behind),
       glare: {
         ...sky('fs_glare', behind),
-        vertex: { module: draw, entryPoint: 'vs_glare' },
+        vertex: { module: draw, entryPoint: 'vs_glare', constants: FAR_ONLY },
         fragment: {
           module: draw,
           entryPoint: 'fs_glare',
@@ -477,26 +485,17 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
   };
 }
 
-// Compiles the flock's pipelines for `gpu` in the background, calling
-// `progress` with how many of them are ready, of how many, as each one is.
-export function preparePipelines(gpu: Gpu, progress?: (done: number, total: number) => void): Promise<void> {
+// Compiles the flock's pipelines for `gpu` in the background.
+export function preparePipelines(gpu: Gpu): Promise<void> {
   const { device } = gpu;
   let promise = preparing.get(device);
   if (!promise) {
     const d = pipelineDescriptors(gpu);
     const computeNames = Object.keys(d.compute) as (keyof Pipelines['compute'])[];
     const renderNames = Object.keys(d.render) as (keyof Pipelines['render'])[];
-    const total = computeNames.length + renderNames.length;
-    let done = 0;
-    progress?.(0, total);
-    const tick = <T>(p: Promise<T>) =>
-      p.then((made) => {
-        progress?.(++done, total);
-        return made;
-      });
     promise = Promise.all([
-      Promise.all(computeNames.map((name) => tick(device.createComputePipelineAsync(d.compute[name])))),
-      Promise.all(renderNames.map((name) => tick(device.createRenderPipelineAsync(d.render[name])))),
+      Promise.all(computeNames.map((name) => device.createComputePipelineAsync(d.compute[name]))),
+      Promise.all(renderNames.map((name) => device.createRenderPipelineAsync(d.render[name]))),
     ]).then(([compute, render]) => {
       const made: Pipelines = {
         computeLayout: d.computeLayout,
@@ -745,6 +744,7 @@ export class Flock {
   private land: { texture: GPUTexture; group: GPUBindGroup } | null = null;
   private readonly landPipeline: GPURenderPipeline;
   // The lone trees as they stand near the eye: pictures of them from all round (trees.ts).
+  private readonly noise: GPUTexture;
   private readonly treeLook: GPUTexture;
   private readonly treeMore: GPUTexture;
   // The atlas still to go up, a band each frame, and the textures it goes into first.
@@ -821,12 +821,23 @@ export class Flock {
       });
     this.treeLook = atlas();
     this.treeMore = atlas();
-    // The mountain ranges' crests (see range_height), baked now.
+    // The ground's noise (see noise) and the mountain ranges' crests (see
+    // range_height), baked now.
+    const noise = device.createTexture({
+      size: [NOISE_SIDE, NOISE_SIDE],
+      format: 'rgba16float',
+      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+    });
+    this.noise = noise;
     const crests = storage(CREST_BYTES);
     this.buffers.push(crests);
+    const bakeNoise = pipelines.compute.bakeNoise;
     const bake = pipelines.compute.bakeCrests;
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginComputePass();
+    pass.setPipeline(bakeNoise);
+    pass.setBindGroup(0, device.createBindGroup({ layout: bakeNoise.getBindGroupLayout(0), entries: [{ binding: 19, resource: noise.createView() }] }));
+    pass.dispatchWorkgroups(NOISE_SIDE / 8, NOISE_SIDE / 8);
     pass.setPipeline(bake);
     pass.setBindGroup(0, device.createBindGroup({ layout: bake.getBindGroupLayout(0), entries: [{ binding: 17, resource: { buffer: crests } }] }));
     pass.dispatchWorkgroups(Math.ceil(CREST_BYTES / 4 / 64));
@@ -836,7 +847,7 @@ export class Flock {
     const lieRead = device.createBuffer({ size: lieBytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     const bakeLie = pipelines.compute.bakeLie;
     pass.setPipeline(bakeLie);
-    pass.setBindGroup(0, device.createBindGroup({ layout: bakeLie.getBindGroupLayout(0), entries: [{ binding: 18, resource: { buffer: lie } }] }));
+    pass.setBindGroup(0, device.createBindGroup({ layout: bakeLie.getBindGroupLayout(0), entries: [{ binding: 18, resource: { buffer: lie } }, { binding: 20, resource: noise.createView() }] }));
     pass.dispatchWorkgroups(Math.ceil(lieBytes / 4 / 64));
     pass.end();
     encoder.copyBufferToBuffer(lie, 0, lieRead, 0, lieBytes);
@@ -855,6 +866,7 @@ export class Flock {
       { binding: 10, resource: this.treeMore.createView() },
       { binding: 11, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }) },
       { binding: 16, resource: { buffer: crests } },
+      { binding: 20, resource: noise.createView() },
     ];
     // The baked atlas goes up to the GPU a band at a time, one each frame (see
     // frame): all at once, its tens of megabytes held up the frames for a second
@@ -1358,6 +1370,7 @@ export class Flock {
 
   private skyLowTarget(scale: number): { texture: GPUTexture; group: GPUBindGroup } {
     const { device, canvas, format } = this.gpu;
+    scale = Math.min(scale, Math.sqrt(SKY_PIXELS / (canvas.width * canvas.height)));
     const width = Math.max(1, Math.ceil(canvas.width * scale));
     const height = Math.max(1, Math.ceil(canvas.height * scale));
     if (!this.skyLow || this.skyLow.texture.width !== width || this.skyLow.texture.height !== height) {
@@ -1407,6 +1420,7 @@ export class Flock {
     this.treeLook.destroy();
     this.treeMore.destroy();
     for (const texture of this.treeStaging) texture.destroy();
+    this.noise.destroy();
     this.timer?.set.destroy();
     this.timer?.resolve.destroy(); // its readbacks, mapped, go with the device's garbage
   }
