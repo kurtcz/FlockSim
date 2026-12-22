@@ -24,6 +24,21 @@ export const ACTION_NAMES: Record<ViewAction, string> = {
   none: 'Nothing',
 };
 
+// What a gesture does while flying in Falcon 3D, behind the bird or through
+// its eyes: steer it, dive, look about (see Head in raptor-camera.ts), or
+// nothing. On its view of the whole flock, the landing page's gestures hold.
+export type FlyAction = 'steer' | 'dive' | 'look' | 'none';
+export type FlyGesture = 'move' | 'press' | 'right' | 'swipe' | 'finger' | 'second';
+const FLY_GESTURES: { key: FlyGesture; hint: string; can: FlyAction[] }[] = [
+  { key: 'move', hint: 'Moving the mouse or trackpad pointer: the further from the middle of the screen, the harder the bird turns, climbs or sinks; the arrows still work', can: ['steer', 'none'] },
+  { key: 'press', hint: 'The mouse button, or the trackpad clicked, held; to look around, drag', can: ['dive', 'look', 'none'] },
+  { key: 'right', hint: 'The right mouse button, or a two-finger click, held; to look around, drag. The bird flies on straight meanwhile', can: ['look', 'dive', 'none'] },
+  { key: 'swipe', hint: 'A two-finger swipe on a trackpad', can: ['look', 'none'] },
+  { key: 'finger', hint: 'A finger put down and moved: steering is as on a stick centred where it landed. With Tilt steers, a touch does what a second finger does', can: ['steer', 'look', 'none'] },
+  { key: 'second', hint: 'Another finger, while the first is down; to look around, move it', can: ['dive', 'look', 'none'] },
+];
+const FLY_NAMES: Record<FlyAction, string> = { steer: 'Steers', dive: 'Dives', look: 'Looks around', none: 'Nothing' };
+
 export interface ControlOptions {
   // What each gesture does to the landing page's 3D view. A mouse wheel and
   // a trackpad's swipe both come as scrolling; WheelKind tells them apart.
@@ -36,9 +51,8 @@ export interface ControlOptions {
   invertY: boolean;
 }
 export interface FalconOptions {
-  // Falcon 3D: the bird follows the mouse or trackpad pointer, as on a
-  // stick centred on the screen.
-  pointerSteer: boolean;
+  // Falcon 3D: what each gesture does while flying.
+  gestures: Record<FlyGesture, FlyAction>;
   // Falcon 3D, on a phone or tablet: tipping it steers, as a steering wheel
   // (turn) and leaning its top toward you (climb) or away (sink), from the
   // way it is held when the level starts.
@@ -54,7 +68,8 @@ export interface FalconOptions {
 const KEY = 'flocksim.controls';
 const FALCON_KEY = 'flocksim.falcon3d.controls';
 const DEFAULT_GESTURES: Record<Gesture, ViewAction> = { move: 'none', drag: 'turn', hold: 'hunt', wheel: 'zoom', swipe: 'turn', pinch: 'zoom' };
-const FALCON_DEFAULTS: FalconOptions = { pointerSteer: true, tilt: false, invertClimb: false, sensitivity: 1 };
+const DEFAULT_FLY: Record<FlyGesture, FlyAction> = { move: 'steer', press: 'dive', right: 'look', swipe: 'look', finger: 'steer', second: 'dive' };
+const FALCON_DEFAULTS: Omit<FalconOptions, 'gestures'> = { tilt: false, invertClimb: false, sensitivity: 1 };
 
 const read = (key: string): Record<string, unknown> | null => {
   try {
@@ -89,8 +104,14 @@ function loadFalcon(): FalconOptions {
   // Kept with the landing page's, before Falcon 3D had settings of its own.
   const saved = read(FALCON_KEY) ?? read(KEY) ?? {};
   const o = { ...FALCON_DEFAULTS, ...saved } as FalconOptions;
+  // The landing page's gestures, if these are from before, are not its own.
+  const own = read(FALCON_KEY)?.gestures as object | undefined;
+  const g = { ...DEFAULT_FLY, ...own } as Record<FlyGesture, FlyAction>;
+  // Whether the pointer steers was a tick box, before it had a menu.
+  if (!own && saved.pointerSteer === false) g.move = 'none';
+  for (const { key, can } of FLY_GESTURES) if (!can.includes(g[key])) g[key] = DEFAULT_FLY[key];
   return {
-    pointerSteer: !!o.pointerSteer,
+    gestures: g,
     tilt: !!o.tilt,
     invertClimb: !!o.invertClimb,
     sensitivity: Math.min(2, Math.max(0.5, Number(o.sensitivity) || 1)),
@@ -122,8 +143,13 @@ export function resetControlOptions(): void {
   save('watch');
 }
 export function resetFalconOptions(): void {
-  Object.assign(falconOptions, FALCON_DEFAULTS);
+  Object.assign(falconOptions, FALCON_DEFAULTS, { gestures: { ...DEFAULT_FLY } });
   save('falcon');
+  // And those it shares with the landing page: all it shows, so not the hold.
+  controlOptions.gestures = { ...DEFAULT_GESTURES, hold: controlOptions.gestures.hold };
+  controlOptions.invertX = false;
+  controlOptions.invertY = false;
+  save('watch');
 }
 
 // Tells a mouse wheel from a trackpad's two-finger swipe. A pinch
@@ -187,17 +213,36 @@ const WATCH: Record<Device, [string, string][]> = {
 
 // The pointer's part of the list: each gesture with its menu (what it does
 // to the 3D view, chosen there), then what is fixed.
-type Row = [input: string, does: string | Gesture];
+interface Menu {
+  hint: string;
+  can: [value: string, text: string][];
+  value: string;
+  set(value: string): void;
+}
+type Row = [input: string, does: string | Menu];
+const VIEW_GESTURE_NAMES: Record<Device, Partial<Record<Gesture, string>>> = {
+  keyboard: {},
+  mouse: { move: 'Pointer toward an edge', drag: 'Drag', hold: 'Press, hold still, then move', wheel: 'Wheel' },
+  trackpad: { move: 'Pointer toward an edge', swipe: 'Two-finger swipe', pinch: 'Pinch', drag: 'Click and drag', hold: 'Click, hold still, then move' },
+  touch: { drag: 'Drag', hold: 'Press and hold, then move', pinch: 'Pinch' },
+};
+function viewMenu(gesture: Gesture, hunts = true): Menu {
+  const { hint, can } = GESTURES.find((g) => g.key === gesture)!;
+  const value = controlOptions.gestures[gesture];
+  return {
+    hint,
+    can: can.filter((a) => hunts || a !== 'hunt' || a === value).map((a) => [a, ACTION_NAMES[a]]),
+    value,
+    set(v) {
+      controlOptions.gestures = { ...controlOptions.gestures, [gesture]: v as ViewAction };
+      save('watch');
+    },
+  };
+}
 function watchGestures(d: Device): Row[] {
   const g = controlOptions.gestures;
-  const names: Record<Device, Partial<Record<Gesture, string>>> = {
-    keyboard: {},
-    mouse: { move: 'Pointer toward an edge', drag: 'Drag', hold: 'Press, hold still, then move', wheel: 'Wheel' },
-    trackpad: { move: 'Pointer toward an edge', swipe: 'Two-finger swipe', pinch: 'Pinch', drag: 'Click and drag', hold: 'Click, hold still, then move' },
-    touch: { drag: 'Drag', hold: 'Press and hold, then move', pinch: 'Pinch' },
-  };
   const out: Row[] = [];
-  for (const [gesture, name] of Object.entries(names[d]) as [Gesture, string][]) out.push([name, gesture]);
+  for (const [gesture, name] of Object.entries(VIEW_GESTURE_NAMES[d]) as [Gesture, string][]) out.push([name, viewMenu(gesture)]);
   if (d === 'keyboard') return out;
   if (d !== 'touch' && g.move === 'turn') out.splice(1, 0, ['Press', 'Hunt, at once']);
   out.push(['Drag, behind a bird of prey', 'Look around']);
@@ -209,7 +254,7 @@ function watchGestures(d: Device): Row[] {
 const FALCON: Record<Device, [string, string][]> = {
   keyboard: [
     ['← →', 'Turn'],
-    ['↑ ↓', 'Climb and sink (the other way round with Invert climb)'],
+    ['↑ ↓', 'Climb and sink (the other way round with Inverted climb axis)'],
     ['Space', 'Dive, for a breath at a time: only a dive catches'],
     ['Tab', 'Change the camera'],
     ['Esc', 'Pause'],
@@ -219,21 +264,44 @@ const FALCON: Record<Device, [string, string][]> = {
     ['W', 'Change the weather'],
   ],
   mouse: [
-    ['Move the pointer', 'Steer: the further from the middle of the screen, the harder it turns, climbs or sinks'],
-    ['Hold the button', 'Dive'],
-    ['Drag', 'Turn the view, with the camera on the whole flock'],    ['Camera and ⚙ buttons', 'Change the camera, settings'],
+    ['Camera and ⚙ buttons', 'Change the camera, settings'],
   ],
   trackpad: [
-    ['Move the pointer', 'Steer: the further from the middle of the screen, the harder it turns, climbs or sinks'],
-    ['Hold Space, or click and hold', 'Dive'],    ['Camera and ⚙ buttons', 'Change the camera, settings'],
+    ['Hold Space', 'Dive'],
+    ['Camera and ⚙ buttons', 'Change the camera, settings'],
   ],
   touch: [
-    ['Tip the device (with Tilt steers)', 'Steer: like a steering wheel to turn, its top toward you to climb; a touch anywhere dives'],
-    ['Put a finger down and move it', 'Steer, as on a stick centred where the finger landed'],
-    ['Hold a second finger, or the Dive button', 'Dive'],
+    ['Tip the device (with Tilt steers)', 'Steer: like a steering wheel to turn, its top toward you to climb'],
+    ['Hold the Dive button', 'Dive'],
     ['Camera, ❚❚ and ⚙ buttons', 'Change the camera, pause, settings'],
   ],
 };
+// Falcon 3D's gestures while flying, each with its menu, then what is fixed.
+function flyGestures(d: Device): Row[] {
+  const names: Record<Device, Partial<Record<FlyGesture, string>>> = {
+    keyboard: {},
+    mouse: { move: 'Move the pointer', press: 'Hold the button', right: 'Hold the right button, drag' },
+    trackpad: { move: 'Move the pointer', swipe: 'Two-finger swipe', press: 'Click and hold', right: 'Two-finger click, hold and drag' },
+    touch: { finger: 'Put a finger down and move it', second: 'Hold a second finger' },
+  };
+  const menus = (Object.entries(names[d]) as [FlyGesture, string][]).map(([gesture, name]): Row => {
+    const { hint, can } = FLY_GESTURES.find((g) => g.key === gesture)!;
+    return [name, {
+      hint,
+      can: can.map((a) => [a, FLY_NAMES[a]]),
+      value: falconOptions.gestures[gesture],
+      set(v) {
+        falconOptions.gestures = { ...falconOptions.gestures, [gesture]: v as FlyAction };
+        save('falcon');
+      },
+    }];
+  });
+  return [...menus, ...FALCON[d]];
+}
+// And with its camera on the whole flock: the landing page's own, but for
+// the press held still, which only hunts there.
+const flockGestures = (d: Device): Row[] =>
+  (Object.entries(VIEW_GESTURE_NAMES[d]) as [Gesture, string][]).filter(([g]) => g !== 'hold').map(([g, name]) => [name, viewMenu(g, false)]);
 
 // The device to show first: the one this screen is most likely used with.
 function likelyDevice(): Device {
@@ -264,25 +332,27 @@ export function createControlsPage(section: Section, onChange: () => void = () =
     options.append(r);
     return r;
   };
-  // Which way a drag turns the landing page's 3D view. What each gesture
-  // does is chosen in the list below, on the gesture's own row.
+  // Which way a drag turns the 3D view, or looks around behind a bird: one
+  // choice for the landing page and Falcon 3D. What each gesture does is
+  // chosen in the list below, on the gesture's own row.
   const inverts = new Map<'invertX' | 'invertY', HTMLInputElement>();
-  if (section === 'watch') {
+  const addInverts = () => {
     for (const [key, label, hint] of [
-      ['invertX', 'Invert across', 'A drag or swipe that turns the view turns it the other way, left and right: the way the fingers go, not following them'],
-      ['invertY', 'Invert up, down', 'A drag or swipe that turns the view tilts it the other way, up and down'],
+      ['invertX', 'Inverted X axis', 'A drag or swipe that turns the view turns it the other way, left and right: the way the fingers go, not following them'],
+      ['invertY', 'Inverted Y axis', 'A drag or swipe that turns the view tilts it the other way, up and down'],
     ] as const) {
       const box = el('input');
       box.type = 'checkbox';
       box.addEventListener('change', () => {
         controlOptions[key] = box.checked;
-        changed();
+        save('watch');
+        onChange();
       });
       row(label, hint, box).classList.add('check');
       inverts.set(key, box);
     }
-  }
-  const check = (label: string, hint: string, key: 'pointerSteer' | 'invertClimb' | 'tilt') => {
+  };
+  const check = (label: string, hint: string, key: 'invertClimb' | 'tilt') => {
     const box = el('input');
     box.type = 'checkbox';
     box.addEventListener('change', async () => {
@@ -303,16 +373,14 @@ export function createControlsPage(section: Section, onChange: () => void = () =
   const shown = (r: HTMLElement | null) => {
     if (r && !falcon) r.remove();
   };
-  const steer = check('Pointer steers', 'Falcon 3D: the bird follows the mouse or trackpad pointer; the arrows still work', 'pointerSteer');
-  const tiltBox = check('Tilt steers', 'Falcon 3D on a phone or tablet: tip it like a steering wheel to turn, lean its top toward you to climb; a touch then dives', 'tilt');
+  const tiltBox = check('Tilt steers', 'Falcon 3D on a phone or tablet: tip it like a steering wheel to turn, lean its top toward you to climb; a touch then does what a second finger does', 'tilt');
   const tiltNote = el('p', 'controls-note', 'The device did not allow reading its tilt. On an iPhone or iPad, reload the page and allow Motion & Orientation access when asked.');
   tiltNote.hidden = true;
   options.append(tiltNote);
   if (!canTilt) tiltBox.closest('label')!.hidden = true;
-  shown(steer.closest('label'));
   shown(tiltBox.closest('label'));
   shown(tiltNote);
-  const invert = check('Invert climb', 'Falcon 3D: ↑, or the pointer or a finger moved up, sinks instead of climbing, as a pilot\'s stick does', 'invertClimb');
+  const invert = check('Inverted climb axis', 'Falcon 3D: ↑, or the pointer or a finger moved up, sinks instead of climbing, as a pilot\'s stick does', 'invertClimb');
 
   const sens = el('input');
   sens.type = 'range';
@@ -334,6 +402,7 @@ export function createControlsPage(section: Section, onChange: () => void = () =
   options.append(sensRow);
   shown(invert.closest('label'));
   shown(sensRow);
+  addInverts();
 
   // The list, for one device at a time, so it stays short.
   const list = el('fieldset');
@@ -354,38 +423,45 @@ export function createControlsPage(section: Section, onChange: () => void = () =
   function showList(): void {
     tables.replaceChildren();
     const d = device.value as Device;
-    const dl = el('dl', 'controls-list');
-    const rows: Row[] = section === 'watch' ? (d === 'keyboard' ? WATCH.keyboard : watchGestures(d)) : FALCON[d];
-    let menus = false;
-    for (const [input, does] of rows) {
-      const gesture = GESTURES.find((g) => g.key === does);
-      if (!gesture) {
-        dl.append(el('dt', '', input), el('dd', '', does));
-        continue;
+    const addRows = (rows: Row[], about = '') => {
+      const dl = el('dl', 'controls-list');
+      for (const [input, does] of rows) {
+        const dd = typeof does === 'string' ? el('dd', '', does) : el('dd', 'controls-choice');
+        if (typeof does !== 'string') dd.append(choiceMenu(does, about + input));
+        dl.append(el('dt', '', input), dd);
       }
-      menus = true;
-      const menu = gestureMenu(gesture, input);
-      const dd = el('dd', 'controls-choice');
-      dd.append(menu);
-      dl.append(el('dt', '', input), dd);
+      tables.append(dl);
+    };
+    if (section === 'watch') {
+      addRows(d === 'keyboard' ? WATCH.keyboard : watchGestures(d));
+    } else {
+      addRows(flyGestures(d));
+      const flock = flockGestures(d);
+      if (flock.length) {
+        tables.append(el('p', 'controls-head', 'With the camera on the whole flock'));
+        addRows(flock, 'Whole flock: ');
+      }
     }
-    tables.append(dl);
-    if (menus) tables.append(el('p', 'controls-foot', 'A gesture does the same on every device that has it: a drag with the mouse, the trackpad or a finger.'));
+    if (d !== 'keyboard') {
+      tables.append(el('p', 'controls-foot', section === 'watch'
+        ? 'A gesture does the same on every device that has it: a drag with the mouse, the trackpad or a finger.'
+        : 'The whole flock\'s gestures, and the inverted X and Y axes, are the same as on FlockSim\'s own page.'));
+    }
   }
-  // A gesture's menu: what it does to the 3D view.
-  function gestureMenu({ key, hint, can }: (typeof GESTURES)[number], name: string): HTMLSelectElement {
+  // A gesture's menu: what it does.
+  function choiceMenu({ hint, can, value, set }: Menu, name: string): HTMLSelectElement {
     const menu = el('select');
     menu.setAttribute('aria-label', name);
     menu.title = hint;
-    for (const action of can) {
-      const o = el('option', '', ACTION_NAMES[action]);
-      o.value = action;
+    for (const [v, text] of can) {
+      const o = el('option', '', text);
+      o.value = v;
       menu.append(o);
     }
-    menu.value = controlOptions.gestures[key];
+    menu.value = value;
     menu.addEventListener('change', () => {
-      controlOptions.gestures = { ...controlOptions.gestures, [key]: menu.value as ViewAction };
-      changed();
+      set(menu.value);
+      onChange();
       // Some rows follow from the choices (a press hunts at once while the pointer turns the view).
       showList();
       tables.querySelector<HTMLSelectElement>(`select[aria-label="${CSS.escape(name)}"]`)?.focus();
@@ -399,7 +475,6 @@ export function createControlsPage(section: Section, onChange: () => void = () =
   function refresh(): void {
     for (const [key, box] of inverts) box.checked = controlOptions[key];
     showList();
-    steer.checked = falconOptions.pointerSteer;
     invert.checked = falconOptions.invertClimb;
     tiltBox.checked = falconOptions.tilt;
     sens.value = String(fromSens(falconOptions.sensitivity));

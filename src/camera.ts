@@ -318,7 +318,9 @@ export class OrbitCamera implements View {
   private turn(dx: number, dy: number): void {
     this.idle = 0;
     this.onMove();
-    this.yaw -= dx * 0.006;
+    // To the right, the view turns left, so the land follows the fingers, as
+    // it does behind a bird of prey (Head.lookBy).
+    this.yaw += dx * 0.006;
     this.pitch = Math.min(PITCH_DOWN, Math.max(PITCH_UP, this.pitch + dy * 0.006));
   }
 

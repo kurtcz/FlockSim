@@ -41,6 +41,44 @@ const banked = (dir: Vec3, roll: number): Vec3 => {
   return norm(add(up.map((v) => v * Math.cos(roll)) as Vec3, side, Math.sin(roll)));
 };
 
+// A head turned to look about, behind a bird of prey or through its eyes:
+// how far (radians, left and up), eased back once nothing holds it.
+export class Head {
+  private yaw = 0;
+  private pitch = 0;
+
+  // A drag of dx, dy pixels: the view follows it, as on the landing page's
+  // own camera.
+  lookBy(dx: number, dy: number): void {
+    this.yaw = Math.max(-LOOK_YAW, Math.min(LOOK_YAW, this.yaw + dx * 0.006));
+    this.pitch = Math.max(-LOOK_PITCH, Math.min(LOOK_PITCH, this.pitch - dy * 0.006));
+  }
+
+  // Back toward looking ahead.
+  ease(dt: number): void {
+    const k = Math.exp(-LOOK_BACK * dt);
+    this.yaw *= k;
+    this.pitch *= k;
+  }
+
+  reset(): void {
+    this.yaw = this.pitch = 0;
+  }
+
+  // Which way it looks, when looking ahead would be `ahead`.
+  turned(ahead: Vec3): Vec3 {
+    if (!this.yaw && !this.pitch) return ahead;
+    const yaw = Math.atan2(ahead[2], ahead[0]) - this.yaw;
+    const pitch = Math.max(-1.45, Math.min(1.45, Math.asin(ahead[1]) + this.pitch));
+    return [Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), Math.cos(pitch) * Math.sin(yaw)];
+  }
+
+  // How much of the bird's bank the view still leans by: less, the further it looks about.
+  get lean(): number {
+    return Math.max(0, 1 - Math.hypot(this.yaw, this.pitch));
+  }
+}
+
 export class RaptorCameras {
   // 0: the whole flock; k > 0: behind bird of prey k - 1.
   index = 0;
@@ -51,9 +89,9 @@ export class RaptorCameras {
   private dir: Vec3 = [1, 0, 0]; // the way the followed bird flies, lagging a little
   private at: Vec3 | null = null; // where it is, smoothed over each new sighting
   private readonly eyeHeight: number;
-  // Looking about, behind a bird: how far the head is turned (radians, left
-  // and up), whether a drag holds it there, and the arrows held (-1, 0 or 1).
-  private look = { yaw: 0, pitch: 0 };
+  // Looking about, behind a bird: the head, whether a drag holds it turned,
+  // and the arrows held (-1, 0 or 1).
+  private readonly head = new Head();
   looking = false;
   hold = { turn: 0, tilt: 0 };
 
@@ -87,15 +125,13 @@ export class RaptorCameras {
     return count > 1 ? `Behind the ${kind} (${this.index} of ${count})` : `Behind the ${kind}`;
   }
 
-  // A drag of dx, dy pixels, behind a bird: the view follows it, as on the
-  // landing page's own camera.
+  // A drag of dx, dy pixels, behind a bird.
   lookBy(dx: number, dy: number): void {
-    this.look.yaw = Math.max(-LOOK_YAW, Math.min(LOOK_YAW, this.look.yaw + dx * 0.006));
-    this.look.pitch = Math.max(-LOOK_PITCH, Math.min(LOOK_PITCH, this.look.pitch - dy * 0.006));
+    this.head.lookBy(dx, dy);
   }
 
   private begin(): void {
-    this.look = { yaw: 0, pitch: 0 };
+    this.head.reset();
     if (this.pose) {
       this.from = { ...this.pose };
       this.moved = 0;
@@ -164,21 +200,13 @@ export class RaptorCameras {
     const fold = seen.fold;
     const back = 0.55 - 0.15 * fold;
     const eye = add(add(this.at, this.dir, -back), [0, 1, 0], 0.13 - 0.04 * fold);
-    let ahead = norm(add(add(this.at, this.dir, 0.6), eye, -1));
+    const forward = norm(add(add(this.at, this.dir, 0.6), eye, -1));
     // The head turned, eased back once nothing holds it.
     const { turn, tilt } = this.hold;
     if (turn || tilt) this.lookBy(turn * LOOK_RATE * dt / 0.006, tilt * LOOK_RATE * dt / 0.006);
-    else if (!this.looking) {
-      const k = Math.exp(-LOOK_BACK * dt);
-      this.look.yaw *= k;
-      this.look.pitch *= k;
-    }
-    if (this.look.yaw || this.look.pitch) {
-      const yaw = Math.atan2(ahead[2], ahead[0]) - this.look.yaw;
-      const pitch = Math.max(-1.45, Math.min(1.45, Math.asin(ahead[1]) + this.look.pitch));
-      ahead = [Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), Math.cos(pitch) * Math.sin(yaw)];
-    }
-    const roll = seen.bank * 0.5 * Math.max(0, 1 - Math.hypot(this.look.yaw, this.look.pitch));
+    else if (!this.looking) this.head.ease(dt);
+    const ahead = this.head.turned(forward);
+    const roll = seen.bank * 0.5 * this.head.lean;
     return { eye, ahead, up: banked(ahead, roll), fov: (56 + 24 * fold) * DEG };
   }
 }

@@ -3,8 +3,9 @@ import './herding.css';
 import './falcon.css';
 import { prepareGpu, whenDrawn } from './loader';
 import { DETAILS, Flock, LANDSCAPES, MODE_3D, defaultsFor, type Falcon, type FlockSettings } from './flock';
-import { allowTilt, canTilt, createControlsPage, falconOptions, resetFalconOptions } from './controls';
+import { WheelKind, allowTilt, canTilt, createControlsPage, dragSign, falconOptions, resetFalconOptions } from './controls';
 import { OrbitCamera, Rig, type Vec3 } from './camera';
+import { Head } from './raptor-camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
 import { speciesOf } from './species-mesh';
 import { CLOUDS, CLOUD_ORDER, PRESETS, WINDS, clockHour, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
@@ -374,6 +375,21 @@ async function start(): Promise<void> {
   const stick = { x: 0, y: 0, on: false };
   const diveBy = new Set<string>(); // 'mouse', 'touch', 'button'
   let keysLead = false;
+  // Looking about: the head, the pointer or finger whose drag turns it, and
+  // until when a trackpad's swipe holds it turned.
+  const head = new Head();
+  let looker: { id: number; x: number; y: number; mouse: boolean } | null = null;
+  let lookUntil = 0;
+  let mousePressed = false; // a mouse button went down on the view
+  const letGo = () => {
+    keys.clear();
+    diveBy.clear();
+    stick.on = false;
+    thumb = null;
+    looker = null;
+    mousePressed = false;
+    stickBase.hidden = true;
+  };
   const diveHeld = () => keys.has(' ') || diveBy.size > 0;
   const heading = (): Vec3 => [Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), Math.cos(pitch) * Math.sin(yaw)];
 
@@ -502,6 +518,8 @@ async function start(): Promise<void> {
     }
     behindDir = heading();
     eyeDir = heading();
+    head.reset();
+    looker = null;
     showCameraLabel();
   };
   const showCameraLabel = () => {
@@ -529,11 +547,7 @@ async function start(): Promise<void> {
     card.append(row);
     card.hidden = false;
     playing = false;
-    keys.clear();
-    diveBy.clear();
-    stick.on = false;
-    thumb = null;
-    stickBase.hidden = true;
+    letGo();
     hint.hidden = true;
     (row.firstElementChild as HTMLButtonElement | null)?.focus();
   };
@@ -595,11 +609,7 @@ async function start(): Promise<void> {
     card.hidden = false;
     hud.style.visibility = 'hidden';
     playing = false;
-    keys.clear();
-    diveBy.clear();
-    stick.on = false;
-    thumb = null;
-    stickBase.hidden = true;
+    letGo();
     (focus as HTMLButtonElement | null)?.focus();
   };
   const play = () => {
@@ -616,7 +626,9 @@ async function start(): Promise<void> {
   // The pointer. A mouse (or a pen) steers by where it is from the middle of
   // the view, and its button held dives; away from the page, the bird flies
   // level. A finger steers by how far it has moved from where it came down,
-  // and a second finger, or the Dive button, dives. In the overview a drag
+  // and a second finger, or the Dive button, dives. The right button's drag
+  // and a trackpad's swipe look about. The settings can change what each does
+  // (falconOptions.gestures). In the overview a drag
   // turns the camera instead (see OrbitCamera).
   const DEAD = 0.08; // the middle that steers nothing
   const REACH_MOUSE = 0.38; // of the smaller of the page's sides, from the middle, to steer fully
@@ -626,6 +638,35 @@ async function start(): Promise<void> {
     return Math.sign(v) * Math.min(1, k * falconOptions.sensitivity);
   };
   let thumb: { id: number; x: number; y: number } | null = null;
+  const startLook = (e: PointerEvent) => {
+    looker = { id: e.pointerId, x: e.clientX, y: e.clientY, mouse: e.pointerType !== 'touch' };
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* gone already */ }
+  };
+  const endLook = () => {
+    // The pointer ends up wherever the drag took it: it steers again once it moves.
+    if (looker?.mouse) keysLead = true;
+    looker = null;
+  };
+  // What the mouse's buttons now held do. A second button pressed or let go
+  // while another is down comes as a move, so moves ask too.
+  const mouseButtons = (e: PointerEvent) => {
+    const g = falconOptions.gestures;
+    const held = mousePressed && steering() ? [e.buttons & 1 ? g.press : 'none', e.buttons & 2 ? g.right : 'none'] : [];
+    if (held.includes('dive')) diveBy.add('mouse');
+    else diveBy.delete('mouse');
+    if (!held.includes('look')) {
+      if (looker?.mouse) endLook();
+    } else if (!looker) startLook(e);
+  };
+  const wheelKind = new WheelKind();
+  canvas.addEventListener('wheel', (e) => {
+    if (!steering()) return;
+    e.preventDefault();
+    if (e.ctrlKey || !wheelKind.isTrackpad(e) || falconOptions.gestures.swipe !== 'look') return;
+    const k = dragSign();
+    head.lookBy(-e.deltaX * k.x, -e.deltaY * k.y);
+    lookUntil = performance.now() + 600;
+  }, { passive: false });
 
   // Tilt to steer (the Controls tab's Tilt steers). How the device is tipped
   // gives which way up is, on the screen: across it (x, right), up it (y)
@@ -663,7 +704,17 @@ async function start(): Promise<void> {
   let mouseAt: { x: number; y: number } | null = null;
   const steering = () => playing && mode() !== 'overview';
   canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'touch') mouseButtons(e);
+    if (looker && e.pointerId === looker.id) {
+      const k = dragSign();
+      head.lookBy((e.clientX - looker.x) * k.x, (e.clientY - looker.y) * k.y);
+      looker.x = e.clientX;
+      looker.y = e.clientY;
+      if (looker.mouse) mouseAt = { x: e.clientX, y: e.clientY };
+      return;
+    }
     if (e.pointerType === 'touch') {
+      if (falconOptions.gestures.finger !== 'steer') return;
       if (!thumb || e.pointerId !== thumb.id) return;
       const dx = e.clientX - thumb.x;
       const dy = e.clientY - thumb.y;
@@ -678,7 +729,7 @@ async function start(): Promise<void> {
     }
     if (mouseAt && Math.hypot(e.clientX - mouseAt.x, e.clientY - mouseAt.y) > 4) keysLead = false;
     mouseAt = { x: e.clientX, y: e.clientY };
-    if (!falconOptions.pointerSteer) {
+    if (falconOptions.gestures.move !== 'steer') {
       stick.on = false;
       return;
     }
@@ -691,17 +742,18 @@ async function start(): Promise<void> {
     if (e.pointerType === 'touch') return;
     mouseAt = null;
     stick.on = false;
+    mousePressed = false;
     diveBy.delete('mouse');
   });
   canvas.addEventListener('pointerdown', (e) => {
     if (!steering()) return;
     if (e.pointerType === 'touch') {
       showTouch(true);
-      if (tilting() && tiltSeen) {
-        // Tilt steers, so any touch on the view dives.
-        diveBy.add('touch');
-      } else if (!thumb) {
+      const { finger, second } = falconOptions.gestures;
+      if (!thumb && !(tilting() && tiltSeen)) {
         thumb = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        if (finger === 'look' && !looker) startLook(e);
+        if (finger !== 'steer') return;
         try { canvas.setPointerCapture(e.pointerId); } catch { /* gone already */ }
         stickBase.style.left = `${e.clientX}px`;
         stickBase.style.top = `${e.clientY}px`;
@@ -709,17 +761,28 @@ async function start(): Promise<void> {
         stickBase.hidden = false;
         stick.x = stick.y = 0;
         stick.on = true;
-      } else {
+      } else if (second === 'dive') {
+        // A second finger, or any while tilt steers.
         diveBy.add('touch');
+      } else if (second === 'look' && !looker) {
+        startLook(e);
       }
-    } else if (e.button === 0) {
-      diveBy.add('mouse');
+    } else {
+      mousePressed = true;
+      mouseButtons(e);
     }
   });
   const lift = (e: PointerEvent) => {
     if (e.pointerType !== 'touch') {
-      diveBy.delete('mouse');
-    } else if (thumb && e.pointerId === thumb.id) {
+      mousePressed = false;
+      mouseButtons(e);
+      return;
+    }
+    if (looker && e.pointerId === looker.id) {
+      endLook();
+      if (e.pointerId !== thumb?.id) return;
+    }
+    if (thumb && e.pointerId === thumb.id) {
       // The thumb off the glass: level flight again.
       thumb = null;
       stickBase.hidden = true;
@@ -752,7 +815,7 @@ async function start(): Promise<void> {
     else if (e.pointerType === 'touch') showTouch(true);
   }, { capture: true });
   const drawAim = () => {
-    const shown = steering() && stick.on && !keysLead && !thumb && mouseAt !== null;
+    const shown = steering() && stick.on && !keysLead && !thumb && !looker?.mouse && mouseAt !== null;
     aim.style.display = shown ? '' : 'none';
     pauseButton.hidden = !playing || touchBar.hidden;
     settingsButton.hidden = !playing;
@@ -962,6 +1025,7 @@ async function start(): Promise<void> {
         'Over the mountains a ridge stands across the valley: when the wind blows against its face, the air it turns up holds a bird aloft along it, day or night; behind it, the air sinks.',
       `Steer with the mouse or trackpad, a thumb on a touchscreen, or ← → ↑ ↓; hold the button, Space, a second finger or Dive to dive. ` +
         'Climbing tires its wings (the green bar): fly level, or glide down, to rest them. Pull up out of a dive to zoom high on its speed, hardly beating them. ' +
+        'Drag with the right button, or swipe with two fingers on a trackpad, to look around. ' +
         'Tab changes the camera, T the time of day, W the clouds; Settings (⚙ or S) pauses.',
     ], [
       ['Start', play],
@@ -987,7 +1051,7 @@ async function start(): Promise<void> {
       'A bird in the thick of the flock is safe: you can\'t pick one out of a crowd. Split one off, then catch it. ' +
         `Point the ${bird} at a lone bird: a gold ring marks it once you are on target. Dive, and it breaks away: steer after it through the dive.`,
       ...(L.hawks ? [`${L.hawks === 1 ? 'A hawk hunts' : 'Two hawks hunt'} the same flock, scattering it as you do.`] : []),
-      `Tab changes the camera: behind the ${bird}, through its eyes, or the whole flock. T changes the time of day, W the clouds. ` +
+      `Tab changes the camera: behind the ${bird}, through its eyes, or the whole flock. Drag with the right button, or swipe with two fingers on a trackpad, to look around. T changes the time of day, W the clouds. ` +
         'Settings (⚙ or S) pauses, for the controls, the sound and the scene.',
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
     ], [
@@ -1109,7 +1173,7 @@ async function start(): Promise<void> {
     // Turning: left is toward smaller yaw.
     const steerKeys = (held('arrowleft') ? 1 : 0) - (held('arrowright') ? 1 : 0);
     const climbKeys = (held('arrowup') ? 1 : 0) - (held('arrowdown') ? 1 : 0);
-    const pointing = stick.on && !keysLead && mode() !== 'overview';
+    const pointing = stick.on && !keysLead && !looker?.mouse && mode() !== 'overview';
     const steer = steerKeys || (pointing ? -stick.x : 0);
     const f = flight();
     const rate = diving ? f.diveTurn : f.turn;
@@ -1210,6 +1274,7 @@ async function start(): Promise<void> {
     return [k * (Math.sin(t * 23) + Math.sin(t * 37 + 1)) / 2, k * (Math.sin(t * 29 + 2) + Math.sin(t * 41)) / 2, k * Math.sin(t * 31 + 4)];
   };
   const poseFor = (dt: number): Pose => {
+    if (!looker && performance.now() > lookUntil) head.ease(dt);
     const dir = heading();
     const at = falcon.pos as Vec3;
     switch (mode()) {
@@ -1217,12 +1282,13 @@ async function start(): Promise<void> {
         behindDir = norm(mixV(behindDir, dir, 1 - Math.exp(-3.5 * dt)));
         const back = 0.55 - 0.15 * dived;
         const eye = add(add(at, behindDir, -back), [0, 1, 0], 0.13 - 0.04 * dived);
-        const ahead = norm(add(add(at, behindDir, 0.6), eye, -1));
-        return { eye: add(eye, buffet(), 0.004), ahead, up: banked(ahead, bank * 0.5 + 0.012 * buffet()[0]), fov: (56 + 24 * dived) * DEG };
+        const ahead = head.turned(norm(add(add(at, behindDir, 0.6), eye, -1)));
+        return { eye: add(eye, buffet(), 0.004), ahead, up: banked(ahead, bank * 0.5 * head.lean + 0.012 * buffet()[0]), fov: (56 + 24 * dived) * DEG };
       }
       case 'eye': {
         eyeDir = norm(mixV(eyeDir, dir, 1 - Math.exp(-10 * dt)));
-        return { eye: add(add(at, dir, 0.03), buffet(), 0.002), ahead: eyeDir, up: banked(eyeDir, bank * 0.8 + 0.015 * buffet()[0]), fov: (68 + 22 * dived) * DEG };
+        const ahead = head.turned(eyeDir);
+        return { eye: add(add(at, dir, 0.03), buffet(), 0.002), ahead, up: banked(ahead, bank * 0.8 * head.lean + 0.015 * buffet()[0]), fov: (68 + 22 * dived) * DEG };
       }
       default: {
         orbit.update(dt, 3);
@@ -1429,6 +1495,7 @@ async function start(): Promise<void> {
         get caught() { return caught; },
         get prey() { return sighted(); },
         get camera() { return mode(); },
+        get ahead() { return pose.ahead; },
         get yaw() { return yaw; },
         set yaw(a: number) { yaw = a; },
         get pitch() { return pitch; },
