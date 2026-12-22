@@ -93,6 +93,7 @@ export class RaptorCameras {
   // and the arrows held (-1, 0 or 1).
   private readonly head = new Head();
   looking = false;
+  lookUntil = 0; // and until when (performance.now()) a trackpad's swipe does
   hold = { turn: 0, tilt: 0 };
 
   constructor(private readonly orbit: OrbitCamera) {
@@ -204,7 +205,7 @@ export class RaptorCameras {
     // The head turned, eased back once nothing holds it.
     const { turn, tilt } = this.hold;
     if (turn || tilt) this.lookBy(turn * LOOK_RATE * dt / 0.006, tilt * LOOK_RATE * dt / 0.006);
-    else if (!this.looking) this.head.ease(dt);
+    else if (!this.looking && performance.now() > this.lookUntil) this.head.ease(dt);
     const ahead = this.head.turned(forward);
     const roll = seen.bank * 0.5 * this.head.lean;
     return { eye, ahead, up: banked(ahead, roll), fov: (56 + 24 * fold) * DEG };

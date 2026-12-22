@@ -245,7 +245,7 @@ function watchGestures(d: Device): Row[] {
   for (const [gesture, name] of Object.entries(VIEW_GESTURE_NAMES[d]) as [Gesture, string][]) out.push([name, viewMenu(gesture)]);
   if (d === 'keyboard') return out;
   if (d !== 'touch' && g.move === 'turn') out.splice(1, 0, ['Press', 'Hunt, at once']);
-  out.push(['Drag, behind a bird of prey', 'Look around']);
+  out.push([`${d === 'trackpad' && g.swipe === 'turn' ? 'Drag or swipe' : 'Drag'}, behind a bird of prey`, 'Look around']);
   out.push([d === 'touch' ? 'Touch, in 2D' : 'Press, in 2D', 'Hunt']);
   out.push([d === 'touch' ? 'Double-tap' : 'Double-click', 'Back to the first view, spinning again (3D)']);
   return out;

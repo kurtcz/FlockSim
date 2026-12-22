@@ -2,7 +2,7 @@ import './style.css';
 import { prepareGpu, whenDrawn } from './loader';
 import { DETAILS, Flock, KIND_KEYS, LANDSCAPES, MODE_2D, OFFERED_LANDSCAPES, offeredLandscape, MODE_3D, MODE_KEYS, defaultSettings, defaultsFor, kindDefaults } from './flock';
 import { OrbitCamera } from './camera';
-import { dragSign } from './controls';
+import { WheelKind, controlOptions, dragSign } from './controls';
 import { RaptorCameras } from './raptor-camera';
 import { BIRD_COLOURS, createPanel, loadSettings, saveSettings } from './panel';
 import { speciesOf } from './species-mesh';
@@ -129,6 +129,16 @@ async function start(): Promise<void> {
         cameras.looking = false;
       });
     }
+    // So does a trackpad's two-finger swipe, unless the Controls tab gives it something else.
+    const wheelKind = new WheelKind();
+    canvas.addEventListener('wheel', (e) => {
+      if (!flock.is3d || !cameras.following) return;
+      e.preventDefault();
+      if (e.ctrlKey || !wheelKind.isTrackpad(e) || controlOptions.gestures.swipe !== 'turn') return;
+      const k = dragSign();
+      cameras.lookBy(-e.deltaX * k.x, -e.deltaY * k.y);
+      cameras.lookUntil = performance.now() + 600;
+    }, { passive: false });
   }
   // Until Tab has been used, a 3D sky with a bird of prey in it says what it
   // does, after the flock has had a moment to itself (and not on a phone,
