@@ -11,7 +11,7 @@ import speciesCode from './shaders/species.wgsl?raw';
 import { RAPTOR_FLOATS, falconMesh, hawkMesh } from './raptor-mesh';
 import { SPECIES_LODS, speciesMeshes, speciesOf } from './species-mesh';
 import type { Light, SkyColours } from './sky';
-import { flatView, type Vec3, type View } from './camera';
+import { flatView, type View } from './camera';
 import { TREE_HIGH, TREE_LEVELS, TREE_WIDE, type TreeAtlas } from './trees';
 
 // The lone trees' atlas (trees.ts), baked once for the page, in a worker.
@@ -36,9 +36,6 @@ const WARM_STEP = 1 / 30; // seconds to each step of warmUp, as a frame at 30 fp
 const WARM_STEPS = 30; // steps of it to each frame
 const WARM_TIME = 2; // seconds it may take at most, on a slow GPU
 const PREDATOR_BYTES = 80; // see Predator in common.wgsl
-const RAIN_DROP = 0.2; // how fast the rain falls, world units a second (as RAIN_DROP in birds.wgsl)
-const RAIN_RUSH = 4; // its streaks run at most this many times as fast as it falls
-const RAIN_JUMP = 6; // an eye moving faster than this, world units a second, jumped
 const LOOK_BYTES = 272; // 17 vec4f, see Look in birds.wgsl
 const CREST_BYTES = 5 * 32768 * 4;
 const TREE_BAND_BYTES = 1 << 21; // of the trees' atlas, sent up to the GPU each frame // five ranges, CREST_SAMPLES each (see range_height in birds.wgsl)
@@ -48,6 +45,10 @@ const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often
 // height; and the clouds race by CLOUD_RACE times as fast as on a still day.
 const WIND_SPEED = 0.07;
 const WIND_GUST = 0.09;
+// How far the rain leans from upright in the wind, as the tangent of its
+// angle, at RAIN_LEAN's strengths of wind, between its gusts: a breeze 9°,
+// windy 19°, a gale 45°; a gust leans it further, as much more as it blows.
+const RAIN_LEAN: [number, number][] = [[0, 0], [0.12, 0.1575], [0.45, 0.35], [1, 1]];
 const CLOUD_RACE = 5;
 const WORKGROUP = 64;
 const STATS_BYTES = 96; // 24 u32, see listen.wgsl
@@ -663,9 +664,6 @@ export class Flock {
   obstacles: Obstacle[] = [];
   // The wind in the 2D sky (Herding), world units a second, and how far the air has moved in all.
   wind: [number, number] = [0, 0];
-  // The rain as the eye meets it (3D, see rainPast): its velocity past the
-  // eye, and its clock, which runs as fast as it rushes past.
-  private readonly rainSeen = { eye: [0, 0, 0] as Vec3, eyeVel: [0, 0, 0] as Vec3, at: 0, clock: 0, vel: [0, -RAIN_DROP, 0] as Vec3 };
   private aired: [number, number] = [0, 0];
   // The 3D wind: the way it blows (radians, about up), veering slowly, and
   // where its gusts are up to.
@@ -964,9 +962,7 @@ export class Flock {
     this.rainPipeline = pipelines.render.rain;
     this.rainGroup = device.createBindGroup({
       layout: this.rainPipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 2, resource: { buffer: this.look } },
-      ],
+      entries: [{ binding: 2, resource: { buffer: this.look } }],
     });
     this.ridgePipeline = pipelines.render.ridgeDepth;
     this.ridgeGroup = device.createBindGroup({
@@ -1293,7 +1289,6 @@ export class Flock {
   private writeLook(sky: SkyColours, camera: View): void {
     const { light } = sky;
     this.raining = this.is3d ? sky.rain : 0;
-    if (this.raining) this.rainPast(camera.eye);
     const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
     const [x, y, ahead] = this.is3d ? camera.viewRays(aspect) : [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
     // How much of the view looks down at the ground, from a grid of rays over it.
@@ -1320,33 +1315,27 @@ export class Flock {
       // The real bird drawn, if one is: which (1 for the first), the canvas's
       // height for its levels of detail, and where its shape begins.
       this.level, this.kind + 1, this.gpu.canvas.height, this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].base : 0,
-      ...this.rainSeen.vel, this.rainSeen.clock,
       ...this.cumulus,
+      ...this.rainLean(sky.wind), 0, 0,
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }
 
-  // How the rain meets the eye: it falls at RAIN_DROP, carried by the wind,
-  // and the eye flies through it, so a falcon diving meets it rushing up at
-  // it, streaming out of the point it dives toward. The eye's speed is
-  // worked out from where it was a moment ago, by the clock on the wall (the
-  // rain falls on while the game pauses); a jump, as when the camera
-  // changes, is no speed at all.
-  private rainPast(eye: Vec3): void {
-    const r = this.rainSeen;
-    const now = performance.now() / 1000;
-    const dt = Math.min(now - r.at, 0.1);
-    if (r.at > 0 && dt > 0) {
-      const v = [0, 1, 2].map((k) => (eye[k] - r.eye[k]) / dt);
-      const fast = Math.hypot(v[0], v[1], v[2]) > RAIN_JUMP;
-      const k = Math.min(dt * 8, 1);
-      for (let i = 0; i < 3; i++) r.eyeVel[i] += ((fast ? 0 : v[i]) - r.eyeVel[i]) * k;
+  // Which way, and how far, the rain leans from upright in the wind (see
+  // RAIN_LEAN): x and z, how far it drifts as it falls one unit.
+  private rainLean(strength: number): [number, number] {
+    if (strength <= 0) return [0, 0];
+    let lean = RAIN_LEAN[RAIN_LEAN.length - 1][1];
+    for (let k = 1; k < RAIN_LEAN.length; k++) {
+      const [s0, l0] = RAIN_LEAN[k - 1];
+      const [s1, l1] = RAIN_LEAN[k];
+      if (strength <= s1) {
+        lean = l0 + ((l1 - l0) * (strength - s0)) / (s1 - s0);
+        break;
+      }
     }
-    r.at = now;
-    r.eye = [eye[0], eye[1], eye[2]];
-    r.vel = [this.wind[0] - r.eyeVel[0], -RAIN_DROP - r.eyeVel[1], this.wind[1] - r.eyeVel[2]];
-    const rush = Math.hypot(r.vel[0], r.vel[1], r.vel[2]) / RAIN_DROP;
-    r.clock = (r.clock + Math.max(dt, 0) * Math.min(rush, RAIN_RUSH)) % 1000;
+    const k = lean / (strength * WIND_SPEED); // the wind between gusts leans it so far
+    return [this.wind[0] * k, this.wind[1] * k];
   }
 
   // A depth buffer the size of the canvas, remade when the canvas changes size.

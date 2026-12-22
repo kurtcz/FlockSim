@@ -14,10 +14,6 @@ struct Look {
   // its eyes), 2 to make birds pale against the sea (Falcon 3D, see fs).
   eye_sea: vec4f,
   detail: vec4f, // x: how finely the ground near the eye is drawn: 1 flat, 2 in relief, 3 finer and further (DETAILS)
-  // xyz: the rain's velocity past the eye, world units a second (3D, while
-  // it rains: its fall and the wind, less the eye's own); w: its clock,
-  // which runs as fast as it rushes past (Flock.rainPast).
-  rain: vec4f,
   // Falcon 3D over land, on a day of scattered cloud: a cumulus atop each
   // thermal. x: their flat bases' height over the sea, in eye heights (as
   // eye_sea); y: how many there are. z: 1 while the ridge stands (Falcon 3D
@@ -27,6 +23,9 @@ struct Look {
   // Each: xy where it is over the sea and z how wide, in eye heights; w how
   // far it has grown, 0 (none) to 1.
   cumulus: array<vec4f, 5>,
+  // xy: how far the rain drifts in the wind (x and z) as it falls one unit,
+  // the tangent of its lean from upright (3D, see Flock.rainLean).
+  rain_lean: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> p: Params;
@@ -3238,7 +3237,6 @@ const RAIN_COLUMNS = array<f32, 3>(1500.0, 800.0, 360.0);
 const RAIN_ROWS = array<f32, 3>(7.0, 8.0, 9.0); // a cell's height, in its widths
 const RAIN_FALL = array<f32, 3>(30.0, 34.0, 38.0); // cells a second
 const RAIN_WIDTH = array<f32, 3>(0.7, 1.0, 1.5); // pixels
-const RAIN_DROP = 0.2; // how fast the rain falls, in the wind's units (see wind_at), for its slant in the wind
 
 @fragment
 fn fs_rain(in: SkyOut) -> @location(0) vec4f {
@@ -3247,35 +3245,27 @@ fn fs_rain(in: SkyOut) -> @location(0) vec4f {
     return vec4f(0.0);
   }
   let d = normalize(look.ray_x.xyz * in.ndc.x + look.ray_y.xyz * in.ndc.y + look.ahead.xyz);
-  // The rain passes the eye along parallel lines, which seen in perspective
-  // all run out of one point, where it comes from, and into its opposite.
-  // Holding still, that is up, and upwind as the wind blows it: looking into
-  // the wind the streaks spread out from ahead and above; with the wind
-  // behind, they draw together below ahead. Without wind the point is
-  // straight up. Flying, the eye meets the rain too, so the point moves
-  // toward where it flies: diving, the streaks rush out of the point it
-  // dives toward, longer and faster the faster it goes. The streaks are drawn
-  // on a cylinder round the line through it: lines along it are those lines.
-  let past = look.rain.xyz;
-  let rush = length(past) / RAIN_DROP; // 1 holding still in a calm
-  let source = select(vec3f(0.0, 1.0, 0.0), -past / max(length(past), 1e-6), length(past) > 1e-4);
+  // The rain falls along parallel lines, which seen in perspective all run
+  // out of one point, where it comes from (up, and upwind as the wind blows
+  // it), and into its opposite: looking into the wind the streaks spread out
+  // from ahead and above; with the wind behind, they draw together below
+  // ahead. Without wind the point is straight up. The streaks are drawn on a
+  // cylinder round the line through it: lines along it are those lines.
+  let source = normalize(vec3f(-look.rain_lean.x, 1.0, -look.rain_lean.y));
   let round_z = normalize(vec3f(0.0, 0.0, 1.0) - source * source.z); // x and z, turned to lie across it
   let round_x = cross(source, round_z);
   let h = dot(d, source);
   let flat_len = max(sqrt(max(1.0 - h * h, 0.0)), 1e-4);
   // A pixel, in radians round the cylinder (worked out here, where every pixel still runs).
   let pixel = length(fwidth(d)) / flat_len;
-  // Right at the point or its opposite, the streaks would run together: they
-  // fade out (and nearer it, each layer fades where its streaks crowd).
-  let upright = 1.0 - smoothstep(0.97, 0.995, abs(h));
+  // Toward the point or away from it, the streaks would run together: they fade out.
+  let upright = 1.0 - smoothstep(0.75, 0.92, abs(h));
   if (upright <= 0.0) {
     return vec4f(0.0);
   }
   let az = atan2(dot(d, round_x), dot(d, round_z));
   let rise = h / flat_len; // along the cylinder, in its radii
-  let t = look.rain.w;
-  // The faster it rushes past, the longer its streaks, as a moment's blur.
-  let long = mix(0.4, 0.85, smoothstep(1.0, 4.0, rush));
+  let t = look.ray_y.w;
   var cover = 0.0;
   for (var k = 0; k < 3; k++) {
     let n = RAIN_COLUMNS[k];
@@ -3283,11 +3273,6 @@ fn fs_rain(in: SkyOut) -> @location(0) vec4f {
     let u = az * per;
     let v = rise * per / RAIN_ROWS[k] + t * RAIN_FALL[k] / RAIN_ROWS[k];
     let px = max(pixel * per, 1e-4); // a pixel, in cells across
-    // Where its columns crowd within two pixels or so of each other, toward the point, the layer fades.
-    let room = 1.0 - smoothstep(0.35, 0.6, px);
-    if (room <= 0.0) {
-      continue;
-    }
     let col = floor(u);
     let row = floor(v);
     let wrapped = col - n * floor(col / n);
@@ -3297,14 +3282,14 @@ fn fs_rain(in: SkyOut) -> @location(0) vec4f {
     }
     // A streak part of the way down its cell, fading at both ends.
     let x0 = 0.2 + 0.6 * hash1(seed * 91.7);
-    let y0 = (1.0 - long) * hash1(seed * 13.3);
-    let y = (fract(v) - y0) / long;
+    let y0 = 0.6 * hash1(seed * 13.3);
+    let y = (fract(v) - y0) / 0.4;
     if (y < 0.0 || y > 1.0) {
       continue;
     }
     let off = abs(fract(u) - x0) / px;
     let line = 1.0 - smoothstep(RAIN_WIDTH[k] * 0.5, RAIN_WIDTH[k] * 0.5 + 1.0, off);
-    cover = max(cover, line * sin(3.14159 * y) * mix(0.5, 1.0, f32(k) / 2.0) * room);
+    cover = max(cover, line * sin(3.14159 * y) * mix(0.5, 1.0, f32(k) / 2.0));
   }
   // Pale against the grey, as rain is, dimmer at night.
   let tone = mix(look.sky_horizon.rgb, vec3f(0.85, 0.88, 0.92), 0.35) * mix(0.55, 1.15, luminance(look.sky_horizon.rgb) * 1.6);
