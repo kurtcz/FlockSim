@@ -1,4 +1,4 @@
-// The sound: recordings of the birds the Bird menu names, and under them
+// The sound: recordings of the birds the Kind menu names, and under them
 // soft gusts of wind made up from noise as it plays. The recordings (see
 // public/sounds and the About box for whose they are) are each trimmed, levelled
 // to about -40 dB and looped; the pigeons' is a take-off, played now and then.
@@ -42,7 +42,7 @@ const HAWK_CRY = 0.9; // seconds of each played, fading at the end
 const HAWK_PEAK = 0.12; // each cry is levelled to this peak (the recording's loudest is 0.16)
 const HAWK_REST = 5;
 
-// What plays for each bird of the Bird menu (by its name there): a loop, or
+// What plays for each bird of the Kind menu (by its name there): a loop, or
 // a take-off. Any other colour has the starlings: every sparrow recording
 // found had a city's noise behind it.
 const BIRDS: Record<string, { loop?: string; takeOff?: string }> = {
@@ -104,7 +104,7 @@ export class FlockSound {
     });
   }
 
-  // The bird whose sound plays, by its name in the Bird menu.
+  // The bird whose sound plays, by its name in the Kind menu.
   setBird(name: string | undefined): void {
     const bird = name && name in BIRDS ? name : DEFAULT_BIRD;
     if (bird === this.bird) return;

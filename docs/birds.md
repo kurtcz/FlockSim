@@ -1,6 +1,6 @@
-# The real birds of the Bird menu
+# The real birds of the Kind menu
 
-Each bird in the Bird menu has its own model (`src/species-mesh.ts`) and plumage
+Each bird in the Kind menu has its own model (`src/species-mesh.ts`) and plumage
 (`src/shaders/species.wgsl`). *Plain, sky colour* and the user's own colours keep
 the generic bird.
 
@@ -12,7 +12,7 @@ to see.
 
 ## Shape
 
-Each is drawn at its real size beside the starling (the Bird size slider sets
+Each is drawn at its real size beside the starling (the Bird size slider on the Flock tab sets
 the starling's): by sqrt(length × span), the rook is 2.3 times a starling,
 the jackdaw 1.7, the swift 0.9, the sparrow 0.67, the pigeon 1.7 and the gull
 3.3. Its personal space grows or shrinks with it.

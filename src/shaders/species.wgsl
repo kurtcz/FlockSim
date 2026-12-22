@@ -1,4 +1,4 @@
-// --- The Bird menu's real birds, each drawn in its own shape and plumage:
+// --- The Kind menu's real birds, each drawn in its own shape and plumage:
 // a starling, a rook, a jackdaw, a swift, a house sparrow, a feral pigeon and
 // a herring gull (see species-mesh.ts, and docs/birds.md for the sources).
 // Appended to birds.wgsl.

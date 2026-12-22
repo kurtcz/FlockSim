@@ -17,9 +17,10 @@ interface Control {
   onRelease?: boolean; // apply when the slider is let go, not while dragging
 }
 
-// The panel's pages, one tab each, so no page needs scrolling: the flock and
-// its rules; how the birds fly (speed, the edges, hawks); what is seen; and
-// what is heard.
+// The panel's pages, one tab each, so no page needs scrolling: the flock (its
+// kind of bird, which sets how the birds space and sound as well as how they
+// look) and its rules; how the birds fly (speed, the edges, hawks); what is
+// seen; and what is heard.
 const TABS = ['Flock', 'Flight', 'Scene', 'Sound'] as const;
 type Tab = (typeof TABS)[number];
 
@@ -30,8 +31,10 @@ const GROUPS: { tab: Tab; title: string; only3d?: boolean; first?: Extra[]; cont
   {
     tab: 'Flock',
     title: 'Flock',
+    first: ['colour'],
     controls: [
       { key: 'count', label: 'Birds', hint: 'How many birds; changing it starts a new flock', min: 500, max: 200_000, digits: 0, log: true, onRelease: true },
+      { key: 'birdSize', label: 'Bird size', hint: 'Length of each bird; a real bird is its own size beside a starling of this length', min: 0.003, max: 0.04, digits: 3 },
       { key: 'viewRadius', label: 'View radius', hint: 'How far a bird sees its neighbours', min: 0.01, max: 0.15, digits: 3 },
     ],
   },
@@ -80,12 +83,6 @@ const GROUPS: { tab: Tab; title: string; only3d?: boolean; first?: Extra[]; cont
     ],
   },
   { tab: 'Scene', title: 'Sky', first: ['sky'], controls: [] },
-  {
-    tab: 'Scene',
-    title: 'Birds',
-    first: ['colour'],
-    controls: [{ key: 'birdSize', label: 'Bird size', hint: 'Length of each bird', min: 0.003, max: 0.04, digits: 3 }],
-  },
   {
     tab: 'Sound',
     title: 'Volume',
@@ -443,7 +440,7 @@ function createCloudsControl(settings: FlockSettings, handlers: PanelHandlers) {
   };
 }
 
-// Real birds that flock, for the Bird menu (each drawn in its own
+// Real birds that flock, for the Kind menu (each drawn in its own
 // shape and plumage: see species-mesh.ts).
 export { BIRD_COLOURS };
 
@@ -455,7 +452,7 @@ function createColourControl(settings: FlockSettings, handlers: PanelHandlers) {
   const row = el('label', { title: 'A plain bird in the colour that goes with the sky, or a real kind of bird, in its own shape, plumage and size (B)' });
   row.classList.add('wide');
   const name = el('span');
-  name.textContent = 'Bird';
+  name.textContent = 'Kind';
   const controls = el('div', { className: 'colour-controls' });
   const menu = el('select');
   menu.setAttribute('aria-label', 'Kind of bird');

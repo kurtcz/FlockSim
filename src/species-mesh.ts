@@ -26,7 +26,7 @@ export const SPECIES_LODS = 3; // far, near, close
 
 const PART = { body: 0, wing: 1, tail: 2, bill: 3, finger: 4 }; // as in species.wgsl
 
-// The Bird menu's real birds: what each is called, its colour as the plain
+// The Kind menu's real birds: what each is called, its colour as the plain
 // bird is drawn in it, and the index of its shape (SPECIES, and the switch in
 // species.wgsl).
 export const BIRD_COLOURS: { name: string; colour: number }[] = [
@@ -705,7 +705,7 @@ export function speciesMeshes(): SpeciesMeshes {
   return { vertices: new Float32Array(vertices), indices: new Uint32Array(indices), kinds };
 }
 
-// Which of SPECIES a bird colour from the Bird menu is, or -1 for none (the
+// Which of SPECIES a bird colour from the Kind menu is, or -1 for none (the
 // sky's colour, or one of the user's own).
 export function speciesOf(colour: number): number {
   const name = BIRD_COLOURS.find((b) => b.colour === colour)?.name;

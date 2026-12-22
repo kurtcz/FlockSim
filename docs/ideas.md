@@ -108,7 +108,7 @@ best showcase of the flock splitting.
   target shape for a few seconds (heart, letter) as an Easter egg or a share card.
 - **Weather**: wind gusts that push the whole flock, rain that makes the birds
   fly lower and tighter. Wind also makes Herding harder in a readable way.
-- ~~**Starling calls**~~: done, as recordings of each bird in the Bird menu.
+- ~~**Starling calls**~~: done, as recordings of each bird in the Kind menu.
   Still open: sparrows (every recording found had city noise behind it).
 
 ## Suggested order

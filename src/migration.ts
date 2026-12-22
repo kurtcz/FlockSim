@@ -603,7 +603,7 @@ export async function startMigration(control: Control): Promise<void> {
     place();
     if (flock) {
       const sky = skyAt(settings.followClock ? clockHour() : settings.hour);
-    // A real bird of the Bird menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
+    // A real bird of the Kind menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
     if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
       flock.frame(playing ? dt : 0, sky, camera);
     }

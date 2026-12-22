@@ -700,7 +700,7 @@ async function start(): Promise<void> {
       flock.cursorStrength = FAINT + (1 - FAINT) * Math.min(charge / FADE, 1);
       canvas.classList.toggle('hunting', scaring);
       const sky = skyAt(settings.followClock ? clockHour() : settings.hour);
-    // A real bird of the Bird menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
+    // A real bird of the Kind menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
     if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
       // The flock holds still on the cards: before Start, paused, and at the end.
       flock.frame(playing ? dt : 0, sky, camera);

@@ -721,7 +721,7 @@ async function start(): Promise<void> {
     moveCamera(dt);
     if (flock) {
       const sky = underClouds(skyAt(skyNow()), settings.clouds);
-    // A real bird of the Bird menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
+    // A real bird of the Kind menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
     if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
       sound.setWeather(sky.wind);
       flock.frame(dt, sky, rig);
