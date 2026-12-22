@@ -717,9 +717,24 @@ fn open_country(c0: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, a
       break;
     }
   }
-  // Behind the foot of the farthest range the ground runs on, not the sky.
+  // Behind the foot of the farthest range the ground runs on, not the sky:
+  // as far as the horizon, and above that only where the range itself stands
+  // before the sky (once it has sunk, or over its crest, there is only sky).
   if (bare || (first == 0 && stands.x < 1.0)) {
-    c = valley_floor(c, land * select(0.6, 1.0, farm), mist, d, elevation, az, day, 0.0, farm, detailed, true);
+    let ranged = smoothstep(0.1, 0.3, tall.x / rise.x); // 0 once the farthest range has sunk
+    var ground = smoothstep(PIXEL_ANGLE, -PIXEL_ANGLE, elevation);
+    if (first == 0 && crest.x >= 0.0) {
+      let top = base.x + tall.x * crest.x;
+      ground = max(ground, smoothstep(top + RIDGE_EDGE, top - RIDGE_EDGE, es.x) * ranged);
+    }
+    if (ground > 0.0) {
+      let plain = valley_floor(c, land * select(0.6, 1.0, farm), mist, d, elevation, az, day, 0.0, farm, detailed, true);
+      // With no range before it, the land is seen all the way to the horizon,
+      // its fields too small there to make out: it goes over into the haze.
+      let off = eye.z / max(-elevation, 1e-4);
+      let lost = (1.0 - ranged) * smoothstep(0.7 * far.x, 6.0 * far.x, off);
+      c = mix(c, mix(plain, mist, lost), ground);
+    }
   }
   for (var n = first; n < 3; n++) {
     if (stands[n] <= 0.0) {
