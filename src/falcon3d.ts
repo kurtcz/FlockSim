@@ -54,15 +54,15 @@ const freeChoice = (() => {
 })();
 const freeLevel = (): Level => ({
   goal: 0, seconds: 0, birds: FREE_SIZES[freeChoice.size].birds, crowd: 4, stars: [0, 0], hour: 19.3,
-  hawks: freeChoice.hawks, aim: { cone: 0.22, range: 0.65, homing: 0.7 }, jink: 1.6,
+  hawks: freeChoice.hawks, aim: { cone: 0.22, range: 0.65, homing: 1.5 }, jink: 1.6,
 });
 
 const LEVELS: Level[] = [
-  { goal: 4, seconds: 90, birds: 1200, crowd: 5, stars: [35, 60], hour: 19.2, aim: { cone: 0.25, range: 0.7, homing: 0.8 }, jink: 1.5 },
-  { goal: 5, seconds: 100, birds: 1600, crowd: 5, stars: [45, 70], hour: 19.3, aim: { cone: 0.22, range: 0.65, homing: 0.75 }, jink: 1.6 },
-  { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.42, aim: { cone: 0.2, range: 0.6, homing: 0.7 }, jink: 1.7 },
-  { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.52, hawks: 1, aim: { cone: 0.18, range: 0.55, homing: 0.65 }, jink: 1.8 },
-  { goal: 8, seconds: 120, birds: 2400, crowd: 3, stars: [85, 110], hour: 19.68, hawks: 2, aim: { cone: 0.15, range: 0.5, homing: 0.6 }, jink: 1.9 },
+  { goal: 4, seconds: 90, birds: 1200, crowd: 5, stars: [35, 60], hour: 19.2, aim: { cone: 0.25, range: 0.7, homing: 1.7 }, jink: 1.5 },
+  { goal: 5, seconds: 100, birds: 1600, crowd: 5, stars: [45, 70], hour: 19.3, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.42, aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
+  { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.52, hawks: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  { goal: 8, seconds: 120, birds: 2400, crowd: 3, stars: [85, 110], hour: 19.68, hawks: 2, aim: { cone: 0.15, range: 0.5, homing: 1 }, jink: 1.9 },
 ];
 
 // The flight, in world units (the flock's box is 3 wide and 2 tall) and
@@ -145,7 +145,14 @@ const BANK = 0.75; // radians it banks at its sharpest turn
 // as long as the sighting is fresh. The homing only mends a near miss: with
 // no hand on the falcon, there is none.
 const SIGHTING = 0.3; // seconds
-const HOMING_HAND = 2; // how much of the full homing each bit of steering brings: half the way over, all of it
+const HAND_HOLDS = 0.88; // how much less hard birds dodge a dive that is steered after them
+const HAND_LASTS = 1.5; // the help stays this long after the hand is still, at most (seconds)
+const HAND_MOVES = 3; // how much a moving hand counts for: a third of the way over, all of it
+const HAND_NEAR = 0.05; // the bird this near its nose (radians), which way it is steered counts for less
+const HAND_OFF = 0.3; // the bird this far off its nose (radians), the help fades its fastest
+const HAND_REACH = 0.4; // how much further it reaches for a bird steered after
+const HAND_GAINS = 7; // how fast steering after the bird brings the help (per second)
+const HAND_LOSES = 9; // and steering away from it loses it
 
 // The settings button's cog: a ring with eight teeth, 24 across.
 const COG = 'M9.2 4.6L10.0 0.7L14.0 0.7L14.8 4.6A7.9 7.9 0 0 1 15.3 4.8L18.6 2.6L21.4 5.4L19.2 8.7A7.9 7.9 0 0 1 19.4 9.2L23.3 10.0L23.3 14.0L19.4 14.8A7.9 7.9 0 0 1 19.2 15.3L21.4 18.6L18.6 21.4L15.3 19.2A7.9 7.9 0 0 1 14.8 19.4L14.0 23.3L10.0 23.3L9.3 19.4A7.9 7.9 0 0 1 8.7 19.2L5.4 21.4L2.6 18.6L4.8 15.3A7.9 7.9 0 0 1 4.6 14.8L0.7 14.0L0.7 10.0L4.6 9.3A7.9 7.9 0 0 1 4.8 8.7L2.6 5.4L5.4 2.6L8.7 4.8A7.9 7.9 0 0 1 9.2 4.6ZM12 8.1a3.9 3.9 0 1 0 0 7.8a3.9 3.9 0 1 0 0 -7.8Z';
@@ -260,6 +267,8 @@ async function start(): Promise<void> {
   let toldOfLift = false; // the toast that says so, once a flight
   let overLand = false;
   let toldOfSlope = false;
+  let toldOfStamina = false;
+  let toldOfTired = false;
   // How fast the wind rises up the land's slopes at x, y, z (updraught.ts).
   const slopeLift = (x: number, y: number, z: number) =>
     overLand ? (flock?.updraught?.liftAt(x, y, z, LANDSCAPES[settings.landscape] === 'Hills', flock.wind, eyeHeight, SEA, CEILING) ?? 0) : 0;
@@ -279,11 +288,11 @@ async function start(): Promise<void> {
   const barFill = el('div', 'herd-bar-fill');
   bar.append(barFill);
   const barLabel = el('span', 'falcon-bar-label', 'Caught');
-  // Its wings' strength: climbing tires them, flying level or gliding rests them.
+  // Its stamina: climbing spends it, flying level or gliding restores it.
   const wingMeter = el('div', 'herd-meter falcon-wings');
   const wingFill = el('div', 'herd-meter-fill');
   wingMeter.append(wingFill);
-  const wingLabel = el('span', 'falcon-bar-label', 'Wings');
+  const wingLabel = el('span', 'falcon-bar-label', 'Stamina');
   hudLevel.append(hudLevelText, hudStars);
   hud.append(hudLevel, hudCaught, hudTime, barLabel, bar, wingLabel, wingMeter);
   const hint = el('div', 'falcon-hint');
@@ -338,6 +347,8 @@ async function start(): Promise<void> {
   let lastCrowd = 0;
   let hinted = -Infinity;
   let wings = 1; // its wings' strength, 0 to 1
+  let steered = [0, 0]; // the steer and climb of the step before
+  let hand = 0; // how much the player has steered this dive, of late, 0 to 1: it brings the homing
   let tired = false; // tired out: it can't climb until they are RESTED
   let played = 0;
   let hour = LEVELS[0].hour; // the level's
@@ -427,6 +438,8 @@ async function start(): Promise<void> {
     toldOfLift = false;
     overLand = land !== 'Sea';
     toldOfSlope = false;
+    toldOfStamina = false;
+    toldOfTired = false;
     flock?.destroy();
     flock = new Flock(gpu, { ...settings, count: L.birds, predators: 1 + (L.hawks ?? 0), hour });
     flock.falcon = falcon;
@@ -1023,7 +1036,7 @@ async function start(): Promise<void> {
         'There is none over the sea, at night, in rain or a gale, and little when overcast. ' +
         'When the wind blows, it rises where it meets a slope or a wood: low over the side facing the wind, it holds a bird aloft, day or night; behind the rise, the air sinks.',
       `Steer with the mouse or trackpad, a thumb on a touchscreen, or ← → ↑ ↓; hold the button, Space, a second finger or Dive to dive. ` +
-        'Climbing tires its wings (the Wings bar): fly level, or glide down, to rest them. Pull up out of a dive to zoom high on its speed, hardly beating them. ' +
+        'Climbing uses up its stamina, and with none left it cannot climb: fly level, or glide down, to get it back. Pull up out of a dive to zoom high on its speed, hardly beating them. ' +
         'Drag with the right button, or swipe with two fingers on a trackpad, to look around. ' +
         'Tab changes the camera, T the time of day, W the clouds; Settings (the cog, or S) pauses.',
     ], [
@@ -1046,9 +1059,9 @@ async function start(): Promise<void> {
       `Steer with the mouse or trackpad, the pointer's way from the middle, or a thumb on a touchscreen, or with ← → ↑ ↓. ` +
         `Hold the button, Space, a second finger or Dive to dive: only a dive catches. Diving, the ${bird} is fast, ` +
         'the steeper the faster, but turns wide. A dive spends height: down low, or levelled out, it soon slows and is over. ' + BIRD_WAYS[bird] +
-        ` Climbing tires its wings (the Wings bar): fly level, or glide down, to rest them. Pull up out of a dive to zoom high on its speed, hardly beating them. Birds that see you below them climb away, and out-climb you: get above them first.`,
+        ` Climbing uses up its stamina, and with none left it can't climb: fly level, or glide down, to get it back. Pull up out of a dive to zoom high on its speed, hardly beating them. Birds that see you below them climb away, and out-climb you: get above them first.`,
       'A bird in the thick of the flock is safe: you can\'t pick one out of a crowd. Split one off, then catch it. ' +
-        `Point the ${bird} at a lone bird: a gold ring marks it once you are on target. Dive, and at the last moment it dodges, to the side or down: steer after it. Diving blindly through the flock catches nothing.`,
+        `Point the ${bird} at a lone bird: a gold ring marks it once you are on target. Dive and keep steering after it: at the last moment it dodges, to the side or down, but a bird you follow can't shake you off so well. Diving blindly through the flock catches nothing.`,
       ...(L.hawks ? [`${L.hawks === 1 ? 'A hawk hunts' : 'Two hawks hunt'} the same flock, scattering it as you do.`] : []),
       `Tab changes the camera: behind the ${bird}, through its eyes, or the whole flock. Drag with the right button, or swipe with two fingers on a trackpad, to look around. T changes the time of day, W the clouds. ` +
         'Settings (the cog, or S) pauses, for the controls, the sound and the scene.',
@@ -1179,9 +1192,27 @@ async function start(): Promise<void> {
     }
     // Climbing and sinking, as the player asks.
     const climb = climbKeys || (pointing ? stick.y * (falconOptions.invertClimb ? -1 : 1) : 0);
-    // The homing helps a hand that steers, and only as much as it steers: a
-    // dive just held flies where it was pointed.
-    const homing = current().aim.homing * Math.min(HOMING_HAND * Math.hypot(steer, climb), 1);
+    // The homing helps a hand that steers after the ringed bird, and for a
+    // while after: a dive just held flies where it was pointed, and one
+    // steered away from the bird, or to and fro, loses the help.
+    const moved = [steer - steered[0], climb - steered[1]];
+    steered = [steer, climb];
+    if (!target) hand = Math.max(hand - dt / HAND_LASTS, 0);
+    else {
+      const ex = -angleTo(yaw, target.yaw); // where the bird is from its nose: left, and up
+      const ey = target.pitch - pitch;
+      const e = Math.max(Math.hypot(ex, ey), HAND_NEAR);
+      const toward = (steer * ex + climb * ey) / e;
+      const nudge = steerKeys || climbKeys ? 0 : Math.max((moved[0] * ex + moved[1] * ey) / e, 0);
+      hand += (toward > 0.2 ? HAND_GAINS * (toward - 0.2) : toward < -0.2 ? HAND_LOSES * toward : 0) * dt;
+      // With the bird dead ahead there is nothing to steer: the help stays.
+      hand += (toward > 0 ? HAND_MOVES * nudge : 0) - dt / HAND_LASTS * Math.min(Math.hypot(ex, ey) / HAND_OFF, 1);
+      hand = Math.max(0, Math.min(1, hand));
+    }
+    const homing = current().aim.homing * Math.min(1.5 * hand, 1);
+    // Steered after, a bird can't shake it off so well.
+    falcon.jink = current().jink * (1 - HAND_HOLDS * hand);
+    falcon.reach = REACH * (1 + HAND_REACH * hand);
     if (target) wantTurn += Math.max(-homing, Math.min(homing, angleTo(yaw, target.yaw) * 6));
     turning += (wantTurn - turning) * Math.min(5 * dt, 1);
     yaw += turning * dt;
@@ -1220,6 +1251,13 @@ async function start(): Promise<void> {
     if (flapping) {
       wings = Math.max(wings - (dt / f.climbTime) * (rise / Math.sin(f.climb)) * (1 - zoom), 0);
       if (wings === 0) tired = true;
+      if (tired && !toldOfTired) {
+        toldOfTired = true;
+        showToast('Out of stamina: glide', 3);
+      } else if (wings < 0.6 && !toldOfStamina) {
+        toldOfStamina = true;
+        showToast('Glide to regain stamina', 3);
+      }
     } else if (playing) {
       wings = Math.min(wings + dt / (diving || soaring || rise < -CLIMBING ? f.glideRest : f.levelRest), 1);
       if (tired && wings >= RESTED) tired = false;
@@ -1438,7 +1476,6 @@ async function start(): Promise<void> {
     wingMeter.classList.toggle('spent', tired);
     wingMeter.classList.toggle('low', !tired && wings < 0.25);
     wingMeter.classList.toggle('soaring', playing && soaring);
-    wingLabel.textContent = tired ? 'Wings tired' : playing && soaring ? 'Soaring' : 'Wings';
     wingLabel.classList.toggle('tired', tired);
     drawRush();
     drawAim();

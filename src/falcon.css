@@ -292,8 +292,8 @@ body.falcon-touching #view { touch-action: none; }
 .falcon-choice button.chosen { border-color: #e6e9f0; background: rgba(255, 255, 255, 0.18); color: #fff; }
 .herd-hud.free .herd-bar { display: none; }
 
-/* Falcon 3D's bars, each with its name before it: the birds caught, and the
-   wings' strength. */
+/* Falcon 3D's bars, each with its name before it: the birds caught, and its
+   stamina. */
 .falcon-bar-label {
   grid-column: 1;
   font-size: 11px;
