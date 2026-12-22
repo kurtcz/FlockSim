@@ -2861,8 +2861,8 @@ fn fs_glare(in: GlareOut) -> @location(0) vec4f {
 }
 
 // --- Rain (3D): streaks falling past the eye, slanted by the wind, drawn
-// over everything in one pass. They hang on cylinders round the eye, one to
-// a layer, the nearer layers' streaks bigger, fewer and faster; so turning
+// over everything in one pass. They hang on cylinders round the eye, along
+// the way the rain falls (see fs_rain), one to a layer, the nearer layers' streaks bigger, fewer and faster; so turning
 // the view turns them with the world. Each cylinder is RAIN_COLUMNS[k] cells
 // round, so its cells meet where the way round starts again. ---
 
@@ -2870,7 +2870,7 @@ const RAIN_COLUMNS = array<f32, 3>(1500.0, 800.0, 360.0);
 const RAIN_ROWS = array<f32, 3>(7.0, 8.0, 9.0); // a cell's height, in its widths
 const RAIN_FALL = array<f32, 3>(30.0, 34.0, 38.0); // cells a second
 const RAIN_WIDTH = array<f32, 3>(0.7, 1.0, 1.5); // pixels
-const RAIN_DROP = 0.2; // how fast the rain falls, in the wind's units (see wind_at), for its slant
+const RAIN_DROP = 0.2; // how fast the rain falls, in the wind's units (see wind_at), for its slant in the wind
 
 @fragment
 fn fs_rain(in: SkyOut) -> @location(0) vec4f {
@@ -2879,25 +2879,32 @@ fn fs_rain(in: SkyOut) -> @location(0) vec4f {
     return vec4f(0.0);
   }
   let d = normalize(look.ray_x.xyz * in.ndc.x + look.ray_y.xyz * in.ndc.y + look.ahead.xyz);
+  // The rain falls along parallel lines, which seen in perspective all run
+  // out of one point, where it comes from (up, and upwind as the wind blows
+  // it), and into its opposite: looking into the wind the streaks spread out
+  // from ahead and above; with the wind behind, they draw together below
+  // ahead. Without wind the point is straight up. The streaks are drawn on a
+  // cylinder round the line through it: lines along it are those lines.
+  let source = normalize(vec3f(-p.wind.x, RAIN_DROP, -p.wind.y));
+  let round_z = normalize(vec3f(0.0, 0.0, 1.0) - source * source.z); // x and z, turned to lie across it
+  let round_x = cross(source, round_z);
+  let h = dot(d, source);
+  let flat_len = max(sqrt(max(1.0 - h * h, 0.0)), 1e-4);
   // A pixel, in radians round the cylinder (worked out here, where every pixel still runs).
-  let pixel = length(fwidth(d)) / max(length(d.xz), 1e-4);
-  // Straight up or down, the streaks would run together: they fade out.
-  let upright = 1.0 - smoothstep(0.75, 0.92, abs(d.y));
+  let pixel = length(fwidth(d)) / flat_len;
+  // Toward the point or away from it, the streaks would run together: they fade out.
+  let upright = 1.0 - smoothstep(0.75, 0.92, abs(h));
   if (upright <= 0.0) {
     return vec4f(0.0);
   }
-  let az = atan2(d.x, d.z);
-  let flat_len = max(length(d.xz), 1e-4);
-  let rise = d.y / flat_len; // up the cylinder, in its radii
-  // The wind across the line of sight slants the streaks.
-  let across = vec2f(cos(az), -sin(az)); // the way round the cylinder, along x and z
-  let slant = dot(p.wind.xy, across) / RAIN_DROP;
+  let az = atan2(dot(d, round_x), dot(d, round_z));
+  let rise = h / flat_len; // along the cylinder, in its radii
   let t = look.ray_y.w;
   var cover = 0.0;
   for (var k = 0; k < 3; k++) {
     let n = RAIN_COLUMNS[k];
     let per = n / 6.2831853; // cells to a radian
-    let u = az * per - rise * per * slant;
+    let u = az * per;
     let v = rise * per / RAIN_ROWS[k] + t * RAIN_FALL[k] / RAIN_ROWS[k];
     let px = max(pixel * per, 1e-4); // a pixel, in cells across
     let col = floor(u);
