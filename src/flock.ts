@@ -175,17 +175,18 @@ const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'followClock', 'hour', 'bi
 // How much the 3D picture draws, each step costing clearly more than the one
 // before. Low: fewer pixels (LOW_SCALE), stretched over the screen; the sky
 // at half size behind a low eye; fewer waves on the sea; the ground near a
-// low eye flat. Medium: every pixel; the sky still at half size; the ground
-// near a low eye (over Hills or Mountains) in 3D. High: the sky larger
-// (SKY_SCALES); more waves; the ground in 3D further out, with finer shapes
-// and shadows.
+// low eye flat. Medium: every pixel; the sky at 40% behind a low eye
+// (SKY_SCALES); the ground near a low eye (over Hills or Mountains) in 3D.
+// High: the sky larger; more waves; the ground in 3D further out, with finer
+// shapes and shadows.
 // Auto picks from the frame rate (see Flock.judgeDetail).
 export const DETAILS = ['Auto', 'Low', 'Medium', 'High'];
 const LOW_SCALE = 0.7; // Low draws the 3D picture at this share of the screen's pixels, across and down
 // Behind a low eye, the sky (and the ground or sea under it) is drawn at this
 // share of the picture's size, across and down, for Low, Medium and High:
-// at full size, the ground near the eye costs High four times as much.
-const SKY_SCALES = [0.5, 0.5, 0.5, 0.7];
+// at full size, the ground near the eye costs High four times as much. (Low's
+// half is of its smaller picture, LOW_SCALE: smaller again than Medium's.)
+const SKY_SCALES = [0.4, 0.5, 0.4, 0.7];
 export const MODE_KEYS = (Object.keys(defaultSettings) as (keyof FlockSettings)[]).filter(
   (k) => !SHARED_KEYS.includes(k),
 );
