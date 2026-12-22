@@ -348,7 +348,8 @@ export function createControlsPage(section: Section, onChange: () => void = () =
         save('watch');
         onChange();
       });
-      row(label, hint, box).classList.add('check');
+      // Falcon 3D has the climb's too, so there each says what it turns.
+      row(falcon ? `${label} (camera)` : label, hint, box).classList.add('check');
       inverts.set(key, box);
     }
   };
@@ -380,7 +381,7 @@ export function createControlsPage(section: Section, onChange: () => void = () =
   if (!canTilt) tiltBox.closest('label')!.hidden = true;
   shown(tiltBox.closest('label'));
   shown(tiltNote);
-  const invert = check('Inverted climb axis', 'Falcon 3D: ↑, or the pointer or a finger moved up, sinks instead of climbing, as a pilot\'s stick does', 'invertClimb');
+  const invert = check('Inverted climb axis (flying)', 'Falcon 3D: ↑, or the pointer or a finger moved up, sinks instead of climbing, as a pilot\'s stick does', 'invertClimb');
 
   const sens = el('input');
   sens.type = 'range';
