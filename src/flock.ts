@@ -37,6 +37,7 @@ const WARM_STEPS = 30; // steps of it to each frame
 const WARM_TIME = 2; // seconds it may take at most, on a slow GPU
 const PREDATOR_BYTES = 80; // see Predator in common.wgsl
 const LOOK_BYTES = 160; // 10 vec4f, see Look in birds.wgsl
+const CREST_BYTES = 5 * 32768 * 4; // five ranges, CREST_SAMPLES each (see range_height in birds.wgsl)
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
 // The wind in the 3D sky (SkyColours.wind, 0 to 1): at a gale, it blows
 // WIND_SPEED world units a second between gusts and WIND_GUST more at their
@@ -292,7 +293,7 @@ const COMPUTE_PASSES = [
 const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyLow', 'skyBlit', 'glare', 'box', 'land'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
-  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull', GPUComputePipeline>;
+  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeCrests', GPUComputePipeline>;
   render: Record<(typeof RENDER_PIPELINES)[number], GPURenderPipeline>;
 }
 interface PipelineDescriptors {
@@ -336,6 +337,8 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
       listen: computing('listen'),
       // The real birds' levels of detail (see cull in species.wgsl).
       cull: { layout: 'auto', compute: { module: draw, entryPoint: 'cull' } },
+      // The mountain ranges' crests, worked out once (see range_height).
+      bakeCrests: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_crests' } },
     },
     render: {
       draw: {
@@ -728,11 +731,23 @@ export class Flock {
       });
     this.treeLook = atlas();
     this.treeMore = atlas();
-    // Everything that draws the 3D sky can see the ground, and its trees.
+    // The mountain ranges' crests (see range_height), baked now.
+    const crests = storage(CREST_BYTES);
+    this.buffers.push(crests);
+    const bake = pipelines.compute.bakeCrests;
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginComputePass();
+    pass.setPipeline(bake);
+    pass.setBindGroup(0, device.createBindGroup({ layout: bake.getBindGroupLayout(0), entries: [{ binding: 17, resource: { buffer: crests } }] }));
+    pass.dispatchWorkgroups(Math.ceil(CREST_BYTES / 4 / 64));
+    pass.end();
+    device.queue.submit([encoder.finish()]);
+    // Everything that draws the 3D sky can see the ground, its trees and the mountains.
     const trees: GPUBindGroupEntry[] = [
       { binding: 9, resource: this.treeLook.createView() },
       { binding: 10, resource: this.treeMore.createView() },
       { binding: 11, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }) },
+      { binding: 16, resource: { buffer: crests } },
     ];
     void bakedTrees().then((baked) => {
       if (this.destroyed) return;

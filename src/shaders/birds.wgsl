@@ -377,31 +377,46 @@ fn sky_seen(d: vec3f, detailed: bool) -> vec3f {
     // The haze is a little darker than the sky behind, so even the farthest range shows.
     let mist = mix(air, mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.7), 0.45) * 0.82;
     // Where a nearer range stands solid, those behind it don't show: start
-    // from the nearest one that hides the rest (see range_solid).
+    // from the nearest one that hides the rest.
     // Each range as seen from the eye's own height (see lift).
     let e0 = elevation - lift(RANGE_DIST);
     let e1 = elevation - lift(RANGE_DIST * 0.5);
     let e2 = elevation - lift(RANGE_DIST * 0.25);
     let e3 = elevation - lift(RANGE_DIST * 0.125);
     let e4 = elevation - lift(RANGE_DIST * 0.0625);
+    // Each crest worked out once: to find the first range that hides the rest,
+    // then to draw it and those in front (-1, not yet worked out).
+    var crest = array<f32, 5>(-1.0, -1.0, -1.0, -1.0, -1.0);
     var first = 0;
     if (elevation < valley_edge(-0.06, az) + lift(VALLEY_DIST) - VALLEY_EDGE) {
       first = 5;
-    } else if (range_solid(e4, az, 4, -0.05, 0.05)) {
-      first = 4;
-    } else if (range_solid(e3, az, 3, -0.025, 0.07)) {
-      first = 3;
-    } else if (range_solid(e2, az, 2, -0.005, 0.12)) {
-      first = 2;
-    } else if (range_solid(e1, az, 1, 0.01, 0.2)) {
-      first = 1;
+    } else {
+      crest[4] = range_crest(e4, az, 4, -0.05, 0.05);
+      if (e4 < -0.05 + 0.05 * crest[4] - RIDGE_EDGE) {
+        first = 4;
+      } else {
+        crest[3] = range_crest(e3, az, 3, -0.025, 0.07);
+        if (e3 < -0.025 + 0.07 * crest[3] - RIDGE_EDGE) {
+          first = 3;
+        } else {
+          crest[2] = range_crest(e2, az, 2, -0.005, 0.12);
+          if (e2 < -0.005 + 0.12 * crest[2] - RIDGE_EDGE) {
+            first = 2;
+          } else {
+            crest[1] = range_crest(e1, az, 1, 0.01, 0.2);
+            if (e1 < 0.01 + 0.2 * crest[1] - RIDGE_EDGE) {
+              first = 1;
+            }
+          }
+        }
+      }
     }
-    if (first <= 0) { c = over_range(c, land, mist, d, e0, az, 0, 0.02, 0.26, 0.4, day, detailed); }
-    if (first <= 1) { c = over_range(c, land, mist, d, e1, az, 1, 0.01, 0.2, 0.25, day, detailed); }
-    if (first <= 2) { c = over_range(c, land, mist, d, e2, az, 2, -0.005, 0.12, 0.18, day, detailed); }
-    if (first <= 3) { c = over_range(c, land, mist, d, e3, az, 3, -0.025, 0.07, 0.12, day, detailed); }
+    if (first <= 0) { c = over_range(c, land, mist, d, e0, az, 0, 0.02, 0.26, 0.4, day, detailed, crest[0]); }
+    if (first <= 1) { c = over_range(c, land, mist, d, e1, az, 1, 0.01, 0.2, 0.25, day, detailed, crest[1]); }
+    if (first <= 2) { c = over_range(c, land, mist, d, e2, az, 2, -0.005, 0.12, 0.18, day, detailed, crest[2]); }
+    if (first <= 3) { c = over_range(c, land, mist, d, e3, az, 3, -0.025, 0.07, 0.12, day, detailed, crest[3]); }
     // the nearest, a dark wooded foreground, and the valley floor below it
-    if (first <= 4) { c = over_range(c, land * 0.6, mist, d, e4, az, 4, -0.05, 0.05, 0.03, day, detailed); }
+    if (first <= 4) { c = over_range(c, land * 0.6, mist, d, e4, az, 4, -0.05, 0.05, 0.03, day, detailed, crest[4]); }
     return valley_floor(c, land * 0.6, mist, d, elevation, az, day, -0.06, false, detailed);
   }
   if (kind == CITY) {
@@ -440,9 +455,14 @@ fn sky_seen(d: vec3f, detailed: bool) -> vec3f {
 // at all: the picture is the same, and the land filling the view costs one
 // layer or two a pixel, not five or six.
 
-// Whether range `n` (as over_range draws it) stands solid along `elevation`.
-fn range_solid(elevation: f32, az: f32, n: i32, base: f32, rise: f32) -> bool {
-  return range_reaches(elevation, n, base, rise) && elevation < base + rise * range_height(az, n) - RIDGE_EDGE;
+// Range `n`'s crest (range_height) at `az`, where it can reach up to
+// `elevation`; where it can't, 0, as good as any height there: nothing of it
+// shows, and it stands solid nowhere.
+fn range_crest(elevation: f32, az: f32, n: i32, base: f32, rise: f32) -> f32 {
+  if (!range_reaches(elevation, n, base, rise)) {
+    return 0.0;
+  }
+  return range_height(az, n);
 }
 
 // Whether range `n` can reach up to `elevation` anywhere round the horizon:
@@ -568,6 +588,9 @@ fn range_shape(az: f32, n: i32, blur: f32) -> f32 {
   for (var o = 0; o < 5; o++) {
     let wave = 6.2831853 / f;
     let keep = exp(-pow(fuzz / wave * 2.0, 2.0));
+    if (keep < 0.002) {
+      break; // this and all finer: smoothed away
+    }
     detail += amp * keep * (around(az, f, 17.0 + k * 3.0 + f32(o) * 5.3) - 0.5);
     f *= 2.0;
     amp *= 0.5;
@@ -575,8 +598,115 @@ fn range_shape(az: f32, n: i32, blur: f32) -> f32 {
   return clamp(h + detail * 2.0 * smoothstep(0.1, 0.5, h), 0.0, 1.1);
 }
 
+// range_shape(az + es) - range_shape(az - es), the two worked out together:
+// each peak's size and shape counted once for both.
+fn range_slope(az: f32, es: f32, n: i32, blur: f32) -> f32 {
+  let k = f32(n);
+  let forested = n >= 3;
+  let cells = 15.0 + 6.0 * k;
+  let cell = 6.2831853 / cells;
+  let a = vec2f(az + es, az - es);
+  let x = a / cell;
+  let steep = vec2f(range_steep(a.x, n), range_steep(a.y, n));
+  let rugged = smoothstep(vec2f(0.2), vec2f(0.8), vec2f(around(a.x, 4.0, 9.7 + k * 5.0), around(a.y, 4.0, 9.7 + k * 5.0)));
+  let smooth_sag = exp(-pow(blur / (6.2831853 / 9.0) * 2.0, 2.0));
+  let sag = (vec2f(around(a.x, 9.0, 1.3 + k * 4.0), around(a.y, 9.0, 1.3 + k * 4.0)) - 0.5) * smooth_sag;
+  var h = select(0.21 + 0.18 * sag, 0.4 + 0.2 * sag, forested);
+  let b = min(blur / cell, 1.6);
+  // the peaks round either point: those round both, counted once
+  let lo = floor(x.y) - 3.0;
+  let count = i32(floor(x.x) + 3.0 - lo);
+  for (var o = 0; o <= count; o++) {
+    let t = lo + f32(o);
+    let id = t - cells * floor(t / cells) + k * 101.0;
+    let at = t + 0.5 + (hash1(id) - 0.5) * 0.6;
+    let tall = select(0.3 + 0.7 * pow(hash1(id + 0.13), 0.7), 0.55 + 0.45 * hash1(id + 0.13), forested);
+    let r29 = hash1(id + 0.29);
+    let r47 = hash1(id + 0.47);
+    let r61 = hash1(id + 0.61);
+    let lean = select((hash1(id + 0.83) - 0.5) * 0.6, 0.0, forested);
+    for (var p = 0; p < 2; p++) {
+      let xp = x[p];
+      let sp = steep[p];
+      let wide = select(mix(1.45, 0.75, sp) * (0.75 + 0.45 * r29), 1.4 + 0.5 * r29, forested) * (0.8 + 0.25 * tall);
+      let pointed = select(pow(r47, 2.0) * sp * select(0.4, 0.7, n <= 1), 0.0, forested);
+      let round_top = select(pow(r61, 2.0) * (1.0 - sp), 0.8, forested);
+      let span = sqrt(wide * wide + b * b);
+      let tip = 0.06 * wide + 0.5 * b;
+      let dx = (xp - at) * select(1.0 + lean, 1.0 - lean, xp < at);
+      let u = min(sqrt(dx * dx + tip * tip) / span, 1.0);
+      let dome = 1.0 - u * u;
+      let horn = (1.0 - u) * (1.0 - u);
+      let pyramid = (1.0 - u) * (1.0 + 0.6 * u);
+      h[p] = smax(h[p], tall * mix(mix(pyramid, dome, round_top), horn, pointed), 0.1);
+    }
+  }
+  var detail = vec2f(0.0);
+  var amp = select(mix(vec2f(0.06), vec2f(0.13), rugged), vec2f(0.02), forested);
+  var f = cells * 3.0;
+  let fuzz = max(blur, PIXEL_ANGLE * 1.5);
+  for (var o = 0; o < 5; o++) {
+    let wave = 6.2831853 / f;
+    let keep = exp(-pow(fuzz / wave * 2.0, 2.0));
+    if (keep < 0.002) {
+      break;
+    }
+    let seed = 17.0 + k * 3.0 + f32(o) * 5.3;
+    detail += amp * keep * (vec2f(around(a.x, f, seed), around(a.y, f, seed)) - 0.5);
+    f *= 2.0;
+    amp *= 0.5;
+  }
+  let shaped = clamp(h + detail * 2.0 * smoothstep(vec2f(0.1), vec2f(0.5), h), vec2f(0.0), vec2f(1.1));
+  return shaped.x - shaped.y;
+}
+
+// Range `n`'s crest, sharp, as range_shape draws it. The ranges never
+// change, so their crests are worked out once (bake_crests) at CREST_SAMPLES
+// azimuths round the horizon, several to the finest notch range_shape keeps,
+// and read between them here: they are a good share of a mountain sky's work
+// and many birds' fog.
 fn range_height(az: f32, n: i32) -> f32 {
-  return range_shape(az, n, 0.0);
+  let u = fract(az / 6.2831853 + 0.5) * f32(CREST_SAMPLES);
+  let i = min(u32(u), CREST_SAMPLES - 1u);
+  let base = u32(n) * CREST_SAMPLES;
+  return mix(crests[base + i], crests[base + (i + 1u) % CREST_SAMPLES], u - f32(i));
+}
+
+// The conifers along wooded range `n`'s crest, how far they stand above it:
+fn conifers(az: f32, n: i32) -> f32 {
+  let k = f32(n);
+  // Along the crest, standing out of the forest's mass: spaced,
+  // sized and leaning a little at random, some overlapping, some missing,
+  // taller in some stretches than others.
+  let trees = select(1796.0, 898.0, n == 4); // a whole number round the horizon
+  let w = 6.2831853 / trees;
+  let at = (az + 3.14159265) / w; // counted from behind, so the row closes up
+  let way = vec2f(sin(az), cos(az));
+  let stretch = 0.55 + 0.9 * pnoise(way * 9.0 + vec2f(k * 13.0, 0.0), NO_WRAP);
+  var crown = w * 0.5 * (0.8 + 0.4 * pnoise(way * 60.0 + vec2f(0.0, k * 5.0), NO_WRAP)); // the mass
+  for (var o = -1; o <= 1; o++) {
+    let t = floor(at) + f32(o);
+    let id = t - trees * floor(t / trees) + k * 3001.0;
+    let centre = t + 0.5 + (hash1(id) - 0.5) * 0.9;
+    let half = 0.4 + 0.45 * hash1(id + 0.37);
+    let tall = (0.9 + 2.0 * pow(hash1(id + 0.71), 1.5)) * stretch * step(0.15, hash1(id + 0.53));
+    let x = abs(at - centre) / half;
+    crown = max(crown, w * tall * (1.0 - x));
+  }
+  return crown;
+}
+
+const CREST_SAMPLES = 32768u;
+@group(0) @binding(16) var<storage, read> crests: array<f32>; // CREST_SAMPLES to each range, nearest last
+@group(0) @binding(17) var<storage, read_write> crests_baked: array<f32>; // the same, to fill
+
+@compute @workgroup_size(64)
+fn bake_crests(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= CREST_SAMPLES * 5u) {
+    return;
+  }
+  let az = (f32(id.x % CREST_SAMPLES) / f32(CREST_SAMPLES) - 0.5) * 6.2831853;
+  crests_baked[id.x] = range_shape(az, i32(id.x / CREST_SAMPLES), 0.0);
 }
 
 // The gullies on a face, 0 in a gully's bed to 1 on the rib between two:
@@ -600,35 +730,20 @@ fn gullies(q: vec2f, period: f32, scale: f32) -> f32 {
 
 // Range `n` over `c`: `base` and `rise` in radians above the horizon, its foot
 // and how much higher its crest; `haze`, how much of the air lies between.
-fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, n: i32, base: f32, rise: f32, haze: f32, day: f32, detailed: bool) -> vec3f {
+fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, n: i32, base: f32, rise: f32, haze: f32, day: f32, detailed: bool, known_crest: f32) -> vec3f {
   if (!range_reaches(elevation, n, base, rise)) {
     return c;
   }
   let k = f32(n);
-  let crest = range_height(az, n);
+  var crest = known_crest; // -1 if not yet worked out
+  if (crest < 0.0) {
+    crest = range_height(az, n);
+  }
   let ground_top = base + rise * crest;
   var top = ground_top;
   let forested = n >= 3;
   if (forested) {
-    // Conifers along the crest, standing out of the forest's mass: spaced,
-    // sized and leaning a little at random, some overlapping, some missing,
-    // taller in some stretches than others.
-    let trees = select(1796.0, 898.0, n == 4); // a whole number round the horizon
-    let w = 6.2831853 / trees;
-    let at = (az + 3.14159265) / w; // counted from behind, so the row closes up
-    let way = vec2f(sin(az), cos(az));
-    let stretch = 0.55 + 0.9 * pnoise(way * 9.0 + vec2f(k * 13.0, 0.0), NO_WRAP);
-    var crown = w * 0.5 * (0.8 + 0.4 * pnoise(way * 60.0 + vec2f(0.0, k * 5.0), NO_WRAP)); // the mass
-    for (var o = -1; o <= 1; o++) {
-      let t = floor(at) + f32(o);
-      let id = t - trees * floor(t / trees) + k * 3001.0;
-      let centre = t + 0.5 + (hash1(id) - 0.5) * 0.9;
-      let half = 0.4 + 0.45 * hash1(id + 0.37);
-      let tall = (0.9 + 2.0 * pow(hash1(id + 0.71), 1.5)) * stretch * step(0.15, hash1(id + 0.53));
-      let x = abs(at - centre) / half;
-      crown = max(crown, w * tall * (1.0 - x));
-    }
-    top += crown;
+    top += conifers(az, n);
   }
   let cover = smoothstep(top + RIDGE_EDGE, top - RIDGE_EDGE, elevation);
   if (cover <= 0.0) {
@@ -668,7 +783,7 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   // it goes, so each side of it faces its own way; under each saddle a hollow.
   let blur = depth_in * 0.9;
   let es = max(blur * 0.3, 0.003);
-  let lat = clamp((range_shape(az + es, n, blur) - range_shape(az - es, n, blur)) / (2.0 * es) * rise, -2.0, 2.0);
+  let lat = clamp(range_slope(az, es, n, blur) / (2.0 * es) * rise, -2.0, 2.0);
   // Gullies over that, running down the fall line, slanting off the spurs.
   let period = 20.0 * round(6.0 * (1.0 + (4.0 - k) * 0.6));
   let scale = period / 6.2831853;
