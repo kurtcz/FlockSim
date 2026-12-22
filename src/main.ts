@@ -397,10 +397,10 @@ async function start(): Promise<void> {
     camera.world = flock.worldScale;
     const view = flock.is3d ? cameras.view(paused ? 0 : dt, flock) : camera;
     // Clouds are drawn in 3D only; in 2D the sky stays clear.
-    const sky = underClouds(skyAt(hour), flock.is3d ? settings.clouds : 0);
+    const sky = underClouds(skyAt(hour), flock.is3d ? settings.clouds : 0, flock.is3d ? settings.wind : 0);
     // A real bird of the Kind menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
     if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
-    sound.setWeather(sky.wind);
+    sound.setWeather(sky.wind, sky.rain);
     flock.frame(paused ? 0 : dt, sky, view);
 
     frames++;

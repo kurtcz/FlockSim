@@ -22,6 +22,9 @@ const GUST_EVERY = 3; // seconds between gusts, on average
 const GUST_LENGTH = 10; // seconds a gust lasts, about
 const WIND_CALM = 0.12; // the air between gusts, as a share of a gust
 const WIND_TONE = 350; // Hz, the wind's low-pass at rest
+// The rain: a steady hiss of drops with the patter of near ones over it,
+// this loud at a downpour (under the wind's volume setting).
+const RAIN_FULL = 0.5;
 // A dive's rush of air, over the wind: a hiss, brighter the faster it goes.
 const RUSH_FULL = 6; // its gain at full speed: about three times as loud as the strongest gust, so a dive roars over the wind
 const RUSH_TONE = [500, 2600]; // Hz, its band at rest and at full speed
@@ -74,6 +77,7 @@ export class FlockSound {
   private birdVolume = 0; // gains, from the volume settings
   private windVolume = 0;
   private weather = 0;
+  private raining = 0;
   private readonly recordings = new Map<string, Promise<AudioBuffer | null>>();
 
   constructor() {
@@ -114,15 +118,20 @@ export class FlockSound {
 
   // The volume settings, 0 to 100 each.
   // How windy the sky is, 0 calm to 1 a gale (SkyColours.wind): the windier,
-  // the more the air moves between gusts, and the stronger and more often they come.
-  setWeather(wind: number): void {
+  // the more the air moves between gusts, and the stronger and more often they
+  // come; and how hard it rains, 0 dry to 1 a downpour (SkyColours.rain).
+  setWeather(wind: number, rain = 0): void {
     this.weather = Math.min(Math.max(wind, 0), 1);
+    this.raining = Math.min(Math.max(rain, 0), 1);
   }
 
   setVolumes(birds: number, wind: number): void {
     this.birdVolume = BIRDS_FULL * Math.max(0, birds) / 100;
     this.windVolume = WIND_FULL * Math.max(0, wind) / 100;
-    if (this.ctx && this.nodes) this.nodes.windVolume.gain.setTargetAtTime(this.windVolume, this.ctx.currentTime, 0.1);
+    if (this.ctx && this.nodes) {
+      this.nodes.windVolume.gain.setTargetAtTime(this.windVolume, this.ctx.currentTime, 0.1);
+      this.nodes.rainVolume.gain.setTargetAtTime(this.windVolume / WIND_FULL, this.ctx.currentTime, 0.1);
+    }
   }
 
   get on(): boolean {
@@ -169,6 +178,7 @@ export class FlockSound {
       this.ctx.addEventListener('statechange', () => this.onPlaying?.());
       this.nodes = buildGraph(this.ctx);
       this.nodes.windVolume.gain.value = this.windVolume;
+      this.nodes.rainVolume.gain.value = this.windVolume / WIND_FULL;
       void this.playBird();
       void this.recording('hawk', false).then((buffer) => {
         this.hawk = buffer;
@@ -196,6 +206,7 @@ export class FlockSound {
     this.nodes.wind.gain.cancelScheduledValues(t);
     this.nodes.wind.gain.setTargetAtTime(0, t, 0.8);
     this.nodes.birds.gain.setTargetAtTime(0, t, 0.8);
+    this.nodes.rain.gain.setTargetAtTime(0, t, 0.8);
     this.blowing = false;
   }
 
@@ -210,6 +221,7 @@ export class FlockSound {
     n.birdTone.frequency.setTargetAtTime(1500 + 14000 * level * level, t, 0.5);
     n.birdPan.pan.setTargetAtTime(h.pan * 0.6, t, 0.5);
     this.takeOffs(h, t);
+    n.rain.gain.setTargetAtTime(RAIN_FULL * this.raining, t, 1);
     // Between gusts, the air barely moves.
     if (!this.blowing) {
       this.blowing = true;
@@ -343,13 +355,22 @@ function buildGraph(ctx: AudioContext) {
   const rush = new GainNode(ctx, { gain: 0 });
   rumbleCut.connect(rushTone).connect(rush).connect(windVolume);
 
+  // The rain: its own noise, high and bright, panned not at all.
+  const rainSource = new AudioBufferSourceNode(ctx, { buffer: rainNoise(ctx, 5), loop: true });
+  const rainTone = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 700, Q: 0.5 });
+  const rainTop = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 9000, Q: 0.5 });
+  const rain = new GainNode(ctx, { gain: 0 });
+  const rainVolume = new GainNode(ctx, { gain: 1 });
+  rainSource.connect(rainTone).connect(rainTop).connect(rain).connect(rainVolume).connect(master);
+  rainSource.start(0, Math.random() * 4);
+
   // The birds, through a low-pass that dulls them when the flock is far.
   const birds = new GainNode(ctx, { gain: 0 });
   const birdTone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 4000, Q: 0.5 });
   const birdPan = new StereoPannerNode(ctx);
   birds.connect(birdTone).connect(birdPan).connect(master);
 
-  return { master, tone, wind, windVolume, pan, rush, rushTone, birds, birdTone, birdPan };
+  return { master, tone, wind, windVolume, pan, rush, rushTone, rain, rainVolume, birds, birdTone, birdPan };
 }
 
 // The recording with its last `fade` seconds crossfaded (at equal power) into
@@ -379,6 +400,28 @@ function peak(recording: AudioBuffer, from: number, seconds: number): number {
   let most = 0;
   for (let i = Math.round(from * recording.sampleRate); i < end; i++) most = Math.max(most, Math.abs(data[i]));
   return most;
+}
+
+// Rain: a soft hiss of far drops, and near ones over it, each a tick of
+// noise that dies away in a few milliseconds, some louder, at random.
+function rainNoise(ctx: AudioContext, seconds: number): AudioBuffer {
+  const rate = ctx.sampleRate;
+  const length = Math.round(rate * seconds);
+  const buffer = ctx.createBuffer(1, length, rate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * 0.12;
+  const drops = Math.round(seconds * 500);
+  for (let k = 0; k < drops; k++) {
+    const at = Math.floor(Math.random() * length);
+    const loud = 0.15 + 0.85 * Math.random() ** 3;
+    const decay = rate * (0.001 + 0.004 * Math.random());
+    // Wrapped round the end, so the loop has no seam.
+    for (let j = 0; j < decay * 5; j++) data[(at + j) % length] += (Math.random() * 2 - 1) * loud * Math.exp(-j / decay);
+  }
+  let most = 0;
+  for (let i = 0; i < length; i++) most = Math.max(most, Math.abs(data[i]));
+  for (let i = 0; i < length; i++) data[i] *= 0.9 / most;
+  return buffer;
 }
 
 // Pink noise (Paul Kellet's filter).

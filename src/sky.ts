@@ -12,6 +12,7 @@ export interface SkyColours {
   cover: number; // how much of the sky cloud covers: 0 clear to 1 overcast (3D)
   storm: number; // how dark and heavy the clouds are: 0, or 1 for a storm (3D)
   wind: number; // how hard the wind blows: 0 calm to 1 a gale (3D)
+  rain: number; // how hard it rains: 0 dry to 1 a downpour (3D)
 }
 
 // The light in the sky: which way it is (a unit vector, y up), its colour, how
@@ -118,18 +119,26 @@ export function skyAt(hour: number): SkyColours {
     cover: 0,
     storm: 0,
     wind: 0,
+    rain: 0,
   };
 }
 
 // The cloud settings (3D): how much of the sky each covers, how stormy it
-// is, and how hard the wind blows under it, 0 calm to 1 a gale. The settings
-// keep their numbers (Many clouds came after Overcast); CLOUD_ORDER is how the
-// menu and W list them.
-export const CLOUDS = ['Clear', 'A few clouds', 'Overcast', 'Many clouds', 'Stormy'];
-export const CLOUD_ORDER = [0, 1, 3, 2, 4];
-const COVER = [0, 0.42, 1, 0.68, 1];
-const STORM = [0, 0, 0, 0, 1];
-const WIND = [0, 0.08, 0.3, 0.18, 1];
+// is, how hard the wind blows under it, 0 calm to 1 a gale, and how hard it
+// rains. The settings keep their numbers (Many clouds came after Overcast,
+// Rain after Stormy); CLOUD_ORDER is how the menu and W list them. Only a
+// sky under cloud rains.
+export const CLOUDS = ['Clear', 'A few clouds', 'Overcast', 'Many clouds', 'Stormy', 'Rain'];
+export const CLOUD_ORDER = [0, 1, 3, 2, 5, 4];
+const COVER = [0, 0.42, 1, 0.68, 1, 1];
+const STORM = [0, 0, 0, 0, 1, 0.35];
+const WIND = [0, 0.08, 0.3, 0.18, 1, 0.4];
+const RAIN = [0, 0, 0, 0, 1, 0.7];
+
+// The wind settings: with the weather (0), or as strong as one of the rest
+// whatever the sky, WIND_SPEEDS from 0 calm to 1 a gale.
+export const WINDS = ['With the weather', 'Calm', 'Breeze', 'Windy', 'Gale'];
+const WIND_SPEEDS = [0, 0.12, 0.45, 1];
 
 // The cloud setting after `clouds`, as W steps through them.
 export function nextClouds(clouds: number): number {
@@ -137,18 +146,21 @@ export function nextClouds(clouds: number): number {
   return CLOUD_ORDER[(at + 1) % CLOUD_ORDER.length];
 }
 
-// The sky under `clouds` (an index into CLOUDS). Overcast, it turns grey, a
-// little lighter overhead than at the horizon, as a thick deck of cloud is,
-// and the sun behind it lights things dimly and from no one side, so nothing
-// glints or casts a glare. In a storm the deck is heavy and dark, darkest
-// overhead, and lets through little light.
-export function underClouds(sky: SkyColours, clouds: number): SkyColours {
+// The sky under `clouds` (an index into CLOUDS), the wind as the setting
+// `windSetting` has it (an index into WINDS: 0, with the weather).
+// Overcast, it turns grey, a little lighter overhead than at the horizon, as
+// a thick deck of cloud is, and the sun behind it lights things dimly and
+// from no one side, so nothing glints or casts a glare. In a storm the deck
+// is heavy and dark, darkest overhead, and lets through little light; rain
+// darkens it a little.
+export function underClouds(sky: SkyColours, clouds: number, windSetting = 0): SkyColours {
   const cover = COVER[clouds] ?? COVER[1];
   const storm = STORM[clouds] ?? 0;
-  const wind = WIND[clouds] ?? 0;
+  const wind = (windSetting > 0 ? WIND_SPEEDS[windSetting - 1] : undefined) ?? WIND[clouds] ?? 0;
+  const rain = RAIN[clouds] ?? 0;
   const grey = smooth((cover - 0.6) / 0.4);
-  if (grey <= 0) return { ...sky, cover, storm, wind };
-  const level = luminance(sky.horizon) * lerp(0.85, 0.64, storm);
+  if (grey <= 0) return { ...sky, cover, storm, wind, rain };
+  const level = luminance(sky.horizon) * lerp(0.85, 0.64, storm) * (1 - 0.06 * rain);
   return {
     ...sky,
     top: mix(sky.top, [level * lerp(0.92, 0.72, storm), level * lerp(0.95, 0.76, storm), level * lerp(1, 0.82, storm)], 0.85 * grey),
@@ -157,6 +169,7 @@ export function underClouds(sky: SkyColours, clouds: number): SkyColours {
     cover,
     storm,
     wind,
+    rain,
   };
 }
 

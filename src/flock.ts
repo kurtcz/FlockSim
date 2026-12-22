@@ -116,6 +116,7 @@ export interface FlockSettings {
   cameraSpin: number; // degrees per second the 3D camera circles the flock; 0 holds it still
   landscape: number; // what lies round the 3D horizon: an index into LANDSCAPES
   clouds: number; // the 3D sky's clouds: an index into CLOUDS (sky.ts)
+  wind: number; // how hard the 3D wind blows: an index into WINDS (sky.ts), 0 with the weather
   detail: number; // how much of the ground near a low eye stands in 3D: an index into DETAILS
   birdColour: number; // 0xRRGGBB, or -1 to take the colour that goes with the sky
   // Sky (read by main.ts, not by the flock)
@@ -145,6 +146,7 @@ export const defaultSettings: FlockSettings = {
   cameraSpin: 3,
   landscape: 1, // Sea (LANDSCAPES)
   clouds: 1, // a few
+  wind: 0, // with the weather
   detail: 0, // Auto
   birdColour: -1,
   followClock: 1,
@@ -165,7 +167,7 @@ const defaults3d: Partial<FlockSettings> = {
 };
 
 // The settings that each mode keeps for itself; the sky, clouds, bird colour and landscape are shared.
-const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'followClock', 'hour', 'birdColour', 'landscape', 'clouds', 'detail'];
+const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'followClock', 'hour', 'birdColour', 'landscape', 'clouds', 'wind', 'detail'];
 
 // How much detail the ground near a low eye (following a bird of prey over
 // Hills or Mountains) is drawn with. Low: the flat painting; Medium: in 3D,
@@ -337,7 +339,7 @@ const COMPUTE_PASSES = [
   ['fly', 'birds'],
   ['hunt', 'one'],
 ] as const;
-const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyLow', 'skyBlit', 'glare', 'box', 'land'] as const;
+const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyLow', 'skyBlit', 'glare', 'rain', 'box', 'land'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
   compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeCrests', GPUComputePipeline>;
@@ -419,6 +421,15 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
           module: draw,
           entryPoint: 'fs_glare',
           targets: [{ format, blend: { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }],
+        },
+      },
+      // Rain falling past the eye (3D), over everything.
+      rain: {
+        ...sky('fs_rain', behind),
+        fragment: {
+          module: draw,
+          entryPoint: 'fs_rain',
+          targets: [{ format, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }],
         },
       },
       box: {
@@ -515,6 +526,9 @@ export class Flock {
   private skyLow?: { texture: GPUTexture; group: GPUBindGroup };
   private readonly glarePipeline: GPURenderPipeline; // looking into the sun (3D)
   private readonly glareGroup: GPUBindGroup;
+  private raining = 0; // how hard it rains (3D), as last written to the look
+  private readonly rainPipeline: GPURenderPipeline; // rain falling (3D)
+  private readonly rainGroup: GPUBindGroup;
   private readonly boxPipeline: GPURenderPipeline;
   private readonly boxGroup: GPUBindGroup;
   private showBox = false;
@@ -916,6 +930,14 @@ export class Flock {
       layout: this.glarePipeline.getBindGroupLayout(0),
       entries: [{ binding: 2, resource: { buffer: this.look } }, ...trees],
     });
+    this.rainPipeline = pipelines.render.rain;
+    this.rainGroup = device.createBindGroup({
+      layout: this.rainPipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: this.params } },
+        { binding: 2, resource: { buffer: this.look } },
+      ],
+    });
     this.boxPipeline = pipelines.render.box;
     this.boxGroup = device.createBindGroup({
       layout: this.boxPipeline.getBindGroupLayout(0),
@@ -1096,6 +1118,11 @@ export class Flock {
       render.setBindGroup(0, this.glareGroup);
       render.draw(3);
     }
+    if (this.is3d && this.raining) {
+      render.setPipeline(this.rainPipeline);
+      render.setBindGroup(0, this.rainGroup);
+      render.draw(3);
+    }
     render.end();
     const timing = timer?.free.pop();
     if (timer && timing) {
@@ -1220,6 +1247,7 @@ export class Flock {
 
   private writeLook(sky: SkyColours, camera: View): void {
     const { light } = sky;
+    this.raining = this.is3d ? sky.rain : 0;
     const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
     const [x, y, ahead] = this.is3d ? camera.viewRays(aspect) : [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
     // How much of the view looks down at the ground, from a grid of rays over it.
@@ -1236,7 +1264,7 @@ export class Flock {
     this.lookData.set([
       ...sky.top, sky.cover + sky.storm, // 1 to 2: overcast, and how stormy
       ...sky.horizon, this.cloudsNow(sky.wind), // the clouds' clock
-      ...sky.bird, 1,
+      ...sky.bird, this.raining, // how hard it rains
       ...light.dir, this.is3d ? 1 : 0,
       ...light.colour, light.strength,
       ...x, light.moon ? 1 : 0,

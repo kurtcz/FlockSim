@@ -2,7 +2,7 @@
 struct Look {
   sky_top: vec4f, // w: how much of the sky cloud covers (3D), 0 to 1; past 1, overcast and how stormy (see sky_cover)
   sky_horizon: vec4f, // w: the clouds' clock, seconds
-  bird: vec4f,
+  bird: vec4f, // w: how hard it rains (3D), 0 dry to 1 a downpour
   sun: vec4f, // xyz: the way to the sun (or moon); w: 1 in 3D, where it is drawn, 0 in 2D
   light: vec4f, // rgb: its colour; w: how strong it is, 0 to 1
   ray_x: vec4f, // xyz: with ray_y and ahead, the way through a point on the screen (3D); w: 1 for the moon
@@ -364,8 +364,40 @@ fn sky_toward(d: vec3f) -> vec3f {
 }
 
 // The sky and what lies round the horizon along `d`; its clouds `detailed`
-// or only their average (see clouds_over).
+// or only their average (see clouds_over); in the rain, if it rains.
 fn sky_seen(d: vec3f, detailed: bool) -> vec3f {
+  let c = dry_sky_seen(d, detailed);
+  let rain = sky_rain();
+  if (rain <= 0.0) {
+    return c;
+  }
+  return in_rain(c, d, rain);
+}
+
+// How hard it rains: 0 dry to 1 a downpour (3D).
+fn sky_rain() -> f32 {
+  return look.bird.w;
+}
+
+// What is seen along `d` as `c`, through the rain. The ground is wet:
+// darker and duller, and toward the horizon it gives back a little of the
+// sky, as wet roads and roofs do, the city's most. And the rain hangs a grey
+// veil over what is far, thickest along the horizon, where the most of it
+// lies between.
+fn in_rain(c: vec3f, d: vec3f, rain: f32) -> vec3f {
+  var w = c;
+  let below = smoothstep(0.0, -0.04, d.y) * rain;
+  if (below > 0.0) {
+    w = mix(w, vec3f(luminance(w)), 0.18 * below) * (1.0 - 0.2 * below);
+    let paved = select(0.12, 0.3, i32(look.ahead.w + 0.5) == CITY);
+    let grazing = pow(clamp(1.0 + d.y, 0.0, 1.0), 10.0);
+    w = mix(w, look.sky_horizon.rgb, paved * grazing * below);
+  }
+  let veil = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.3) * 0.94;
+  return mix(w, veil, rain * 0.55 * exp(-abs(d.y) * 9.0));
+}
+
+fn dry_sky_seen(d: vec3f, detailed: bool) -> vec3f {
   var c = clouds_over(open_sky(d, true), d, detailed);
   let elevation = asin(clamp(d.y, -1.0, 1.0));
   let kind = i32(look.ahead.w + 0.5);
@@ -757,7 +789,7 @@ fn valley_mist(day: f32) -> f32 {
   let low = smoothstep(0.75, 0.25, sun.y);
   let by_day = 0.12 + low * mix(0.35, 0.88, rising);
   let clear = mix(0.7, by_day, day);
-  return mix(clear, 1.0, sky_cover() * 0.6 + sky_storm() * 0.4);
+  return mix(clear, 1.0, min(sky_cover() * 0.6 + sky_storm() * 0.4 + sky_rain() * 0.3, 1.0));
 }
 
 // Range `n` over `c`: `base` and `rise` in radians above the horizon, its foot
@@ -1168,6 +1200,15 @@ fn swells(p: vec2f, farm: bool) -> f32 {
   return (n - 0.6) * select(0.32, 0.17, farm);
 }
 
+// Where lakes lie: below a level of this (see ground_at, valley_floor). Only
+// in the hollows between the swells (their broad part), never on a rise or
+// up its side: elsewhere it is raised clear of any lake's level.
+fn lake_noise(p: vec2f) -> f32 {
+  let n = pnoise(p * 0.045 + vec2f(3.1, 1.7), NO_WRAP) * 0.7 + pnoise(p * 0.14 + vec2f(7.7, 2.3), NO_WRAP) * 0.3;
+  let rise = pnoise(p * 0.21 + vec2f(3.7, 1.1), NO_WRAP);
+  return n + 0.3 * smoothstep(0.4, 0.52, rise);
+}
+
 fn water_level(farm: bool) -> f32 {
   return select(-0.15, -0.075, farm);
 }
@@ -1227,7 +1268,7 @@ fn ground_at(p: vec2f, farm: bool, lod: f32, full: bool) -> Ground {
     return g;
   }
   // Lakes, where the valley floor's painting has them, fill the hollows.
-  let lake_n = pnoise(p * 0.045 + vec2f(3.1, 1.7), NO_WRAP) * 0.7 + pnoise(p * 0.14 + vec2f(7.7, 2.3), NO_WRAP) * 0.3;
+  let lake_n = lake_noise(p);
   let level = select(0.33, 0.24, farm);
   let shore = smoothstep(level + 0.06, level, lake_n);
   let wl = water_level(farm);
@@ -1815,6 +1856,8 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
   return albedo * (look.light.rgb * 1.1 * (facing + through) * sun_in * sun_through(p, fp) + ambient * mix(1.0, ao, fade));
 }
 
+const LAKE_BED = vec3f(0.26, 0.25, 0.18); // a lake's bottom where it shallows: mud and silt
+
 // The ground in front of the nearest ridge, seen from above: with `farm`,
 // fields, hedges and woods and the odd pond; else alpine meadows, stands of
 // conifers and lakes. `edge`, the elevation it starts below. Near the eye,
@@ -1846,9 +1889,10 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
 
   // Toward the hills the trees close in; water lies out in the open.
   let foot = smoothstep(painted_edge - 0.035, painted_edge, -atan(1.0 / max(dist, 1e-3)));
-  let lake_n = pnoise(p * 0.045 + vec2f(3.1, 1.7), NO_WRAP) * 0.7 + pnoise(p * 0.14 + vec2f(7.7, 2.3), NO_WRAP) * 0.3;
+  let lake_n = lake_noise(p);
   let lake_level = select(0.33, 0.24, farm) - 0.12 * foot;
-  let soft = max(0.012, fp * 0.04);
+  // Its edge as sharp as a pixel, which in the noise is about a sixth of fp.
+  let soft = max(0.0005, fp * 0.08);
   var lake = smoothstep(lake_level + soft, lake_level - soft, lake_n);
   let shore = smoothstep(lake_level + 0.05, lake_level, lake_n);
 
@@ -1856,8 +1900,14 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
   let ambient = ground_ambient();
   let flat_col = floor_colour(p, fp, foot, shore, farm, 1.0 - fade);
   var daylit: vec3f;
+  // How shallow the water is: toward the shore, the bottom shows. In relief,
+  // the water fills the hollows (see ground_at), so its edge is not quite where
+  // the flat painting has it: there it shallows toward where the hollow ends.
+  var shallow = smoothstep(lake_level - 0.05, lake_level, lake_n);
   if (hit.found) {
     lake = mix(lake, select(0.0, 1.0, hit.g.mat == M_WATER), fade);
+    let level = select(0.33, 0.24, farm);
+    shallow = mix(shallow, smoothstep(level + 0.01, level + 0.05, lake_n), fade);
     daylit = relief_colour(hit, o + d * hit.t, d, farm, flat_col, fp);
   } else {
     let sun_in = flat_col.a * sun_through(p, fp);
@@ -1878,8 +1928,11 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
     // under a cloud's shadow and at night; toward the shore the bottom shows.
     let sunshine = sun_through(p, fp);
     let deep = mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.3) * vec3f(0.2, 0.32, 0.3) * mix(0.7, 1.15, sunshine * look.light.w);
-    let shallow = smoothstep(lake_level - 0.05, lake_level, lake_n) * 0.6;
-    let water = mix(mix(deep, here * 0.7, shallow), mirrored, fresnel * 0.9);
+    // The bottom: mud and silt, lit as the land is (not the field painted
+    // where the water lies, which would show through).
+    let lit = look.light.rgb * 1.1 * max(look.sun.y, 0.0) * sunshine + ambient;
+    let bottom = mix(land, LAKE_BED * lit, day);
+    let water = mix(mix(deep, bottom, shallow * 0.5), mirrored, fresnel * 0.9);
     here = mix(here, water, lake);
   }
 
@@ -2805,6 +2858,69 @@ fn fs_glare(in: GlareOut) -> @location(0) vec4f {
     c += GHOST_TINTS[i32(g.z)] * look.light.rgb * disc * 0.14;
   }
   return vec4f(c * power, 0.0);
+}
+
+// --- Rain (3D): streaks falling past the eye, slanted by the wind, drawn
+// over everything in one pass. They hang on cylinders round the eye, one to
+// a layer, the nearer layers' streaks bigger, fewer and faster; so turning
+// the view turns them with the world. Each cylinder is RAIN_COLUMNS[k] cells
+// round, so its cells meet where the way round starts again. ---
+
+const RAIN_COLUMNS = array<f32, 3>(1500.0, 800.0, 360.0);
+const RAIN_ROWS = array<f32, 3>(7.0, 8.0, 9.0); // a cell's height, in its widths
+const RAIN_FALL = array<f32, 3>(30.0, 34.0, 38.0); // cells a second
+const RAIN_WIDTH = array<f32, 3>(0.7, 1.0, 1.5); // pixels
+const RAIN_DROP = 0.2; // how fast the rain falls, in the wind's units (see wind_at), for its slant
+
+@fragment
+fn fs_rain(in: SkyOut) -> @location(0) vec4f {
+  let rain = sky_rain();
+  if (rain <= 0.0 || look.sun.w < 0.5) {
+    return vec4f(0.0);
+  }
+  let d = normalize(look.ray_x.xyz * in.ndc.x + look.ray_y.xyz * in.ndc.y + look.ahead.xyz);
+  // A pixel, in radians round the cylinder (worked out here, where every pixel still runs).
+  let pixel = length(fwidth(d)) / max(length(d.xz), 1e-4);
+  // Straight up or down, the streaks would run together: they fade out.
+  let upright = 1.0 - smoothstep(0.75, 0.92, abs(d.y));
+  if (upright <= 0.0) {
+    return vec4f(0.0);
+  }
+  let az = atan2(d.x, d.z);
+  let flat_len = max(length(d.xz), 1e-4);
+  let rise = d.y / flat_len; // up the cylinder, in its radii
+  // The wind across the line of sight slants the streaks.
+  let across = vec2f(cos(az), -sin(az)); // the way round the cylinder, along x and z
+  let slant = dot(p.wind.xy, across) / RAIN_DROP;
+  let t = look.ray_y.w;
+  var cover = 0.0;
+  for (var k = 0; k < 3; k++) {
+    let n = RAIN_COLUMNS[k];
+    let per = n / 6.2831853; // cells to a radian
+    let u = az * per - rise * per * slant;
+    let v = rise * per / RAIN_ROWS[k] + t * RAIN_FALL[k] / RAIN_ROWS[k];
+    let px = max(pixel * per, 1e-4); // a pixel, in cells across
+    let col = floor(u);
+    let row = floor(v);
+    let wrapped = col - n * floor(col / n);
+    let seed = hash2(vec2f(wrapped + f32(k) * 7919.0, row));
+    if (seed > 0.5 * rain) {
+      continue;
+    }
+    // A streak part of the way down its cell, fading at both ends.
+    let x0 = 0.2 + 0.6 * hash1(seed * 91.7);
+    let y0 = 0.6 * hash1(seed * 13.3);
+    let y = (fract(v) - y0) / 0.4;
+    if (y < 0.0 || y > 1.0) {
+      continue;
+    }
+    let off = abs(fract(u) - x0) / px;
+    let line = 1.0 - smoothstep(RAIN_WIDTH[k] * 0.5, RAIN_WIDTH[k] * 0.5 + 1.0, off);
+    cover = max(cover, line * sin(3.14159 * y) * mix(0.5, 1.0, f32(k) / 2.0));
+  }
+  // Pale against the grey, as rain is, dimmer at night.
+  let tone = mix(look.sky_horizon.rgb, vec3f(0.85, 0.88, 0.92), 0.35) * mix(0.55, 1.15, luminance(look.sky_horizon.rgb) * 1.6);
+  return vec4f(tone, cover * 0.35 * mix(0.6, 1.0, rain) * upright);
 }
 
 // --- Birds: a bird outline pointing along its velocity, its wings beating. ---

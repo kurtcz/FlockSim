@@ -7,7 +7,7 @@ import { allowTilt, canTilt, createControlsPage, falconOptions, resetFalconOptio
 import { OrbitCamera, Rig, type Vec3 } from './camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
 import { speciesOf } from './species-mesh';
-import { CLOUDS, CLOUD_ORDER, PRESETS, clockHour, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
+import { CLOUDS, CLOUD_ORDER, PRESETS, WINDS, clockHour, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
 import { FlockSound } from './sound';
 
 // Falcon 3D: Falcon over the open sea at sunset, flown in three dimensions.
@@ -213,6 +213,7 @@ async function start(): Promise<void> {
     birdVolume: saved.birdVolume,
     windVolume: saved.windVolume,
     clouds: saved.clouds,
+    wind: saved.wind,
     detail: saved.detail,
     landscape: LANDSCAPES.indexOf('Sea'),
     followClock: 0,
@@ -806,7 +807,8 @@ async function start(): Promise<void> {
       menu('Time of day', skies, skyAtNow(), (i) => {
         skyHour = i === 0 ? null : i === skies.length - 1 ? 'clock' : PRESETS[i - 1].hour;
       }, 'The sky of the level, or another (T)'),
-      menu('Weather', cloudOrder.map((c) => CLOUDS[c]), cloudOrder.indexOf(settings.clouds), (i) => setClouds(cloudOrder[i]), 'The clouds (W)'),
+      menu('Weather', cloudOrder.map((c) => CLOUDS[c]), cloudOrder.indexOf(settings.clouds), (i) => setClouds(cloudOrder[i]), 'The clouds, and rain (W)'),
+      menu('Wind', WINDS, settings.wind, (i) => setWind(i), 'How hard the wind blows: as the weather has it, or as strong as you choose'),
     );
 
     const page: Record<SettingsTab, HTMLElement> = { Controls: controls.root, Sound: soundPage, Scene: scenePage };
@@ -983,6 +985,10 @@ async function start(): Promise<void> {
   const setClouds = (c: number) => {
     settings.clouds = c;
     saveSettings({ ...loadSettings(defaultsFor(MODE_3D), STORAGE_KEY), clouds: settings.clouds }, STORAGE_KEY);
+  };
+  const setWind = (w: number) => {
+    settings.wind = w;
+    saveSettings({ ...loadSettings(defaultsFor(MODE_3D), STORAGE_KEY), wind: settings.wind }, STORAGE_KEY);
   };
 
   const STEER_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '];
@@ -1180,10 +1186,10 @@ async function start(): Promise<void> {
     fly(dt);
     moveCamera(dt);
     if (flock) {
-      const sky = underClouds(skyAt(skyNow()), settings.clouds);
+      const sky = underClouds(skyAt(skyNow()), settings.clouds, settings.wind);
     // A real bird of the Kind menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
     if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
-      sound.setWeather(sky.wind);
+      sound.setWeather(sky.wind, sky.rain);
       flock.frame(dt, sky, rig);
     }
   };
