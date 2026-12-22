@@ -35,7 +35,7 @@
 /* A hint, under the HUD. */
 .falcon-hint {
   position: fixed;
-  top: calc(env(safe-area-inset-top) + 84px);
+  top: calc(env(safe-area-inset-top) + 98px);
   left: 50%;
   transform: translateX(-50%);
   padding: 6px 12px;
@@ -253,7 +253,7 @@ body.falcon-touching #view { touch-action: none; }
 .herd-card.controls [hidden] { display: none; }
 /* Where the HUD fills the width, the buttons go below it. */
 @media (max-width: 560px) {
-  .falcon-settings, .falcon-pause { top: calc(env(safe-area-inset-top) + 84px); }
+  .falcon-settings, .falcon-pause { top: calc(env(safe-area-inset-top) + 94px); }
 }
 
 /* Falcon 3D's free flight: its button on the levels page, the choices on its
@@ -291,11 +291,20 @@ body.falcon-touching #view { touch-action: none; }
 .falcon-choice button.chosen { border-color: #e6e9f0; background: rgba(255, 255, 255, 0.18); color: #fff; }
 .herd-hud.free .herd-bar { display: none; }
 
-/* Falcon 3D: the wings' strength, under the dive's breath. */
-.falcon-wings {
-  margin-top: 3px;
+/* Falcon 3D's bars, each with its name before it: the birds caught, and the
+   wings' strength. */
+.falcon-bar-label {
+  grid-column: 1;
+  font-size: 11px;
+  line-height: 1.2;
+  opacity: 0.8;
+  white-space: nowrap;
 }
-.falcon-wings .herd-meter-fill {
+.falcon-bar-label.tired { color: #ff8a7a; opacity: 1; }
+.falcon-bar-label + .herd-bar,
+.falcon-bar-label + .herd-meter { grid-column: 2 / -1; align-self: center; height: 6px; border-radius: 3px; }
+.herd-hud.free .falcon-bar-label:has(+ .herd-bar) { display: none; }
+.falcon-wings:not(.low, .spent) .herd-meter-fill {
   background: #9fdc9a;
 }
 /* Soaring in rising air: the wings rest, and the bar says so. */

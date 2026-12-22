@@ -1,0 +1,78 @@
+// Slope lift (Falcon 3D, over the hills and the mountains): where the wind
+// blows against rising ground or the edge of a wood, the air is turned up,
+// and a raptor can hang there or run along the slope without a wingbeat, as
+// kestrels and buzzards do. The harder the wind, the stronger the lift, so
+// it is there when the thermals are not: under cloud, at dusk, in a gale.
+// It is strongest low over the slope and dies away with height; behind the
+// rise, on the lee side, the air sinks. No wind, no lift.
+//
+// The ground is the one you see: its shape comes from the drawing (bake_lie
+// in birds.wgsl), read back once.
+
+export const LIE_SIDE = 144; // points a side, for each landscape
+export const LIE_LANDS = 2; // the mountains, then the hills
+const LIE_HALF = 9; // eye heights either way of the middle
+const FELT = 3; // points round about that the wind feels the ground over
+
+const LIFT: [number, number] = [70, 130]; // lift for each unit of the wind's speed up a slope of 1: the hills are lower, but as good to soar over
+const MOST = 0.6; // world units a second, at most, in a gale
+const LEE = 0.5; // of the lift, the air sinking behind a rise
+const REACH = 1.3; // world units above the ground where it has died away to a third
+
+const smooth = (t: number) => {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
+};
+
+export class Updraught {
+  private felt: Float32Array[]; // the ground as the wind feels it, blurred: the air rises before it meets a slope
+
+  constructor(lie: Float32Array) {
+    this.felt = [];
+    for (let land = 0; land < LIE_LANDS; land++) {
+      const at = land * LIE_SIDE * LIE_SIDE;
+      this.felt.push(blur(lie.subarray(at, at + LIE_SIDE * LIE_SIDE)));
+    }
+  }
+
+  // How fast the air rises at (x, y, z), world units a second, in a wind
+  // blowing `wind` (world units a second along x and z); below 0 where it
+  // sinks. `sea`, the ground's level; an eye height is `eyeHeight` world
+  // units. Nothing near `ceiling`.
+  liftAt(x: number, y: number, z: number, farm: boolean, wind: [number, number], eyeHeight: number, sea: number, ceiling: number): number {
+    if (wind[0] === 0 && wind[1] === 0) return 0;
+    const land = farm ? 1 : 0;
+    const e = 0.1;
+    const [px, pz] = [x / eyeHeight, z / eyeHeight];
+    const gx = (this.height(land, px + e, pz) - this.height(land, px - e, pz)) / (2 * e);
+    const gz = (this.height(land, px, pz + e) - this.height(land, px, pz - e)) / (2 * e);
+    let up = (wind[0] * gx + wind[1] * gz) * LIFT[land];
+    if (up < 0) up *= LEE;
+    const fade = Math.exp(-Math.max(y - sea, 0) / REACH);
+    // Easing toward the most, not stopping dead at it.
+    return MOST * Math.tanh((up * fade) / MOST) * (1 - smooth((y - (ceiling - 0.5)) / 0.5));
+  }
+
+  private height(land: number, x: number, z: number): number {
+    const u = Math.min(Math.max(((x / LIE_HALF + 1) / 2) * (LIE_SIDE - 1), 0), LIE_SIDE - 1.001);
+    const v = Math.min(Math.max(((z / LIE_HALF + 1) / 2) * (LIE_SIDE - 1), 0), LIE_SIDE - 1.001);
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const [s, t] = [u - i, v - j];
+    const h = this.felt[land];
+    const k = j * LIE_SIDE + i;
+    return (h[k] * (1 - s) + h[k + 1] * s) * (1 - t) + (h[k + LIE_SIDE] * (1 - s) + h[k + LIE_SIDE + 1] * s) * t;
+  }
+}
+
+function blur(h: Float32Array): Float32Array {
+  const pass = (from: Float32Array, step: number, along: (k: number) => number) =>
+    from.map((_, k) => {
+      let sum = 0;
+      for (let d = -FELT; d <= FELT; d++) {
+        const i = Math.min(Math.max(along(k) + d, 0), LIE_SIDE - 1);
+        sum += from[k + (i - along(k)) * step];
+      }
+      return sum / (2 * FELT + 1);
+    });
+  return pass(pass(h, 1, (k) => k % LIE_SIDE), LIE_SIDE, (k) => Math.floor(k / LIE_SIDE));
+}

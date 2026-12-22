@@ -2,6 +2,7 @@
 // sort it into a grid and step it, and a render pass that draws it straight
 // from the same buffer.
 
+import { LIE_LANDS, LIE_SIDE, Updraught } from './updraught';
 import { setRenderScale, type Gpu } from './gpu';
 import common from './shaders/common.wgsl?raw';
 import flockCode from './shaders/flock.wgsl?raw';
@@ -29,7 +30,7 @@ function bakedTrees(): Promise<TreeAtlas> {
 }
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
-const PARAMS_BYTES = 752; // see Params in common.wgsl
+const PARAMS_BYTES = 736; // see Params in common.wgsl
 export const MAX_OBSTACLES = 24; // as in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
 const WARM_STEP = 1 / 30; // seconds to each step of warmUp, as a frame at 30 fps
@@ -182,6 +183,7 @@ const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'followClock', 'hour', 'bi
 // shapes and shadows.
 // Auto picks from the frame rate (see Flock.judgeDetail).
 export const DETAILS = ['Auto', 'Low', 'Medium', 'High'];
+const DETAIL_EASE = 2; // seconds from one detail to the next
 const LOW_SCALE = 0.7; // Low draws the 3D picture at this share of the screen's pixels, across and down
 // Behind a low eye, the sky (and the ground or sea under it) is drawn at this
 // share of the picture's size, across and down, for Low, Medium and High:
@@ -354,10 +356,10 @@ const COMPUTE_PASSES = [
   ['fly', 'birds'],
   ['hunt', 'one'],
 ] as const;
-const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyLow', 'skyBlit', 'glare', 'rain', 'box', 'land', 'ridgeDepth'] as const;
+const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyLow', 'skyBlit', 'glare', 'rain', 'box', 'land'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
-  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeCrests', GPUComputePipeline>;
+  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeCrests' | 'bakeLie', GPUComputePipeline>;
   render: Record<(typeof RENDER_PIPELINES)[number], GPURenderPipeline>;
 }
 interface PipelineDescriptors {
@@ -403,6 +405,8 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
       cull: { layout: 'auto', compute: { module: draw, entryPoint: 'cull' } },
       // The mountain ranges' crests, worked out once (see range_height).
       bakeCrests: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_crests' } },
+      // The lie of the land, for the wind up its slopes (see updraught.ts).
+      bakeLie: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_lie' } },
     },
     render: {
       draw: {
@@ -469,11 +473,6 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
       },
       // The 2D sky's scenery (see setLand).
       land: sky('fs_land', behind),
-      // Falcon 3D's ridge: where it stands, its depth, so it hides the birds behind it (the sky draws it).
-      ridgeDepth: {
-        ...sky('fs_ridge_depth', { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'always' }),
-        fragment: { module: draw, entryPoint: 'fs_ridge_depth', targets: [{ format, writeMask: 0 }] },
-      },
     },
   };
 }
@@ -549,8 +548,6 @@ export class Flock {
   private raining = 0; // how hard it rains (3D), as last written to the look
   private readonly rainPipeline: GPURenderPipeline; // rain falling (3D)
   private readonly rainGroup: GPUBindGroup;
-  private readonly ridgePipeline: GPURenderPipeline; // the ridge's depth (Falcon 3D)
-  private readonly ridgeGroup: GPUBindGroup;
   private readonly boxPipeline: GPURenderPipeline;
   private readonly boxGroup: GPUBindGroup;
   private showBox = false;
@@ -561,6 +558,9 @@ export class Flock {
   // low over Hills or Mountains and the ground fills most of the view (the sky
   // costs little at any detail, so says nothing).
   private level = 2;
+  // The same easing from one to the next, for the shader: the ground in 3D
+  // spreads out from the eye or draws in, and its trees do not come or go at once.
+  private eased = 2;
   private autoLevel = 2;
   private judgedAt = 0;
   private judgedFrames = 0;
@@ -706,9 +706,6 @@ export class Flock {
   // and cumulus (in eye heights, like sea): their bases' height and how
   // many, then each one's x, z, width and how far it has grown. Empty, none.
   cumulus = new Float32Array(24);
-  // Falcon 3D over the mountains: the sea's level (world units) under the
-  // ridge the birds keep off (ridge_height in common.wgsl), or null with none.
-  ridge: number | null = null;
   // Migration, while set.
   run: Run | null = null;
   private readonly birdBuffer: GPUBuffer;
@@ -833,8 +830,25 @@ export class Flock {
     pass.setPipeline(bake);
     pass.setBindGroup(0, device.createBindGroup({ layout: bake.getBindGroupLayout(0), entries: [{ binding: 17, resource: { buffer: crests } }] }));
     pass.dispatchWorkgroups(Math.ceil(CREST_BYTES / 4 / 64));
+    // And the lie of the land, read back for the wind up its slopes.
+    const lieBytes = LIE_SIDE * LIE_SIDE * LIE_LANDS * 4;
+    const lie = device.createBuffer({ size: lieBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const lieRead = device.createBuffer({ size: lieBytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const bakeLie = pipelines.compute.bakeLie;
+    pass.setPipeline(bakeLie);
+    pass.setBindGroup(0, device.createBindGroup({ layout: bakeLie.getBindGroupLayout(0), entries: [{ binding: 18, resource: { buffer: lie } }] }));
+    pass.dispatchWorkgroups(Math.ceil(lieBytes / 4 / 64));
     pass.end();
+    encoder.copyBufferToBuffer(lie, 0, lieRead, 0, lieBytes);
     device.queue.submit([encoder.finish()]);
+    lieRead.mapAsync(GPUMapMode.READ).then(
+      () => {
+        this.updraught = new Updraught(new Float32Array(lieRead.getMappedRange().slice(0)));
+        lie.destroy();
+        lieRead.destroy();
+      },
+      () => {}, // the device was lost
+    );
     // Everything that draws the 3D sky can see the ground, its trees and the mountains.
     const trees: GPUBindGroupEntry[] = [
       { binding: 9, resource: this.treeLook.createView() },
@@ -964,14 +978,6 @@ export class Flock {
       layout: this.rainPipeline.getBindGroupLayout(0),
       entries: [{ binding: 2, resource: { buffer: this.look } }],
     });
-    this.ridgePipeline = pipelines.render.ridgeDepth;
-    this.ridgeGroup = device.createBindGroup({
-      layout: this.ridgePipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.params } },
-        { binding: 2, resource: { buffer: this.look } },
-      ],
-    });
     this.boxPipeline = pipelines.render.box;
     this.boxGroup = device.createBindGroup({
       layout: this.boxPipeline.getBindGroupLayout(0),
@@ -1085,6 +1091,7 @@ export class Flock {
     // (SKY_SCALES). On Low, the whole picture drawn at LOW_SCALE.
     const lowEye = this.is3d && (this.sea[0] !== 0 || this.sea[1] !== 0 || this.sea[2] !== 1);
     this.judgeDetail(lowEye);
+    this.eased += Math.max(-dt / DETAIL_EASE, Math.min(dt / DETAIL_EASE, this.level - this.eased));
     setRenderScale(this.gpu.canvas, this.is3d && this.level === 1 ? LOW_SCALE : 1);
     const low = lowEye ? this.skyLowTarget(SKY_SCALES[this.level]) : null;
     // Timed while Auto judges (see judgeDetail): from the start of the first pass to the end of the last.
@@ -1127,11 +1134,6 @@ export class Flock {
       render.setBindGroup(0, this.skyGroup);
     }
     render.draw(3);
-    if (this.is3d && this.ridge !== null) {
-      render.setPipeline(this.ridgePipeline);
-      render.setBindGroup(0, this.ridgeGroup);
-      render.draw(3);
-    }
     if (species) {
       render.setPipeline(this.speciesPipeline);
       render.setBindGroup(0, this.speciesGroup);
@@ -1189,6 +1191,8 @@ export class Flock {
       () => {}, // the device was lost
     );
   }
+
+  updraught: Updraught | null = null; // the wind up the land's slopes, once the land is worked out
 
   private watchedOut = 0; // predator readbacks waiting on the GPU
   private watch(buffer: GPUBuffer, time: number): void {
@@ -1314,7 +1318,7 @@ export class Flock {
       ...this.sea, (this.hideFalcon ? 1 : 0) + (this.paleOverSea ? 2 : 0),
       // The real bird drawn, if one is: which (1 for the first), the canvas's
       // height for its levels of detail, and where its shape begins.
-      this.level, this.kind + 1, this.gpu.canvas.height, this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].base : 0,
+      this.eased, this.kind + 1, this.gpu.canvas.height, this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].base : 0,
       ...this.cumulus,
       ...this.rainLean(sky.wind), 0, 0,
     ]);
@@ -1571,8 +1575,6 @@ export class Flock {
     f(W + 17, r?.climbPull ?? 0);
     f(W + 18, r?.scroll[0] ?? 0);
     f(W + 19, r?.scroll[1] ?? 0);
-    f(W + 20, this.ridge === null ? 0 : 1);
-    f(W + 21, this.ridge ?? 0);
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }

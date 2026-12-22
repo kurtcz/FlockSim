@@ -16,9 +16,7 @@ struct Look {
   detail: vec4f, // x: how finely the ground near the eye is drawn: 1 flat, 2 in relief, 3 finer and further (DETAILS)
   // Falcon 3D over land, on a day of scattered cloud: a cumulus atop each
   // thermal. x: their flat bases' height over the sea, in eye heights (as
-  // eye_sea); y: how many there are. z: 1 while the ridge stands (Falcon 3D
-  // over the mountains; see ridge_height in common.wgsl), w an eye height in
-  // world units, the ridge's own.
+  // eye_sea); y: how many there are.
   cumulus_base: vec4f,
   // Each: xy where it is over the sea and z how wide, in eye heights; w how
   // far it has grown, 0 (none) to 1.
@@ -379,9 +377,6 @@ fn sky_toward(d: vec3f) -> vec3f {
 // or only their average (see clouds_over); in the rain, if it rains.
 fn sky_seen(d: vec3f, detailed: bool) -> vec3f {
   var c = dry_sky_seen(d, detailed);
-  if (detailed) {
-    c = with_ridge(c, d);
-  }
   let rain = sky_rain();
   if (rain <= 0.0) {
     return c;
@@ -591,172 +586,6 @@ fn with_cumuli(c: vec3f, d: vec3f) -> vec3f {
   return out;
 }
 
-// --- The ridge (Falcon 3D, over the mountains): see ridge_height in
-// common.wgsl. It stands in front of whatever the landscape has round the
-// horizon, worked out in world units (heights above the sea's level). ---
-
-const RIDGE_FAR = 40.0; // world units: past this it is lost in the haze
-const RIDGE_SLOPE = 1.8; // steeper than its steepest face, to march rays over it without passing through
-
-fn ridge_on() -> bool {
-  return look.cumulus_base.z > 0.5;
-}
-
-// The eye, in world units: x, its height above the sea, z.
-fn ridge_eye() -> vec3f {
-  return vec3f(look.eye_sea.x, look.eye_sea.z, look.eye_sea.y) * look.cumulus_base.w;
-}
-
-// How far along `d` from `o` the ray meets the ridge (world units), or -1.
-fn ridge_hit(o: vec3f, d: vec3f) -> f32 {
-  // Only below its top, above level ground, and in the band it stands in
-  // (its crest wavers up to 0.6 either side of RIDGE_Z).
-  var t0 = 0.0;
-  var t1 = RIDGE_FAR;
-  if (d.y >= 0.0) {
-    if (o.y >= RIDGE_TOP) {
-      return -1.0;
-    }
-    if (d.y > 1e-5) {
-      t1 = min(t1, (RIDGE_TOP - o.y) / d.y);
-    }
-  } else {
-    t0 = max(t0, (o.y - RIDGE_TOP) / -d.y);
-    t1 = min(t1, o.y / -d.y);
-  }
-  let band = RIDGE_HALF + 0.62;
-  if (abs(d.z) > 1e-5) {
-    let a = (RIDGE_Z - band - o.z) / d.z;
-    let b = (RIDGE_Z + band - o.z) / d.z;
-    t0 = max(t0, min(a, b));
-    t1 = min(t1, max(a, b));
-  } else if (abs(o.z - RIDGE_Z) > band) {
-    return -1.0;
-  }
-  if (t0 >= t1) {
-    return -1.0;
-  }
-  let rate = abs(d.y) + RIDGE_SLOPE * length(d.xz);
-  var t = t0;
-  var before = t0;
-  for (var i = 0; i < 96; i++) {
-    let q = o + d * t;
-    let gap = q.y - ridge_height(q.x, q.z);
-    if (gap < 0.0) {
-      // Close in on where it crossed.
-      var a = before;
-      var b = t;
-      for (var k = 0; k < 6; k++) {
-        let m = (a + b) * 0.5;
-        let r = o + d * m;
-        if (r.y < ridge_height(r.x, r.z)) {
-          b = m;
-        } else {
-          a = m;
-        }
-      }
-      return b;
-    }
-    before = t;
-    t += max(gap / rate, 0.002 + 0.003 * t);
-    if (t > t1) {
-      break;
-    }
-  }
-  return -1.0;
-}
-
-// How much sun reaches `q` on the ridge, past its own shoulders, softly.
-fn ridge_shade(q: vec3f, sun: vec3f) -> f32 {
-  if (sun.y <= 0.0) {
-    return 1.0;
-  }
-  var lit = 1.0;
-  var t = 0.02;
-  for (var i = 0; i < 14; i++) {
-    let r = q + sun * t;
-    if (r.y > RIDGE_TOP) {
-      break;
-    }
-    let gap = r.y - ridge_height(r.x, r.z);
-    lit = min(lit, clamp(10.0 * gap / t, 0.0, 1.0));
-    if (lit <= 0.0) {
-      break;
-    }
-    t += clamp(gap, 0.03, 0.4);
-  }
-  return lit;
-}
-
-// The ridge in front of `c`, along `d`, where it stands there. Grass and
-// woods down its flanks, grey crags along the top and wherever it is steep;
-// lit by the sun, its far side in shade, cloud shadows passing over it, and
-// hazed with distance. Toward dusk and at night, a dark mass.
-fn with_ridge(c: vec3f, d: vec3f) -> vec3f {
-  if (!ridge_on()) {
-    return c;
-  }
-  let t = ridge_hit(ridge_eye(), d);
-  if (t < 0.0) {
-    return c;
-  }
-  let unit = look.cumulus_base.w;
-  let q = ridge_eye() + d * t;
-  let h = ridge_height(q.x, q.z);
-  let e = max(0.006, PIXEL_ANGLE * t);
-  let n = normalize(vec3f(h - ridge_height(q.x + e, q.z), e, h - ridge_height(q.x, q.z + e)));
-  let steep = 1.0 - n.y;
-  let up = h / ridge_crest(q.x); // 0 at its foot, 1 at the crest
-  let fp = PIXEL_ANGLE * t / unit; // a pixel's footprint, in eye heights
-  let big = pnoise(q.xz * 1.7 + vec2f(2.1, 7.3), NO_WRAP);
-  let mid = fine(pnoise(q.xz * 7.0 + vec2f(5.5, 1.2), NO_WRAP), 0.5, fp * unit * 7.0);
-  let small = fine(pnoise(q.xz * 31.0, NO_WRAP), 0.5, fp * unit * 31.0);
-  // Crags: along the crest, and down the steepest of its face in broken outcrops.
-  let rocky = smoothstep(0.6, 0.72, 0.5 * steep + 0.55 * up + 0.45 * (big - 0.5) + 0.35 * (mid - 0.5));
-  let bands = 0.5 + 0.5 * sin(6.2832 * (h * 9.0 + 2.5 * big + 1.2 * mid));
-  let strata = mix(1.0, 0.9 + 0.14 * bands, 1.0 - smoothstep(0.004, 0.02, fp * unit));
-  let wooded = (1.0 - rocky) * smoothstep(0.5, 0.56, big + 0.35 * (1.0 - up) - 0.25 + 0.15 * (mid - 0.5));
-  var albedo = MEADOW * (0.75 + 0.3 * mid + 0.2 * small);
-  albedo = mix(albedo, vec3f(0.42, 0.42, 0.24), smoothstep(0.55, 0.8, up) * 0.6 * (1.0 - wooded)); // thinner, drier grass up high
-  albedo = mix(albedo, FOREST * (0.7 + 0.5 * small + 0.3 * mid), wooded);
-  albedo = mix(albedo, ROCK * 0.62 * strata * (0.8 + 0.3 * small + 0.2 * mid), rocky);
-  let sun = look.sun.xyz;
-  let lit = max(dot(n, sun), 0.0) * ridge_shade(q, sun) * sun_through(q.xz / unit, fp);
-  let ambient = ground_ambient() * (0.55 + 0.45 * n.y) * mix(0.7, 1.0, up); // the gullies and foot darker
-  let daylit = albedo * (look.light.rgb * 1.1 * lit + ambient);
-  // Dark toward dusk and at night, as the land round the horizon is (see dry_sky_seen).
-  let day = select(look.light.w, 0.0, look.ray_x.w > 0.5) * smoothstep(0.0, 0.5, sun.y);
-  let dark = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.6) * 0.32 * 0.6;
-  let here = mix(dark, daylit, day);
-  // The air between, as over the valleys round it.
-  let flat_d = normalize(vec3f(d.x, 0.0, d.z) + vec3f(1e-5, 0.0, 0.0));
-  let air = open_sky(normalize(vec3f(flat_d.x, 0.06, flat_d.z)), false);
-  let mist = mix(air, mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.7), 0.45) * 0.82;
-  let col = mix(here, mist, (1.0 - exp(-t / 18.0)) * 0.9);
-  // Its foot fades into the valley floor; far off, into what lies beyond.
-  let a = smoothstep(0.0, 0.05, h) * (1.0 - smoothstep(RIDGE_FAR * 0.6, RIDGE_FAR, t));
-  return mix(c, col, a);
-}
-
-// Where the ridge stands, it hides what flies behind it: its depth, as the
-// birds' (no colour: the sky has drawn it).
-struct RidgeDepth {
-  @builtin(frag_depth) depth: f32,
-  @location(0) colour: vec4f,
-}
-
-@fragment
-fn fs_ridge_depth(in: SkyOut) -> RidgeDepth {
-  let d = normalize(look.ray_x.xyz * in.ndc.x + look.ray_y.xyz * in.ndc.y + look.ahead.xyz);
-  let t = ridge_hit(ridge_eye(), d);
-  if (t < 0.0) {
-    discard;
-  }
-  let at = p.eye + d * t;
-  let clip = p.view_proj * vec4f(at, 1.0);
-  return RidgeDepth(clamp(clip.z / clip.w, 0.0, 1.0), vec4f(0.0));
-}
-
 fn dry_sky_seen(d: vec3f, detailed: bool) -> vec3f {
   var c = clouds_over(open_sky(d, true), d, detailed);
   if (detailed) {
@@ -775,7 +604,7 @@ fn dry_sky_seen(d: vec3f, detailed: bool) -> vec3f {
   // the sun where it faces you (away from the sun).
   let facing = max(-dot(flat_d, flat_sun), 0.0) * max(sun.y + 0.1, 0.0);
   // By day it is olive and earthy; toward dusk and by night it takes the sky's colour.
-  let day = select(look.light.w, 0.0, look.ray_x.w > 0.5) * smoothstep(0.0, 0.5, sun.y);
+  let day = full_day();
   let land = mix(mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.6) * 0.32, LAND_BY_DAY, day) + look.light.rgb * look.light.w * 0.12 * facing;
   // The air between, lit as the sky just above the horizon.
   let air = open_sky(normalize(vec3f(flat_d.x, 0.06, flat_d.z)), false);
@@ -783,6 +612,134 @@ fn dry_sky_seen(d: vec3f, detailed: bool) -> vec3f {
     // The sea fades into the sky right at the horizon, so they meet in a haze.
     return sea(c, d, elevation, open_sky(normalize(vec3f(flat_d.x, 0.003, flat_d.z)), false));
   }
+  // Away from the landing page's own viewpoint the land is laid out afresh
+  // (see open_country); on the way there, one turns into the other.
+  let away = roaming();
+  if (away > 0.0 && kind != CITY) {
+    let farm = kind != MOUNTAINS;
+    let hazy = mix(air, mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.7), select(0.45, 0.4, farm)) * select(0.82, 0.9, farm);
+    let open = open_country(c, land, hazy, d, elevation, az, day, farm, detailed);
+    if (away >= 1.0) {
+      return open;
+    }
+    return mix(land_from_home(c, land, air, d, elevation, az, day, kind, detailed), open, away);
+  }
+  return land_from_home(c, land, air, d, elevation, az, day, kind, detailed);
+}
+
+// How far the eye has left the landing page's viewpoint, in the middle and 1
+// eye height up, for which the layers of land_from_home are composed: 0
+// there, 1 a little way off.
+fn roaming() -> f32 {
+  let e = look.eye_sea.xyz;
+  return smoothstep(0.05, 0.6, length(vec3f(e.xy * 0.5, (e.z - 1.0) * 2.0)));
+}
+
+// How far it is day, over the land: 0 at night and with the sun down, to 1.
+fn full_day() -> f32 {
+  return select(look.light.w, 0.0, look.ray_x.w > 0.5) * smoothstep(0.0, 0.5, look.sun.y);
+}
+
+// How much of the land's own shape and colours shows, over the plain colour
+// it takes from the sky: all by day, most of it with the sun low or just
+// down, about half by moonlight.
+fn land_shows(day: f32) -> f32 {
+  return max(day, select(0.8, 0.5, look.ray_x.w > 0.5));
+}
+
+// The sunlight (or moonlight) the land is lit with, going as the sun sets.
+fn land_light(day: f32) -> vec3f {
+  let low = look.light.w * smoothstep(-0.02, 0.12, look.sun.y) * select(0.8, 0.3, look.ray_x.w > 0.5);
+  return look.light.rgb * mix(low, 1.0, day);
+}
+
+// How brightly the sky lights a slope with normal `n`: by day about evenly;
+// with the sun low, or just down, the glow is on its side, so a slope that
+// faces it stands out from one that faces away.
+fn sky_side(n: vec3f, day: f32) -> f32 {
+  let glow = normalize(vec3f(look.sun.x, 0.0, look.sun.z) + vec3f(1e-4, 0.0, 0.0));
+  return mix(1.0 + 0.85 * dot(n, glow), 1.0, day);
+}
+
+// The land for an eye flying over it, at any height: the ground runs on
+// unbroken to the foot of each range, and shows between them, since from high
+// up you look down on what lies there. Each range stands on it, `far` off, and
+// its lower slopes go over into it. It stands there in the world, on a circle
+// round the middle, so the eye moves toward it and away from it. The nearest
+// range of land_from_home, a wooded bank round the foreground, is left out:
+// the ground takes its place. A low one sinks into the ground as the eye
+// climbs above its crest, from where it would look like a wall round the
+// middle.
+fn open_country(c0: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, day: f32, farm: bool, detailed: bool) -> vec3f {
+  var c = c0;
+  let far = select(vec4f(1.0, 0.5, 0.25, 0.125) * RANGE_DIST, vec4f(220.0, 90.0, 45.0, 25.0), farm);
+  let base = select(vec4f(0.02, 0.01, -0.005, -0.025), vec4f(0.012, 0.002, -0.015, -0.04), farm);
+  let rise = select(vec4f(0.26, 0.2, 0.12, 0.07), vec4f(0.045, 0.055, 0.06, 0.065), farm);
+  let haze = select(vec4f(0.4, 0.25, 0.18, 0.12), vec4f(0.6, 0.42, 0.24, 0.1), farm);
+  let eye = look.eye_sea.xyz;
+  let way = d.xz / max(length(d.xz), 1e-4);
+  let along = dot(eye.xy, way);
+  var crest = vec4f(-1.0);
+  var stands = vec4f(1.0); // how much of the range shows here, over the ground
+  var es = vec4f(0.0); // the elevation and
+  var azs = vec4f(0.0); // the azimuth it would be seen at from the landing page's viewpoint
+  var tall = rise;
+  var first = 0;
+  var bare = false; // whether the ground shows
+  for (var n = 2; n >= 0; n--) {
+    // Where the line of sight comes to it, and how high above the ground.
+    let to = -along + sqrt(max(along * along + far[n] * far[n] - dot(eye.xy, eye.xy), 0.0));
+    let at = eye.xy + way * to;
+    let height = eye.z + elevation * to;
+    let e = (height - 1.0) / far[n];
+    es[n] = e;
+    azs[n] = atan2(at.x, at.y);
+    tall[n] = rise[n] * (1.0 - smoothstep(0.3, 1.4, (eye.z - 1.0) / (rise[n] * far[n])));
+    let spurs = 0.6 + 0.8 * around(azs[n], 40.0, 171.0 + f32(n)); // the slopes come down lower here, less there
+    stands[n] = smoothstep(0.0, select(0.035, 0.02, farm) * far[n] * spurs, height);
+    if (stands[n] <= 0.0) {
+      first = n + 1;
+      bare = true;
+      break;
+    }
+    if (tall[n] < 0.1 * rise[n]) {
+      stands[n] = 0.0;
+      continue;
+    }
+    stands[n] *= smoothstep(0.1, 0.3, tall[n] / rise[n]);
+    if (farm) {
+      crest[n] = ridge(azs[n], n);
+    } else {
+      crest[n] = range_crest(e, azs[n], n, base[n], tall[n]);
+    }
+    if (stands[n] >= 1.0 && e < base[n] + tall[n] * crest[n] - RIDGE_EDGE) {
+      first = n;
+      break;
+    }
+  }
+  // Behind the foot of the farthest range the ground runs on, not the sky.
+  if (bare || (first == 0 && stands.x < 1.0)) {
+    c = valley_floor(c, land * select(0.6, 1.0, farm), mist, d, elevation, az, day, 0.0, farm, detailed, true);
+  }
+  for (var n = first; n < 3; n++) {
+    if (stands[n] <= 0.0) {
+      continue;
+    }
+    let e = es[n];
+    var over: vec3f;
+    if (farm) {
+      over = over_hills(c, land, mist, e, azs[n], n, base[n], tall[n], haze[n], far[n], day);
+    } else {
+      over = over_range(c, land, mist, d, e, azs[n], n, base[n], tall[n], haze[n], day, detailed, crest[n]);
+    }
+    c = mix(c, over, stands[n]);
+  }
+  return c;
+}
+
+// The land as composed for the landing page's viewpoint.
+fn land_from_home(c0: vec3f, land: vec3f, air: vec3f, d: vec3f, elevation: f32, az: f32, day: f32, kind: i32, detailed: bool) -> vec3f {
+  var c = c0;
   if (kind == MOUNTAINS) {
     // Range behind range, each nearer one darker, mist in the valleys between.
     // The haze is a little darker than the sky behind, so even the farthest range shows.
@@ -828,7 +785,7 @@ fn dry_sky_seen(d: vec3f, detailed: bool) -> vec3f {
     if (first <= 3) { c = over_range(c, land, mist, d, e3, az, 3, -0.025, 0.07, 0.12, day, detailed, crest[3]); }
     // the nearest, a dark wooded foreground, and the valley floor below it
     if (first <= 4) { c = over_range(c, land * 0.6, mist, d, e4, az, 4, -0.05, 0.05, 0.03, day, detailed, crest[4]); }
-    return valley_floor(c, land * 0.6, mist, d, elevation, az, day, -0.06, false, detailed);
+    return valley_floor(c, land * 0.6, mist, d, elevation, az, day, -0.06, false, detailed, false);
   }
   if (kind == CITY) {
     c = over_ridge(c, land, air, elevation, az, 0, 0.004, 0.012, 0.55);
@@ -857,7 +814,7 @@ fn dry_sky_seen(d: vec3f, detailed: bool) -> vec3f {
   if (first <= 1) { c = over_hills(c, land, mist, e1, az, 1, 0.002, 0.055, 0.42, 90.0, day); }
   if (first <= 2) { c = over_hills(c, land, mist, e2, az, 2, -0.015, 0.06, 0.24, 45.0, day); }
   if (first <= 3) { c = over_hills(c, land, mist, e3, az, 3, -0.04, 0.065, 0.1, 25.0, day); }
-  return valley_floor(c, land, mist, d, elevation, az, day, -0.06, true, detailed);
+  return valley_floor(c, land, mist, d, elevation, az, day, -0.06, true, detailed, false);
 }
 
 // The landscapes are painted far to near, each layer over the ones behind.
@@ -1120,6 +1077,26 @@ fn bake_crests(@builtin(global_invocation_id) id: vec3u) {
   crests_baked[id.x] = range_shape(az, i32(id.x / CREST_SAMPLES), 0.0);
 }
 
+// The lie of the land under where a raptor flies, for the wind that blows up
+// its slopes (see updraught.ts), worked out once: over the mountains, then
+// over the hills, LIE_SIDE points a side, LIE_HALF eye heights either way.
+const LIE_SIDE = 144u;
+const LIE_HALF = 9.0;
+@group(0) @binding(18) var<storage, read_write> lie_baked: array<f32>;
+
+@compute @workgroup_size(64)
+fn bake_lie(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= LIE_SIDE * LIE_SIDE * 2u) {
+    return;
+  }
+  let farm = id.x >= LIE_SIDE * LIE_SIDE;
+  let k = id.x % (LIE_SIDE * LIE_SIDE);
+  let at = (vec2f(f32(k % LIE_SIDE), f32(k / LIE_SIDE)) / f32(LIE_SIDE - 1u) * 2.0 - 1.0) * LIE_HALF;
+  // A wood turns the wind up as a rise does.
+  let wood = select(0.1 * smoothstep(0.4, 0.58, fir_stands(at)), 0.0, farm);
+  lie_baked[id.x] = swells(at, farm) + wood;
+}
+
 // The gullies on a face, 0 in a gully's bed to 1 on the rib between two:
 // ridged noise, longer than wide, detail finer than a pixel left out.
 fn gullies(q: vec2f, period: f32, scale: f32) -> f32 {
@@ -1151,7 +1128,8 @@ fn valley_mist(day: f32) -> f32 {
   let rising = smoothstep(0.3, -0.5, toward_set);
   let low = smoothstep(0.75, 0.25, sun.y);
   let by_day = 0.12 + low * mix(0.35, 0.88, rising);
-  let clear = mix(0.7, by_day, day);
+  // Thinner for an eye flying among it, which has more of it to look through.
+  let clear = mix(0.7, by_day, day) * mix(1.0, 0.6, roaming());
   return mix(clear, 1.0, min(sky_cover() * 0.6 + sky_storm() * 0.4 + sky_rain() * 0.3, 1.0));
 }
 
@@ -1178,6 +1156,9 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   }
   let depth_in = max(ground_top - elevation, 0.0);
   let down = depth_in / rise; // how far down the face, in crest heights
+  // Below the horizon the face passes for level ground seen from above, but
+  // not where the ground itself shows (open_country).
+  let as_ground = smoothstep(0.0, 0.03, -elevation) * (1.0 - roaming());
   let range_dist = RANGE_DIST * pow(0.5, k);
   let alt = elevation * range_dist; // eye heights above the ground out there
   let toward = vec3f(sin(az), 0.0, cos(az));
@@ -1207,9 +1188,9 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
     let sunlit = max(dot(normalize(normal + vec3f(0.0, 0.45, 0.0)), look.sun.xyz), 0.0);
     let overcast = sky_cover();
     let shade = 1.0 - overcast * (1.0 - 0.6 * smoothstep(0.6, 1.0, overcast));
-    let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.4;
-    let daylit = ground * (look.light.rgb * 1.1 * sunlit * shade + ambient * (0.35 + normal.y) * 0.85);
-    return mix(c, mix(mix(land, daylit, day), mist, thick), cover);
+    let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * mix(1.0, 0.4, day) * sky_side(normal, day);
+    let daylit = ground * (land_light(day) * 1.1 * sunlit * shade + ambient * (0.35 + normal.y) * 0.85);
+    return mix(c, mix(mix(land, daylit, land_shows(day)), mist, thick), cover);
   }
 
   // The lie of its faces: below each peak a spur running down, broadening as
@@ -1260,7 +1241,9 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   let treeline = mix(3.5, 7.5, around(az, 4.0, 71.0 + k));
   let green = smoothstep(0.3, 0.75, around(az, 3.0, 33.0 + k * 4.0));
   let grassline = treeline + mix(1.0, 16.0, green);
-  var wooded = smoothstep(0.5, -0.5, (alt - treeline) / max(treeline * 0.12, 0.3) + wobble) * smoothstep(0.12, 0.3, flat);
+  // The forest climbs higher on the spurs and in sheltered stretches, and thins out toward its edge.
+  let reach_up = treeline * (0.55 + 0.9 * pnoise(vec2f(q.x * 0.12, 5.0 + k), period * 0.12));
+  var wooded = smoothstep(0.7, -0.7, (alt - reach_up) / max(treeline * 0.22, 0.4) + wobble * 1.3) * smoothstep(0.12, 0.3, flat);
   wooded *= 1.0 - 0.7 * channel * smoothstep(0.55, 0.35, flat);
   wooded = select(wooded, 1.0, forested);
   let grassy = smoothstep(0.5, -0.5, (alt - grassline) / (grassline * 0.1) + wobble) * smoothstep(0.38, 0.6, flat + 0.15 * green);
@@ -1269,19 +1252,19 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   // above, in perspective, blurring to an even tone far off.
   let qf = vec2f(az * scale * 1.2, depth_in * scale);
   var crowns = pnoise(qf * 6.0, period * 7.2);
-  if (elevation < 0.0) {
+  if (as_ground > 0.0) {
     let below = max(-d.y, 0.0005);
     let at = d.xz / below * 60.0;
     let footprint = PIXEL_ANGLE * (1.0 + dot(d.xz, d.xz) / (below * below)) * 60.0;
     let canopy = mix(pnoise(at, 1.0e6) * 0.6 + pnoise(at * 2.3, 1.0e6) * 0.4, 0.5, smoothstep(0.2, 0.8, footprint));
-    crowns = mix(crowns, canopy, smoothstep(0.0, 0.03, -elevation));
+    crowns = mix(crowns, canopy, as_ground);
   }
   // Clearings in the forest of the nearer ranges: small, ragged-edged, a few
   // trees still standing in them, their grass darker down the gullies, and
   // only a little paler than the forest round them, as a glade looks from
   // afar. Where you look down on level ground they give way to its own.
   var clearing = smoothstep(0.66, 0.84, pnoise(qf * 0.5 + vec2f(0.0, 7.0), period * 0.6) + 0.12 * (g0 - 0.5)) * select(0.0, 0.75, n >= 2 && n <= 3);
-  clearing *= (1.0 - 0.5 * smoothstep(0.55, 0.8, crowns)) * (1.0 - smoothstep(0.0, 0.03, -elevation));
+  clearing *= (1.0 - 0.5 * smoothstep(0.55, 0.8, crowns)) * (1.0 - as_ground);
   let glade = mix(MEADOW * 0.62, FOREST * 1.1, 0.25) * (0.8 + 0.4 * g0);
   ground = mix(ground, mix(FOREST * (1.0 - 0.6 * (1.0 - crowns)), glade, clearing), wooded);
 
@@ -1302,10 +1285,10 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   // as on level ground this range's distance off (each nearer range about
   // half as far; its heights further back than its foot), or, below the
   // horizon, where you look down on the ground.
-  let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.4;
+  let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * mix(1.0, 0.4, day) * sky_side(normal, day);
   var on_ground = toward.xz * range_dist * (1.0 + 2.5 * max(elevation, 0.0));
-  if (elevation < 0.0) {
-    on_ground = mix(on_ground, d.xz / max(-d.y, 0.0005), smoothstep(0.0, 0.03, -elevation));
+  if (as_ground > 0.0) {
+    on_ground = mix(on_ground, d.xz / max(-d.y, 0.0005), as_ground);
   }
   let shade = sun_through(on_ground, PIXEL_ANGLE * range_dist * 3.0);
   // The sky lights the faces that look up at it more than the steep ones,
@@ -1318,8 +1301,8 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   // lit on top, the gaps between them dark, even with the sun behind.
   let canopy_lit = max(dot(normalize(normal + vec3f(0.0, 1.6, 0.0)), look.sun.xyz), 0.0) * (0.45 + 0.9 * crowns);
   let sun_on = mix(sunlit, canopy_lit, wooded * (1.0 - clearing));
-  let daylit = ground * (look.light.rgb * (1.1 * sun_on + rim) * shade + skylit);
-  let land_here = mix(land, daylit, day);
+  let daylit = ground * (land_light(day) * (1.1 * sun_on + rim) * shade + skylit);
+  let land_here = mix(land, daylit, land_shows(day));
 
   return mix(c, mix(land_here, mist, thick), cover);
 }
@@ -1534,7 +1517,7 @@ fn lift(dist: f32) -> f32 {
 
 // How much the ground at `p` stands in relief: 1 near the eye, sinking to 0 by relief_reach().
 fn relief_fade(p: vec2f) -> f32 {
-  let reach = relief_reach();
+  let reach = max(relief_reach(), 0.01);
   return 1.0 - smoothstep(reach * 0.5, reach, length(p - look.eye_sea.xy));
 }
 
@@ -1544,7 +1527,8 @@ fn high_detail() -> bool {
 
 // How far from below the eye the ground stands in relief.
 fn relief_reach() -> f32 {
-  return select(7.0, 11.0, high_detail());
+  let detail = look.detail.x; // 1 Low, 2 Medium, 3 High, and between them on the way
+  return 7.0 * clamp(detail - 1.0, 0.0, 1.0) + 4.0 * clamp(detail - 2.0, 0.0, 1.0);
 }
 
 // A cheaper hash than hash2, for what only the relief needs.
@@ -1597,6 +1581,86 @@ fn take(g: ptr<function, Ground>, h: f32, mat: i32, id: vec2f, up: f32) {
 fn fir(r2: f32, tall: f32, tiers: f32) -> f32 {
   let k = 1.0 - sqrt(r2);
   return tall * k * (1.0 - 0.1 * fract(k * tiers));
+}
+
+// The lone fir on the meadows in `cell` of the grid of their plots, 0.4 eye
+// heights across: where it stands (xy), its radius and its height; radius 0,
+// none. The painting and the relief both go by this, so they agree.
+fn lone_fir(cell: vec2f) -> vec4f {
+  if (hash2(cell + 41.0) >= 0.12) {
+    return vec4f(0.0);
+  }
+  let at = (cell + 0.5 + (vec2f(hash2(cell), hash2(cell + 17.0)) - 0.5) * 0.5) / 2.5;
+  if (lake_noise(at) < 0.37 || fir_stands(at) > 0.5) {
+    return vec4f(0.0); // by the water, or in a stand of firs
+  }
+  return vec4f(at, (0.1 + 0.07 * hash2(cell + 5.0)) / 2.5, 0.11 + 0.07 * ihash(cell, 7u));
+}
+
+// Where the firs stand thick: above about 0.5.
+fn fir_stands(p: vec2f) -> f32 {
+  return fir_stands_seen(p, 0.0);
+}
+
+// The same with what is finer than the footprint `fp` left out. Further out
+// the woods gather in some parts of the valley and leave others open.
+fn fir_stands_seen(p: vec2f, fp: f32) -> f32 {
+  let broad = (pnoise(p * 0.045 + vec2f(2.7, 6.1), NO_WRAP) - 0.52) * 0.5 * smoothstep(8.0, 22.0, length(p));
+  return broad + pnoise(p * 0.33 + vec2f(5.3, 9.1), NO_WRAP) * 0.55 + fine(pnoise(p * 0.9, NO_WRAP), 1.1, fp) * 0.3 + fine(pnoise(p * 2.6, NO_WRAP), 0.4, fp) * 0.15;
+}
+
+// The lone firs a ray meets, as cones, from `t0` up to `t1`: each found
+// for certain, where marching could step past one, which would then come and
+// go as the eye moves. Walks the grid of their plots.
+fn lone_fir_hit(o: vec3f, d: vec3f, t0: f32, t1: f32) -> ReliefHit {
+  var best = ReliefHit(false, t1, Ground(0.0, M_FIR, vec2f(0.0), 0.0), vec3f(0.0));
+  let start = (o.xz + d.xz * t0) * 2.5;
+  var cell = floor(start);
+  let way = select(vec2f(-1.0), vec2f(1.0), d.xz >= vec2f(0.0));
+  let delta = 1.0 / max(abs(d.xz), vec2f(1e-6)) / 2.5;
+  var next = t0 + select(fract(start), 1.0 - fract(start), way > vec2f(0.0)) * delta;
+  for (var k = 0; k < 28; k++) {
+    let f = lone_fir(cell);
+    let fade = relief_fade(f.xy);
+    if (f.z > 0.0 && fade > 0.02) {
+      let tall = f.w * fade;
+      let top = vec3f(f.x, swells(f.xy, false) * fade + tall, f.y);
+      let w = f.z / tall;
+      let q = o - top;
+      let a = dot(d.xz, d.xz) - w * w * d.y * d.y;
+      let b = dot(q.xz, d.xz) - w * w * q.y * d.y;
+      let disc = b * b - a * (dot(q.xz, q.xz) - w * w * q.y * q.y);
+      if (disc > 0.0 && abs(a) > 1e-9) {
+        let root = sqrt(disc);
+        let ta = (-b - root) / a;
+        let tb = (-b + root) / a;
+        for (var i = 0; i < 2; i++) {
+          let t = select(max(ta, tb), min(ta, tb), i == 0);
+          let y = q.y + d.y * t;
+          if (t > 0.0 && t < best.t && y <= 0.0 && y >= -tall * 1.05) {
+            let out = q.xz + d.xz * t;
+            best.found = true;
+            best.t = t;
+            best.g = Ground(top.y + y, M_FIR, cell + 0.5, clamp(1.0 + y / tall, 0.0, 1.0));
+            best.n = normalize(vec3f(out.x, w * max(length(out), 1e-5), out.y));
+            break;
+          }
+        }
+      }
+    }
+    let t = min(next.x, next.y);
+    if (t > best.t || t > t1) {
+      break;
+    }
+    if (next.x < next.y) {
+      next.x += delta.x;
+      cell.x += way.x;
+    } else {
+      next.y += delta.y;
+      cell.y += way.y;
+    }
+  }
+  return best;
 }
 
 // The ground at `p`, `lod` about a pixel's footprint there: what stands
@@ -1705,7 +1769,7 @@ fn ground_at(p: vec2f, farm: bool, lod: f32, full: bool) -> Ground {
     }
   } else {
     // Stands of firs, crowded, sinking toward the stand's edge.
-    let stands = pnoise(p * 0.33 + vec2f(5.3, 9.1), NO_WRAP) * 0.55 + pnoise(p * 0.9, NO_WRAP) * 0.3 + pnoise(p * 2.6, NO_WRAP) * 0.15;
+    let stands = fir_stands(p);
     let wooded = sqrt(smoothstep(0.48, 0.545, stands - (1.0 - dry) * 0.2));
     if (wooded > 0.0) {
       let spacing = 0.1;
@@ -1737,27 +1801,28 @@ fn ground_at(p: vec2f, farm: bool, lod: f32, full: bool) -> Ground {
       take(&g, ground + max(top, 0.015 + 0.01 * lumps) * wooded, M_FIR, id, up * wooded);
     }
     // Lone firs in the meadows, where the painting has them.
-    let lq = p * 2.5;
-    let lc = floor(lq);
-    if (hash2(lc + 41.0) < 0.12 * dry * (1.0 - wooded)) {
-      let size = 0.1 + 0.07 * hash2(lc + 5.0);
-      let spot = fract(lq) - 0.5 - (vec2f(hash2(lc), hash2(lc + 17.0)) - 0.5) * 0.5;
-      let r2 = dot(spot, spot) / (size * size);
+    let lc = floor(p * 2.5);
+    let lone = lone_fir(lc);
+    if (lone.z > 0.0) {
+      let spot = p - lone.xy;
+      let r2 = dot(spot, spot) / (lone.z * lone.z);
       if (r2 < 1.0) {
-        take(&g, ground + fir(r2, 0.11 + 0.07 * ihash(lc, 7u), 6.0 + 2.0 * ihash(lc, 13u)), M_FIR, lc + 0.5, 1.0 - sqrt(r2));
+        take(&g, ground + fir(r2, lone.w, 6.0 + 2.0 * ihash(lc, 13u)), M_FIR, lc + 0.5, 1.0 - sqrt(r2));
       }
     }
     // Low shrubs dotted over the meadows: juniper, alpenrose.
     let sq = p / 0.12;
     let sc = floor(sq);
-    if (ihash(sc, 107u) < 0.11 * dry * (1.0 - wooded) * smoothstep(0.3, 0.6, pnoise(p * 1.3 + vec2f(4.0, 2.0), NO_WRAP))) {
+    // (Too small to stand up further off: there they are painted, in floor_colour.)
+    let low = 1.0 - smoothstep(0.0015, 0.0035, lod);
+    if (low > 0.0 && ihash(sc, 107u) < 0.11 * dry * (1.0 - wooded) * smoothstep(0.3, 0.6, pnoise(p * 1.3 + vec2f(4.0, 2.0), NO_WRAP))) {
       let centre = sc + 0.5 + (vec2f(ihash(sc, 109u), ihash(sc, 113u)) - 0.5) * 0.4;
       let rad = 0.16 + 0.14 * ihash(sc, 127u);
       let off = (sq - centre) / rad;
       let r2 = dot(off, off) * (1.0 + 0.6 * (lumps - 0.5));
       if (r2 < 1.0) {
         let dome = sqrt(1.0 - r2);
-        take(&g, ground + rad * 0.12 * (0.55 + 0.4 * ihash(sc, 131u)) * dome, M_BUSH, sc, dome);
+        take(&g, ground + rad * 0.12 * (0.55 + 0.4 * ihash(sc, 131u)) * dome * low, M_BUSH, sc, dome);
       }
     }
     // Boulders.
@@ -1997,6 +2062,9 @@ fn relief_hit(o: vec3f, d: vec3f, farm: bool) -> ReliefHit {
   if (farm) {
     tree = lone_tree_hit(o, d, t_start, t_end, 0.049);
     t_stop = tree.t;
+  } else {
+    tree = lone_fir_hit(o, d, t_start, t_end);
+    t_stop = tree.t;
   }
   var t = t_start;
   var before = t;
@@ -2074,8 +2142,9 @@ fn floor_colour(p: vec2f, fp: f32, foot: f32, shore: f32, farm: bool, trees: f32
   if (farm) {
     return farmland(p, fp, 0.15 + 0.5 * foot, trees);
   }
-  let stands = pnoise(p * 0.33 + vec2f(5.3, 9.1), NO_WRAP) * 0.55 + pnoise(p * 0.9, NO_WRAP) * 0.3 + pnoise(p * 2.6, NO_WRAP) * 0.15;
-  var wooded = smoothstep(0.5, 0.54, stands + foot * 0.45 - shore * 0.15);
+  let stands = fir_stands_seen(p, fp);
+  let blur = min(fp * 0.06, 0.08);
+  var wooded = smoothstep(0.5 - blur, 0.54 + blur, stands + foot * 0.45 - shore * 0.15);
   wooded = mix(wooded, 0.45 + 0.4 * foot, smoothstep(0.3, 1.0, fp / 2.0));
   // Meadow: grass in sunlit swathes and darker hollows, paler at the shore.
   let fields = fine(pnoise(p * 0.18 + vec2f(4.4, 8.8), NO_WRAP), 5.0, fp);
@@ -2084,21 +2153,103 @@ fn floor_colour(p: vec2f, fp: f32, foot: f32, shore: f32, farm: bool, trees: f32
   var meadow = MEADOW * (0.65 + 0.3 * fields + 0.4 * swathe + 0.2 * tuft);
   meadow = mix(meadow, vec3f(0.46, 0.44, 0.22), smoothstep(0.6, 0.8, fields) * 0.5); // drier, yellower grass
   meadow = mix(meadow, vec3f(0.42, 0.42, 0.28), shore * 0.5);
-  // Forest: crowns and the gaps between them, in shade.
-  var ground = mix(meadow, FOREST * canopy(p, fp).x, wooded * trees);
-  let lone = lone_trees(p, fp, 0.12 * (1.0 - shore) * (1.0 - wooded));
-  ground = mix(ground, FOREST * (1.1 + 1.0 * lone.z), lone.x * trees);
-  return vec4f(ground, 1.0 - 0.7 * lone.y * trees);
+  // Greener, lusher hollows.
+  let patchy = fine(pnoise(p * 7.0 + vec2f(9.0, 3.0), NO_WRAP), 0.15, fp);
+  meadow *= mix(vec3f(1.0), vec3f(0.8, 0.95, 0.75), smoothstep(0.4, 0.7, patchy)) * (0.85 + 0.3 * patchy);
+  // Low shrubs, where they stand in relief close by (see ground_at).
+  let sc = floor(p / 0.12);
+  let shrubby = 0.11 * (1.0 - shore) * (1.0 - wooded) * smoothstep(0.3, 0.6, pnoise(p * 1.3 + vec2f(4.0, 2.0), NO_WRAP));
+  let shrub_off = (p / 0.12 - sc - 0.5 - (vec2f(ihash(sc, 109u), ihash(sc, 113u)) - 0.5) * 0.4) / (0.16 + 0.14 * ihash(sc, 127u));
+  let shrub = mix(step(ihash(sc, 107u), shrubby) * smoothstep(1.0, 0.7, length(shrub_off)), shrubby * 0.17, smoothstep(0.02, 0.06, fp));
+  let leafy = leaves_lit();
+  meadow = mix(meadow, mix(TREES, vec3f(0.2, 0.26, 0.1), ihash(sc, 7u)) * 1.45 * leafy, shrub);
+  // Forest: the firs from above, and lone ones, as they stand in relief.
+  var ground = mix(meadow, FOREST * vec3f(1.05, 1.12, 0.95) * firs_from_above(p, fp) * leafy, wooded * trees);
+  let lone = lone_fir_dot(p);
+  let far = smoothstep(0.04, 0.15, fp);
+  let lit = 0.75 + 0.45 * clamp(0.5 + 0.5 * dot(lone.yz, toward_sun()), 0.0, 1.0);
+  ground = mix(ground, FOREST * 1.05 * lit * leafy, mix(lone.x, 0.008, far) * trees);
+  let shadow = mix(lone_fir_dot(p + toward_sun() * shadow_reach(0.1)).x * (1.0 - lone.x), 0.01, far);
+  return vec4f(ground, 1.0 - 0.45 * shadow * trees);
+}
+
+// A lone fir at `p` from above: its cover, and where on it (-1 to 1).
+fn lone_fir_dot(p: vec2f) -> vec3f {
+  let f = lone_fir(floor(p * 2.5));
+  if (f.z <= 0.0) {
+    return vec3f(0.0);
+  }
+  let spot = (p - f.xy) / f.z;
+  return vec3f(smoothstep(1.0, 0.75, length(spot)), spot);
+}
+
+// A stand of firs from above, the same trees as in ground_at: how bright, for
+// the painting, blurring to the average far off.
+fn firs_from_above(p: vec2f, fp: f32) -> f32 {
+  let mean = 1.1 * (0.85 + 0.3 * fine(pnoise(p * 1.2 + vec2f(2.0, 9.0), NO_WRAP), 0.8, fp));
+  let far = smoothstep(0.02, 0.065, fp);
+  if (far >= 1.0) {
+    return mean;
+  }
+  let q = p / 0.1;
+  let c0 = floor(q - 0.5);
+  var top = 0.0;
+  var shade = 0.6;
+  for (var j = 0; j <= 1; j++) {
+    for (var i = 0; i <= 1; i++) {
+      let c = c0 + vec2f(f32(i), f32(j));
+      if (ihash(c, 71u) >= 0.9) {
+        continue;
+      }
+      let centre = c + 0.5 + (vec2f(ihash(c, 3u), ihash(c, 11u)) - 0.5) * 0.5;
+      let size = ihash(c, 29u);
+      let off = (q - centre) / (0.36 + 0.22 * size);
+      let up = 1.0 - length(off);
+      let h = (0.1 + 0.09 * size) * up;
+      if (h > top) {
+        top = h;
+        let side = 1.0 + 0.45 * dot(normalize(off + vec2f(1e-4, 0.0)), toward_sun());
+        shade = (0.75 + 0.45 * ihash(c, 19u)) * (0.75 + 0.8 * up) * side;
+      }
+    }
+  }
+  return mix(mix(shade, mean, 0.45), mean, far);
+}
+
+// How brightly leaves are lit, turned every way as they are, beside level
+// ground (see ground_facing): so painted trees match those in relief.
+fn leaves_lit() -> f32 {
+  let y = max(look.sun.y, 0.0);
+  return (y + 0.2 * sqrt(max(1.0 - y * y, 0.0))) / ((y + 0.5) / 1.5);
+}
+
+// How squarely the sun meets the ground whose normal is `n`. A slope turned
+// from it still catches it at a slant, and the light off the slopes round
+// it: it darkens by degrees, not into shade.
+fn ground_facing(n: vec3f) -> f32 {
+  return max((dot(n, look.sun.xyz) + 0.5) / 1.5, 0.0);
+}
+
+// The lie of the land at `p` as a normal, for ground painted flat: so the
+// swells show in light and shade as far as the eye can make them out, not
+// only where they stand in relief. A little stronger further off, where
+// nothing else gives them away.
+fn lie_normal(p: vec2f, fp: f32, farm: bool, wet: f32) -> vec3f {
+  let e = max(0.08, fp * 0.5);
+  let h = swells(p, farm);
+  let slope = vec2f(swells(p + vec2f(e, 0.0), farm) - h, swells(p + vec2f(0.0, e), farm) - h) / e;
+  let k = mix(1.0, 2.2, smoothstep(2.0, 9.0, length(p - look.eye_sea.xy))) * (1.0 - smoothstep(0.8, 4.0, fp)) * (1.0 - wet);
+  return normalize(vec3f(-slope.x * k, 1.0, -slope.y * k));
 }
 
 // The colour of what a ray met in relief at `at`, lit (by day). `flat`,
 // the painting there, which it fades into with distance.
-fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f, fp: f32) -> vec3f {
+fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f, fp: f32, lie: vec3f) -> vec3f {
   let g = h.g;
   let p = at.xz;
   let fade = relief_fade(p);
   var n = h.n;
-  if (g.mat != M_CROWN && g.mat != M_TRUNK) {
+  if (dot(n, n) == 0.0) {
     n = relief_normal(p, farm, fp, g.h);
   }
   // Leaves in clumps, and tufts of grass: the surface's own small bumps.
@@ -2179,10 +2330,7 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
       // Grass and crops: in tussocks and patches, a little darker where the ground turns from the sky.
       let tussock = fine(pnoise(p * 34.0 + vec2f(2.0, 7.0), NO_WRAP), 0.03, fp);
       let patchy = pnoise(p * 7.0 + vec2f(9.0, 3.0), NO_WRAP);
-      albedo *= (0.78 + 0.4 * tussock) * (0.85 + 0.3 * patchy);
-      if (!farm) {
-        albedo = mix(albedo, albedo * vec3f(0.8, 0.95, 0.75), smoothstep(0.4, 0.7, patchy)); // greener, lusher hollows
-      }
+      albedo *= (0.78 + 0.4 * tussock) * select(1.0, 0.85 + 0.3 * patchy, farm);
       ao = (0.6 + 0.4 * n.y) * (0.85 + 0.15 * tussock);
     }
   }
@@ -2204,19 +2352,18 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
     }
   }
   albedo = mix(flat_col.rgb, albedo, fade);
-  let ambient = ground_ambient() * (0.6 + 0.4 * n.y);
+  let day = full_day();
+  let ambient = ground_ambient() * (0.6 + 0.4 * n.y) * sky_side(normalize(mix(lie, n, fade)), day);
   var sun_in = flat_col.a;
   if (fade > 0.0 && look.sun.y > 0.0) {
     // Some sun gets round and through what casts the shadow.
     sun_in = mix(sun_in, min(sun_in, mix(0.5, 1.0, relief_sun(at + n * 0.003, farm))), fade);
   }
-  // A slope turned from the sun still catches it at a slant, and the light
-  // off the slopes round it: it darkens by degrees, not into shade.
-  let slant = select(max((dot(n, look.sun.xyz) + 0.5) / 1.5, 0.0), max(dot(n, look.sun.xyz), 0.0), leafy);
-  let facing = mix(max(look.sun.y, 0.0), slant, fade);
+  let slant = select(ground_facing(n), max(dot(n, look.sun.xyz), 0.0), leafy);
+  let facing = mix(ground_facing(lie), slant, fade);
   // Leaves let some light through, so a crown's shaded side is not black.
   let through = select(0.0, 0.25 * max(look.sun.y, 0.0), leafy);
-  return albedo * (look.light.rgb * 1.1 * (facing + through) * sun_in * sun_through(p, fp) + ambient * mix(1.0, ao, fade));
+  return albedo * (land_light(day) * 1.1 * (facing + through * fade) * sun_in * sun_through(p, fp) + ambient * mix(1.0, ao, fade));
 }
 
 const LAKE_BED = vec3f(0.26, 0.25, 0.18); // a lake's bottom where it shallows: mud and silt
@@ -2224,11 +2371,13 @@ const LAKE_BED = vec3f(0.26, 0.25, 0.18); // a lake's bottom where it shallows: 
 // The ground in front of the nearest ridge, seen from above: with `farm`,
 // fields, hedges and woods and the odd pond; else alpine meadows, stands of
 // conifers and lakes. `edge`, the elevation it starts below. Near the eye,
-// `detailed`, it stands in relief (see ground_at).
-fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, day: f32, edge_at: f32, farm: bool, detailed: bool) -> vec3f {
+// `detailed`, it stands in relief (see ground_at). `open`, it runs on to the
+// horizon (see open_country), and its woods and lakes stay as they are
+// wherever the eye is.
+fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, day: f32, edge_at: f32, farm: bool, detailed: bool, open: bool) -> vec3f {
   let painted_edge = valley_edge(edge_at, az);
   let edge = painted_edge + lift(VALLEY_DIST);
-  let cover = smoothstep(edge + VALLEY_EDGE, edge - VALLEY_EDGE, elevation);
+  let cover = select(smoothstep(edge + VALLEY_EDGE, edge - VALLEY_EDGE, elevation), 1.0, open);
   if (cover <= 0.0) {
     return c;
   }
@@ -2241,7 +2390,7 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
   var fp = PIXEL_ANGLE * h * (1.0 + dot(rel, rel)); // a pixel's footprint there
 
   var hit = ReliefHit(false, 0.0, Ground(0.0, M_GROUND, vec2f(0.0), 0.0), vec3f(0.0));
-  if (detailed && look.detail.x > 1.5 && d.y < -0.002) {
+  if (detailed && relief_reach() > 0.05 && d.y < -0.002) {
     hit = relief_hit(o, d, farm);
     if (hit.found) {
       p = o.xz + d.xz * hit.t;
@@ -2251,11 +2400,11 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
   }
 
   // Toward the hills the trees close in; water lies out in the open.
-  let foot = smoothstep(painted_edge - 0.035, painted_edge, -atan(1.0 / max(dist, 1e-3)));
+  let foot = select(smoothstep(painted_edge - 0.035, painted_edge, -atan(1.0 / max(dist, 1e-3))), 0.0, open);
   let lake_n = lake_noise(p);
   let lake_level = select(0.33, 0.24, farm) - 0.12 * foot;
   // Its edge as sharp as a pixel, which in the noise is about a sixth of fp.
-  let soft = max(0.0005, fp * 0.08);
+  let soft = clamp(fp * 0.08, 0.0005, 0.04);
   var lake = smoothstep(lake_level + soft, lake_level - soft, lake_n);
   let shore = smoothstep(lake_level + 0.05, lake_level, lake_n);
 
@@ -2267,16 +2416,17 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
   // the water fills the hollows (see ground_at), so its edge is not quite where
   // the flat painting has it: there it shallows toward where the hollow ends.
   var shallow = smoothstep(lake_level - 0.05, lake_level, lake_n);
+  let lie = lie_normal(p, fp, farm, shore);
   if (hit.found) {
     lake = mix(lake, select(0.0, 1.0, hit.g.mat == M_WATER), fade);
     let level = select(0.33, 0.24, farm);
     shallow = mix(shallow, smoothstep(level + 0.01, level + 0.05, lake_n), fade);
-    daylit = relief_colour(hit, o + d * hit.t, d, farm, flat_col, fp);
+    daylit = relief_colour(hit, o + d * hit.t, d, farm, flat_col, fp, lie);
   } else {
     let sun_in = flat_col.a * sun_through(p, fp);
-    daylit = flat_col.rgb * (look.light.rgb * 1.1 * max(look.sun.y, 0.0) * sun_in + ambient);
+    daylit = flat_col.rgb * (land_light(day) * 1.1 * ground_facing(lie) * sun_in + ambient * sky_side(lie, day));
   }
-  var here = mix(land, daylit, day);
+  var here = mix(land, daylit, land_shows(day));
 
   // The water: the sky mirrored, more so at a glancing angle, over dark water;
   // a faint ripple breaks the reflection up. (Only where there is water: the
@@ -2300,7 +2450,11 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
   }
 
   // The air between, thicker far off.
-  let thick = 0.04 * smoothstep(0.0, 20.0, dist);
+  var thick = 0.04 * smoothstep(0.0, 20.0, dist);
+  if (open) {
+    // As much as over the ranges that stand as far off.
+    thick = select(min(0.025 * sqrt(dist), 0.4), min(0.0047 * dist, 0.6), farm);
+  }
   return mix(c, mix(here, mist, thick), cover);
 }
 
@@ -2342,20 +2496,20 @@ fn over_hills(c: vec3f, land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i3
   let uy = pnoise(swell + vec2f(0.0, 0.3), NO_WRAP) - u0;
   let toward = vec3f(sin(az), 0.0, cos(az));
   let aside = vec3f(cos(az), 0.0, -sin(az));
-  let normal = normalize(-toward * (0.8 + uy * 4.0) - aside * (steep * 8.0 * near_top + ux * 4.0) + vec3f(0.0, 1.0, 0.0));
+  let normal = normalize(-toward * (0.8 + uy * 7.0) - aside * (steep * 10.0 * near_top + ux * 7.0) + vec3f(0.0, 1.0, 0.0));
   // The swells are gentle: a face turned from the sun still catches it at a
   // slant, so it darkens by degrees rather than dropping into shade.
-  let sunlit = max((dot(normal, look.sun.xyz) + 0.9) / 1.9, 0.0);
+  let sunlit = max((dot(normal, look.sun.xyz) + 0.35) / 1.35, 0.0);
 
   let woods = 0.1 + 0.6 * near_top * hash1(k * 3.0 + 1.0);
   var f = farmland(p, fp, woods, 1.0);
   if (depth_in < 0.0) {
     f = vec4f(TREES, 0.8); // the crest's trees against the sky
   }
-  let ambient = ground_ambient();
-  let daylit = f.rgb * (look.light.rgb * 1.25 * sunlit * f.a * sun_through(on_ground, fp) + ambient);
+  let ambient = ground_ambient() * (0.45 + 0.55 * normal.y) * sky_side(normal, day);
+  let daylit = f.rgb * (land_light(day) * 1.25 * sunlit * f.a * sun_through(on_ground, fp) + ambient);
   let depth = 1.0 - 0.25 * k * smoothstep(0.0, 0.4, depth_in);
-  let here = mix(land * depth, daylit, day);
+  let here = mix(land * depth, daylit, land_shows(day));
   return mix(c, mix(here, mist, haze), cover);
 }
 

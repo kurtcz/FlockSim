@@ -240,19 +240,6 @@ fn edge_steer(pos: vec3f) -> vec3f {
   return push;
 }
 
-// Over the ridge (Falcon 3D): a bird that sees the ground rise ahead of it
-// climbs over it, the harder the nearer (keep_out stops it short of it).
-const RIDGE_ROOM = 0.25; // world units over it, from which it starts to climb
-fn ridge_steer(pos: vec3f, vel: vec3f) -> vec3f {
-  if (p.ridge.x < 0.5) {
-    return vec3f(0.0);
-  }
-  let ahead = pos + vel * 0.6;
-  let room = min(pos.y - p.ridge.y - ridge_height(pos.x, pos.z), ahead.y - p.ridge.y - ridge_height(ahead.x, ahead.z));
-  let near = clamp(1.0 - room / RIDGE_ROOM, 0.0, 1.5);
-  return vec3f(0.0, near * near * p.edge_turn * 2.0, 0.0);
-}
-
 // --- Migration: a side-scroller. The world scrolls left under the flock as
 // the wind (p.wind, the scroll's speed) carries every bird back: a bird
 // flying on at that speed through the air holds its place on the screen. ---
@@ -367,10 +354,14 @@ const GLARE_FULL = 0.97;
 const GLARE_BLINDS = 0.6;
 const HUNTER_SIGHT = 0.3;
 
-// Falcon 3D: how near the diving falcon (world units) a lone bird jinks, and
-// how often it changes its mind (seconds); how hard, falcon3d.ts sets per level.
-const JINK_RANGE = 0.5;
-const JINK_PERIOD = 1.2;
+// Falcon 3D: how long before the diving falcon strikes (seconds) a bird
+// dodges; how near the falcon's path it must be to (in reaches); how often it
+// changes its mind (seconds); and how steeply, at most, it drops as it breaks
+// to the side. How hard it dodges, falcon3d.ts sets per level.
+const DODGE_TIME = 0.55;
+const DODGE_WIDE = 2.0;
+const DODGE_PERIOD = 1.2;
+const DODGE_DROP = 1.2;
 
 // How far birds flee the pointer in 3D, as a share of how far they flee a hawk.
 const POINTER_REACH_3D = 0.7;
@@ -618,7 +609,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     let steep = b.vel.y / max(speed, 1e-6);
     edge.y += RING_CLIMB * ring * clamp((RING_SLOPE - steep) / RING_SLOPE, 0.0, 1.0);
   }
-  var accel = edge + roost_steer(b.pos) + obstacle_steer(b.pos, b.vel) + ridge_steer(b.pos, b.vel) + p.flee * flee.xyz;
+  var accel = edge + roost_steer(b.pos) + obstacle_steer(b.pos, b.vel) + p.flee * flee.xyz;
   // In a wind (3D), the gusts knock it about, and it keeps low.
   let windy = windiness();
   if (windy > 0.0) {
@@ -682,22 +673,31 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     }
   }
 
-  // Falcon 3D: a bird the diving falcon closes on, alone enough to be caught,
-  // jinks: it breaks hard across the falcon's path, a new way every
-  // JINK_PERIOD (each bird its own), the harder the nearer the falcon. A dive
-  // held straight at it misses; the player has to steer through the dive.
-  if (p.player.x > 1.5 && p.extent.z > 0.0 && !tagged && f32(n) <= p.player.z) {
+  // Falcon 3D: a bird the diving falcon is about to strike dodges, at the last
+  // moment, as real ones do: it breaks hard to the side, or folds and drops,
+  // never up, where the falcon has the better of it. It goes to the side of the
+  // falcon's path it is on or heading for, or if on it, to one or the other,
+  // choosing afresh every DODGE_PERIOD (each bird its own). A dive held
+  // straight through the flock finds the air empty before it; the player has
+  // to pick a bird and steer after it.
+  if (p.player.x > 1.5 && p.extent.z > 0.0 && !tagged) {
     let falcon = predators[0];
     let rel = b.pos - falcon.pos;
     let dist = length(rel);
     let ahead = normalize(falcon.vel + vec3f(1e-6, 0.0, 0.0));
-    if (dist < JINK_RANGE && dot(rel, ahead) > 0.0 && falcon.crowd > 0.0) {
-      let right = normalize(cross(ahead, vec3f(0.0, 1.0, 0.0)) + vec3f(0.0, 0.0, 1e-6));
-      let up = cross(right, ahead);
-      let turn = random01(hash(i * 7919u + u32(p.time / JINK_PERIOD))) * 6.28318;
-      let side = right * cos(turn) + up * sin(turn) * 0.6;
-      // Only across its path: fleeing straight on, alarmed, it would outfly the dive.
-      accel += side * falcon.crowd * (1.0 - dist / JINK_RANGE);
+    let closing = dot(falcon.vel - b.vel, rel) / max(dist, 1e-4);
+    let left = max(dist - p.player.y, 0.0) / max(closing, 0.05); // seconds until it is within reach
+    let right = normalize(cross(ahead, vec3f(0.0, 1.0, 0.0)) + vec3f(0.0, 0.0, 1e-6));
+    let off = rel - ahead * dot(rel, ahead);
+    if (left < DODGE_TIME && dot(rel, ahead) > 0.0 && length(off) < DODGE_WIDE * p.player.y && falcon.crowd > 0.0) {
+      let roll = hash(i * 7919u + u32(p.time / DODGE_PERIOD + random01(hash(i))));
+      let way = (dot(off, right) + 0.3 * dot(b.vel, right)) / p.player.y + (random01(roll) - 0.5) * 0.6;
+      let drop = random01(hash(roll)) * DODGE_DROP;
+      let side = normalize(select(-right, right, way > 0.0) - vec3f(0.0, drop, 0.0));
+      // For that moment it heeds nothing else but the edges and the wings beside it.
+      let hard = smoothstep(0.0, 0.3, 1.0 - left / DODGE_TIME);
+      accel = mix(accel, edge + WING_PUSH * p.max_speed * bump + side * falcon.crowd, hard);
+      alarm = 1.0; // it flies its fastest
     }
   }
 
