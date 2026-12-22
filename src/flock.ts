@@ -176,11 +176,16 @@ const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'followClock', 'hour', 'bi
 // before. Low: fewer pixels (LOW_SCALE), stretched over the screen; the sky
 // at half size behind a low eye; fewer waves on the sea; the ground near a
 // low eye flat. Medium: every pixel; the sky still at half size; the ground
-// near a low eye (over Hills or Mountains) in 3D. High: the sky at full size;
-// more waves; the ground in 3D further out, with finer shapes and shadows.
+// near a low eye (over Hills or Mountains) in 3D. High: the sky larger
+// (SKY_SCALES); more waves; the ground in 3D further out, with finer shapes
+// and shadows.
 // Auto picks from the frame rate (see Flock.judgeDetail).
 export const DETAILS = ['Auto', 'Low', 'Medium', 'High'];
 const LOW_SCALE = 0.7; // Low draws the 3D picture at this share of the screen's pixels, across and down
+// Behind a low eye, the sky (and the ground or sea under it) is drawn at this
+// share of the picture's size, across and down, for Low, Medium and High:
+// at full size, the ground near the eye costs High four times as much.
+const SKY_SCALES = [0.5, 0.5, 0.5, 0.7];
 export const MODE_KEYS = (Object.keys(defaultSettings) as (keyof FlockSettings)[]).filter(
   (k) => !SHARED_KEYS.includes(k),
 );
@@ -525,7 +530,7 @@ export class Flock {
   private readonly drawGroup: GPUBindGroup;
   private readonly skyPipeline: GPURenderPipeline;
   private readonly skyGroup: GPUBindGroup;
-  // While the eye flies low, the 3D sky drawn at half size and spread over the canvas (see fs_sky_low).
+  // While the eye flies low, the 3D sky drawn smaller (SKY_SCALES) and spread over the canvas (see fs_sky_low).
   private readonly skyLowPipeline: GPURenderPipeline;
   private readonly skyBlitPipeline: GPURenderPipeline;
   private readonly skySampler: GPUSampler;
@@ -1056,12 +1061,12 @@ export class Flock {
     }
     if (watch) encoder.copyBufferToBuffer(this.predatorBuffer, 0, watch, 0, MAX_PREDATORS * PREDATOR_BYTES);
 
-    // The eye low over the ground (see fs_sky_low): the sky first, at half
-    // size, but on High. On Low, the whole picture drawn at LOW_SCALE.
+    // The eye low over the ground (see fs_sky_low): the sky first, smaller
+    // (SKY_SCALES). On Low, the whole picture drawn at LOW_SCALE.
     const lowEye = this.is3d && (this.sea[0] !== 0 || this.sea[1] !== 0 || this.sea[2] !== 1);
     this.judgeDetail(lowEye);
     setRenderScale(this.gpu.canvas, this.is3d && this.level === 1 ? LOW_SCALE : 1);
-    const low = lowEye && this.level < 3 ? this.skyLowTarget() : null;
+    const low = lowEye ? this.skyLowTarget(SKY_SCALES[this.level]) : null;
     // Timed while Auto judges (see judgeDetail): from the start of the first pass to the end of the last.
     const timer = this.judgedAt && this.timer && this.timer.free.length ? this.timer : undefined;
     if (low) {
@@ -1328,10 +1333,10 @@ export class Flock {
     return this.depth.createView();
   }
 
-  private skyLowTarget(): { texture: GPUTexture; group: GPUBindGroup } {
+  private skyLowTarget(scale: number): { texture: GPUTexture; group: GPUBindGroup } {
     const { device, canvas, format } = this.gpu;
-    const width = Math.max(1, Math.ceil(canvas.width / 2));
-    const height = Math.max(1, Math.ceil(canvas.height / 2));
+    const width = Math.max(1, Math.ceil(canvas.width * scale));
+    const height = Math.max(1, Math.ceil(canvas.height * scale));
     if (!this.skyLow || this.skyLow.texture.width !== width || this.skyLow.texture.height !== height) {
       this.skyLow?.texture.destroy();
       const texture = device.createTexture({

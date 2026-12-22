@@ -2643,7 +2643,8 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
 
 // While the eye flies low (following a bird of prey, or in Falcon 3D), the
 // ground near it stands in relief and costs much more to draw: the 3D sky is
-// then drawn at half the canvas's size, into sky_low, and spread over it here.
+// then drawn smaller than the canvas (half its size, on High 70%), into
+// sky_low, and spread over it here.
 @group(0) @binding(7) var sky_low: texture_2d<f32>;
 @group(0) @binding(8) var sky_low_sampler: sampler;
 
