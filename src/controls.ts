@@ -43,10 +43,11 @@ export interface ControlOptions {
   // What each gesture does to the landing page's 3D view. A mouse wheel and
   // a trackpad's swipe both come as scrolling; WheelKind tells them apart.
   gestures: Record<Gesture, ViewAction>;
-  // A drag or a swipe that turns the view (or looks about behind a bird of
-  // prey) turns it the other way, across and up and down: by default the
-  // view follows the fingers, as a map does; inverted, it turns the way the
-  // fingers go, as a game's camera does. The arrows keep their way.
+  // Which way a drag or a swipe turns the view (or looks about behind a bird
+  // of prey), across and up and down. False, it moves the scene: what is in
+  // view follows the fingers, as a map does. True, it turns the camera: the
+  // view goes the way the fingers do, as with a game's stick. The arrows keep
+  // their way.
   invertX: boolean;
   invertY: boolean;
 }
@@ -98,7 +99,7 @@ function loadControls(): ControlOptions {
 }
 
 // What a drag of the fingers is multiplied by, across and down, to turn the view.
-// Uninverted, what is in view follows the fingers both ways: dragged right it
+// Moving the scene, what is in view follows the fingers both ways: dragged right it
 // moves right, dragged down it moves down (so the view tilts up).
 export const dragSign = (): { x: number; y: number } => ({ x: controlOptions.invertX ? -1 : 1, y: controlOptions.invertY ? 1 : -1 });
 
@@ -337,22 +338,25 @@ export function createControlsPage(section: Section, onChange: () => void = () =
   // Which way a drag turns the 3D view, or looks around behind a bird: one
   // choice for the landing page and Falcon 3D. What each gesture does is
   // chosen in the list below, on the gesture's own row.
-  const inverts = new Map<'invertX' | 'invertY', HTMLInputElement>();
-  const addInverts = () => {
-    for (const [key, label, hint] of [
-      ['invertX', 'Inverted X axis', 'A drag or swipe that turns the view turns it the other way, left and right: the way the fingers go, not following them'],
-      ['invertY', 'Inverted Y axis', 'A drag or swipe that turns the view tilts it the other way, up and down'],
+  const ways = new Map<'invertX' | 'invertY', HTMLSelectElement>();
+  const addWays = () => {
+    for (const [key, label, scene, camera] of [
+      ['invertX', 'Look sideways', 'drag right and it moves right, so you look left', 'drag right and you look right'],
+      ['invertY', 'Look up/down', 'drag down and it moves down, so you look up', 'drag down and you look down'],
     ] as const) {
-      const box = el('input');
-      box.type = 'checkbox';
-      box.addEventListener('change', () => {
-        controlOptions[key] = box.checked;
+      const menu = el('select');
+      for (const [value, text] of [['scene', 'Moves scene'], ['camera', 'Turns camera']]) {
+        const o = el('option', '', text);
+        o.value = value;
+        menu.append(o);
+      }
+      menu.addEventListener('change', () => {
+        controlOptions[key] = menu.value === 'camera';
         save('watch');
         onChange();
       });
-      // Falcon 3D has the climb's too, so there each says what it turns.
-      row(falcon ? `${label} (camera)` : label, hint, box).classList.add('check');
-      inverts.set(key, box);
+      row(label, `Looking around by dragging (mouse button held, trackpad clicked, or a finger) or with a two-finger swipe on a trackpad. Moves scene: what you see follows your fingers, as on a map; ${scene}. Turns camera: the view goes the way you push, as with a game's stick; ${camera}`, menu);
+      ways.set(key, menu);
     }
   };
   const check = (label: string, hint: string, key: 'invertClimb' | 'tilt') => {
@@ -405,7 +409,7 @@ export function createControlsPage(section: Section, onChange: () => void = () =
   options.append(sensRow);
   shown(invert.closest('label'));
   shown(sensRow);
-  addInverts();
+  addWays();
 
   // The list, for one device at a time, so it stays short.
   const list = el('fieldset');
@@ -448,7 +452,7 @@ export function createControlsPage(section: Section, onChange: () => void = () =
     if (d !== 'keyboard') {
       tables.append(el('p', 'controls-foot', section === 'watch'
         ? 'A gesture does the same on every device that has it: a drag with the mouse, the trackpad or a finger.'
-        : 'The whole flock\'s gestures, and the inverted X and Y axes, are the same as on FlockSim\'s own page.'));
+        : 'The whole flock\'s gestures, and which way looking around goes, are the same as on FlockSim\'s own page.'));
     }
   }
   // A gesture's menu: what it does.
@@ -476,7 +480,7 @@ export function createControlsPage(section: Section, onChange: () => void = () =
   root.append(options, list);
 
   function refresh(): void {
-    for (const [key, box] of inverts) box.checked = controlOptions[key];
+    for (const [key, menu] of ways) menu.value = controlOptions[key] ? 'camera' : 'scene';
     showList();
     invert.checked = falconOptions.invertClimb;
     tiltBox.checked = falconOptions.tilt;
