@@ -728,6 +728,22 @@ fn gullies(q: vec2f, period: f32, scale: f32) -> f32 {
   return h / 0.9375;
 }
 
+// How much mist lies in the valleys between the ranges, 0 to 1: most at
+// night and at dawn, burning off as the sun climbs through the morning, a
+// little coming back as it sinks in the evening; under a grey sky it stays,
+// and more so in rain.
+fn valley_mist(day: f32) -> f32 {
+  let sun = look.sun.xyz;
+  // The sun goes round from opposite where it sets, at sunrise, to where
+  // it sets (see sky.ts: SUNSET_AZIMUTH): -1 rising, +1 setting.
+  let toward_set = dot(normalize(sun.xz + vec2f(1e-5, 0.0)), vec2f(-0.5646, -0.8253));
+  let rising = smoothstep(0.3, -0.5, toward_set);
+  let low = smoothstep(0.75, 0.25, sun.y);
+  let by_day = 0.12 + low * mix(0.35, 0.88, rising);
+  let clear = mix(0.7, by_day, day);
+  return mix(clear, 1.0, sky_cover() * 0.6 + sky_storm() * 0.4);
+}
+
 // Range `n` over `c`: `base` and `rise` in radians above the horizon, its foot
 // and how much higher its crest; `haze`, how much of the air lies between.
 fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, n: i32, base: f32, rise: f32, haze: f32, day: f32, detailed: bool, known_crest: f32) -> vec3f {
@@ -754,9 +770,15 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   let range_dist = RANGE_DIST * pow(0.5, k);
   let alt = elevation * range_dist; // eye heights above the ground out there
   let toward = vec3f(sin(az), 0.0, cos(az));
-  // Mist in the valley in front: a band below its crest, then the next
-  // range's slopes hide the rest.
-  let valley = smoothstep(0.0, 0.5, down) * smoothstep(1.2, 0.6, down) * select(1.0, 0.0, n == 4);
+  // Mist in the valley in front: lying level, thickest low down and thinning
+  // upward to a top that rises and falls along the valley, so the spurs
+  // stand out of it; not a band following the crest's outline.
+  let above_foot = (elevation - base) / rise; // in crest heights
+  // How much of it there is follows the hour and the weather (valley_mist):
+  // more mist lies deeper as well as thicker.
+  let amount = valley_mist(day);
+  let mist_top = (mix(0.2, 0.5, around(az, 5.0, 91.0 + k)) + 0.08 * (around(az, 37.0, 93.0 + k) - 0.5)) * mix(0.4, 1.1, amount);
+  let valley = smoothstep(mist_top + 0.15, mist_top - 0.2, above_foot) * amount * select(1.0, 0.0, n == 4);
   let thick = mix(haze, haze + (1.0 - haze) * 0.22, valley);
   if (!detailed) {
     // Behind a bird fading into the distance only the range's outline and
@@ -843,8 +865,14 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
     let canopy = mix(pnoise(at, 1.0e6) * 0.6 + pnoise(at * 2.3, 1.0e6) * 0.4, 0.5, smoothstep(0.2, 0.8, footprint));
     crowns = mix(crowns, canopy, smoothstep(0.0, 0.03, -elevation));
   }
-  let clearing = smoothstep(0.62, 0.78, pnoise(qf * 0.5 + vec2f(0.0, 7.0), period * 0.6)) * select(0.0, 1.0, n >= 2 && n <= 3);
-  ground = mix(ground, mix(FOREST * (1.0 - 0.6 * (1.0 - crowns)), MEADOW, clearing), wooded);
+  // Clearings in the forest of the nearer ranges: small, ragged-edged, a few
+  // trees still standing in them, their grass darker down the gullies, and
+  // only a little paler than the forest round them, as a glade looks from
+  // afar. Where you look down on level ground they give way to its own.
+  var clearing = smoothstep(0.66, 0.84, pnoise(qf * 0.5 + vec2f(0.0, 7.0), period * 0.6) + 0.12 * (g0 - 0.5)) * select(0.0, 0.75, n >= 2 && n <= 3);
+  clearing *= (1.0 - 0.5 * smoothstep(0.55, 0.8, crowns)) * (1.0 - smoothstep(0.0, 0.03, -elevation));
+  let glade = mix(MEADOW * 0.62, FOREST * 1.1, 0.25) * (0.8 + 0.4 * g0);
+  ground = mix(ground, mix(FOREST * (1.0 - 0.6 * (1.0 - crowns)), glade, clearing), wooded);
 
   // Snow above a snowline that differs from stretch to stretch, so the tall
   // ranges are white on high and the lower ones only now and then. It lies
@@ -1823,7 +1851,13 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
     let mirror = normalize(vec3f(d.x, below + ripple, d.z));
     let mirrored = with_clouds(open_sky(mirror, false), mirror);
     let fresnel = 0.03 + 0.97 * pow(1.0 - below, 6.0);
-    let water = mix(vec3f(0.02, 0.05, 0.06) * (0.3 + 0.7 * day), mirrored, fresnel * 0.9);
+    // Looking down into it, the light the water scatters back up, as the
+    // sea's (in sea()): a deep green-blue lit by the sky and the sun, less
+    // under a cloud's shadow and at night; toward the shore the bottom shows.
+    let sunshine = sun_through(p, fp);
+    let deep = mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.3) * vec3f(0.2, 0.32, 0.3) * mix(0.7, 1.15, sunshine * look.light.w);
+    let shallow = smoothstep(lake_level - 0.05, lake_level, lake_n) * 0.6;
+    let water = mix(mix(deep, here * 0.7, shallow), mirrored, fresnel * 0.9);
     here = mix(here, water, lake);
   }
 
