@@ -18,6 +18,15 @@ struct Look {
   // it rains: its fall and the wind, less the eye's own); w: its clock,
   // which runs as fast as it rushes past (Flock.rainPast).
   rain: vec4f,
+  // Falcon 3D over land, on a day of scattered cloud: a cumulus atop each
+  // thermal. x: their flat bases' height over the sea, in eye heights (as
+  // eye_sea); y: how many there are. z: 1 while the ridge stands (Falcon 3D
+  // over the mountains; see ridge_height in common.wgsl), w an eye height in
+  // world units, the ridge's own.
+  cumulus_base: vec4f,
+  // Each: xy where it is over the sea and z how wide, in eye heights; w how
+  // far it has grown, 0 (none) to 1.
+  cumulus: array<vec4f, 5>,
 }
 
 @group(0) @binding(0) var<uniform> p: Params;
@@ -370,7 +379,10 @@ fn sky_toward(d: vec3f) -> vec3f {
 // The sky and what lies round the horizon along `d`; its clouds `detailed`
 // or only their average (see clouds_over); in the rain, if it rains.
 fn sky_seen(d: vec3f, detailed: bool) -> vec3f {
-  let c = dry_sky_seen(d, detailed);
+  var c = dry_sky_seen(d, detailed);
+  if (detailed) {
+    c = with_ridge(c, d);
+  }
   let rain = sky_rain();
   if (rain <= 0.0) {
     return c;
@@ -401,8 +413,285 @@ fn in_rain(c: vec3f, d: vec3f, rain: f32) -> vec3f {
   return mix(w, veil, rain * 0.55 * exp(-abs(d.y) * 9.0));
 }
 
+// --- Cumuli (Falcon 3D): a fair-weather cloud atop each thermal, where the
+// rising air cools and its moisture condenses. Each is a few round puffs
+// on one flat base, the middle one towering as the cloud grows; seen from
+// below the base is grey, the sides lit as the sun falls on them. Unlike
+// the deck's clouds, painted on the sky far off, they hang over a place,
+// so the bird can fly to the one it sees and find the thermal under it.
+
+// The puffs of a cloud, in its widths: xyz from the middle of its base (y
+// up), w how wide. The last two are its tower, which rises as it grows.
+const PUFFS = array<vec4f, 7>(
+  vec4f(0.0, 0.2, 0.0, 0.5),
+  vec4f(0.5, 0.1, 0.16, 0.36),
+  vec4f(-0.46, 0.12, -0.14, 0.4),
+  vec4f(0.14, 0.08, -0.46, 0.34),
+  vec4f(-0.16, 0.1, 0.46, 0.35),
+  vec4f(0.1, 0.55, 0.04, 0.36),
+  vec4f(-0.1, 0.82, -0.04, 0.25),
+);
+
+fn with_cumuli(c: vec3f, d: vec3f) -> vec3f {
+  let count = u32(look.cumulus_base.y + 0.5);
+  if (count == 0u || d.y <= 0.002) {
+    return c;
+  }
+  let eye = vec3f(look.eye_sea.x, look.eye_sea.z, look.eye_sea.y);
+  let base = look.cumulus_base.x;
+  let to_base = (base - eye.y) / d.y;
+  if (to_base <= 0.0) {
+    return c;
+  }
+  let sun = look.sun.xyz;
+  let moon = look.ray_x.w > 0.5;
+  let strength = look.light.w * select(1.0, 0.35, moon);
+  let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.45);
+  var out = c;
+  for (var i = 0u; i < min(count, 5u); i++) {
+    let k = look.cumulus[i];
+    if (k.w <= 0.01) {
+      continue;
+    }
+    let mid = vec3f(k.x, base, k.y);
+    let r = k.z;
+    // Too far off this way to touch it: skip its puffs.
+    let along = dot(mid - eye, d);
+    if (along <= 0.0 || length(mid - eye - d * along) > r * 1.7) {
+      continue;
+    }
+    let turn = f32(i) * 2.4;
+    let cs = vec2f(cos(turn), sin(turn));
+    let seed = vec2f(f32(i) * 7.3, f32(i) * 3.1);
+    var cover = 0.0;
+    var shade = 0.0;
+    var weight = 0.0;
+    for (var j = 0; j < 7; j++) {
+      let pf = PUFFS[j];
+      // It swells as it grows; the tower rises last.
+      let grow = select(mix(0.55, 1.0, k.w), smoothstep(0.3, 1.0, k.w), j >= 5);
+      let pr = pf.w * r * grow;
+      if (pr <= 0.0) {
+        continue;
+      }
+      let centre = mid + vec3f(pf.x * cs.x - pf.z * cs.y, pf.y * grow, pf.x * cs.y + pf.z * cs.x) * r;
+      let b = dot(centre - eye, d);
+      if (b <= 0.0) {
+        continue;
+      }
+      let closest = eye + d * b;
+      let m = length(closest - centre);
+      if (m >= pr * 1.2) {
+        continue;
+      }
+      // Nothing under the flat base: a ray that leaves the puff below it misses.
+      let sq = sqrt(max(pr * pr - m * m, 0.0));
+      let leave = b + sq;
+      if (leave <= to_base) {
+        continue;
+      }
+      // Its rim eaten into by billows and wisps.
+      let q = (closest.xz + vec2f(closest.y * 0.7, -closest.y * 0.5)) / pr;
+      let n = 0.6 * pnoise(q * 2.2 + seed, NO_WRAP) + 0.4 * pnoise(q * 5.1 + seed.yx, NO_WRAP);
+      let edge = 1.0 - m / pr + 0.5 * (n - 0.5);
+      let a = smoothstep(0.0, 0.28, edge) * smoothstep(0.0, 0.08 * pr, leave - to_base);
+      if (a <= 0.0) {
+        continue;
+      }
+      // Where the ray meets it: lit on the sun's side, and white at the
+      // top, grey toward the base, in the shade of the cloud above.
+      let surface = max(b - sq * 0.8, to_base);
+      let at = eye + d * surface;
+      let normal = normalize(at - centre);
+      let lit = clamp(dot(normal, sun) * 0.5 + 0.5, 0.0, 1.0);
+      let high = smoothstep(-0.05, 0.9, (at.y - base) / r);
+      shade += mix(0.25, 1.0, high) * mix(0.45, 1.0, lit) * (0.85 + 0.3 * n) * a;
+      weight += a;
+      cover = 1.0 - (1.0 - cover) * (1.0 - a);
+    }
+    if (weight <= 0.0) {
+      continue;
+    }
+    let sh = clamp(shade / weight, 0.0, 1.0);
+    let col = ambient * mix(0.8, 0.5, sh) + look.light.rgb * strength * (0.12 + 0.95 * sh);
+    // Far off, it pales into the sky behind.
+    let haze = 1.0 - exp(-along / 60.0);
+    out = mix(out, mix(col, c, haze * 0.6), cover * smoothstep(0.0, 0.3, k.w));
+  }
+  return out;
+}
+
+// --- The ridge (Falcon 3D, over the mountains): see ridge_height in
+// common.wgsl. It stands in front of whatever the landscape has round the
+// horizon, worked out in world units (heights above the sea's level). ---
+
+const RIDGE_FAR = 40.0; // world units: past this it is lost in the haze
+const RIDGE_SLOPE = 1.8; // steeper than its steepest face, to march rays over it without passing through
+
+fn ridge_on() -> bool {
+  return look.cumulus_base.z > 0.5;
+}
+
+// The eye, in world units: x, its height above the sea, z.
+fn ridge_eye() -> vec3f {
+  return vec3f(look.eye_sea.x, look.eye_sea.z, look.eye_sea.y) * look.cumulus_base.w;
+}
+
+// How far along `d` from `o` the ray meets the ridge (world units), or -1.
+fn ridge_hit(o: vec3f, d: vec3f) -> f32 {
+  // Only below its top, above level ground, and in the band it stands in
+  // (its crest wavers up to 0.6 either side of RIDGE_Z).
+  var t0 = 0.0;
+  var t1 = RIDGE_FAR;
+  if (d.y >= 0.0) {
+    if (o.y >= RIDGE_TOP) {
+      return -1.0;
+    }
+    if (d.y > 1e-5) {
+      t1 = min(t1, (RIDGE_TOP - o.y) / d.y);
+    }
+  } else {
+    t0 = max(t0, (o.y - RIDGE_TOP) / -d.y);
+    t1 = min(t1, o.y / -d.y);
+  }
+  let band = RIDGE_HALF + 0.62;
+  if (abs(d.z) > 1e-5) {
+    let a = (RIDGE_Z - band - o.z) / d.z;
+    let b = (RIDGE_Z + band - o.z) / d.z;
+    t0 = max(t0, min(a, b));
+    t1 = min(t1, max(a, b));
+  } else if (abs(o.z - RIDGE_Z) > band) {
+    return -1.0;
+  }
+  if (t0 >= t1) {
+    return -1.0;
+  }
+  let rate = abs(d.y) + RIDGE_SLOPE * length(d.xz);
+  var t = t0;
+  var before = t0;
+  for (var i = 0; i < 96; i++) {
+    let q = o + d * t;
+    let gap = q.y - ridge_height(q.x, q.z);
+    if (gap < 0.0) {
+      // Close in on where it crossed.
+      var a = before;
+      var b = t;
+      for (var k = 0; k < 6; k++) {
+        let m = (a + b) * 0.5;
+        let r = o + d * m;
+        if (r.y < ridge_height(r.x, r.z)) {
+          b = m;
+        } else {
+          a = m;
+        }
+      }
+      return b;
+    }
+    before = t;
+    t += max(gap / rate, 0.002 + 0.003 * t);
+    if (t > t1) {
+      break;
+    }
+  }
+  return -1.0;
+}
+
+// How much sun reaches `q` on the ridge, past its own shoulders, softly.
+fn ridge_shade(q: vec3f, sun: vec3f) -> f32 {
+  if (sun.y <= 0.0) {
+    return 1.0;
+  }
+  var lit = 1.0;
+  var t = 0.02;
+  for (var i = 0; i < 14; i++) {
+    let r = q + sun * t;
+    if (r.y > RIDGE_TOP) {
+      break;
+    }
+    let gap = r.y - ridge_height(r.x, r.z);
+    lit = min(lit, clamp(10.0 * gap / t, 0.0, 1.0));
+    if (lit <= 0.0) {
+      break;
+    }
+    t += clamp(gap, 0.03, 0.4);
+  }
+  return lit;
+}
+
+// The ridge in front of `c`, along `d`, where it stands there. Grass and
+// woods down its flanks, grey crags along the top and wherever it is steep;
+// lit by the sun, its far side in shade, cloud shadows passing over it, and
+// hazed with distance. Toward dusk and at night, a dark mass.
+fn with_ridge(c: vec3f, d: vec3f) -> vec3f {
+  if (!ridge_on()) {
+    return c;
+  }
+  let t = ridge_hit(ridge_eye(), d);
+  if (t < 0.0) {
+    return c;
+  }
+  let unit = look.cumulus_base.w;
+  let q = ridge_eye() + d * t;
+  let h = ridge_height(q.x, q.z);
+  let e = max(0.006, PIXEL_ANGLE * t);
+  let n = normalize(vec3f(h - ridge_height(q.x + e, q.z), e, h - ridge_height(q.x, q.z + e)));
+  let steep = 1.0 - n.y;
+  let up = h / ridge_crest(q.x); // 0 at its foot, 1 at the crest
+  let fp = PIXEL_ANGLE * t / unit; // a pixel's footprint, in eye heights
+  let big = pnoise(q.xz * 1.7 + vec2f(2.1, 7.3), NO_WRAP);
+  let mid = fine(pnoise(q.xz * 7.0 + vec2f(5.5, 1.2), NO_WRAP), 0.5, fp * unit * 7.0);
+  let small = fine(pnoise(q.xz * 31.0, NO_WRAP), 0.5, fp * unit * 31.0);
+  // Crags: along the crest, and down the steepest of its face in broken outcrops.
+  let rocky = smoothstep(0.6, 0.72, 0.5 * steep + 0.55 * up + 0.45 * (big - 0.5) + 0.35 * (mid - 0.5));
+  let bands = 0.5 + 0.5 * sin(6.2832 * (h * 9.0 + 2.5 * big + 1.2 * mid));
+  let strata = mix(1.0, 0.9 + 0.14 * bands, 1.0 - smoothstep(0.004, 0.02, fp * unit));
+  let wooded = (1.0 - rocky) * smoothstep(0.5, 0.56, big + 0.35 * (1.0 - up) - 0.25 + 0.15 * (mid - 0.5));
+  var albedo = MEADOW * (0.75 + 0.3 * mid + 0.2 * small);
+  albedo = mix(albedo, vec3f(0.42, 0.42, 0.24), smoothstep(0.55, 0.8, up) * 0.6 * (1.0 - wooded)); // thinner, drier grass up high
+  albedo = mix(albedo, FOREST * (0.7 + 0.5 * small + 0.3 * mid), wooded);
+  albedo = mix(albedo, ROCK * 0.62 * strata * (0.8 + 0.3 * small + 0.2 * mid), rocky);
+  let sun = look.sun.xyz;
+  let lit = max(dot(n, sun), 0.0) * ridge_shade(q, sun) * sun_through(q.xz / unit, fp);
+  let ambient = ground_ambient() * (0.55 + 0.45 * n.y) * mix(0.7, 1.0, up); // the gullies and foot darker
+  let daylit = albedo * (look.light.rgb * 1.1 * lit + ambient);
+  // Dark toward dusk and at night, as the land round the horizon is (see dry_sky_seen).
+  let day = select(look.light.w, 0.0, look.ray_x.w > 0.5) * smoothstep(0.0, 0.5, sun.y);
+  let dark = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.6) * 0.32 * 0.6;
+  let here = mix(dark, daylit, day);
+  // The air between, as over the valleys round it.
+  let flat_d = normalize(vec3f(d.x, 0.0, d.z) + vec3f(1e-5, 0.0, 0.0));
+  let air = open_sky(normalize(vec3f(flat_d.x, 0.06, flat_d.z)), false);
+  let mist = mix(air, mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.7), 0.45) * 0.82;
+  let col = mix(here, mist, (1.0 - exp(-t / 18.0)) * 0.9);
+  // Its foot fades into the valley floor; far off, into what lies beyond.
+  let a = smoothstep(0.0, 0.05, h) * (1.0 - smoothstep(RIDGE_FAR * 0.6, RIDGE_FAR, t));
+  return mix(c, col, a);
+}
+
+// Where the ridge stands, it hides what flies behind it: its depth, as the
+// birds' (no colour: the sky has drawn it).
+struct RidgeDepth {
+  @builtin(frag_depth) depth: f32,
+  @location(0) colour: vec4f,
+}
+
+@fragment
+fn fs_ridge_depth(in: SkyOut) -> RidgeDepth {
+  let d = normalize(look.ray_x.xyz * in.ndc.x + look.ray_y.xyz * in.ndc.y + look.ahead.xyz);
+  let t = ridge_hit(ridge_eye(), d);
+  if (t < 0.0) {
+    discard;
+  }
+  let at = p.eye + d * t;
+  let clip = p.view_proj * vec4f(at, 1.0);
+  return RidgeDepth(clamp(clip.z / clip.w, 0.0, 1.0), vec4f(0.0));
+}
+
 fn dry_sky_seen(d: vec3f, detailed: bool) -> vec3f {
   var c = clouds_over(open_sky(d, true), d, detailed);
+  if (detailed) {
+    c = with_cumuli(c, d);
+  }
   let elevation = asin(clamp(d.y, -1.0, 1.0));
   let kind = i32(look.ahead.w + 0.5);
   if (elevation > select(select(0.1, 0.2, kind == CITY), 0.32, kind == MOUNTAINS) || kind == NO_HORIZON) {

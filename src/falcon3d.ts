@@ -9,6 +9,8 @@ import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
 import { speciesOf } from './species-mesh';
 import { CLOUDS, CLOUD_ORDER, PRESETS, WINDS, clockHour, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
 import { FlockSound } from './sound';
+import { Thermals } from './thermals';
+import { ridgeHeight, ridgeLift } from './ridge';
 
 // Falcon 3D: Falcon over the open sea at sunset, flown in three dimensions.
 // The arrows steer (left and right turn, up and down climb and sink) and
@@ -80,10 +82,15 @@ interface Flight {
   climbLoss: number; // how much of its speed climbing straight up would cost it
   diveTime: number; // seconds the dive's breath runs down in
   refill: number; // and fills again in, while not diving
+  // Its wings' strength: flapping to climb tires them, as it does a real
+  // bird; flying level rests them slowly, gliding down or diving faster.
+  climbTime: number; // seconds of its steepest climb that tire them out
+  levelRest: number; // seconds flying level that rest them fully
+  glideRest: number; // and gliding down or diving
 }
 const FLIGHTS: Record<BirdKind, Flight> = {
-  hawk: { cruise: 0.38, dive: 0.78, drop: 0.4, turn: 2.2, diveTurn: 1.6, climb: 0.7, climbLoss: 0.22, diveTime: 2.6, refill: 2.6 },
-  falcon: { cruise: 0.44, dive: 0.9, drop: 0.65, turn: 1.7, diveTurn: 1.1, climb: 0.55, climbLoss: 0.35, diveTime: 3.4, refill: 3.4 },
+  hawk: { cruise: 0.38, dive: 0.78, drop: 0.4, turn: 2.2, diveTurn: 1.6, climb: 0.7, climbLoss: 0.22, diveTime: 2.6, refill: 2.6, climbTime: 7, levelRest: 14, glideRest: 6 },
+  falcon: { cruise: 0.44, dive: 0.9, drop: 0.65, turn: 1.7, diveTurn: 1.1, climb: 0.55, climbLoss: 0.35, diveTime: 3.4, refill: 3.4, climbTime: 6, levelRest: 12, glideRest: 5 },
 };
 const BIRD_NAMES: Record<BirdKind, string> = { hawk: 'Hawk', falcon: 'Falcon' };
 // What the briefing says of each.
@@ -105,6 +112,15 @@ const REACH = 0.11; // how close it catches a bird
 const COOLDOWN = 1.2;
 const DIVE_CRY_REST = 4; // seconds at least between its cries as it dives
 const REARM = 0.3; // the dive's breath, run empty, works again only from here
+const RESTED = 0.3; // its wings, tired out, climb again only from here
+const CLIMBING = 0.05; // the sine of the slope from which it flaps to climb
+// The zoom climb: pulling up out of a dive, it swings its speed back into
+// height, steeply and without a wingbeat, as a real falcon throws up. Climbing
+// slows it as gravity would; flying level, the air slows it more gently.
+const ZOOM_PITCH = 1.0; // the steepest it zooms up, in radians (some 57 degrees)
+const ZOOM_FULL = 0.35; // of its cruising speed above it: from here it zooms freely
+const GRAVITY = 1.0; // speed lost each second climbing straight up
+const DRAG = 0.3; // of its speed above cruising, lost each second
 const CROWD_HINT = 2.5;
 // Where it may fly: over the sea, which lies SEA below the middle of the
 // flock's box; no higher than CEILING; and within ROAM of the middle, turning
@@ -116,7 +132,9 @@ const FLOOR = SEA + 0.05;
 // birds.wgsl), and it flies above the highest of them.
 const RELIEF_TOP = 0.2;
 const CEILING = 1.7;
+const CLOUD_BASE = 1.95; // where the thermals' cumuli float, a little above the ceiling
 const ROAM = 2.8;
+const RIDGE_CLEAR = 0.06; // how close over the ridge it flies, at the closest (and the camera)
 const SOFT = 2.2;
 const BANK = 0.75; // radians it banks at its sharpest turn
 // Its eye for prey: the GPU finds the best bird to catch nearly straight
@@ -230,6 +248,14 @@ async function start(): Promise<void> {
   const eyeHeight = orbit.eye[1] - SEA;
   // How low the falcon and the cameras may go: just over the sea, or over the land's highest.
   let floor = FLOOR;
+  // Over land, rising air to soar in (none over the sea).
+  const thermals = new Thermals(FLOOR, CEILING);
+  let soaring = false; // in rising air, this frame
+  let toldOfLift = false; // the toast that says so, once a flight
+  let ridge = false; // over the mountains, a ridge stands across the middle (ridge.ts)
+  let toldOfRidge = false;
+  // The lowest it may fly at x, z: over the ridge, just above its ground.
+  const floorAt = (x: number, z: number) => (ridge ? Math.max(floor, SEA + ridgeHeight(x, z) + RIDGE_CLEAR) : floor);
   const rig = new Rig();
   const sound = new FlockSound();
   sound.setBird(BIRD_COLOURS.find(({ colour }) => colour === settings.birdColour)?.name);
@@ -248,8 +274,14 @@ async function start(): Promise<void> {
   const meter = el('div', 'herd-meter');
   const meterFill = el('div', 'herd-meter-fill');
   meter.append(meterFill);
+  meter.title = 'Dive: diving spends it, and it fills again while not diving';
+  // Its wings' strength: climbing tires them, flying level or gliding rests them.
+  const wingMeter = el('div', 'herd-meter falcon-wings');
+  const wingFill = el('div', 'herd-meter-fill');
+  wingMeter.append(wingFill);
+  wingMeter.title = 'Wings: climbing tires them; flying level rests them, gliding down or diving faster';
   hudLevel.append(hudLevelText, hudStars);
-  hud.append(hudLevel, hudCaught, hudTime, bar, meter);
+  hud.append(hudLevel, hudCaught, hudTime, bar, meter, wingMeter);
   const hint = el('div', 'falcon-hint');
   hint.hidden = true;
   const ring = el('div', 'falcon-target');
@@ -302,6 +334,8 @@ async function start(): Promise<void> {
   let hinted = -Infinity;
   let breath = 1;
   let spent = false;
+  let wings = 1; // its wings' strength, 0 to 1
+  let tired = false; // tired out: it can't climb until they are RESTED
   let played = 0;
   let hour = LEVELS[0].hour; // the level's
   let skyHour: number | 'clock' | null = null; // the sky T chose instead, if any
@@ -371,9 +405,14 @@ async function start(): Promise<void> {
     const land = free ? FREE_LANDSCAPES[freeChoice.landscape] : 'Sea';
     settings.landscape = LANDSCAPES.indexOf(land);
     floor = land === 'Sea' ? FLOOR : SEA + RELIEF_TOP * eyeHeight + 0.05;
+    thermals.reset(land !== 'Sea', floor);
+    toldOfLift = false;
+    ridge = land === 'Mountains';
+    toldOfRidge = false;
     flock?.destroy();
     flock = new Flock(gpu, { ...settings, count: L.birds, predators: 1 + (L.hawks ?? 0), hour });
     flock.falcon = falcon;
+    flock.ridge = ridge ? SEA : null;
     flock.paleOverSea = true;
     flock.playerFalcon = bird === 'falcon';
     flock.onlyHawks(); // the briefing says its rivals are hawks
@@ -409,10 +448,12 @@ async function start(): Promise<void> {
     hinted = -Infinity;
     breath = 1;
     spent = false;
+    wings = 1;
+    tired = false;
     hint.hidden = true;
     hudLevelText.data = free ? 'Free flight' : `Level ${level + 1}`;
     hud.classList.toggle('free', free);
-    if (import.meta.env.DEV) Object.assign(window, { flock, sound });
+    if (import.meta.env.DEV) Object.assign(window, { flock, sound, thermals });
   };
 
   // Where a point in the world is on the page, or null behind the camera.
@@ -915,8 +956,12 @@ async function start(): Promise<void> {
     );
     show('Falcon 3D · Free flight', [
       `Fly the ${bird} for as long as you like, with no clock and no goal: hunt, or just fly. ` +
-        'Choose how big the flock is, how many hawks hunt it with you, and whether you fly over the sea, the hills or the mountains.',
+        'Choose how big the flock is, how many hawks hunt it with you, and whether you fly over the sea, the hills or the mountains. ' +
+        'Over land, the sun warms the ground and the air rises off it: where specks circle up, or under a cumulus on a day of scattered cloud, circle to climb without a wingbeat. ' +
+        'There is none over the sea, at night, in rain or a gale, and little when overcast. ' +
+        'Over the mountains a ridge stands across the valley: when the wind blows against its face, the air it turns up holds a bird aloft along it, day or night; behind it, the air sinks.',
       `Steer with the mouse or trackpad, a thumb on a touchscreen, or ← → ↑ ↓; hold the button, Space, a second finger or Dive to dive. ` +
+        'Climbing tires its wings (the green bar): fly level, or glide down, to rest them. Pull up out of a dive to zoom high on its speed, hardly beating them. ' +
         'Tab changes the camera, T the time of day, W the clouds; Settings (⚙ or S) pauses.',
     ], [
       ['Start', play],
@@ -937,7 +982,8 @@ async function start(): Promise<void> {
       `You are the ${bird}, over the sea at sunset. Catch ${birdsText(L.goal)} within ${clock(L.seconds)}.`,
       `Steer with the mouse or trackpad, the pointer's way from the middle, or a thumb on a touchscreen, or with ← → ↑ ↓. ` +
         `Hold the button, Space, a second finger or Dive to dive: only a dive catches. Diving, the ${bird} is fast, ` +
-        'faster still from high up, but turns wide, and only for a breath at a time. ' + BIRD_WAYS[bird],
+        'faster still from high up, but turns wide, and only for a breath at a time. ' + BIRD_WAYS[bird] +
+        ` Climbing tires its wings (the green bar): fly level, or glide down, to rest them. Pull up out of a dive to zoom high on its speed, hardly beating them. Birds that see you below them climb away, and out-climb you: get above them first.`,
       'A bird in the thick of the flock is safe: you can\'t pick one out of a crowd. Split one off, then catch it. ' +
         `Point the ${bird} at a lone bird: a gold ring marks it once you are on target. Dive, and it breaks away: steer after it through the dive.`,
       ...(L.hawks ? [`${L.hawks === 1 ? 'A hawk hunts' : 'Two hawks hunt'} the same flock, scattering it as you do.`] : []),
@@ -1083,19 +1129,58 @@ async function start(): Promise<void> {
 
     // Climbing and sinking.
     const climb = climbKeys || (pointing ? stick.y * (falconOptions.invertClimb ? -1 : 1) : 0);
+    // Fast, it can zoom up steeply on its speed.
+    const zoom = diving ? 0 : smooth((speed - f.cruise) / (ZOOM_FULL * f.cruise));
+    const steepest = mix(f.climb, ZOOM_PITCH, zoom);
     // Diving, a little climb only lifts the stoop a little.
-    let wantPitch = climb !== 0 ? (diving ? mix(-STOOP, Math.sign(climb) * f.climb, Math.abs(climb)) : climb * f.climb) : diving ? -STOOP : 0;
+    let wantPitch = climb !== 0 ? (diving ? mix(-STOOP, Math.sign(climb) * f.climb, Math.abs(climb)) : climb * (climb > 0 ? steepest : f.climb)) : diving ? -STOOP : 0;
     if (target) wantPitch = pitch + Math.max(-homing * dt, Math.min(homing * dt, target.pitch - pitch)) + climb * PITCH_RATE * dt;
+    // Its wings tired out, it can only fly level or glide down, or zoom up on its speed.
+    if (tired) wantPitch = Math.min(wantPitch, ZOOM_PITCH * zoom);
     if (y > CEILING - 0.4) wantPitch = Math.min(wantPitch, -0.25 * smooth((y - CEILING + 0.4) / 0.3));
-    if (y < floor + 0.4 && wantPitch < 0.1) wantPitch = mix(wantPitch, 0.1, smooth((floor + 0.4 - y) / 0.35));
+    // Low over the ground, or the ridge rising ahead, it pulls up.
+    const v = falcon.vel;
+    const ground = Math.max(floorAt(x, z), floorAt(x + v[0] * 0.5, z + v[2] * 0.5), floorAt(x + v[0], z + v[2]) - 0.1);
+    if (y < ground + 0.4 && wantPitch < 0.1) wantPitch = mix(wantPitch, ground > floor + 0.02 ? 0.5 : 0.1, smooth((ground + 0.4 - y) / 0.35));
     pitch += Math.max(-PITCH_RATE * dt, Math.min(PITCH_RATE * dt, wantPitch - pitch));
 
-    const want = diving ? f.dive * (1 + f.drop * Math.max(-Math.sin(pitch), 0) - 0.4 * Math.max(Math.sin(pitch), 0)) : f.cruise * (1 - f.climbLoss * Math.max(Math.sin(pitch), 0));
-    speed += (want - speed) * Math.min(EASE * dt, 1);
+    // Climbing, it flaps, which tires its wings, the steeper the faster;
+    // flying level rests them, gliding down or diving more quickly. Zooming
+    // up on its speed, it hardly beats them.
+    const rise = Math.sin(pitch);
+    // In rising air it soars: it rests its wings as if gliding, and rises with the air.
+    const upRidge = ridge && flock ? ridgeLift(x, y, z, flock.wind, SEA, CEILING) : 0;
+    const lift = thermals.liftAt(x, y, z) + upRidge;
+    soaring = lift > 0.03;
+    if (playing && upRidge > 0.08 && !toldOfRidge) {
+      toldOfRidge = true;
+      showToast('Ridge lift: the wind rises up the face. Run along the ridge, or hang in it', 3.5);
+    } else if (playing && lift - upRidge > 0.08 && !toldOfLift) {
+      toldOfLift = true;
+      showToast('Rising air: circle in it to climb without a wingbeat', 3);
+    }
+    const flapping = playing && rise > CLIMBING && zoom < 1;
+    if (flapping) {
+      wings = Math.max(wings - (dt / f.climbTime) * (rise / Math.sin(f.climb)) * (1 - zoom), 0);
+      if (wings === 0) tired = true;
+    } else if (playing) {
+      wings = Math.min(wings + dt / (diving || soaring || rise < -CLIMBING ? f.glideRest : f.levelRest), 1);
+      if (tired && wings >= RESTED) tired = false;
+    }
+    falcon.flapping = flapping && !diving && zoom < 0.5;
+
+    const want = diving ? f.dive * (1 + f.drop * Math.max(-rise, 0) - 0.4 * Math.max(rise, 0)) : f.cruise * (1 - f.climbLoss * Math.max(rise, 0));
+    if (!diving && speed > want) {
+      // Faster than it flies on its own wings: climbing, gravity takes its
+      // speed, and the air takes a little more, until it flies as it would.
+      speed = Math.max(speed - (GRAVITY * Math.max(rise, 0) + DRAG * (speed - want)) * dt, want);
+    } else speed += (want - speed) * Math.min(EASE * dt, 1);
     const dir = heading();
     let pos: Vec3 = add([x, y, z], dir, speed * dt);
-    if (pos[1] < floor) {
-      pos[1] = floor;
+    pos[1] += lift * dt;
+    const under = floorAt(pos[0], pos[2]);
+    if (pos[1] < under) {
+      pos[1] = under;
       pitch = Math.max(pitch, 0);
     } else if (pos[1] > CEILING) {
       pos[1] = CEILING;
@@ -1162,7 +1247,8 @@ async function start(): Promise<void> {
       from = null;
     }
     // Behind the falcon, the camera stays out of the hills too.
-    if (mode() !== 'overview' && pose.eye[1] < floor) pose = { ...pose, eye: [pose.eye[0], floor, pose.eye[2]] };
+    const eyeFloor = floorAt(pose.eye[0], pose.eye[2]);
+    if (mode() !== 'overview' && pose.eye[1] < eyeFloor) pose = { ...pose, eye: [pose.eye[0], eyeFloor, pose.eye[2]] };
     rig.eye = pose.eye;
     rig.ahead = pose.ahead;
     rig.up = pose.up;
@@ -1178,6 +1264,20 @@ async function start(): Promise<void> {
       const near = Math.hypot(...([0, 1, 2].map((k) => pose.eye[k] - falcon.pos[k]) as Vec3));
       flock.hideFalcon = near < 0.06;
       flock.sea = [pose.eye[0] / eyeHeight, pose.eye[2] / eyeHeight, Math.max(pose.eye[1] - SEA, 0.003) / eyeHeight];
+      // The thermals' cumuli, their flat bases a little above the ceiling.
+      const cu = flock.cumulus;
+      cu.fill(0);
+      cu[0] = (CLOUD_BASE - SEA) / eyeHeight;
+      // And the ridge, if it stands (in birds.wgsl, in world units: hence the unit).
+      cu[2] = ridge ? 1 : 0;
+      cu[3] = eyeHeight;
+      let n = 0;
+      for (const [x, z, wide, grown] of thermals.cumuli()) {
+        if (n >= 5) break;
+        cu.set([x / eyeHeight, z / eyeHeight, wide / eyeHeight, grown], 4 + n * 4);
+        n++;
+      }
+      cu[1] = n;
     }
   };
 
@@ -1190,10 +1290,12 @@ async function start(): Promise<void> {
       else if (left <= 0) lost();
     }
     // The flock flies on behind the cards, and the falcon glides about.
+    const sky = underClouds(skyAt(skyNow()), settings.clouds, settings.wind);
+    thermals.weather(sky);
+    thermals.step(dt);
     fly(dt);
     moveCamera(dt);
     if (flock) {
-      const sky = underClouds(skyAt(skyNow()), settings.clouds, settings.wind);
     // A real bird of the Kind menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
     if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
       sound.setWeather(sky.wind, sky.rain);
@@ -1213,6 +1315,21 @@ async function start(): Promise<void> {
     }
     rushPen.setTransform(ratio, 0, 0, ratio, 0, 0);
     rushPen.clearRect(0, 0, w, h);
+    // What the thermals carry up, circling.
+    if (thermals.active) {
+      const eye = pose.eye;
+      for (const [at, shows] of thermals.specks(eye)) {
+        const p = onPage(at);
+        if (!p || p[0] < -4 || p[1] < -4 || p[0] > w + 4 || p[1] > h + 4) continue;
+        const off = Math.hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]);
+        const a = shows * 0.8 * (1 - smooth((off - 2.8) / 1.7)) * smooth(off / 0.08);
+        if (a < 0.02) continue;
+        // Dark, as seeds and insects are against the sky and the fields.
+        rushPen.fillStyle = `rgba(52, 40, 30, ${a.toFixed(3)})`;
+        const size = Math.max(1.4, Math.min(3.5, 1.6 / off));
+        rushPen.fillRect(p[0] - size / 2, p[1] - size / 2, size, size);
+      }
+    }
     const strength = mode() === 'overview' || !playing ? 0 : dived * Math.min(speed / DIVE, 1.3);
     rush.style.setProperty('--rush', strength.toFixed(3));
     sound.rush(strength);
@@ -1265,6 +1382,10 @@ async function start(): Promise<void> {
     meterFill.style.width = `${(breath * 100).toFixed(1)}%`;
     meter.classList.toggle('spent', spent);
     meter.classList.toggle('low', !spent && breath < 0.25);
+    wingFill.style.width = `${(wings * 100).toFixed(1)}%`;
+    wingMeter.classList.toggle('spent', tired);
+    wingMeter.classList.toggle('low', !tired && wings < 0.25);
+    wingMeter.classList.toggle('soaring', playing && soaring);
     drawRush();
     drawAim();
     // Seen from afar, a ring round the falcon, so it isn't lost among the birds.
@@ -1308,6 +1429,11 @@ async function start(): Promise<void> {
         get caught() { return caught; },
         get prey() { return sighted(); },
         get camera() { return mode(); },
+        get yaw() { return yaw; },
+        set yaw(a: number) { yaw = a; },
+        get pitch() { return pitch; },
+        set pitch(a: number) { pitch = a; },
+        get lift() { return ridge && flock ? ridgeLift(falcon.pos[0], falcon.pos[1], falcon.pos[2], flock.wind, SEA, CEILING) : 0; },
         get level() { return level; },
         set level(n: number) { level = n; brief(); },
         start() { (card.querySelector('.herd-buttons button') as HTMLButtonElement | null)?.click(); },

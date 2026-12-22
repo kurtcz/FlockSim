@@ -109,6 +109,9 @@ struct Params {
   // RUN_SWARM: the climb or sink the flock is steered to (x, world units a
   // second) and how hard (y); how far the far and near scenery have scrolled (z, w, of the screen's width).
   lift: vec4f,
+  // Falcon 3D over the mountains: x 1 while the ridge stands (see
+  // ridge_height), y the sea's level (world units), which its height is above.
+  ridge: vec4f,
 }
 
 // The air's own motion, world units a second, which carries birds and birds
@@ -193,9 +196,47 @@ fn nearest_blade(at: vec2f, o: vec4f) -> vec4f {
   return best;
 }
 
+// --- The ridge (Falcon 3D, over the mountains) ---
+// One long ridge across the flying area, running roughly along x, wavering
+// and rising to peaks and dipping to saddles along its length; rocky up top,
+// grass and woods down its flanks. Its height (world units, above the sea's
+// level) at x, z (world units): the same in ridge.ts, which keeps the falcon
+// off it and lifts it where the wind blows up a face, in flock.wgsl, which
+// keeps the birds and hawks off it, and in birds.wgsl, which draws it.
+const RIDGE_Z = -1.3; // where its crest runs, on the whole
+const RIDGE_HALF = 1.3; // from its crest out to its foot
+const RIDGE_TOP = 1.65; // no part stands higher
+const RIDGE_CLEAR = 0.04; // how close over it a bird comes, at the closest
+
+fn ridge_line(x: f32) -> f32 {
+  return RIDGE_Z + 0.45 * sin(0.33 * x + 1.0) + 0.15 * sin(0.9 * x + 2.0);
+}
+
+fn ridge_crest(x: f32) -> f32 {
+  return 1.1 + 0.28 * sin(0.55 * x + 0.4) + 0.12 * sin(1.45 * x + 1.3);
+}
+
+fn ridge_height(x: f32, z: f32) -> f32 {
+  let u = (z - ridge_line(x)) / RIDGE_HALF;
+  if (abs(u) >= 1.0) {
+    return 0.0;
+  }
+  let k = 1.0 - u * u;
+  // Smooth from the foot to the crest, and knobbly with crags and gullies.
+  return max(ridge_crest(x) * k * k + 0.05 * sin(6.1 * x + 2.3 * z) * sin(4.7 * z - 1.9 * x) * k, 0.0);
+}
+
 // Puts something that has got inside an obstacle back on its surface, and
 // takes away the part of its velocity that went in.
 fn keep_out(pos: ptr<function, vec3f>, vel: ptr<function, vec3f>) {
+  // Over the ridge (3D): no lower than just above its ground.
+  if (p.ridge.x > 0.5) {
+    let ground = p.ridge.y + ridge_height((*pos).x, (*pos).z) + RIDGE_CLEAR;
+    if ((*pos).y < ground) {
+      *pos = vec3f((*pos).x, ground, (*pos).z);
+      *vel = vec3f((*vel).x, max((*vel).y, 0.0), (*vel).z);
+    }
+  }
   for (var k = 0u; k < MAX_OBSTACLES; k++) {
     let o = p.obstacles[k];
     if (o.w < 0.5) {

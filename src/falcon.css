@@ -286,3 +286,15 @@ body.falcon-touching #view { touch-action: none; }
 .falcon-choice button:hover { background: rgba(255, 255, 255, 0.12); color: #e6e9f0; }
 .falcon-choice button.chosen { border-color: #e6e9f0; background: rgba(255, 255, 255, 0.18); color: #fff; }
 .herd-hud.free .herd-bar { display: none; }
+
+/* Falcon 3D: the wings' strength, under the dive's breath. */
+.falcon-wings {
+  margin-top: 3px;
+}
+.falcon-wings .herd-meter-fill {
+  background: #9fdc9a;
+}
+/* Soaring in rising air: the wings rest, and the bar says so. */
+.falcon-wings.soaring {
+  box-shadow: 0 0 6px rgba(255, 236, 180, 0.8);
+}

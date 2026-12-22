@@ -65,8 +65,10 @@ const HTML = `
     for one in the thick of them, flapping hard, or in 3D, more often, climbs
     over it, folds its wings and stoops on it from above, and swings back up.
     Birds near one flee, opening a hole about it, and the alarm passes from
-    bird to bird, so a dark wave of panic runs through the flock. Nobody
-    gets caught.
+    bird to bird, so a dark wave of panic runs through the flock. In 3D,
+    birds that see a hunting hawk below them or level with them climb, as
+    larks and pigeons do: flapping, they out-climb it, so a hawk that has not
+    got above them first often has to give up its stoop. Nobody gets caught.
   </p>
   <p>
     You can hunt too. Press and hold the mouse button (or a finger) on the

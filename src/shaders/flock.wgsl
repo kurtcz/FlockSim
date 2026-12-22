@@ -240,6 +240,19 @@ fn edge_steer(pos: vec3f) -> vec3f {
   return push;
 }
 
+// Over the ridge (Falcon 3D): a bird that sees the ground rise ahead of it
+// climbs over it, the harder the nearer (keep_out stops it short of it).
+const RIDGE_ROOM = 0.25; // world units over it, from which it starts to climb
+fn ridge_steer(pos: vec3f, vel: vec3f) -> vec3f {
+  if (p.ridge.x < 0.5) {
+    return vec3f(0.0);
+  }
+  let ahead = pos + vel * 0.6;
+  let room = min(pos.y - p.ridge.y - ridge_height(pos.x, pos.z), ahead.y - p.ridge.y - ridge_height(ahead.x, ahead.z));
+  let near = clamp(1.0 - room / RIDGE_ROOM, 0.0, 1.5);
+  return vec3f(0.0, near * near * p.edge_turn * 2.0, 0.0);
+}
+
 // --- Migration: a side-scroller. The world scrolls left under the flock as
 // the wind (p.wind, the scroll's speed) carries every bird back: a bird
 // flying on at that speed through the air holds its place on the screen. ---
@@ -375,6 +388,41 @@ fn fear_of(pos: vec3f, threat: vec3f, reach: f32) -> vec4f {
   let t = 1.0 - dist / reach;
   let push = select(t * t, t, p.extent.z > 0.0);
   return vec4f(d / dist * push, t);
+}
+
+// Ringing up (3D): a bird that sees a hunting bird of prey below it, or level
+// with it, climbs, as a lark or a pigeon does from a falcon. A falcon needs to
+// be above its prey to stoop, and flapping, a small bird out-climbs it, so the
+// falcon must get its height before it is seen. With the hunter well above,
+// climbing is no help, and the bird only flees. How hard it climbs, 0 to 1:
+// the nearer the hunter and the further below, the harder; it sees one out of
+// the sun later, as it does when fleeing; and it climbs out of the top of the
+// box only to RING_HEADROOM above it.
+const RING_RANGE = 1.8; // of the fear radius: it climbs from a hunter this far off
+const RING_FULL = 0.5; // and fully from this share of the way in
+const RING_ABOVE = vec2f(0.05, 0.35); // the hunter's height above it, as the sine of the angle: up to this it climbs fully, past this not at all
+const RING_CLIMB = 4.0; // world units a second, each second, at its hardest
+const RING_SLOPE = 0.6; // the steepest it climbs (the sine of the angle, some 37 degrees)
+const RING_ALARM = 0.4; // its alarm, ringing up at its hardest
+const RING_HEADROOM = 0.4; // of the box's height
+fn ringing_up(pos: vec3f, h: Predator, k: u32, dazzled: f32) -> f32 {
+  if (p.extent.z <= 0.0) {
+    return 0.0; // seen from below, there is no up to climb
+  }
+  // The player's falcon is always hunting; any other, once it sets out or attacks.
+  let player = k == 0u && p.player.x > 0.0;
+  if (!player && h.state != ATTACKING && h.timer >= 0.0) {
+    return 0.0;
+  }
+  let rel = pos - h.pos;
+  let dist = length(rel);
+  let reach = RING_RANGE * p.flee_radius * (1.0 - GLARE_BLINDS * dazzled);
+  if (dist >= reach || dist < 1e-6) {
+    return 0.0;
+  }
+  let below = 1.0 - smoothstep(RING_ABOVE.x, RING_ABOVE.y, -rel.y / dist);
+  let room = 1.0 - smoothstep(p.extent.y, p.extent.y * (1.0 + RING_HEADROOM), pos.y);
+  return smoothstep(0.0, RING_FULL, 1.0 - dist / reach) * below * room;
 }
 
 // A calm bird (3D) never flies steeply down: it comes down on a shallow glide,
@@ -533,6 +581,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   // or a neighbour, makes it fly faster, match its neighbours more closely
   // and care less about keeping to the middle of them.
   var flee = vec4f(0.0);
+  var ring = 0.0; // how hard it climbs away from a hunter below it (ringing_up)
   for (var k = 0u; k < min(p.predators, MAX_PREDATORS); k++) {
     // A hawk coming out of the sun is lost in its glare: a bird sees it only
     // when it is much closer.
@@ -541,7 +590,10 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     let dazzled = p.glare * smoothstep(GLARE_EDGE, GLARE_FULL, dot(toward, p.sun));
     let f = fear_of(b.pos, hawk, p.flee_radius * (1.0 - GLARE_BLINDS * dazzled));
     flee = vec4f(flee.xyz + f.xyz, max(flee.w, f.w));
+    ring = max(ring, ringing_up(b.pos, predators[k], k, dazzled));
   }
+  // Ringing up, it is alarmed enough to climb steeply (see calm_descent).
+  flee.w = max(flee.w, RING_ALARM * ring);
   if (p.cursor_on > 0.0) {
     // In 3D the pointer stands for the whole line of sight through it, so a
     // bird flees the nearest point on it, opening a tunnel under the pointer,
@@ -558,7 +610,15 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     alarm = 0.0;
   }
 
-  var accel = edge_steer(b.pos) + roost_steer(b.pos) + obstacle_steer(b.pos, b.vel) + p.flee * flee.xyz;
+  var edge = edge_steer(b.pos);
+  if (ring > 0.0) {
+    // Ringing up, it climbs out of the top of the box, a little way.
+    edge.y = select(edge.y, edge.y * (1.0 - ring), edge.y < 0.0);
+    let speed = length(b.vel);
+    let steep = b.vel.y / max(speed, 1e-6);
+    edge.y += RING_CLIMB * ring * clamp((RING_SLOPE - steep) / RING_SLOPE, 0.0, 1.0);
+  }
+  var accel = edge + roost_steer(b.pos) + obstacle_steer(b.pos, b.vel) + ridge_steer(b.pos, b.vel) + p.flee * flee.xyz;
   // In a wind (3D), the gusts knock it about, and it keeps low.
   let windy = windiness();
   if (windy > 0.0) {

@@ -29,7 +29,7 @@ function bakedTrees(): Promise<TreeAtlas> {
 }
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
-const PARAMS_BYTES = 736; // see Params in common.wgsl
+const PARAMS_BYTES = 752; // see Params in common.wgsl
 export const MAX_OBSTACLES = 24; // as in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
 const WARM_STEP = 1 / 30; // seconds to each step of warmUp, as a frame at 30 fps
@@ -39,7 +39,7 @@ const PREDATOR_BYTES = 80; // see Predator in common.wgsl
 const RAIN_DROP = 0.2; // how fast the rain falls, world units a second (as RAIN_DROP in birds.wgsl)
 const RAIN_RUSH = 4; // its streaks run at most this many times as fast as it falls
 const RAIN_JUMP = 6; // an eye moving faster than this, world units a second, jumped
-const LOOK_BYTES = 176; // 11 vec4f, see Look in birds.wgsl
+const LOOK_BYTES = 272; // 17 vec4f, see Look in birds.wgsl
 const CREST_BYTES = 5 * 32768 * 4;
 const TREE_BAND_BYTES = 1 << 21; // of the trees' atlas, sent up to the GPU each frame // five ranges, CREST_SAMPLES each (see range_height in birds.wgsl)
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
@@ -309,6 +309,7 @@ export interface Falcon {
   vel: number[];
   phase: number;
   diving: boolean;
+  flapping?: boolean; // Falcon 3D: climbing, drawn flapping hard as when diving
   stoop?: boolean;
   reach: number; // how close it catches a bird, world units
   crowd: number; // the most neighbours a bird it catches may have
@@ -351,7 +352,7 @@ const COMPUTE_PASSES = [
   ['fly', 'birds'],
   ['hunt', 'one'],
 ] as const;
-const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyLow', 'skyBlit', 'glare', 'rain', 'box', 'land'] as const;
+const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyLow', 'skyBlit', 'glare', 'rain', 'box', 'land', 'ridgeDepth'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
   compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeCrests', GPUComputePipeline>;
@@ -466,6 +467,11 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
       },
       // The 2D sky's scenery (see setLand).
       land: sky('fs_land', behind),
+      // Falcon 3D's ridge: where it stands, its depth, so it hides the birds behind it (the sky draws it).
+      ridgeDepth: {
+        ...sky('fs_ridge_depth', { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'always' }),
+        fragment: { module: draw, entryPoint: 'fs_ridge_depth', targets: [{ format, writeMask: 0 }] },
+      },
     },
   };
 }
@@ -541,6 +547,8 @@ export class Flock {
   private raining = 0; // how hard it rains (3D), as last written to the look
   private readonly rainPipeline: GPURenderPipeline; // rain falling (3D)
   private readonly rainGroup: GPUBindGroup;
+  private readonly ridgePipeline: GPURenderPipeline; // the ridge's depth (Falcon 3D)
+  private readonly ridgeGroup: GPUBindGroup;
   private readonly boxPipeline: GPURenderPipeline;
   private readonly boxGroup: GPUBindGroup;
   private showBox = false;
@@ -695,6 +703,13 @@ export class Flock {
   // water, all in heights of the eye as the landing page first looks (see
   // sea in birds.wgsl). The landing page keeps it still; Falcon 3D flies over it.
   sea: [number, number, number] = [0, 0, 1];
+  // Falcon 3D over land: a cumulus atop each thermal, as Look's cumulus_base
+  // and cumulus (in eye heights, like sea): their bases' height and how
+  // many, then each one's x, z, width and how far it has grown. Empty, none.
+  cumulus = new Float32Array(24);
+  // Falcon 3D over the mountains: the sea's level (world units) under the
+  // ridge the birds keep off (ridge_height in common.wgsl), or null with none.
+  ridge: number | null = null;
   // Migration, while set.
   run: Run | null = null;
   private readonly birdBuffer: GPUBuffer;
@@ -952,6 +967,14 @@ export class Flock {
         { binding: 2, resource: { buffer: this.look } },
       ],
     });
+    this.ridgePipeline = pipelines.render.ridgeDepth;
+    this.ridgeGroup = device.createBindGroup({
+      layout: this.ridgePipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: this.params } },
+        { binding: 2, resource: { buffer: this.look } },
+      ],
+    });
     this.boxPipeline = pipelines.render.box;
     this.boxGroup = device.createBindGroup({
       layout: this.boxPipeline.getBindGroupLayout(0),
@@ -1107,6 +1130,11 @@ export class Flock {
       render.setBindGroup(0, this.skyGroup);
     }
     render.draw(3);
+    if (this.is3d && this.ridge !== null) {
+      render.setPipeline(this.ridgePipeline);
+      render.setBindGroup(0, this.ridgeGroup);
+      render.draw(3);
+    }
     if (species) {
       render.setPipeline(this.speciesPipeline);
       render.setBindGroup(0, this.speciesGroup);
@@ -1239,7 +1267,7 @@ export class Flock {
     const u = new Uint32Array(this.falconData);
     const z = this.is3d ? fa.pos[2] ?? 0 : 0;
     f.set([fa.pos[0], fa.pos[1], z, fa.phase, fa.vel[0], fa.vel[1], this.is3d ? fa.vel[2] ?? 0 : 0, fa.aim ?? 0, fa.pos[0], fa.pos[1], z]);
-    f[11] = fa.diving ? 0 : 1; // ATTACKING (drawn flapping hard) or CRUISING (mostly gliding)
+    f[11] = fa.diving || fa.flapping ? 0 : 1; // ATTACKING (drawn flapping hard) or CRUISING (mostly gliding)
     u[12] = 0;
     u[13] = 1;
     u[14] = fa.stoop && this.is3d ? 1 : 0; // STOOP or CHASE
@@ -1292,6 +1320,7 @@ export class Flock {
       // height for its levels of detail, and where its shape begins.
       this.level, this.kind + 1, this.gpu.canvas.height, this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].base : 0,
       ...this.rainSeen.vel, this.rainSeen.clock,
+      ...this.cumulus,
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }
@@ -1552,6 +1581,8 @@ export class Flock {
     f(W + 17, r?.climbPull ?? 0);
     f(W + 18, r?.scroll[0] ?? 0);
     f(W + 19, r?.scroll[1] ?? 0);
+    f(W + 20, this.ridge === null ? 0 : 1);
+    f(W + 21, this.ridge ?? 0);
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }
