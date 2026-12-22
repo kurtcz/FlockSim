@@ -1094,7 +1094,7 @@ fn bake_lie(@builtin(global_invocation_id) id: vec3u) {
   let at = (vec2f(f32(k % LIE_SIDE), f32(k / LIE_SIDE)) / f32(LIE_SIDE - 1u) * 2.0 - 1.0) * LIE_HALF;
   // A wood turns the wind up as a rise does.
   let wood = select(0.1 * smoothstep(0.4, 0.58, fir_stands(at)), 0.0, farm);
-  lie_baked[id.x] = swells(at, farm) + wood;
+  lie_baked[id.x] = land_height(at, farm) + wood;
 }
 
 // The gullies on a face, 0 in a gully's bed to 1 on the rib between two:
@@ -1541,19 +1541,54 @@ fn ihash(p: vec2f, salt: u32) -> f32 {
   return f32(h) / 4294967296.0;
 }
 
-// The lie of the land: its swells and hollows.
+// The lie of the land: its swells and hollows, none so deep as the lakes' water.
 fn swells(p: vec2f, farm: bool) -> f32 {
   let n = pnoise(p * 0.21 + vec2f(3.7, 1.1), NO_WRAP) * 0.65 + pnoise(p * 0.63 + vec2f(8.2, 4.4), NO_WRAP) * 0.35;
-  return (n - 0.6) * select(0.32, 0.17, farm);
+  return max((n - 0.6) * select(0.32, 0.17, farm), water_level(farm) + 0.008);
 }
 
-// Where lakes lie: below a level of this (see ground_at, valley_floor). Only
-// in the hollows between the swells (their broad part), never on a rise or
-// up its side: elsewhere it is raised clear of any lake's level.
-fn lake_noise(p: vec2f) -> f32 {
-  let n = pnoise(p * 0.045 + vec2f(3.1, 1.7), NO_WRAP) * 0.7 + pnoise(p * 0.14 + vec2f(7.7, 2.3), NO_WRAP) * 0.3;
-  let rise = pnoise(p * 0.21 + vec2f(3.7, 1.1), NO_WRAP);
-  return n + 0.3 * smoothstep(0.4, 0.52, rise);
+// The three lakes there are, few and large: in eye heights, where each one's
+// basin has its middle (xy) and half its length and width out to its rim. The
+// water reaches a little over half as far. They lie each a different way from
+// where the birds fly, so a view holds from none to all three.
+const LAKES = array<vec4f, 3>(
+  vec4f(-5.5, 8.5, 9.0, 6.0),
+  vec4f(18.0, 5.0, 14.0, 8.5),
+  vec4f(-10.0, -22.0, 17.0, 10.5),
+);
+const LAKE_TURNS = array<vec2f, 3>(vec2f(0.8, 0.6), vec2f(0.28, -0.96), vec2f(0.96, 0.28)); // which way each one's length lies
+
+// The basins the lakes lie in: 1 on open land, sinking smoothly to 0 in the
+// middle of one. Water fills them up to lake_level(), so the shores are round.
+// The painting (valley_floor) and the relief (ground_at) both go by this, so
+// one goes over into the other.
+fn basin(at: vec2f) -> f32 {
+  // Bent a little, for shores that wind.
+  let p = at + 0.9 * sin(at.yx * 0.4 + vec2f(1.3, 4.1)) + 0.1 * sin(at.yx * 1.2 + vec2f(3.7, 0.6));
+  var deep = 0.0;
+  for (var i = 0; i < 3; i++) {
+    let lake = LAKES[i];
+    let along = LAKE_TURNS[i];
+    let off = p - lake.xy;
+    let e = vec2f(dot(off, along), dot(off, vec2f(-along.y, along.x))) / lake.zw;
+    let k = max(1.0 - dot(e, e), 0.0);
+    deep += k * k;
+  }
+  return 1.0 - min(deep, 1.0);
+}
+
+fn lake_level(farm: bool) -> f32 {
+  return select(0.6, 0.5, farm);
+}
+
+// How high the ground lies: the swells, falling away into the basins from all
+// round, down to the water, which so lies lowest of all.
+fn land_height(p: vec2f, farm: bool) -> f32 {
+  return basin_height(p, farm, basin(p));
+}
+
+fn basin_height(p: vec2f, farm: bool, b: f32) -> f32 {
+  return mix(water_level(farm), swells(p, farm), smoothstep(lake_level(farm), 1.0, b));
 }
 
 fn water_level(farm: bool) -> f32 {
@@ -1591,7 +1626,7 @@ fn lone_fir(cell: vec2f) -> vec4f {
     return vec4f(0.0);
   }
   let at = (cell + 0.5 + (vec2f(hash2(cell), hash2(cell + 17.0)) - 0.5) * 0.5) / 2.5;
-  if (lake_noise(at) < 0.37 || fir_stands(at) > 0.5) {
+  if (basin(at) < lake_level(false) + 0.04 || fir_stands(at) > 0.5) {
     return vec4f(0.0); // by the water, or in a stand of firs
   }
   return vec4f(at, (0.1 + 0.07 * hash2(cell + 5.0)) / 2.5, 0.11 + 0.07 * ihash(cell, 7u));
@@ -1624,7 +1659,7 @@ fn lone_fir_hit(o: vec3f, d: vec3f, t0: f32, t1: f32) -> ReliefHit {
     let fade = relief_fade(f.xy);
     if (f.z > 0.0 && fade > 0.02) {
       let tall = f.w * fade;
-      let top = vec3f(f.x, swells(f.xy, false) * fade + tall, f.y);
+      let top = vec3f(f.x, land_height(f.xy, false) * fade + tall, f.y);
       let w = f.z / tall;
       let q = o - top;
       let a = dot(d.xz, d.xz) - w * w * d.y * d.y;
@@ -1695,12 +1730,12 @@ fn ground_at(p: vec2f, farm: bool, lod: f32, full: bool) -> Ground {
     return g;
   }
   // Lakes, where the valley floor's painting has them, fill the hollows.
-  let lake_n = lake_noise(p);
-  let level = select(0.33, 0.24, farm);
-  let shore = smoothstep(level + 0.06, level, lake_n);
+  let lake_n = basin(p);
+  let level = lake_level(farm);
+  let shore = smoothstep(level + 0.1, level, lake_n);
   let wl = water_level(farm);
-  let base = mix(swells(p, farm), wl - 0.05, shore);
-  if (base < wl) {
+  let base = basin_height(p, farm, lake_n);
+  if (lake_n < level) {
     g.h = wl * fade;
     g.mat = M_WATER;
     return g;
@@ -1999,8 +2034,8 @@ fn lone_tree_hit(o: vec3f, d: vec3f, t0: f32, t1: f32, density: f32) -> ReliefHi
       let size = (0.13 + 0.1 * hash2(cell + 5.0)) / scale;
       let at = (cell + 0.5 + (vec2f(hash2(cell), hash2(cell + 17.0)) - 0.5) * 0.5) / scale;
       let fade = relief_fade(at);
-      if (fade > 0.02) {
-        let foot = swells(at, true) * fade;
+      if (fade > 0.02 && basin(at) > lake_level(true) + 0.03) {
+        let foot = land_height(at, true) * fade;
         let kind = lone_tree_kind(cell);
         let big = (0.04 + 2.4 * size * 0.85) / (2.0 * TREE_HALF) * TREE_SIZE[kind]; // its sphere's radius
         // No two alike: each taller or shorter, broader or slimmer than the
@@ -2234,11 +2269,11 @@ fn ground_facing(n: vec3f) -> f32 {
 // swells show in light and shade as far as the eye can make them out, not
 // only where they stand in relief. A little stronger further off, where
 // nothing else gives them away.
-fn lie_normal(p: vec2f, fp: f32, farm: bool, wet: f32) -> vec3f {
+fn lie_normal(p: vec2f, fp: f32, farm: bool) -> vec3f {
   let e = max(0.08, fp * 0.5);
-  let h = swells(p, farm);
-  let slope = vec2f(swells(p + vec2f(e, 0.0), farm) - h, swells(p + vec2f(0.0, e), farm) - h) / e;
-  let k = mix(1.0, 2.2, smoothstep(2.0, 9.0, length(p - look.eye_sea.xy))) * (1.0 - smoothstep(0.8, 4.0, fp)) * (1.0 - wet);
+  let h = land_height(p, farm);
+  let slope = vec2f(land_height(p + vec2f(e, 0.0), farm) - h, land_height(p + vec2f(0.0, e), farm) - h) / e;
+  let k = mix(1.0, 2.2, smoothstep(2.0, 9.0, length(p - look.eye_sea.xy))) * (1.0 - smoothstep(0.8, 4.0, fp));
   return normalize(vec3f(-slope.x * k, 1.0, -slope.y * k));
 }
 
@@ -2401,26 +2436,24 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
 
   // Toward the hills the trees close in; water lies out in the open.
   let foot = select(smoothstep(painted_edge - 0.035, painted_edge, -atan(1.0 / max(dist, 1e-3))), 0.0, open);
-  let lake_n = lake_noise(p);
-  let lake_level = select(0.33, 0.24, farm) - 0.12 * foot;
-  // Its edge as sharp as a pixel, which in the noise is about a sixth of fp.
-  let soft = clamp(fp * 0.08, 0.0005, 0.04);
-  var lake = smoothstep(lake_level + soft, lake_level - soft, lake_n);
-  let shore = smoothstep(lake_level + 0.05, lake_level, lake_n);
+  let lake_n = basin(p);
+  let level = lake_level(farm) - 0.4 * foot;
+  // Its edge as sharp as a pixel (a basin's side climbs by 0.1 to 0.2 an eye height).
+  let soft = clamp(fp * 0.15, 0.002, 0.1);
+  var lake = smoothstep(level + soft, level - soft, lake_n);
+  let shore = smoothstep(level + 0.08, level, lake_n);
 
   let fade = select(0.0, relief_fade(p), hit.found);
   let ambient = ground_ambient();
   let flat_col = floor_colour(p, fp, foot, shore, farm, 1.0 - fade);
   var daylit: vec3f;
-  // How shallow the water is: toward the shore, the bottom shows. In relief,
-  // the water fills the hollows (see ground_at), so its edge is not quite where
-  // the flat painting has it: there it shallows toward where the hollow ends.
-  var shallow = smoothstep(lake_level - 0.05, lake_level, lake_n);
-  let lie = lie_normal(p, fp, farm, shore);
+  // How shallow the water is: toward the shore, the bottom shows.
+  let shallow = smoothstep(level - 0.1, level, lake_n);
+  let lie = lie_normal(p, fp, farm);
   if (hit.found) {
-    lake = mix(lake, select(0.0, 1.0, hit.g.mat == M_WATER), fade);
-    let level = select(0.33, 0.24, farm);
-    shallow = mix(shallow, smoothstep(level + 0.01, level + 0.05, lake_n), fade);
+    if (hit.g.mat != M_WATER && hit.g.mat != M_GROUND) {
+      lake *= 1.0 - fade; // a tree or a hedge, in front of the water
+    }
     daylit = relief_colour(hit, o + d * hit.t, d, farm, flat_col, fp, lie);
   } else {
     let sun_in = flat_col.a * sun_through(p, fp);
