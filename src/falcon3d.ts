@@ -102,11 +102,20 @@ const BIRD_WAYS: Record<BirdKind, string> = {
   hawk: 'Turns tightly and climbs well, but dives slower.',
   falcon: 'Dives the fastest, but turns wide and climbs slowly.',
 };
-// Each, as seen from below for its button: the hawk's wings broad, their
-// tips fingered, its tail a fan; the falcon's narrow, pointed and swept back.
-const BIRD_PICTURES: Record<BirdKind, string> = {
-  hawk: 'M24 7c1.6 0 2.4 1.4 2.6 3.2l1 .8C33 9.6 40 9 46 12.5l-1.6 1 1.4.9-1.8.7 1.1 1-2 .4.6 1.1c-5 .2-10.4.8-15 3.4l.4 2.6 3.6 4.2c-1.5 1.2-4.6 1.8-6.7 1.8s-5.2-.6-6.7-1.8l3.6-4.2.4-2.6c-4.6-2.6-10-3.2-15-3.4l.6-1.1-2-.4 1.1-1-1.8-.7 1.4-.9-1.6-1C8 9 15 9.6 20.4 11l1-.8C21.6 8.4 22.4 7 24 7z',
-  falcon: 'M24 6.5c1.3 0 2.1 1.2 2.3 2.8l.7 1.6C33 12.8 40 15.6 47 20.5c-6.6-1.2-13.3-3.2-19.6-3.6l-.6 2.3 2 7.8c-1.2.8-3.1 1.2-4.8 1.2s-3.6-.4-4.8-1.2l2-7.8-.6-2.3C14.3 17.3 7.6 19.3 1 20.5 8 15.6 15 12.8 21 10.9l.7-1.6c.2-1.6 1-2.8 2.3-2.8z',
+// Each on the hunt, for its button: the hawk charging, its broad wings
+// thrown up and its talons reaching ahead; the falcon in a dive, its pointed
+// wings folded back. The falcon is drawn level, and tipped down to dive.
+const BIRD_PICTURES: Record<BirdKind, { box: string; tip: string; path: string }> = {
+  hawk: {
+    box: '0 2 100 86',
+    tip: '',
+    path: 'M50 62C34 56 22 46 16 34L26 22C40 28 54 36 64 46zM23.3 27.2C18.8 19.6 15.4 11.5 17 6C19.6 8.4 24.2 17.2 28.7 24.8zM21.6 29.9C14.9 22.9 9.1 15.1 9 9C12.3 11 19.6 19.2 26.4 26.1zM20 32.2C12.1 26.6 5.1 20 4 14C7.6 15.4 16.1 22.1 24 27.8zM18.5 34.6C10.4 31.1 2.9 26.4 1 21C4.6 21.4 13.4 25.9 21.5 29.4zM19 37.8C11 36 3.5 32.9 1 28C4.3 27.7 13.1 30.3 21 32.2zM22.5 41.7C15.3 40.9 8.1 39.6 5 35C8.1 31.5 16.3 31.5 23.5 32.3zM27.3 45.7C20.5 46.1 13.7 46.1 10 42C12.3 38.1 19.9 36.7 26.7 36.3zM32.2 49.6C26.2 51.2 20.1 52.3 16 49C17.3 44.7 23.8 42 29.8 40.4zM37.7 54.4C32.5 56.4 27.1 58 23 55C23.6 50.7 29.1 47.6 34.3 45.6zM44 59.3C39.6 61.3 35 62.9 31 60C31.1 55.8 35.6 52.7 40 50.7zM56 46C55 34 60 26 66 19L76 26C77 34 75 41 71 47zM65 24.3C65 16.2 64.5 8.2 66 4C69.5 6.7 71 15.6 71 23.7zM67.1 23.4C69.4 15.6 71.3 7.6 74 4C76.5 7.6 75.3 16.7 72.9 24.6zM69.3 23.7C73.6 16.8 77.5 9.8 81 7C82.5 11.1 79 19.5 74.7 26.3zM70.8 25C76.6 19.9 82 14.5 86 13C86.4 17.3 81 24 75.2 29zM68.7 27.7C74.3 23.7 80.1 20.1 85 21C84.8 25.1 78.9 30.3 73.3 34.3zM68.2 32.4C73 30 78 28 82 30C81.6 33.8 76.6 37.2 71.8 39.6zM40 68C46 54 58 44 68 44C76 45 80 50 78 58C74 66 64 72 54 73C46 73 42 71 40 68zM64 46C70 41 78 40 82.5 42.5C85.5 44.2 87 46.5 87 49C89.5 51 90 54 88.2 57.5C87.4 55.6 86 55 84.3 55.4C82 58.5 78 61 72 62zM48.5 69.7C36.5 71.3 24.4 72.5 18 70C22.1 66.4 35.5 63.9 47.5 62.3zM49 70.6C36.2 74.2 23.3 77.4 16 76C20 71.8 34.2 67 47 63.4zM50.5 71.4C38.9 76.6 27.2 81.5 20 81C23.1 76.3 35.9 69.8 47.5 64.6zM52.2 71C43 77.8 33.6 84.3 27 85C28.7 80 38.6 71.8 47.8 65zM54.5 71.8C47.7 77.8 40.6 83.5 35 84C35.6 79.5 42.7 72.2 49.5 66.2zM62.2 60.5C70.2 64.5 78 69 80 75C75.2 77.1 65.8 73.5 57.8 69.5zM69.6 54.1C77.6 57.3 85.4 60.8 88 66C83.7 68 74.4 65.1 66.4 61.9zM76.7 72C82.2 70.2 87.8 69.4 91 71C89 71.8 82.7 73.2 77.3 75zM77.4 72C83.2 72.7 88.7 74.2 91 77C88.8 76.9 82.4 75.6 76.6 75zM78.1 72.5C81.9 75.3 85 78.8 85 82C83.5 81 79.7 77.4 75.9 74.5zM84.7 63C89.8 61.2 95 60.4 98 62C96.1 62.8 90.3 64.2 85.3 66zM85.4 63C91.2 63.7 96.7 65.2 99 68C96.8 67.9 90.4 66.6 84.6 66zM86.1 63.5C89.9 66.3 93 69.8 93 73C91.5 72 87.7 68.4 83.9 65.5z',
+  },
+  falcon: {
+    box: '8 -24 84 96',
+    tip: 'rotate(44 52 32)',
+    path: 'M99 35C98.5 32.5 97.3 31 95.5 30C94 25.5 90 22.8 85 22.5C78 20 70 19.5 62 21C52 22.5 44 24.5 37 26L18 25.5C16.5 28.5 16.5 32 18 35L37 36C45 39 54 41.5 63 41.5C73 41.5 81 40 87.5 37.5C90.5 37 93 36.3 95.3 36C96.6 36.2 97.3 37 97.5 38.2C98.8 37.5 99.3 36.3 99 35zM83 26C82 16 77 10.5 69 9.5C50 8.5 28 9 6 8.5C20 14 34 18 47 22L60 29zM60 32L48 40C35 44.5 22 50 9 58C30 55 50 54.5 69 53.5C78 52.5 83 45 83 34z',
+  },
 };
 const DIVE = 0.85; // a dive's speed, for how strongly it looks and feels fast
 const STOOP = 0.45; // radians down a dive with no bird ringed tips it, unless ↑ or ↓ is held
@@ -164,6 +173,7 @@ const HAND_LOSES = 9; // and steering away from it loses it
 
 // The settings button's cog: a ring with eight teeth, 24 across.
 const COG = 'M9.2 4.6L10.0 0.7L14.0 0.7L14.8 4.6A7.9 7.9 0 0 1 15.3 4.8L18.6 2.6L21.4 5.4L19.2 8.7A7.9 7.9 0 0 1 19.4 9.2L23.3 10.0L23.3 14.0L19.4 14.8A7.9 7.9 0 0 1 19.2 15.3L21.4 18.6L18.6 21.4L15.3 19.2A7.9 7.9 0 0 1 14.8 19.4L14.0 23.3L10.0 23.3L9.3 19.4A7.9 7.9 0 0 1 8.7 19.2L5.4 21.4L2.6 18.6L4.8 15.3A7.9 7.9 0 0 1 4.6 14.8L0.7 14.0L0.7 10.0L4.6 9.3A7.9 7.9 0 0 1 4.8 8.7L2.6 5.4L5.4 2.6L8.7 4.8A7.9 7.9 0 0 1 9.2 4.6ZM12 8.1a3.9 3.9 0 1 0 0 7.8a3.9 3.9 0 1 0 0 -7.8Z';
+const COG_PICTURE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${COG}"/></svg>`;
 
 // The cameras, which Tab goes through in turn.
 type CameraMode = 'behind' | 'eye' | 'overview';
@@ -314,6 +324,7 @@ async function start(): Promise<void> {
   lock.hidden = true;
   const cameraLabel = el('button', 'falcon-camera');
   cameraLabel.title = 'Change the camera (Tab)';
+  cameraLabel.hidden = true;
   const card = el('div', 'herd-card');
   card.hidden = true;
   const home = el('a', 'herd-home', '← FlockSim');
@@ -342,7 +353,7 @@ async function start(): Promise<void> {
   touchBar.hidden = true;
   pauseButton.hidden = true;
   const settingsButton = el('button', 'falcon-settings');
-  settingsButton.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${COG}"/></svg>`;
+  settingsButton.innerHTML = COG_PICTURE;
   settingsButton.title = 'Settings (S)';
   settingsButton.setAttribute('aria-label', 'Settings');
   settingsButton.hidden = true;
@@ -560,7 +571,8 @@ async function start(): Promise<void> {
     showCameraLabel();
   };
   const showCameraLabel = () => {
-    cameraLabel.textContent = `Tab · ${CAMERAS[cameraIndex].name.replace('the falcon', `the ${bird}`)}`;
+    // The key only where there is likely one to press (see falcon.css).
+    cameraLabel.replaceChildren(el('span', 'falcon-key', 'Tab · '), CAMERAS[cameraIndex].name.replace('the falcon', `the ${bird}`));
   };
   cameraLabel.addEventListener('click', () => {
     switchCamera();
@@ -589,6 +601,20 @@ async function start(): Promise<void> {
     (row.firstElementChild as HTMLButtonElement | null)?.focus();
   };
 
+  // In the card's top corners: the settings, and the way back to the levels.
+  const addCorners = (shown: () => void, back?: () => void) => {
+    const cog = el('button', 'falcon-corner cog');
+    cog.innerHTML = COG_PICTURE;
+    cog.title = 'Settings (S)';
+    cog.setAttribute('aria-label', 'Settings');
+    cog.addEventListener('click', () => settingsCard(shown));
+    card.prepend(cog);
+    if (!back) return;
+    const b = el('button', 'falcon-corner back', '‹ Levels');
+    b.addEventListener('click', back);
+    card.prepend(b);
+  };
+
   const CHEAT = 'unlock';
   let typed = '';
   let unlocked = false;
@@ -604,7 +630,7 @@ async function start(): Promise<void> {
   const levels = () => {
     learning = false;
     setUp();
-    cardShown = null;
+    cardShown = levels;
     inSettings = null;
     card.classList.remove('controls');
     const stars = loadStars();
@@ -615,7 +641,6 @@ async function start(): Promise<void> {
     const learnButton = el('button', learnt ? 'falcon-free' : 'falcon-free first', learnt ? 'Tutorial' : 'New here? Start with the tutorial');
     learnButton.addEventListener('click', tutorial);
     if (!learnt) card.append(learnButton);
-    card.append(el('h2', '', '1 · Sunset over the sea'));
     const grid = el('div', 'herd-levels');
     let focus: HTMLButtonElement | null = null;
     LEVELS.forEach((_, i) => {
@@ -633,21 +658,17 @@ async function start(): Promise<void> {
       grid.append(b);
     });
     card.append(grid);
-    card.append(el('h2', '', 'Free flight'));
-    const freeButton = el('button', 'falcon-free', 'Fly freely: no clock, no goal');
+    const freeButton = el('button', 'falcon-free', 'Free flight');
+    freeButton.title = 'No clock and no goal: hunt, or just fly';
     freeButton.addEventListener('click', () => {
       free = true;
       freeBrief();
     });
-    card.append(freeButton);
-    if (learnt) card.append(learnButton);
-    const row = el('div', 'herd-buttons');
-    const back = el('button', '', 'Back to FlockSim');
-    back.addEventListener('click', () => {
-      location.href = './';
-    });
-    row.append(back);
+    const row = el('div', 'falcon-more');
+    row.append(freeButton);
+    if (learnt) row.append(learnButton);
     card.append(row);
+    addCorners(levels);
     card.classList.add('wide');
     card.hidden = false;
     hud.style.visibility = 'hidden';
@@ -862,6 +883,7 @@ async function start(): Promise<void> {
     aim.style.display = shown ? '' : 'none';
     pauseButton.hidden = !playing || touchBar.hidden;
     settingsButton.hidden = !playing;
+    cameraLabel.hidden = !playing;
     // Dive, only while flying: not under a card.
     touchBar.style.visibility = playing ? '' : 'hidden';
     if (!shown || !mouseAt) return;
@@ -1018,7 +1040,8 @@ async function start(): Promise<void> {
     for (const kind of ['hawk', 'falcon'] as BirdKind[]) {
       const b = el('button', kind === bird ? 'chosen' : '');
       b.setAttribute('aria-pressed', String(kind === bird));
-      b.innerHTML = `<svg viewBox="0 0 48 30" aria-hidden="true"><path d="${BIRD_PICTURES[kind]}"/></svg>`;
+      const { box: viewBox, tip, path } = BIRD_PICTURES[kind];
+      b.innerHTML = `<svg viewBox="${viewBox}" aria-hidden="true"><path transform="${tip}" d="${path}"/></svg>`;
       b.append(el('span', '', BIRD_NAMES[kind]));
       b.addEventListener('click', () => {
         if (kind === bird) return;
@@ -1062,14 +1085,12 @@ async function start(): Promise<void> {
       choiceRow('Hawks', FREE_HAWKS, freeChoice.hawks, (i) => { freeChoice.hawks = i; }),
       choiceRow('Over', FREE_LANDSCAPES, freeChoice.landscape, (i) => { freeChoice.landscape = i; }),
     );
-    show('Falcon 3D · Free flight', [
+    show('Free flight', [
       'No clock and no goal: hunt, or just fly.',
     ], [
       ['Start', play],
-      ['Tutorial', tutorial],
-      ['Levels', levels],
-      ['Settings', () => settingsCard(freeBrief)],
     ], above);
+    addCorners(freeBrief, levels);
     cardShown = freeBrief;
   };
   const brief = () => {
@@ -1084,16 +1105,14 @@ async function start(): Promise<void> {
     const L = LEVELS[level];
     setUp();
     const best = loadStars()[level] ?? 0;
-    show(`Falcon 3D · Level ${level + 1}`, [
+    show(`Level ${level + 1}`, [
       `Catch ${birdsText(L.goal)} within ${clock(L.seconds)}.`,
       ...(L.hawks ? [`${L.hawks === 1 ? 'A hawk hunts' : 'Two hawks hunt'} the same flock.`] : []),
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}` : ''),
     ], [
       ['Start', play],
-      ['Tutorial', tutorial],
-      ['Levels', levels],
-      ['Settings', () => settingsCard(brief)],
     ], birdChoice());
+    addCorners(brief, levels);
     cardShown = brief;
   };
   // The tutorial: a flight with no clock and a lesson at a time, each done by

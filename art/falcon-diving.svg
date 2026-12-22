@@ -1,0 +1,5 @@
+<!-- A falcon diving, its wings folded back. Used on Falcon 3D's bird buttons: a copy of BIRD_PICTURES in
+     src/falcon3d.ts. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 -24 84 96">
+  <path transform="rotate(44 52 32)" d="M99 35C98.5 32.5 97.3 31 95.5 30C94 25.5 90 22.8 85 22.5C78 20 70 19.5 62 21C52 22.5 44 24.5 37 26L18 25.5C16.5 28.5 16.5 32 18 35L37 36C45 39 54 41.5 63 41.5C73 41.5 81 40 87.5 37.5C90.5 37 93 36.3 95.3 36C96.6 36.2 97.3 37 97.5 38.2C98.8 37.5 99.3 36.3 99 35zM83 26C82 16 77 10.5 69 9.5C50 8.5 28 9 6 8.5C20 14 34 18 47 22L60 29zM60 32L48 40C35 44.5 22 50 9 58C30 55 50 54.5 69 53.5C78 52.5 83 45 83 34z"/>
+</svg>
