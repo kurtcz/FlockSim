@@ -215,6 +215,15 @@ fn cloud_field(q: vec2f, fine: f32) -> f32 {
   return mix(n, cloud_density(q, fine, t - CLOUD_PERIOD), seam);
 }
 
+// The light from the sky that fills a shadow on the ground. Under a clear or
+// broken sky the whole blue dome lights what the sun does not reach, so a
+// shadow keeps a good share of the day's light; under a deck of cloud the
+// sky is the only light, and it is set by the grey of the deck itself.
+fn ground_ambient() -> vec3f {
+  let open = 1.0 - smoothstep(0.6, 1.0, sky_cover());
+  return mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * mix(0.4, 1.1, open);
+}
+
 // How much sun reaches the ground at `p` (eye heights from below the eye,
 // as the landscapes lay it out), 1 in the open to 0 under a cloud: look from
 // there toward the sun, up to the deck, and see what cloud is in the way.
@@ -233,9 +242,16 @@ fn sun_through(p: vec2f, fp: f32) -> f32 {
   // Softer-edged than the clouds themselves: the sun is not a point.
   let edge = 1.0 - cover;
   let shadow = smoothstep(edge - 0.05, edge + 0.1, n);
-  // Overcast, the whole deck glows: the light comes from all over the sky,
-  // not from the sun, so it is dim but not gone.
-  let glow = 0.6 * smoothstep(0.6, 1.0, cover);
+  // Some of the sun still comes through a cloud, and more is scattered down
+  // from its sunlit sides and the open sky round it, so a cloud's shadow on
+  // the ground is dim, not dark: least so among a few small clouds, more
+  // where many crowd the sky. Overcast, the whole deck glows: the light
+  // comes from all over the sky, not from the sun, so it is dim but not gone.
+  let broken = mix(0.78, 0.66, smoothstep(0.42, 0.68, cover));
+  // A storm's deck looks darker from below, but enough light still comes
+  // through it that the land under it is dim, not lost.
+  let overcast = mix(0.6, 0.75, sky_storm());
+  let glow = mix(broken, overcast, smoothstep(0.7, 1.0, cover));
   return 1.0 - shadow * (1.0 - glow);
 }
 
@@ -976,14 +992,14 @@ fn canopy(p: vec2f, fp: f32) -> vec3f {
   let normal = normalize(vec3f(spot.x + lump.x * 0.9, up + 0.2, spot.y + lump.y * 0.9));
   let lit = max(dot(normal, look.sun.xyz), 0.0);
   let rim = 1.0 - 0.35 * smoothstep(0.5, 1.0, r2); // darker toward its edge, where it meets the next
-  var shade = mix(0.3, (0.45 + 0.8 * lit) * rim * (0.85 + 0.3 * hash2(id + 41.0)), inside);
+  var shade = mix(0.5, (0.65 + 0.6 * lit) * rim * (0.85 + 0.3 * hash2(id + 41.0)), inside);
   // Autumn: now and then a crown turning, more of them in some stretches.
   let season = smoothstep(0.55, 0.8, pnoise(p * 0.25 + vec2f(8.0, 1.0), NO_WRAP));
   let turning = 0.025 + 0.1 * season;
   let turned = step(hash2(id + 53.0), turning) * inside;
   let rust = step(0.65, hash2(id + 67.0));
   let far = smoothstep(0.15, 0.5, fp / spacing);
-  let distant = 0.85 * (0.85 + 0.3 * fine(pnoise(p * 1.2 + vec2f(2.0, 9.0), NO_WRAP), 0.8, fp));
+  let distant = 0.97 * (0.85 + 0.3 * fine(pnoise(p * 1.2 + vec2f(2.0, 9.0), NO_WRAP), 0.8, fp));
   shade = mix(shade, distant, far);
   return vec3f(shade, mix(turned * (1.0 - rust), turning * 0.65, far), mix(turned * rust, turning * 0.35, far));
 }
@@ -1001,9 +1017,9 @@ fn lone_trees(p: vec2f, fp: f32, density: f32) -> vec3f {
 
 // Crops, picked by chance: mostly green, some ripe, some ploughed, some vines.
 var<private> CROPS: array<vec3f, 7> = array<vec3f, 7>(
-  vec3f(0.30, 0.50, 0.11), // young wheat
-  vec3f(0.25, 0.42, 0.10), // pasture
-  vec3f(0.38, 0.55, 0.15), // fresh grass
+  vec3f(0.30, 0.40, 0.18), // young wheat
+  vec3f(0.25, 0.34, 0.16), // pasture
+  vec3f(0.34, 0.42, 0.21), // fresh grass
   vec3f(0.62, 0.55, 0.25), // ripe wheat
   vec3f(0.76, 0.70, 0.14), // rape in flower
   vec3f(0.40, 0.31, 0.20), // ploughed
@@ -1072,11 +1088,13 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32) -> vec4f {
   var colour = mix(crop, leaves * cano.x, trees);
   colour = mix(colour, TREES * 1.6 * (0.6 + 0.8 * lone.z), lone.x * flat_trees);
 
-  // Hedges and woods throw long shadows when the sun is low.
-  let source = p + toward_sun() * shadow_reach(0.35);
+  // Hedges and woods throw long shadows when the sun is low: a hedge is
+  // not much taller than a lone tree, and light gets round and through it,
+  // so its shadow is a band beside it, not a pall over the field.
+  let source = p + toward_sun() * shadow_reach(0.16);
   let shade_trees = hedges_and_woods(source, field_at(source), fp, woods) * flat_trees;
   let in_shadow = max(shade_trees * (1.0 - trees), lone.y);
-  let sun_in = (1.0 - 0.6 * in_shadow) * mix(1.0, 0.75 + 0.25 * crowns, max(trees, lone.x * flat_trees));
+  let sun_in = (1.0 - 0.22 * in_shadow) * mix(1.0, 0.85 + 0.15 * crowns, max(trees, lone.x * flat_trees));
   return vec4f(colour, sun_in);
 }
 
@@ -1782,12 +1800,16 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
     }
   }
   albedo = mix(flat_col.rgb, albedo, fade);
-  let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.4 * (0.6 + 0.4 * n.y);
+  let ambient = ground_ambient() * (0.6 + 0.4 * n.y);
   var sun_in = flat_col.a;
   if (fade > 0.0 && look.sun.y > 0.0) {
-    sun_in = mix(sun_in, min(sun_in, relief_sun(at + n * 0.003, farm)), fade);
+    // Some sun gets round and through what casts the shadow.
+    sun_in = mix(sun_in, min(sun_in, mix(0.5, 1.0, relief_sun(at + n * 0.003, farm))), fade);
   }
-  let facing = mix(max(look.sun.y, 0.0), max(dot(n, look.sun.xyz), 0.0), fade);
+  // A slope turned from the sun still catches it at a slant, and the light
+  // off the slopes round it: it darkens by degrees, not into shade.
+  let slant = select(max((dot(n, look.sun.xyz) + 0.5) / 1.5, 0.0), max(dot(n, look.sun.xyz), 0.0), leafy);
+  let facing = mix(max(look.sun.y, 0.0), slant, fade);
   // Leaves let some light through, so a crown's shaded side is not black.
   let through = select(0.0, 0.25 * max(look.sun.y, 0.0), leafy);
   return albedo * (look.light.rgb * 1.1 * (facing + through) * sun_in * sun_through(p, fp) + ambient * mix(1.0, ao, fade));
@@ -1831,7 +1853,7 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
   let shore = smoothstep(lake_level + 0.05, lake_level, lake_n);
 
   let fade = select(0.0, relief_fade(p), hit.found);
-  let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.4;
+  let ambient = ground_ambient();
   let flat_col = floor_colour(p, fp, foot, shore, farm, 1.0 - fade);
   var daylit: vec3f;
   if (hit.found) {
@@ -1905,14 +1927,16 @@ fn over_hills(c: vec3f, land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i3
   let toward = vec3f(sin(az), 0.0, cos(az));
   let aside = vec3f(cos(az), 0.0, -sin(az));
   let normal = normalize(-toward * (0.8 + uy * 4.0) - aside * (steep * 8.0 * near_top + ux * 4.0) + vec3f(0.0, 1.0, 0.0));
-  let sunlit = max(dot(normal, look.sun.xyz), 0.0);
+  // The swells are gentle: a face turned from the sun still catches it at a
+  // slant, so it darkens by degrees rather than dropping into shade.
+  let sunlit = max((dot(normal, look.sun.xyz) + 0.9) / 1.9, 0.0);
 
   let woods = 0.1 + 0.6 * near_top * hash1(k * 3.0 + 1.0);
   var f = farmland(p, fp, woods, 1.0);
   if (depth_in < 0.0) {
     f = vec4f(TREES, 0.8); // the crest's trees against the sky
   }
-  let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * 0.4;
+  let ambient = ground_ambient();
   let daylit = f.rgb * (look.light.rgb * 1.25 * sunlit * f.a * sun_through(on_ground, fp) + ambient);
   let depth = 1.0 - 0.25 * k * smoothstep(0.0, 0.4, depth_in);
   let here = mix(land * depth, daylit, day);

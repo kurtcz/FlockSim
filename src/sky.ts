@@ -148,12 +148,12 @@ export function underClouds(sky: SkyColours, clouds: number): SkyColours {
   const wind = WIND[clouds] ?? 0;
   const grey = smooth((cover - 0.6) / 0.4);
   if (grey <= 0) return { ...sky, cover, storm, wind };
-  const level = luminance(sky.horizon) * lerp(0.85, 0.42, storm);
+  const level = luminance(sky.horizon) * lerp(0.85, 0.64, storm);
   return {
     ...sky,
-    top: mix(sky.top, [level * lerp(0.92, 0.62, storm), level * lerp(0.95, 0.66, storm), level * lerp(1, 0.72, storm)], 0.85 * grey),
+    top: mix(sky.top, [level * lerp(0.92, 0.72, storm), level * lerp(0.95, 0.76, storm), level * lerp(1, 0.82, storm)], 0.85 * grey),
     horizon: mix(sky.horizon, [level * 0.86, level * 0.88, level * 0.9], 0.75 * grey),
-    light: { ...sky.light, strength: sky.light.strength * (1 - 0.7 * grey) * (1 - 0.5 * storm) },
+    light: { ...sky.light, strength: sky.light.strength * (1 - 0.7 * grey) * (1 - 0.15 * storm) },
     cover,
     storm,
     wind,
