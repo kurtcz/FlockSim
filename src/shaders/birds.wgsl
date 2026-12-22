@@ -1052,7 +1052,7 @@ fn lone_trees(p: vec2f, fp: f32, density: f32) -> vec3f {
 }
 
 // Crops, picked by chance: mostly green, some ripe, some ploughed, some vines.
-var<private> CROPS: array<vec3f, 7> = array<vec3f, 7>(
+const CROPS: array<vec3f, 7> = array<vec3f, 7>(
   vec3f(0.30, 0.40, 0.18), // young wheat
   vec3f(0.25, 0.34, 0.16), // pasture
   vec3f(0.34, 0.42, 0.21), // fresh grass
@@ -2058,7 +2058,7 @@ fn over_city(c: vec3f, land: vec3f, air: vec3f, elevation: f32, az: f32, n: i32,
 const HOUSES = 520.0; // houses round the whole horizon
 const OLDTOWN_SCALE = 1.25; // how much nearer the old town is than its plan was drawn
 const LANDMARKS = 30.0; // places for a church round the whole horizon
-var<private> FRONTS: array<vec3f, 5> = array<vec3f, 5>(
+const FRONTS: array<vec3f, 5> = array<vec3f, 5>(
   vec3f(0.86, 0.79, 0.62), // cream
   vec3f(0.82, 0.63, 0.38), // ochre
   vec3f(0.82, 0.62, 0.56), // pink
@@ -2183,7 +2183,7 @@ fn river_at(p: vec2f) -> f32 {
 }
 const RIVER = 0.3;
 // The heights a ray is tested at, coming down among the buildings.
-var<private> CITY_LEVELS: array<f32, 11> = array<f32, 11>(0.26, 0.2, 0.15, 0.11, 0.08, 0.06, 0.045, 0.036, 0.028, 0.015, 0.0);
+const CITY_LEVELS: array<f32, 11> = array<f32, 11>(0.26, 0.2, 0.15, 0.11, 0.08, 0.06, 0.045, 0.036, 0.028, 0.015, 0.0);
 
 fn urban_at(p: vec2f) -> Urban {
   let modern = smoothstep(0.55, 0.65, pnoise(p * 0.05 + vec2f(2.0, 6.0), NO_WRAP));
@@ -2414,7 +2414,7 @@ fn city_ground(c: vec3f, land: vec3f, air: vec3f, d: vec3f, elevation: f32, day:
 // broader near, broken into streaks along the crests. Waves too fine to see
 // at a distance blur into a rougher, wider sheen instead.
 // Per wave: direction (radians), wavenumber (per eye height), slope, phase.
-var<private> SEA_WAVES: array<vec4f, 12> = array<vec4f, 12>(
+const SEA_WAVES: array<vec4f, 12> = array<vec4f, 12>(
   vec4f(0.3, 1.7, 0.05, 0.0),
   vec4f(1.1, 2.6, 0.05, 1.7),
   vec4f(-0.5, 3.9, 0.06, 4.1),
@@ -2437,7 +2437,7 @@ const SEA_SCALE = 4.0; // how much finer the waves are than the table says
 // they show in the light: broad bands across the water, and bars across the
 // path of the sun. Close in direction and length, they beat into sets.
 // As SEA_WAVES, but wavenumbers as they are (not times SEA_SCALE).
-var<private> SEA_SWELL: array<vec4f, 3> = array<vec4f, 3>(
+const SEA_SWELL: array<vec4f, 3> = array<vec4f, 3>(
   vec4f(0.6, 1.05, 0.018, 0.0),
   vec4f(0.68, 1.3, 0.014, 2.4),
   vec4f(0.5, 1.62, 0.01, 4.5),
@@ -2489,8 +2489,10 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   var seen = 0.0;
   var total = 0.0;
   // The table twice, the second time turned and a little finer, so waves
-  // come from every way and some always run across the view.
-  for (var j = 0; j < 24; j++) {
+  // come from every way and some always run across the view; on High three
+  // times, on Low once (look.detail.x, the Detail setting).
+  let tables = select(select(24, 36, look.detail.x > 2.5), 12, look.detail.x < 1.5);
+  for (var j = 0; j < tables; j++) {
     let i = j % 12;
     let turn = f32(j / 12);
     let w = SEA_WAVES[i] * vec4f(1.0, 1.0 + 0.13 * turn, 0.8, 1.0) + vec4f(1.37, 0.0, 0.0, 2.7) * turn;
@@ -2784,14 +2786,14 @@ fn balloon(at: vec2f, r: f32, px: f32) -> f32 {
 
 const GLARE = 0.9;
 // Ghosts: where along the line (1 is the sun, 0 the middle), size (radians), colour.
-var<private> GHOSTS: array<vec4f, 5> = array<vec4f, 5>(
+const GHOSTS: array<vec4f, 5> = array<vec4f, 5>(
   vec4f(0.55, 0.025, 0.0, 0.0),
   vec4f(-0.25, 0.05, 1.0, 0.0),
   vec4f(-0.6, 0.08, 2.0, 0.0),
   vec4f(-0.85, 0.035, 0.0, 0.0),
   vec4f(-1.2, 0.11, 1.0, 0.0),
 );
-var<private> GHOST_TINTS: array<vec3f, 3> = array<vec3f, 3>(
+const GHOST_TINTS: array<vec3f, 3> = array<vec3f, 3>(
   vec3f(1.0, 0.45, 0.2),
   vec3f(1.0, 0.25, 0.12),
   vec3f(0.9, 0.6, 0.25),
@@ -2970,7 +2972,9 @@ const BIRD_VERTICES = 150u + 51u; // seen from above, then its body from the sid
 // units of its size; z is the shade (1 on the body, less toward the wing tips
 // and tail). A small round head, a slim body, a short tail, and long crescent
 // wings: the wrist forward, the hand swept back to a curved, pointed tip.
-var<private> SHAPE: array<vec3f, 150> = array<vec3f, 150>(
+// (A const, like every table here: a var<private> one is copied whole into
+// each vertex or pixel that reads it, which made the flock cost ten times more.)
+const SHAPE: array<vec3f, 150> = array<vec3f, 150>(
   vec3f(0.740, 0.000, 1.00),
   vec3f(0.690, 0.050, 1.00),
   vec3f(0.690, -0.050, 1.00),
@@ -3128,7 +3132,7 @@ const WING_ROOT = 0.10; // wings turn about the line this far either side of the
 // The bird's body seen from the side, standing upright through the middle of
 // SHAPE, so it has depth seen from the side too: (x, z, shade), x forward,
 // z up, in its units.
-var<private> SIDE: array<vec3f, 51> = array<vec3f, 51>(
+const SIDE: array<vec3f, 51> = array<vec3f, 51>(
   vec3f(0.800, 0.000, 1.00),
   vec3f(0.700, 0.035, 1.00),
   vec3f(0.700, -0.025, 1.00),

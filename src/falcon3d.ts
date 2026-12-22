@@ -2,7 +2,7 @@ import './style.css';
 import './herding.css';
 import './falcon.css';
 import { prepareGpu, whenDrawn } from './loader';
-import { Flock, LANDSCAPES, MODE_3D, defaultsFor, type Falcon, type FlockSettings } from './flock';
+import { DETAILS, Flock, LANDSCAPES, MODE_3D, defaultsFor, type Falcon, type FlockSettings } from './flock';
 import { allowTilt, canTilt, createControlsPage, falconOptions, resetFalconOptions } from './controls';
 import { OrbitCamera, Rig, type Vec3 } from './camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
@@ -809,6 +809,7 @@ async function start(): Promise<void> {
       }, 'The sky of the level, or another (T)'),
       menu('Weather', cloudOrder.map((c) => CLOUDS[c]), cloudOrder.indexOf(settings.clouds), (i) => setClouds(cloudOrder[i]), 'The clouds, and rain (W)'),
       menu('Wind', WINDS, settings.wind, (i) => setWind(i), 'How hard the wind blows: as the weather has it, or as strong as you choose'),
+      menu('Detail', DETAILS, settings.detail, (i) => setDetail(i), 'How much is drawn: less for a smoother flight, more for a finer view'),
     );
 
     const page: Record<SettingsTab, HTMLElement> = { Controls: controls.root, Sound: soundPage, Scene: scenePage };
@@ -989,6 +990,12 @@ async function start(): Promise<void> {
   const setWind = (w: number) => {
     settings.wind = w;
     saveSettings({ ...loadSettings(defaultsFor(MODE_3D), STORAGE_KEY), wind: settings.wind }, STORAGE_KEY);
+  };
+  // The detail, kept with the landing page's settings too, and drawn at once.
+  const setDetail = (d: number) => {
+    settings.detail = d;
+    if (flock) flock.settings.detail = d;
+    saveSettings({ ...loadSettings(defaultsFor(MODE_3D), STORAGE_KEY), detail: settings.detail }, STORAGE_KEY);
   };
 
   const STEER_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '];

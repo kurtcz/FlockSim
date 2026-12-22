@@ -24,14 +24,34 @@ export async function initGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
   return { device, context, format, canvas };
 }
 
-// Keeps the canvas's backing store at its on-screen size in device pixels.
+// Keeps the canvas's backing store at its on-screen size in device pixels,
+// times its render scale (see setRenderScale).
+const sized = new WeakMap<HTMLCanvasElement, { width: number; height: number; scale: number; max: number }>();
+
+function fit(canvas: HTMLCanvasElement): void {
+  const s = sized.get(canvas);
+  if (!s) return;
+  canvas.width = Math.max(1, Math.min(Math.round(s.width * s.scale), s.max));
+  canvas.height = Math.max(1, Math.min(Math.round(s.height * s.scale), s.max));
+}
+
+// Draws the canvas at this share of its pixels (1 all of them), stretched
+// over the same room on screen: fewer pixels to draw, a softer picture.
+export function setRenderScale(canvas: HTMLCanvasElement, scale: number): void {
+  const s = sized.get(canvas);
+  if (!s || s.scale === scale) return;
+  s.scale = scale;
+  fit(canvas);
+}
+
 function trackSize(canvas: HTMLCanvasElement, max: number): void {
+  sized.set(canvas, { width: canvas.width, height: canvas.height, scale: 1, max });
   const observer = new ResizeObserver(([entry]) => {
     const box = entry.devicePixelContentBoxSize?.[0];
-    const width = box ? box.inlineSize : Math.round(entry.contentRect.width * devicePixelRatio);
-    const height = box ? box.blockSize : Math.round(entry.contentRect.height * devicePixelRatio);
-    canvas.width = Math.max(1, Math.min(width, max));
-    canvas.height = Math.max(1, Math.min(height, max));
+    const s = sized.get(canvas)!;
+    s.width = box ? box.inlineSize : Math.round(entry.contentRect.width * devicePixelRatio);
+    s.height = box ? box.blockSize : Math.round(entry.contentRect.height * devicePixelRatio);
+    fit(canvas);
   });
   try {
     observer.observe(canvas, { box: 'device-pixel-content-box' });
