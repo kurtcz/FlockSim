@@ -62,7 +62,7 @@ const LEVELS: Level[] = [
   { goal: 5, seconds: 100, birds: 1600, crowd: 5, stars: [45, 70], hour: 19.3, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.42, aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
   { goal: 6, seconds: 100, birds: 2000, crowd: 4, stars: [50, 75], hour: 19.52, hawks: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
-  { goal: 8, seconds: 120, birds: 2400, crowd: 3, stars: [85, 110], hour: 19.68, hawks: 2, aim: { cone: 0.15, range: 0.5, homing: 1 }, jink: 1.9 },
+  { goal: 7, seconds: 120, birds: 2400, crowd: 4, stars: [85, 110], hour: 19.68, hawks: 2, aim: { cone: 0.17, range: 0.55, homing: 1.1 }, jink: 1.8 },
 ];
 
 // The tutorial's flight: a smaller flock, and birds easier to aim at and catch.
