@@ -590,6 +590,17 @@ body {
   color: rgb(230 233 240 / 0.8);
 }
 
+/* A gesture's row: its menu in place of the words. */
+.controls-list dt { align-self: center; }
+.controls-list dd.controls-choice select { font-size: 12px; padding: 2px 4px; }
+
+.controls-foot {
+  margin: 8px 0 0;
+  color: rgb(230 233 240 / 0.6);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
 .controls-note {
   margin: 4px 0 6px;
   color: rgb(255 214 102 / 0.85);

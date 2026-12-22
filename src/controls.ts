@@ -160,10 +160,9 @@ const DEVICES: [Device, string][] = [
   ['trackpad', 'Trackpad'],
   ['touch', 'Touch'],
 ];
-type Binding = [input: string, does: string];
 export type Section = 'watch' | 'falcon';
 
-const WATCH: Record<Device, Binding[]> = {
+const WATCH: Record<Device, [string, string][]> = {
   keyboard: [
     ['← → ↑ ↓', 'Turn the 3D view; following a bird of prey, look around'],
     ['+ −', 'Come closer or stand back (3D)'],
@@ -186,14 +185,10 @@ const WATCH: Record<Device, Binding[]> = {
   touch: [],
 };
 
-// The pointer's part of the list, as the options have it.
-const DOES: Record<ViewAction, string> = {
-  turn: 'Turn the 3D view',
-  zoom: 'Come closer or stand back (3D)',
-  hunt: 'Hunt: the birds flee the pointer while it is held',
-  none: '',
-};
-function watchGestures(d: Device): Binding[] {
+// The pointer's part of the list: each gesture with its menu (what it does
+// to the 3D view, chosen there), then what is fixed.
+type Row = [input: string, does: string | Gesture];
+function watchGestures(d: Device): Row[] {
   const g = controlOptions.gestures;
   const names: Record<Device, Partial<Record<Gesture, string>>> = {
     keyboard: {},
@@ -201,10 +196,8 @@ function watchGestures(d: Device): Binding[] {
     trackpad: { move: 'Pointer toward an edge', swipe: 'Two-finger swipe', pinch: 'Pinch', drag: 'Click and drag', hold: 'Click, hold still, then move' },
     touch: { drag: 'Drag', hold: 'Press and hold, then move', pinch: 'Pinch' },
   };
-  const out: Binding[] = [];
-  for (const [gesture, name] of Object.entries(names[d]) as [Gesture, string][]) {
-    if (g[gesture] !== 'none') out.push([name, DOES[g[gesture]]]);
-  }
+  const out: Row[] = [];
+  for (const [gesture, name] of Object.entries(names[d]) as [Gesture, string][]) out.push([name, gesture]);
   if (d === 'keyboard') return out;
   if (d !== 'touch' && g.move === 'turn') out.splice(1, 0, ['Press', 'Hunt, at once']);
   out.push(['Drag, behind a bird of prey', 'Look around']);
@@ -213,7 +206,7 @@ function watchGestures(d: Device): Binding[] {
   return out;
 }
 
-const FALCON: Record<Device, Binding[]> = {
+const FALCON: Record<Device, [string, string][]> = {
   keyboard: [
     ['← →', 'Turn'],
     ['↑ ↓', 'Climb and sink (the other way round with Invert climb)'],
@@ -271,27 +264,10 @@ export function createControlsPage(section: Section, onChange: () => void = () =
     options.append(r);
     return r;
   };
-  // What each gesture does to the landing page's 3D view.
-  const gestureMenus = new Map<Gesture, HTMLSelectElement>();
+  // Which way a drag turns the landing page's 3D view. What each gesture
+  // does is chosen in the list below, on the gesture's own row.
   const inverts = new Map<'invertX' | 'invertY', HTMLInputElement>();
   if (section === 'watch') {
-    options.append(el('h4', 'controls-head', '3D view'));
-    for (const { key, name, hint, can } of GESTURES) {
-      const menu = el('select');
-      menu.setAttribute('aria-label', name);
-      for (const action of can) {
-        const o = el('option', '', ACTION_NAMES[action]);
-        o.value = action;
-        menu.append(o);
-      }
-      menu.addEventListener('change', () => {
-        controlOptions.gestures = { ...controlOptions.gestures, [key]: menu.value as ViewAction };
-        changed();
-        showList();
-      });
-      row(name, hint, menu);
-      gestureMenus.set(key, menu);
-    }
     for (const [key, label, hint] of [
       ['invertX', 'Invert across', 'A drag or swipe that turns the view turns it the other way, left and right: the way the fingers go, not following them'],
       ['invertY', 'Invert up, down', 'A drag or swipe that turns the view tilts it the other way, up and down'],
@@ -379,18 +355,48 @@ export function createControlsPage(section: Section, onChange: () => void = () =
     tables.replaceChildren();
     const d = device.value as Device;
     const dl = el('dl', 'controls-list');
-    const bindings = section === 'watch' ? (d === 'keyboard' ? WATCH.keyboard : watchGestures(d)) : FALCON[d];
-    for (const [input, does] of bindings) {
-      dl.append(el('dt', '', input), el('dd', '', does));
+    const rows: Row[] = section === 'watch' ? (d === 'keyboard' ? WATCH.keyboard : watchGestures(d)) : FALCON[d];
+    let menus = false;
+    for (const [input, does] of rows) {
+      const gesture = GESTURES.find((g) => g.key === does);
+      if (!gesture) {
+        dl.append(el('dt', '', input), el('dd', '', does));
+        continue;
+      }
+      menus = true;
+      const menu = gestureMenu(gesture, input);
+      const dd = el('dd', 'controls-choice');
+      dd.append(menu);
+      dl.append(el('dt', '', input), dd);
     }
     tables.append(dl);
+    if (menus) tables.append(el('p', 'controls-foot', 'A gesture does the same on every device that has it: a drag with the mouse, the trackpad or a finger.'));
+  }
+  // A gesture's menu: what it does to the 3D view.
+  function gestureMenu({ key, hint, can }: (typeof GESTURES)[number], name: string): HTMLSelectElement {
+    const menu = el('select');
+    menu.setAttribute('aria-label', name);
+    menu.title = hint;
+    for (const action of can) {
+      const o = el('option', '', ACTION_NAMES[action]);
+      o.value = action;
+      menu.append(o);
+    }
+    menu.value = controlOptions.gestures[key];
+    menu.addEventListener('change', () => {
+      controlOptions.gestures = { ...controlOptions.gestures, [key]: menu.value as ViewAction };
+      changed();
+      // Some rows follow from the choices (a press hunts at once while the pointer turns the view).
+      showList();
+      tables.querySelector<HTMLSelectElement>(`select[aria-label="${CSS.escape(name)}"]`)?.focus();
+    });
+    return menu;
   }
   device.addEventListener('change', showList);
 
   root.append(options, list);
 
   function refresh(): void {
-    for (const [key, menu] of gestureMenus) menu.value = controlOptions.gestures[key];
     for (const [key, box] of inverts) box.checked = controlOptions[key];
     showList();
     steer.checked = falconOptions.pointerSteer;
