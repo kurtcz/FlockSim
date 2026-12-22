@@ -59,7 +59,7 @@ const HTML = `
 
   <h3>Birds of prey</h3>
   <p>
-    Add up to five hawks in the controls, the dark brown birds. A hawk does
+    Add up to five hawks in the settings, the dark brown birds. A hawk does
     not bother with a straggler or a small party: it circles high over the
     flock, gliding, and waits for the birds to crowd together. Then it goes
     for one in the thick of them, flapping hard, or in 3D, more often, climbs
@@ -76,7 +76,7 @@ const HTML = `
   </p>
   <p>
     How close a hawk, or your pointer, can come before the birds flee is the
-    Fear radius in the controls: turn it up and they scatter wide, turn it
+    Fear radius in the settings: turn it up and they scatter wide, turn it
     down and they dodge only at the last moment. In 3D your pointer’s reach
     is a little shorter than a hawk’s, so the tunnel it opens stays narrow.
   </p>
@@ -84,14 +84,18 @@ const HTML = `
   <h3>2D and 3D</h3>
   <p>
     In 2D you look up at a flat sky. In 3D the same rules run in a box of air,
-    and the camera circles it: drag to look around, scroll or pinch to come
-    closer, or press and keep still a moment to hunt. Each mode keeps its own settings.
+    and the camera circles it: drag (or swipe two fingers on a trackpad) to
+    look around, scroll or pinch to come closer, double-click or double-tap
+    to go back to the first view, or press and keep still a moment to hunt.
+    The arrows, + and − do the same from the keyboard. Each mode keeps its own
+    settings, and the Controls page of the settings lists every key and
+    gesture.
   </p>
 
   <h3>The sky</h3>
   <p>
     The sky follows your local time: a pale flock under the night sky, dark
-    silhouettes against dawn, day, sunset and dusk. Pick a time in the controls
+    silhouettes against dawn, day, sunset and dusk. Pick a time in the settings
     to stay on one. The flock can also take the colour of a real bird:
     starlings, rooks, pigeons, gulls and others.
   </p>
@@ -99,7 +103,7 @@ const HTML = `
   <h3>Sound</h3>
   <p>
     Turn it on with the speaker beside the About button, or M, and set how
-    loud the birds and the wind are on the Sound page of the controls. You hear the
+    loud the birds and the wind are under Sound on the Scene page of the settings. You hear the
     birds whose colour the flock has (starlings for any other colour), louder
     and clearer the nearer the flock, and soft gusts of wind made up as it
     plays. Pigeons take off with a clatter of wings now and then, and when
@@ -118,7 +122,7 @@ const HTML = `
 
   <h3>Other games</h3>
   <p>
-    Tucked under More, beside the controls:
+    Tucked under More, beside Settings:
     <a href="herding.html">Herding</a>, in 2D, drives the flock into a ring
     with the pointer as the bird of prey they flee, over five levels;
     <a href="falcon.html">Falcon</a> is the hunt in 2D, flying toward the
@@ -134,7 +138,7 @@ const HTML = `
   <dl class="about-keys">
     <dt><kbd>Space</kbd></dt><dd>Pause or resume</dd>
     <dt><kbd>R</kbd></dt><dd>Start the birds again</dd>
-    <dt><kbd>C</kbd></dt><dd>Show or hide the controls</dd>
+    <dt><kbd>S</kbd></dt><dd>Show or hide the settings</dd>
     <dt><kbd>Tab</kbd></dt><dd>Change the camera (3D): the whole flock, or behind each bird of prey</dd>
     <dt><kbd>M</kbd></dt><dd>Sound on or off (mute)</dd>
     <dt><kbd>L</kbd></dt><dd>Change the landscape round the horizon (3D)</dd>

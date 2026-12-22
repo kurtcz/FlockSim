@@ -3,6 +3,7 @@ import './herding.css';
 import './falcon.css';
 import { prepareGpu, whenDrawn } from './loader';
 import { Flock, LANDSCAPES, MODE_3D, defaultsFor, type Falcon, type FlockSettings } from './flock';
+import { controlOptions, createControlsPage } from './controls';
 import { OrbitCamera, Rig, type Vec3 } from './camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
 import { speciesOf } from './species-mesh';
@@ -232,7 +233,27 @@ async function start(): Promise<void> {
   // A dive's rush of air: streaks of it flying past, the edges darkening.
   const rush = el('canvas', 'falcon-rush');
   const rushPen = rush.getContext('2d');
-  document.body.append(rush, ring, lock, hud, hint, cameraLabel, card, home);
+  // Steering with the pointer: a faint mark at the middle of the view and a
+  // line from it to the pointer. On a touchscreen: a stick where the thumb
+  // comes down, and buttons to dive and to pause.
+  const aim = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  aim.classList.add('falcon-aim');
+  aim.innerHTML = '<circle r="5"/><line/><circle class="tip" r="3"/>';
+  const [aimMiddle, aimLine, aimTip] = Array.from(aim.children) as SVGElement[];
+  const stickBase = el('div', 'falcon-stick');
+  const stickKnob = el('div', 'falcon-stick-knob');
+  stickBase.append(stickKnob);
+  stickBase.hidden = true;
+  const touchBar = el('div', 'falcon-touch');
+  const diveButton = el('button', 'falcon-dive', 'Dive');
+  diveButton.title = 'Hold to dive';
+  const pauseButton = el('button', 'falcon-pause', '❚❚');
+  pauseButton.title = 'Pause (Esc)';
+  pauseButton.setAttribute('aria-label', 'Pause');
+  touchBar.append(diveButton);
+  touchBar.hidden = true;
+  pauseButton.hidden = true;
+  document.body.append(rush, aim, stickBase, ring, lock, hud, hint, cameraLabel, touchBar, pauseButton, card, home);
 
   let level = opened();
   let flock: Flock | null = null;
@@ -276,6 +297,13 @@ async function start(): Promise<void> {
   let prey: { yaw: number; pitch: number; distance: number; seen: number } | null = null;
   const sighted = () => (prey && flown - prey.seen < SIGHTING ? prey : null);
   const keys = new Set<string>();
+  // The pointer's steer and climb, -1 to 1 each (right and up), while it
+  // steers; how the dive is held other than with Space; and whether the
+  // keys have taken over from the pointer, until it next moves.
+  const stick = { x: 0, y: 0, on: false };
+  const diveBy = new Set<string>(); // 'mouse', 'touch', 'button'
+  let keysLead = false;
+  const diveHeld = () => keys.has(' ') || diveBy.size > 0;
   const heading = (): Vec3 => [Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), Math.cos(pitch) * Math.sin(yaw)];
 
   // The cameras' own state: each looks the way the falcon flies, lagging a little.
@@ -402,7 +430,7 @@ async function start(): Promise<void> {
   showCameraLabel();
 
   const show = (title: string, lines: string[], buttons: [string, () => void][], above?: HTMLElement) => {
-    card.classList.remove('wide');
+    card.classList.remove('wide', 'controls');
     hud.style.visibility = '';
     card.replaceChildren(el('h1', '', title), ...lines.map((t) => el('p', '', t)));
     const row = el('div', 'herd-buttons');
@@ -416,6 +444,10 @@ async function start(): Promise<void> {
     card.hidden = false;
     playing = false;
     keys.clear();
+    diveBy.clear();
+    stick.on = false;
+    thumb = null;
+    stickBase.hidden = true;
     hint.hidden = true;
     (row.firstElementChild as HTMLButtonElement | null)?.focus();
   };
@@ -467,11 +499,141 @@ async function start(): Promise<void> {
     hud.style.visibility = 'hidden';
     playing = false;
     keys.clear();
+    diveBy.clear();
+    stick.on = false;
+    thumb = null;
+    stickBase.hidden = true;
     (focus as HTMLButtonElement | null)?.focus();
   };
   const play = () => {
     card.hidden = true;
     playing = true;
+  };
+
+  // The pointer. A mouse (or a pen) steers by where it is from the middle of
+  // the view, and its button held dives; away from the page, the bird flies
+  // level. A finger steers by how far it has moved from where it came down,
+  // and a second finger, or the Dive button, dives. In the overview a drag
+  // turns the camera instead (see OrbitCamera).
+  const DEAD = 0.08; // the middle that steers nothing
+  const REACH_MOUSE = 0.38; // of the smaller of the page's sides, from the middle, to steer fully
+  const REACH_TOUCH = 56; // px, the thumb moves to steer fully
+  const shape = (v: number) => {
+    const k = Math.max(0, Math.abs(v) - DEAD) / (1 - DEAD);
+    return Math.sign(v) * Math.min(1, k * controlOptions.sensitivity);
+  };
+  let thumb: { id: number; x: number; y: number } | null = null;
+  let mouseAt: { x: number; y: number } | null = null;
+  const steering = () => playing && mode() !== 'overview';
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') {
+      if (!thumb || e.pointerId !== thumb.id) return;
+      const dx = e.clientX - thumb.x;
+      const dy = e.clientY - thumb.y;
+      const r = Math.hypot(dx, dy);
+      const k = r > REACH_TOUCH ? REACH_TOUCH / r : 1;
+      stickKnob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+      stick.x = shape(dx / REACH_TOUCH);
+      stick.y = shape(-dy / REACH_TOUCH);
+      stick.on = true;
+      keysLead = false;
+      return;
+    }
+    if (mouseAt && Math.hypot(e.clientX - mouseAt.x, e.clientY - mouseAt.y) > 4) keysLead = false;
+    mouseAt = { x: e.clientX, y: e.clientY };
+    if (!controlOptions.pointerSteer) {
+      stick.on = false;
+      return;
+    }
+    const half = Math.min(innerWidth, innerHeight) * REACH_MOUSE;
+    stick.x = shape((e.clientX - innerWidth / 2) / half);
+    stick.y = shape(-(e.clientY - innerHeight / 2) / half);
+    stick.on = true;
+  });
+  canvas.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'touch') return;
+    mouseAt = null;
+    stick.on = false;
+    diveBy.delete('mouse');
+  });
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!steering()) return;
+    if (e.pointerType === 'touch') {
+      showTouch(true);
+      if (!thumb) {
+        thumb = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        try { canvas.setPointerCapture(e.pointerId); } catch { /* gone already */ }
+        stickBase.style.left = `${e.clientX}px`;
+        stickBase.style.top = `${e.clientY}px`;
+        stickKnob.style.transform = '';
+        stickBase.hidden = false;
+        stick.x = stick.y = 0;
+        stick.on = true;
+      } else {
+        diveBy.add('touch');
+      }
+    } else if (e.button === 0) {
+      diveBy.add('mouse');
+    }
+  });
+  const lift = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch') {
+      diveBy.delete('mouse');
+    } else if (thumb && e.pointerId === thumb.id) {
+      // The thumb off the glass: level flight again.
+      thumb = null;
+      stickBase.hidden = true;
+      stick.on = false;
+    } else {
+      diveBy.delete('touch');
+    }
+  };
+  canvas.addEventListener('pointerup', lift);
+  canvas.addEventListener('pointercancel', lift);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  diveButton.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { diveButton.setPointerCapture(e.pointerId); } catch { /* gone already */ }
+    diveBy.add('button');
+  });
+  for (const end of ['pointerup', 'pointercancel'] as const) diveButton.addEventListener(end, () => diveBy.delete('button'));
+  pauseButton.addEventListener('click', () => {
+    if (playing) pause();
+  });
+  // The touch buttons, once a finger has been seen (or from the start, on a
+  // page with no mouse to hover).
+  const showTouch = (on: boolean) => {
+    touchBar.hidden = !on;
+    document.body.classList.toggle('falcon-touching', on);
+  };
+  showTouch(matchMedia('(hover: none)').matches);
+  addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') showTouch(false);
+    else if (e.pointerType === 'touch') showTouch(true);
+  }, { capture: true });
+  const drawAim = () => {
+    const shown = steering() && stick.on && !keysLead && !thumb && mouseAt !== null;
+    aim.style.display = shown ? '' : 'none';
+    pauseButton.hidden = !playing || touchBar.hidden;
+    if (!shown || !mouseAt) return;
+    const cx = innerWidth / 2;
+    const cy = innerHeight / 2;
+    aimMiddle.setAttribute('cx', String(cx));
+    aimMiddle.setAttribute('cy', String(cy));
+    aimLine.setAttribute('x1', String(cx));
+    aimLine.setAttribute('y1', String(cy));
+    aimLine.setAttribute('x2', String(mouseAt.x));
+    aimLine.setAttribute('y2', String(mouseAt.y));
+    aimTip.setAttribute('cx', String(mouseAt.x));
+    aimTip.setAttribute('cy', String(mouseAt.y));
+    aim.classList.toggle('still', stick.x === 0 && stick.y === 0);
+    aim.classList.toggle('diving', falcon.diving);
+  };
+
+  // The keys and gestures, and the Controls tab's options, on a card of their own.
+  const controlsCard = (back: () => void) => {
+    show('Controls', [], [['Back', back]], createControlsPage(['falcon']).root);
+    card.classList.add('controls');
   };
   // The choice of bird, each with its picture; choosing one briefs again.
   const birdChoice = () => {
@@ -498,7 +660,8 @@ async function start(): Promise<void> {
     const best = loadStars()[level] ?? 0;
     show(`Falcon 3D · Level ${level + 1}`, [
       `You are the ${bird}, over the sea at sunset. Catch ${birdsText(L.goal)} within ${clock(L.seconds)}.`,
-      `← → turn, ↑ ↓ climb and sink. Hold Space to dive: only a dive catches. Diving, the ${bird} is fast, ` +
+      `Steer with the mouse or trackpad, the pointer's way from the middle, or a thumb on a touchscreen, or with ← → ↑ ↓. ` +
+        `Hold the button, Space, a second finger or Dive to dive: only a dive catches. Diving, the ${bird} is fast, ` +
         'faster still from high up, but turns wide, and only for a breath at a time. ' + BIRD_WAYS[bird],
       'A bird in the thick of the flock is safe: you can\'t pick one out of a crowd. Split one off, then catch it. ' +
         `Point the ${bird} at a lone bird: a gold ring marks it once you are on target. Dive, and it breaks away: steer after it through the dive.`,
@@ -508,6 +671,7 @@ async function start(): Promise<void> {
     ], [
       ['Start', play],
       ['Levels', levels],
+      ['Controls', () => controlsCard(brief)],
     ], birdChoice());
   };
   const won = () => {
@@ -537,7 +701,7 @@ async function start(): Promise<void> {
       ['Levels', levels],
     ]);
   };
-  const pause = () => show('Paused', [`${clock(left)} left.`], [['Go on', play], ['Start over', brief], ['Levels', levels]]);
+  const pause = () => show('Paused', [`${clock(left)} left.`], [['Go on', play], ['Start over', brief], ['Levels', levels], ['Controls', () => controlsCard(pause)]]);
 
   const STEER_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '];
   addEventListener('keydown', (e) => {
@@ -564,6 +728,7 @@ async function start(): Promise<void> {
     } else if (STEER_KEYS.includes(key) && playing) {
       e.preventDefault();
       keys.add(key);
+      if (key !== ' ') keysLead = true;
     }
   });
   addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
@@ -574,11 +739,11 @@ async function start(): Promise<void> {
   // the edges of where it may fly and pulled up off the sea.
   const fly = (dt: number) => {
     const held = (...k: string[]) => k.some((key) => keys.has(key));
-    const diving = playing && held(' ') && !spent;
+    const diving = playing && diveHeld() && !spent;
     if (diving) {
       breath = Math.max(breath - dt / flight().diveTime, 0);
       if (breath === 0) spent = true;
-    } else if (!held(' ')) {
+    } else if (!diveHeld()) {
       breath = Math.min(breath + dt / flight().refill, 1);
       if (spent && breath >= REARM) spent = false;
     }
@@ -594,7 +759,10 @@ async function start(): Promise<void> {
     const [x, y, z] = falcon.pos;
 
     // Turning: left is toward smaller yaw.
-    const steer = (held('arrowleft') ? 1 : 0) - (held('arrowright') ? 1 : 0);
+    const steerKeys = (held('arrowleft') ? 1 : 0) - (held('arrowright') ? 1 : 0);
+    const climbKeys = (held('arrowup') ? 1 : 0) - (held('arrowdown') ? 1 : 0);
+    const pointing = stick.on && !keysLead && mode() !== 'overview';
+    const steer = steerKeys || (pointing ? -stick.x : 0);
     const f = flight();
     const rate = diving ? f.diveTurn : f.turn;
     let wantTurn = -steer * rate;
@@ -612,8 +780,9 @@ async function start(): Promise<void> {
     falcon.bank = bank; // drawn rolled into the turn, as the hawks are
 
     // Climbing and sinking.
-    const climb = (held('arrowup') ? 1 : 0) - (held('arrowdown') ? 1 : 0);
-    let wantPitch = climb !== 0 ? climb * f.climb : diving ? -STOOP : 0;
+    const climb = climbKeys || (pointing ? stick.y * (controlOptions.invertClimb ? -1 : 1) : 0);
+    // Diving, a little climb only lifts the stoop a little.
+    let wantPitch = climb !== 0 ? (diving ? mix(-STOOP, Math.sign(climb) * f.climb, Math.abs(climb)) : climb * f.climb) : diving ? -STOOP : 0;
     if (target) wantPitch = pitch + Math.max(-homing * dt, Math.min(homing * dt, target.pitch - pitch)) + climb * PITCH_RATE * dt;
     if (y > CEILING - 0.4) wantPitch = Math.min(wantPitch, -0.25 * smooth((y - CEILING + 0.4) / 0.3));
     if (y < FLOOR + 0.4 && wantPitch < 0.1) wantPitch = mix(wantPitch, 0.1, smooth((FLOOR + 0.4 - y) / 0.35));
@@ -793,6 +962,7 @@ async function start(): Promise<void> {
     meter.classList.toggle('spent', spent);
     meter.classList.toggle('low', !spent && breath < 0.25);
     drawRush();
+    drawAim();
     // Seen from afar, a ring round the falcon, so it isn't lost among the birds.
     const at = mode() === 'overview' ? onPage(falcon.pos as Vec3) : null;
     ring.hidden = !at;

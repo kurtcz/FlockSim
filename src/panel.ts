@@ -2,6 +2,7 @@
 
 import { DETAILS, LANDSCAPES, OFFERED_LANDSCAPES, type FlockSettings } from './flock';
 import { BIRD_COLOURS } from './species-mesh';
+import { createControlsPage, resetControlOptions } from './controls';
 import { CLOUDS, CLOUD_ORDER, PRESETS, clockHour, formatHour, rgbToHex, skyAt } from './sky';
 
 type Key = keyof FlockSettings;
@@ -20,8 +21,9 @@ interface Control {
 // The panel's pages, one tab each, so no page needs scrolling: the flock (its
 // kind of bird, which sets how the birds space and sound as well as how they
 // look) and its rules; how the birds fly (speed, the edges, hawks); what is
-// seen; and what is heard.
-const TABS = ['Flock', 'Flight', 'Scene', 'Sound'] as const;
+// seen and heard; and the controls: the keys and gestures, and how the
+// pointer and the scroll wheel are taken (see controls.ts).
+const TABS = ['Flock', 'Flight', 'Scene', 'Controls'] as const;
 type Tab = (typeof TABS)[number];
 
 // Rows that are not sliders, placed by name in their group.
@@ -84,8 +86,8 @@ const GROUPS: { tab: Tab; title: string; only3d?: boolean; first?: Extra[]; cont
   },
   { tab: 'Scene', title: 'Sky', first: ['sky'], controls: [] },
   {
-    tab: 'Sound',
-    title: 'Volume',
+    tab: 'Scene',
+    title: 'Sound',
     controls: [
       { key: 'birdVolume', label: 'Bird calls', hint: 'How loud the birds are; turn the sound on with the speaker above, or M', min: 0, max: 100, digits: 0 },
       { key: 'windVolume', label: 'Wind', hint: 'How loud the gusts of wind are', min: 0, max: 100, digits: 0 },
@@ -117,11 +119,11 @@ export interface Panel {
 }
 
 export function createPanel(settings: FlockSettings, handlers: PanelHandlers): Panel {
-  // Folded away at first, so the flock has the whole screen; Controls (or C) opens it.
+  // Folded away at first, so the flock has the whole screen; Settings (or S) opens it.
   const root = el('aside', { id: 'panel', className: 'closed' });
   const header = el('div', { className: 'panel-header' });
-  const toggle = el('button', { className: 'panel-toggle', title: 'Show or hide the controls (C)' });
-  toggle.textContent = 'Controls';
+  const toggle = el('button', { className: 'panel-toggle', title: 'Show or hide the settings (S)' });
+  toggle.textContent = 'Settings';
   const stats = el('span', { className: 'panel-stats' });
   // About lives up here, so it is there with the controls folded away too.
   const info = button('i', 'About FlockSim, and the keys (I)', handlers.onAbout);
@@ -255,12 +257,17 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     if (group.only3d) only3d.push(fieldset);
     tabs.get(group.tab)!.page.append(fieldset);
   }
+  // The Controls tab: the options and the list of keys and gestures.
+  const controls = createControlsPage(['watch', 'falcon']);
+  tabs.get('Controls')!.page.append(controls.root);
+
   let saved: string | null = null;
   try {
     saved = localStorage.getItem(TAB_KEY);
   } catch {
     // Blocked storage: start on the first page.
   }
+  if (saved === 'Sound') saved = 'Scene'; // the sound's page, before it joined the scene's
   showTab(TABS.find((t) => t === saved) ?? TABS[0]);
 
   const buttons = el('div', { className: 'panel-buttons' });
@@ -268,7 +275,11 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   buttons.append(
     pause,
     button('Restart', 'Start the birds again (R)', handlers.onRestart),
-    button('Defaults', 'Put every setting back to its default', handlers.onReset),
+    button('Defaults', 'Put every setting back to its default, the controls\' options too', () => {
+      resetControlOptions();
+      controls.refresh();
+      handlers.onReset();
+    }),
   );
   body.append(tabBar, pagesBox, buttons);
   root.append(header, body);

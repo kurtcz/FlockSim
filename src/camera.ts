@@ -1,10 +1,15 @@
 // The 3D camera: it circles the middle of the flock's box at the spin speed
-// it is given, and follows a drag (turn) or the scroll wheel and pinch (zoom).
-// Moving it calls onMove, which in the app stops the spin.
+// it is given, and follows a drag or a trackpad's two-finger swipe (turn),
+// the scroll wheel or a pinch (zoom), and keys held (see hold). Scrolling is
+// taken as the Controls tab's Scrolling option says (see controls.ts).
+// Moving it calls onMove, which in the app stops the spin; a double-click or
+// double-tap calls onHome, which in the app takes it back to where it started.
 //
 // Pressing and holding still for a moment instead makes the pointer a bird of
 // prey, until it is let go: the flock flees the line from the eye through the
 // pointer (see huntRay). onHunt tells the app when that starts and stops.
+
+import { WheelKind, controlOptions, type ViewAction } from './controls';
 
 export type Vec3 = [number, number, number];
 export type Mat4 = Float32Array; // column-major, as WGSL's mat4x4f
@@ -20,6 +25,12 @@ const BOX_HOLD = 1; // seconds the box outline stays after the camera stops
 const BOX_FADE = 0.8; // seconds it then takes to fade out
 const HOLD_TIME = 250; // ms a press must stay still to hunt rather than turn
 const HOLD_SLACK = 6; // px a press may wander and still count as still
+const DOUBLE_TAP = 350; // ms within which a second tap is a double tap
+const TAP_SLACK = 24; // px apart the two taps may be
+const KEY_TURN = 1.4; // radians a second, turning with the arrows
+const KEY_ZOOM = 0.8; // e-folds a second, coming closer or standing back with + and −
+const EDGE = 0.35; // of the way from the middle to the edge, where the hovering pointer starts to turn the view
+const START = { yaw: 0.6, pitch: PITCH_DOWN, zoomed: 3.4 };
 
 // What the flock is drawn through, in 3D: the landing page's OrbitCamera, or
 // one of Falcon 3D's (see Rig).
@@ -66,16 +77,28 @@ export class Rig implements View {
 }
 
 export class OrbitCamera implements View {
-  yaw = 0.6;
-  pitch = PITCH_DOWN; // below the flock, looking up at it: land fills only the bottom of the view
-  zoomed = 3.4; // close enough that the flock fills most of the screen
+  yaw = START.yaw;
+  pitch = START.pitch; // below the flock, looking up at it: land fills only the bottom of the view
+  zoomed = START.zoomed; // close enough that the flock fills most of the screen
+  // Keys held: -1, 0 or 1 for turning left/right, tilting down/up, and
+  // coming closer/standing back. The app sets it from the arrows and + −.
+  hold = { turn: 0, tilt: 0, zoom: 0 };
+  onHome: () => void = () => {};
+  private readonly wheel = new WheelKind();
+  private lastTap: { x: number; y: number; t: number } | null = null;
+  private gestureScale = 1; // Safari's pinch, as it goes
+  // The mouse over the view with no button held, -1 to 1 from the middle
+  // each way, for the Controls tab's Pointer: it turns the view near the edges.
+  private hover: { x: number; y: number } | null = null;
   world = 1; // how much bigger the flock's world is (Flock.worldScale)
   private idle = Infinity; // seconds since the camera was last moved
   private readonly pointers = new Map<number, { x: number; y: number }>();
   private pinch = 0;
   // A single press: where it started, and whether it has turned into a
   // turn of the camera or a hunt. Until then it is held, waiting to see.
-  private press: { x: number; y: number; timer: number; turning: boolean } | null = null;
+  // A single press: where it started, and what it does once it is known
+  // whether it is a drag or a hold (the Controls tab's Drag and Hold, drag).
+  private press: { x: number; y: number; timer: number; act: ViewAction | null } | null = null;
   private hunt: { x: number; y: number } | null = null; // the pointer, while hunting
 
   constructor(
@@ -90,43 +113,61 @@ export class OrbitCamera implements View {
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       this.pinch = this.pinchSpan();
       this.endPress();
-      if (this.pointers.size === 1) {
+      if (this.pointers.size === 1 && controlOptions.gestures.move === 'turn' && e.pointerType !== 'touch') {
+        // The pointer turns the view, so a press needs no wait: it hunts.
+        this.press = { x: e.clientX, y: e.clientY, timer: 0, act: null };
+        this.begin('hunt', e.clientX, e.clientY);
+      } else if (this.pointers.size === 1) {
         const timer = window.setTimeout(() => {
           const at = this.pointers.get(e.pointerId);
-          if (!this.press || this.press.turning || !at) return;
-          this.hunt = { x: at.x, y: at.y };
-          this.onHunt(true);
+          if (!this.press || this.press.act || !at) return;
+          this.begin(controlOptions.gestures.hold, at.x, at.y);
         }, HOLD_TIME);
-        this.press = { x: e.clientX, y: e.clientY, timer, turning: false };
+        this.press = { x: e.clientX, y: e.clientY, timer, act: null };
       }
     });
     canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'touch' && e.buttons === 0) {
+        const r = canvas.getBoundingClientRect();
+        this.hover = { x: ((e.clientX - r.left) / r.width) * 2 - 1, y: ((e.clientY - r.top) / r.height) * 2 - 1 };
+      } else {
+        this.hover = null;
+      }
       const last = this.pointers.get(e.pointerId);
       if (!last) return;
       if (this.hunt) {
         this.hunt = { x: e.clientX, y: e.clientY };
-      } else if (this.press && !this.press.turning) {
-        // A press that wanders off before it is held long enough turns the camera.
+      } else if (this.press && !this.press.act) {
+        // A press that wanders off before it is held long enough is a drag.
         if (Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > HOLD_SLACK) {
-          this.press.turning = true;
-          this.turn(e.clientX - this.press.x, e.clientY - this.press.y);
+          this.begin(controlOptions.gestures.drag, e.clientX, e.clientY);
+          this.drag(this.press?.act ?? 'none', e.clientX - this.press!.x, e.clientY - this.press!.y);
         }
-      } else if (this.pointers.size === 1) {
-        this.turn(e.clientX - last.x, e.clientY - last.y);
+      } else if (this.pointers.size === 1 && this.press?.act) {
+        this.drag(this.press.act, e.clientX - last.x, e.clientY - last.y);
       }
       last.x = e.clientX;
       last.y = e.clientY;
       if (this.pointers.size === 2) {
         const span = this.pinchSpan();
-        if (this.pinch > 0 && span > 0) this.zoom(this.pinch / span);
+        if (this.pinch > 0 && span > 0 && controlOptions.gestures.pinch === 'zoom') this.zoom(this.pinch / span);
         this.pinch = span;
       }
     });
     const release = (e: PointerEvent) => {
+      // A short press that neither turned nor hunted is a tap; two close
+      // together are a double tap (or a double-click).
+      const tap = e.type === 'pointerup' && this.pointers.size === 1 && this.press && !this.press.act && !this.hunt;
+      if (tap && this.active()) {
+        const near = this.lastTap && e.timeStamp - this.lastTap.t < DOUBLE_TAP && Math.hypot(e.clientX - this.lastTap.x, e.clientY - this.lastTap.y) < TAP_SLACK;
+        this.lastTap = near ? null : { x: e.clientX, y: e.clientY, t: e.timeStamp };
+        if (near) this.onHome();
+      }
       this.pointers.delete(e.pointerId);
       this.pinch = this.pinchSpan();
       this.endPress();
     };
+    canvas.addEventListener('pointerleave', () => (this.hover = null));
     canvas.addEventListener('pointerup', release);
     canvas.addEventListener('pointercancel', release);
     canvas.addEventListener(
@@ -134,23 +175,87 @@ export class OrbitCamera implements View {
       (e) => {
         if (!this.active()) return;
         e.preventDefault();
-        this.zoom(Math.exp(e.deltaY * 0.001));
+        // Lines or pages, from some mice: as pixels.
+        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+        const dx = e.deltaX * unit;
+        const dy = e.deltaY * unit;
+        const g = controlOptions.gestures;
+        if (e.ctrlKey) {
+          // A pinch on a trackpad (or Ctrl and the wheel).
+          if (g.pinch === 'zoom') this.zoom(Math.exp(dy * 0.01));
+          return;
+        }
+        // Only when a wheel and a swipe do different things does it matter which this is.
+        const use = g.wheel === g.swipe ? g.wheel : this.wheel.isTrackpad(e) ? g.swipe : g.wheel;
+        if (use === 'turn') {
+          // As a drag: the view follows the fingers.
+          this.turn(-dx, -dy);
+        } else if (use === 'zoom') {
+          this.zoom(Math.exp((Math.abs(dy) >= Math.abs(dx) ? dy : dx) * 0.001 * (this.wheel.isTrackpad(e) ? 3 : 1)));
+        }
       },
       { passive: false },
     );
+    // Safari's own pinch, on a trackpad.
+    type Gesture = Event & { scale: number };
+    canvas.addEventListener('gesturestart', (e) => {
+      if (!this.active()) return;
+      e.preventDefault();
+      this.gestureScale = (e as Gesture).scale;
+    });
+    canvas.addEventListener('gesturechange', (e) => {
+      if (!this.active()) return;
+      e.preventDefault();
+      const scale = (e as Gesture).scale;
+      if (scale > 0 && this.gestureScale > 0 && controlOptions.gestures.pinch === 'zoom') this.zoom(this.gestureScale / scale);
+      this.gestureScale = scale;
+    });
+  }
+
+  // A press has turned out a drag or a hold: it now does what that is set to do.
+  private begin(act: ViewAction, x: number, y: number): void {
+    if (!this.press) return;
+    this.press.act = act;
+    if (act === 'hunt') {
+      this.hunt = { x, y };
+      this.onHunt(true);
+    }
+  }
+
+  private drag(act: ViewAction, dx: number, dy: number): void {
+    if (act === 'turn') this.turn(dx, dy);
+    else if (act === 'zoom') this.zoom(Math.exp(dy * 0.005));
+  }
+
+  // Back where it first looks from.
+  home(): void {
+    this.yaw = START.yaw;
+    this.pitch = START.pitch;
+    this.zoomed = START.zoomed;
+    this.idle = 0;
   }
 
   // `spin` is in degrees per second.
   // It keeps spinning while the pointer hunts, but not while it is held to turn.
   update(dt: number, spin: number): void {
     this.idle += dt;
+    const { turn, tilt, zoom } = this.hold;
+    if (turn || tilt) this.turn(turn * KEY_TURN * dt / 0.006, tilt * KEY_TURN * dt / 0.006);
+    if (zoom) this.zoom(Math.exp(zoom * KEY_ZOOM * dt));
+    if (this.hover && this.pointers.size === 0 && controlOptions.gestures.move === 'turn' && this.active()) {
+      const edge = (v: number) => Math.sign(v) * Math.min(1, Math.max(0, Math.abs(v) - EDGE) / (1 - EDGE)) ** 2;
+      const x = edge(this.hover.x);
+      const y = edge(this.hover.y);
+      // Toward the right, the view turns right: the other way from a drag.
+      if (x || y) this.turn(-x * KEY_TURN * dt / 0.006, -y * KEY_TURN * 0.6 * dt / 0.006);
+    }
     if (this.pointers.size === 0 || this.hunt) this.yaw += ((spin * Math.PI) / 180) * dt;
   }
 
   // How strongly to outline the box: fully while the camera is being moved,
   // then fading out.
   get boxAlpha(): number {
-    if (this.pointers.size > 0 && this.press?.turning !== false) return 1;
+    if (this.pointers.size > 0 && (!this.press || this.press.act === 'turn' || this.press.act === 'zoom')) return 1;
     return Math.min(1, Math.max(0, 1 - (this.idle - BOX_HOLD) / BOX_FADE));
   }
 

@@ -92,6 +92,42 @@ async function start(): Promise<void> {
     (hunting) => canvas.classList.toggle('hunting', hunting),
   );
   const cameras = new RaptorCameras(camera);
+  // A double-click or double-tap takes the view back where it started, and
+  // sets it spinning again.
+  camera.onHome = () => {
+    camera.home();
+    const spin = defaultsFor(settings.mode).cameraSpin;
+    if (settings.cameraSpin === 0 && spin > 0) {
+      settings.cameraSpin = spin;
+      panel.refresh();
+      saveSettings(settings, STORAGE_KEY);
+    }
+    showToast('View: back to the start');
+  };
+  // Behind a bird of prey, a drag turns the head to look about (the
+  // OrbitCamera, which turns the view of the whole flock, is idle then).
+  {
+    let at: { id: number; x: number; y: number } | null = null;
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!flock.is3d || !cameras.following || at) return;
+      canvas.setPointerCapture(e.pointerId);
+      at = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      cameras.looking = true;
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!at || e.pointerId !== at.id) return;
+      cameras.lookBy(e.clientX - at.x, e.clientY - at.y);
+      at.x = e.clientX;
+      at.y = e.clientY;
+    });
+    for (const end of ['pointerup', 'pointercancel'] as const) {
+      canvas.addEventListener(end, (e) => {
+        if (!at || e.pointerId !== at.id) return;
+        at = null;
+        cameras.looking = false;
+      });
+    }
+  }
   // Until Tab has been used, a 3D sky with a bird of prey in it says what it
   // does, after the flock has had a moment to itself (and not on a phone,
   // which has no Tab key).
@@ -242,8 +278,39 @@ async function start(): Promise<void> {
   // In development, `flock.settings` can also be tuned from the console.
   if (import.meta.env.DEV) Object.assign(window, { flock, camera, sound });
 
+  const VIEW_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', '_', 'Home'];
+  const viewKeys = new Set<string>();
+  const inControl = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest('input, select, textarea, [role=tablist]');
+  const holdView = () => {
+    const k = (key: string) => (viewKeys.has(key) ? 1 : 0);
+    const turn = k('ArrowLeft') - k('ArrowRight');
+    const tilt = k('ArrowDown') - k('ArrowUp');
+    const zoom = k('-') + k('_') - k('+') - k('=');
+    camera.hold = { turn: cameras.following ? 0 : turn, tilt: cameras.following ? 0 : tilt, zoom: Math.sign(zoom) };
+    cameras.hold = { turn: cameras.following ? turn : 0, tilt: cameras.following ? tilt : 0 };
+  };
+  addEventListener('keyup', (e) => {
+    // Shift may come up first, so + can come up as =, and − as _ or the other way.
+    const pair = ({ '+': '=', '=': '+', '-': '_', '_': '-' } as Record<string, string>)[e.key];
+    if (viewKeys.delete(e.key) || (pair && viewKeys.delete(pair))) holdView();
+  });
+  addEventListener('blur', () => {
+    viewKeys.clear();
+    holdView();
+  });
+
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || about.isOpen) return;
+    // The arrows turn the 3D view (behind a bird of prey, the head), + and −
+    // come closer and stand back, and Home goes back to the first view; not
+    // while a slider, a menu or the tabs have the keys.
+    if (flock.is3d && !inControl(e.target) && VIEW_KEYS.includes(e.key)) {
+      e.preventDefault();
+      if (e.key === 'Home') camera.onHome();
+      else viewKeys.add(e.key);
+      holdView();
+      return;
+    }
     // Tab changes the camera (3D): the whole flock, then behind each bird of prey.
     if (e.key === 'Tab' && !e.shiftKey) {
       if (!flock.is3d) return;
@@ -262,7 +329,7 @@ async function start(): Promise<void> {
     if (e.key === ' ' && !(e.target instanceof HTMLElement && e.target.closest('summary'))) {
       e.preventDefault();
       panel.togglePause();
-    } else if (e.key === 'c' || e.key === 'C') {
+    } else if (e.key === 's' || e.key === 'S') {
       panel.toggleOpen();
     } else if (e.key === 'r' || e.key === 'R') {
       restart();
@@ -297,7 +364,7 @@ async function start(): Promise<void> {
       settings.birdColour = next < BIRD_COLOURS.length ? BIRD_COLOURS[next].colour : -1;
       changeKind();
       saveSettings(settings, STORAGE_KEY);
-      showToast(`Bird: ${next < BIRD_COLOURS.length ? BIRD_COLOURS[next].name : 'Plain, sky colour'}`);
+      showToast(`Kind: ${next < BIRD_COLOURS.length ? BIRD_COLOURS[next].name : 'Plain, sky colour'}`);
     } else if (e.key === 't' || e.key === 'T') {
       // Clock, then each named sky in the menu's order, then Clock again; a
       // custom time steps on to the first named sky after it.

@@ -1,11 +1,17 @@
 // The landing page's cameras, which Tab goes through in turn (3D only): its
 // own view of the whole flock (the OrbitCamera), then one behind each bird
-// of prey, if there are any, following it as it cruises and hunts.
+// of prey, if there are any, following it as it cruises and hunts. Behind a
+// bird, a drag or the arrows turn the head to look about from where it is;
+// let go, and the view eases back to looking ahead.
 
 import { Rig, type OrbitCamera, type Vec3, type View } from './camera';
 import type { Flock } from './flock';
 
 const SWITCH_TIME = 0.7; // seconds to move from one camera to the next
+const LOOK_YAW = Math.PI * 0.75; // how far round the head turns, either way
+const LOOK_PITCH = 1.1; // and up or down
+const LOOK_RATE = 1.4; // radians a second, with the arrows
+const LOOK_BACK = 2.5; // how quickly it eases back once let go
 const DEG = Math.PI / 180;
 // The sea lies this far below the middle of the box, as in Falcon 3D: the
 // landing page's own camera keeps it still, a following one flies over it.
@@ -45,6 +51,11 @@ export class RaptorCameras {
   private dir: Vec3 = [1, 0, 0]; // the way the followed bird flies, lagging a little
   private at: Vec3 | null = null; // where it is, smoothed over each new sighting
   private readonly eyeHeight: number;
+  // Looking about, behind a bird: how far the head is turned (radians, left
+  // and up), whether a drag holds it there, and the arrows held (-1, 0 or 1).
+  private look = { yaw: 0, pitch: 0 };
+  looking = false;
+  hold = { turn: 0, tilt: 0 };
 
   constructor(private readonly orbit: OrbitCamera) {
     this.eyeHeight = orbit.eye[1] - SEA;
@@ -76,7 +87,15 @@ export class RaptorCameras {
     return count > 1 ? `Behind the ${kind} (${this.index} of ${count})` : `Behind the ${kind}`;
   }
 
+  // A drag of dx, dy pixels, behind a bird: the view follows it, as on the
+  // landing page's own camera.
+  lookBy(dx: number, dy: number): void {
+    this.look.yaw = Math.max(-LOOK_YAW, Math.min(LOOK_YAW, this.look.yaw + dx * 0.006));
+    this.look.pitch = Math.max(-LOOK_PITCH, Math.min(LOOK_PITCH, this.look.pitch - dy * 0.006));
+  }
+
   private begin(): void {
+    this.look = { yaw: 0, pitch: 0 };
     if (this.pose) {
       this.from = { ...this.pose };
       this.moved = 0;
@@ -145,7 +164,21 @@ export class RaptorCameras {
     const fold = seen.fold;
     const back = 0.55 - 0.15 * fold;
     const eye = add(add(this.at, this.dir, -back), [0, 1, 0], 0.13 - 0.04 * fold);
-    const ahead = norm(add(add(this.at, this.dir, 0.6), eye, -1));
-    return { eye, ahead, up: banked(ahead, seen.bank * 0.5), fov: (56 + 24 * fold) * DEG };
+    let ahead = norm(add(add(this.at, this.dir, 0.6), eye, -1));
+    // The head turned, eased back once nothing holds it.
+    const { turn, tilt } = this.hold;
+    if (turn || tilt) this.lookBy(turn * LOOK_RATE * dt / 0.006, tilt * LOOK_RATE * dt / 0.006);
+    else if (!this.looking) {
+      const k = Math.exp(-LOOK_BACK * dt);
+      this.look.yaw *= k;
+      this.look.pitch *= k;
+    }
+    if (this.look.yaw || this.look.pitch) {
+      const yaw = Math.atan2(ahead[2], ahead[0]) - this.look.yaw;
+      const pitch = Math.max(-1.45, Math.min(1.45, Math.asin(ahead[1]) + this.look.pitch));
+      ahead = [Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), Math.cos(pitch) * Math.sin(yaw)];
+    }
+    const roll = seen.bank * 0.5 * Math.max(0, 1 - Math.hypot(this.look.yaw, this.look.pitch));
+    return { eye, ahead, up: banked(ahead, roll), fov: (56 + 24 * fold) * DEG };
   }
 }
