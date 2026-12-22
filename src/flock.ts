@@ -192,6 +192,52 @@ export function defaultsFor(mode: number): FlockSettings {
   return mode === MODE_3D ? { ...defaultSettings, ...defaults3d, mode } : { ...defaultSettings, mode };
 }
 
+// The settings that each kind of bird in the Kind menu sets for itself, and
+// that are kept for each kind apart (on the landing page; see main.ts): how
+// it flocks and how fast it flies.
+export const KIND_KEYS = ['viewRadius', 'separationRadius', 'separation', 'alignment', 'cohesion', 'minSpeed', 'maxSpeed'] as const;
+type KindRules = Record<(typeof KIND_KEYS)[number], number>;
+
+// How each real bird flocks, as factors on the plain bird's defaults. The
+// distances are already measured in its own lengths (personal space and
+// sight grow with its size, see writeParams), so these say how many of its
+// lengths apart it keeps beside a starling, not how big it is; and so are
+// its speeds, in its lengths a second (a gull flies about as fast as a
+// starling, but covers a fifth as many of its lengths in a second: these go
+// a little way toward that, or the big birds would hardly move). A bird
+// keeps at least WING_CLEAR of its lengths from the next whatever its
+// personal space, so only a personal space beyond that, about twice the
+// plain bird's, spreads a flock out. From field guides (RSPB, BTO, Cornell's
+// All About Birds) and flocking studies (Ballerini et al. 2008 on starlings,
+// Nagy et al. 2010 on pigeons, Ling et al. 2019 on jackdaws): see
+// docs/birds.md.
+const KIND_RULES: Record<string, Partial<KindRules>> = {
+  // A murmuration: dense, every bird turning with its neighbours at once.
+  Starling: { separationRadius: 0.8, alignment: 1.6, cohesion: 1.2 },
+  // A wheeling flock, tight and in step.
+  Pigeon: { separationRadius: 0.9, alignment: 2.2, cohesion: 1.4, minSpeed: 0.9, maxSpeed: 0.9 },
+  // Looser and less in step: a tumbling, jinking flock.
+  Jackdaw: { separationRadius: 2.5, separation: 1.2, viewRadius: 1.8, alignment: 0.6, cohesion: 0.8, minSpeed: 0.6, maxSpeed: 0.75 },
+  // Wide apart and straggling, on slow, steady wings.
+  Rook: { separationRadius: 4.5, separation: 1.3, viewRadius: 3, alignment: 0.5, cohesion: 0.5, minSpeed: 0.5, maxSpeed: 0.6 },
+  // A screaming party: fast, apart, chasing more than flocking.
+  Swift: { separationRadius: 3.5, separation: 1.2, viewRadius: 2.5, alignment: 0.7, cohesion: 0.5, minSpeed: 1.2, maxSpeed: 1.4 },
+  // A small, bunched, untidy flock that flits rather than sweeps.
+  Sparrow: { viewRadius: 1.3, alignment: 0.4, cohesion: 1.8, minSpeed: 0.75, maxSpeed: 0.85 },
+  // The widest apart of all, wheeling slowly and loosely.
+  Gull: { separationRadius: 6, separation: 1.3, viewRadius: 4, alignment: 0.5, cohesion: 0.4, minSpeed: 0.4, maxSpeed: 0.5 },
+};
+
+// A kind's own defaults for KIND_KEYS in `mode`; the plain bird (`name`
+// undefined, or not a real bird) keeps the mode's.
+export function kindDefaults(mode: number, name: string | undefined): KindRules {
+  const base = defaultsFor(mode);
+  const factors = (name && KIND_RULES[name]) || {};
+  return Object.fromEntries(
+    KIND_KEYS.map((k) => [k, Math.round(base[k] * (factors[k] ?? 1) * 1000) / 1000]),
+  ) as KindRules;
+}
+
 // What the flock sounds like from where you are, from listen.wgsl, a frame or
 // two late. The sums weigh each bird by how close it is; the others are
 // averages over those weights, 0 to 1.
@@ -1325,7 +1371,11 @@ export class Flock {
     // sizeReference), seeing at least that far.
     // The flock is the same flock at any size, only larger: the distances
     // it keeps and sees grow with its birds, and so does how hard it holds
-    // them, since its pull to the middle grows with distance too.
+    // them, since its pull to the middle grows with distance too. Its speed
+    // grows with it as well, so that it crosses its distances in the same
+    // time: flying a starling's speed through a gull's distances, it would
+    // turn back toward its neighbours too soon and bunch up. The speeds set
+    // (each kind's own, see KIND_RULES) are a starling's.
     const real = this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].size : 1;
     const scale = real * (this.sizeReference > 0 ? s.birdSize / this.sizeReference : 1);
     const space = s.separationRadius * scale;
@@ -1354,8 +1404,8 @@ export class Flock {
     f(11, s.separation * scale);
     f(12, s.alignment);
     f(13, s.cohesion);
-    f(14, s.minSpeed);
-    f(15, Math.max(s.minSpeed, s.maxSpeed));
+    f(14, s.minSpeed * real);
+    f(15, Math.max(s.minSpeed, s.maxSpeed) * real);
     f(16, s.edgeMargin * this.worldScale);
     f(17, s.edgeTurn);
     f(18, s.birdSize * real);
@@ -1399,7 +1449,7 @@ export class Flock {
     f(63, this.is3d && !light.moon ? light.strength : 0);
     f(52, this.is3d ? FEAR_RADIUS_3D : FEAR_RADIUS);
     f(53, Math.max(FLEE, FLEE_OVER_SEPARATION * s.separation));
-    f(54, HUNT_SPEED * Math.max(s.minSpeed, s.maxSpeed));
+    f(54, HUNT_SPEED * Math.max(s.minSpeed, s.maxSpeed) * real);
     f(55, (this.is3d ? PREDATOR_SIZE_3D : PREDATOR_SIZE) * s.birdSize);
     const zone = this.is3d ? null : this.zone;
     f3(64, zone ?? [0, 0, 0]);

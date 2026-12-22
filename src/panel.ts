@@ -35,7 +35,7 @@ const GROUPS: { tab: Tab; title: string; only3d?: boolean; first?: Extra[]; cont
     controls: [
       { key: 'count', label: 'Birds', hint: 'How many birds; changing it starts a new flock', min: 500, max: 200_000, digits: 0, log: true, onRelease: true },
       { key: 'birdSize', label: 'Bird size', hint: 'Length of each bird; a real bird is its own size beside a starling of this length', min: 0.003, max: 0.04, digits: 3 },
-      { key: 'viewRadius', label: 'View radius', hint: 'How far a bird sees its neighbours', min: 0.01, max: 0.15, digits: 3 },
+      { key: 'viewRadius', label: 'View radius', hint: 'How far a bird sees its neighbours', min: 0.01, max: 0.4, digits: 3 },
     ],
   },
   {
@@ -43,7 +43,7 @@ const GROUPS: { tab: Tab; title: string; only3d?: boolean; first?: Extra[]; cont
     title: 'Rules',
     controls: [
       { key: 'separation', label: 'Separation', hint: 'How hard a bird moves away from birds too close', min: 0, max: 10, digits: 2 },
-      { key: 'separationRadius', label: 'Personal space', hint: 'Closer than this, a bird moves away. It grows with the bird’s size', min: 0.002, max: 0.1, digits: 3 },
+      { key: 'separationRadius', label: 'Personal space', hint: 'Closer than this, a bird moves away. It grows with the bird’s size', min: 0.002, max: 0.4, digits: 3 },
       { key: 'alignment', label: 'Alignment', hint: 'How quickly a bird matches its neighbours’ heading', min: 0, max: 50, digits: 2 },
       { key: 'cohesion', label: 'Cohesion', hint: 'How strongly a bird steers toward its neighbours’ centre', min: 0, max: 50, digits: 2 },
     ],
@@ -449,7 +449,7 @@ export { BIRD_COLOURS };
 // shape, plumage and size. The swatch shows its colour.
 function createColourControl(settings: FlockSettings, handlers: PanelHandlers) {
   const SKY = 'sky';
-  const row = el('label', { title: 'A plain bird in the colour that goes with the sky, or a real kind of bird, in its own shape, plumage and size (B)' });
+  const row = el('label', { title: 'A plain bird in the colour that goes with the sky, or a real kind of bird, in its own shape, plumage and size, flocking and flying as it does; its Rules and speeds are kept for each kind (B)' });
   row.classList.add('wide');
   const name = el('span');
   name.textContent = 'Kind';

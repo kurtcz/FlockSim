@@ -52,6 +52,46 @@ Field-guide shape:
 - **Herring gull:** a long arm and a pointed hand; a heavy bill, with an angle
   under it and a hooked tip; a square tail.
 
+## Flocking
+
+Each kind also has its own Rules (separation, personal space, alignment,
+cohesion, view radius) and speeds, as factors on the plain bird's defaults
+(`KIND_RULES` in `src/flock.ts`). Distances and speeds are counted in the
+bird's own lengths, since they already grow with its size, so a gull flock
+with every factor 1 is a starling flock made bigger. Moving a slider changes
+only the kind being shown; the page remembers each kind's settings, and
+Defaults puts them all back.
+
+All of this is **field guide** (RSPB, BTO, All About Birds), with the flocking
+studies below for starlings, pigeons and jackdaws. The factors are judgement,
+checked against what the simulation does:
+
+| Bird | How it flocks | Nearest bird (lengths) | In step* | Speed (lengths/s) |
+|---|---|---|---|---|
+| Plain | the defaults | 3.7–4.4 | 0.75–0.85 | 6 |
+| Starling | a murmuration: close, turning together | 3.4 | 0.8 | 5.4 |
+| Pigeon | a tight, wheeling flock, very much in step | 3.1 | 0.93 | 5.2 |
+| Jackdaw | looser, tumbling | 3.6 | 0.9 | 4.0 |
+| Rook | wide apart, straggling, slow | 6.3 | 0.88 | 2.9 |
+| Swift | a screaming party: fast and apart | 8.1 | 0.83 | 5.1 |
+| Sparrow | a small, untidy bunch, milling | 3.9 | 0.36 | 4.2 |
+| Herring gull | the widest apart, slow and loose | 8.4 | 0.75 | 2.2 |
+
+\* How closely a bird's heading matches its seven nearest neighbours', 0 to 1.
+Measured in 3D with 500 birds and no birds of prey, about 7 simulated seconds
+after a new flock.
+
+Every bird keeps at least three of its lengths from the next, for its wings
+(`WING_CLEAR`). So a personal space under that, which the plain bird's is,
+changes little, and a kind that keeps its distance needs one well beyond it.
+
+- Starlings: Ballerini M. et al. (2008), *Interaction ruling animal collective
+  behavior depends on topological rather than metric distance*, PNAS 105(4).
+- Pigeons: Nagy M. et al. (2010), *Hierarchical group dynamics in pigeon
+  flocks*, Nature 464.
+- Jackdaws: Ling H. et al. (2019), *Collective turns in jackdaw flocks*, Proc.
+  R. Soc. B 286.
+
 ## Plumage, above and below
 
 All of this is **field guide**: the RSPB, All About Birds, BirdForum Opus and

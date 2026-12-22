@@ -1,6 +1,6 @@
 import './style.css';
 import { prepareGpu, whenDrawn } from './loader';
-import { DETAILS, Flock, LANDSCAPES, MODE_2D, OFFERED_LANDSCAPES, offeredLandscape, MODE_3D, MODE_KEYS, defaultSettings, defaultsFor } from './flock';
+import { DETAILS, Flock, KIND_KEYS, LANDSCAPES, MODE_2D, OFFERED_LANDSCAPES, offeredLandscape, MODE_3D, MODE_KEYS, defaultSettings, defaultsFor, kindDefaults } from './flock';
 import { OrbitCamera } from './camera';
 import { RaptorCameras } from './raptor-camera';
 import { BIRD_COLOURS, createPanel, loadSettings, saveSettings } from './panel';
@@ -15,6 +15,17 @@ const CAMERA_HINT_KEY = 'flocksim.cameraHint'; // set once Tab has changed the c
 const WARM_UP = 18;
 // Each mode keeps its own flock settings while the other one is showing.
 const profileKey = (mode: number) => `flocksim.profile.${mode}`;
+// And within a mode, each kind of bird keeps its own flocking (KIND_KEYS):
+// the plain bird, in the sky's colour or the user's own, is one kind.
+const kindName = (colour: number) => BIRD_COLOURS.find((b) => b.colour === colour)?.name;
+const kindKey = (mode: number, name: string | undefined) => `flocksim.kind.${mode}.${name ?? 'Plain'}`;
+const kept = (key: string) => {
+  try {
+    return localStorage.getItem(key) !== null;
+  } catch {
+    return false;
+  }
+};
 
 function showMessage(text: string): void {
   const el = document.getElementById('message')!;
@@ -30,6 +41,25 @@ async function start(): Promise<void> {
   const saved = loadSettings(defaultsFor(defaultSettings.mode), STORAGE_KEY);
   const settings = loadSettings(defaultsFor(saved.mode), STORAGE_KEY);
   settings.landscape = offeredLandscape(settings.landscape);
+  // The kind whose flocking the settings hold (the Kind menu changes
+  // birdColour before it says so).
+  let kindColour = settings.birdColour;
+  const pick = (from: typeof settings) => Object.fromEntries(KIND_KEYS.map((k) => [k, from[k]])) as unknown as typeof settings;
+  // Puts the flocking of the kind being left aside.
+  const keepKind = () => saveSettings(pick(settings), kindKey(settings.mode, kindName(kindColour)));
+  // Brings back the chosen kind's flocking, as it was last left, or its own defaults.
+  const takeKind = () => {
+    kindColour = settings.birdColour;
+    const name = kindName(kindColour);
+    const own = { ...defaultsFor(settings.mode), ...kindDefaults(settings.mode, name) };
+    Object.assign(settings, pick(loadSettings(own, kindKey(settings.mode, name))));
+  };
+  // Settings saved before each kind kept its own: a real bird with the plain
+  // bird's untouched flocking takes its own; flocking set by hand stays.
+  {
+    const plain = defaultsFor(settings.mode);
+    if (kept(kindKey(settings.mode, kindName(kindColour))) || KIND_KEYS.every((k) => settings[k] === plain[k])) takeKind();
+  }
   let flock = new Flock(gpu, settings);
   // Personal space is as set at the mode's default bird size, and grows and
   // shrinks with the Bird size slider.
@@ -140,13 +170,30 @@ async function start(): Promise<void> {
   // Puts this mode's settings aside and brings back the other mode's.
   const setMode = (mode: number) => {
     if (mode === settings.mode) return;
+    keepKind();
     const keep = (from: typeof settings) => Object.fromEntries(MODE_KEYS.map((k) => [k, from[k]]));
     saveSettings(keep(settings) as unknown as typeof settings, profileKey(settings.mode));
     Object.assign(settings, keep(loadSettings(defaultsFor(mode), profileKey(mode))), { mode });
+    takeKind();
     panel.refresh();
     saveSettings(settings, STORAGE_KEY);
     restart();
     hintCamera();
+  };
+
+  // A new kind of bird flocks, flies and sounds as that kind does. It comes
+  // in as a new flock, already gathered: the old one, spaced for the kind
+  // before, could leave a kind that keeps closer too far apart to find one
+  // another again.
+  const changeKind = () => {
+    if (kindName(settings.birdColour) !== kindName(kindColour)) {
+      keepKind();
+      takeKind();
+      restart();
+    }
+    kindColour = settings.birdColour;
+    panel.refresh();
+    soundBird();
   };
 
   const about = createAbout();
@@ -159,13 +206,20 @@ async function start(): Promise<void> {
         setMode(mode);
         return;
       }
-      if (key === 'birdColour') soundBird();
+      if (key === 'birdColour') changeKind();
       if (key === 'birdVolume' || key === 'windVolume') soundVolumes();
       saveSettings(settings, STORAGE_KEY);
     },
     onRestart: () => restart(),
     onReset() {
       Object.assign(settings, defaultsFor(settings.mode));
+      // Every kind's flocking goes back to its own defaults too.
+      try {
+        for (const name of [undefined, ...BIRD_COLOURS.map((b) => b.name)]) localStorage.removeItem(kindKey(settings.mode, name));
+      } catch {
+        // blocked storage: nothing was kept
+      }
+      kindColour = settings.birdColour;
       soundBird();
       soundVolumes();
       panel.refresh();
@@ -241,8 +295,7 @@ async function start(): Promise<void> {
       const at = BIRD_COLOURS.findIndex(({ colour }) => colour === settings.birdColour);
       const next = settings.birdColour < 0 ? 0 : at < 0 ? 0 : at + 1;
       settings.birdColour = next < BIRD_COLOURS.length ? BIRD_COLOURS[next].colour : -1;
-      panel.refresh();
-      soundBird();
+      changeKind();
       saveSettings(settings, STORAGE_KEY);
       showToast(`Bird: ${next < BIRD_COLOURS.length ? BIRD_COLOURS[next].name : 'Plain, sky colour'}`);
     } else if (e.key === 't' || e.key === 'T') {
