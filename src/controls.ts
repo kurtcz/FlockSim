@@ -97,8 +97,10 @@ function loadControls(): ControlOptions {
   return { gestures: g, invertX: saved.invertX === true, invertY: saved.invertY === true };
 }
 
-// Which way a drag of the fingers turns the view: 1, as they go, or -1.
-export const dragSign = (): { x: number; y: number } => ({ x: controlOptions.invertX ? -1 : 1, y: controlOptions.invertY ? -1 : 1 });
+// What a drag of the fingers is multiplied by, across and down, to turn the view.
+// Uninverted, what is in view follows the fingers both ways: dragged right it
+// moves right, dragged down it moves down (so the view tilts up).
+export const dragSign = (): { x: number; y: number } => ({ x: controlOptions.invertX ? -1 : 1, y: controlOptions.invertY ? 1 : -1 });
 
 function loadFalcon(): FalconOptions {
   // Kept with the landing page's, before Falcon 3D had settings of its own.

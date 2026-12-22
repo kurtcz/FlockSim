@@ -47,8 +47,8 @@ export class Head {
   private yaw = 0;
   private pitch = 0;
 
-  // A drag of dx, dy pixels: the view follows it, as on the landing page's
-  // own camera.
+  // Turned by dx, dy pixels, as the landing page's own camera is: to the
+  // right looks left, down looks down (dragSign makes a drag of it).
   lookBy(dx: number, dy: number): void {
     this.yaw = Math.max(-LOOK_YAW, Math.min(LOOK_YAW, this.yaw + dx * 0.006));
     this.pitch = Math.max(-LOOK_PITCH, Math.min(LOOK_PITCH, this.pitch - dy * 0.006));
