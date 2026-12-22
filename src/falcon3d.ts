@@ -36,13 +36,18 @@ interface Level {
 // how many hawks hunt it too, and hunts or just flies as they like.
 const FREE_SIZES = [{ name: 'Small', birds: 1200 }, { name: 'Medium', birds: 2400 }, { name: 'Large', birds: 4000 }];
 const FREE_HAWKS = ['None', 'One', 'Two'];
+const FREE_LANDSCAPES = ['Sea', 'Hills', 'Mountains'];
 const FREE_KEY = 'flocksim.falcon3d.free';
 const freeChoice = (() => {
   try {
     const c = JSON.parse(localStorage.getItem(FREE_KEY) ?? '{}');
-    return { size: FREE_SIZES[c.size] ? c.size : 1, hawks: FREE_HAWKS[c.hawks] ? c.hawks : 0 };
+    return {
+      size: FREE_SIZES[c.size] ? c.size : 1,
+      hawks: FREE_HAWKS[c.hawks] ? c.hawks : 0,
+      landscape: FREE_LANDSCAPES[c.landscape] ? c.landscape : 0,
+    };
   } catch {
-    return { size: 1, hawks: 0 };
+    return { size: 1, hawks: 0, landscape: 0 };
   }
 })();
 const freeLevel = (): Level => ({
@@ -106,6 +111,10 @@ const CROWD_HINT = 2.5;
 // back from SOFT on.
 const SEA = -1.5;
 const FLOOR = SEA + 0.05;
+// Over land, its hills, trees and rocks stand up to this many of the
+// landing page's eye heights above the sea's level (RELIEF_TOP in
+// birds.wgsl), and it flies above the highest of them.
+const RELIEF_TOP = 0.2;
 const CEILING = 1.7;
 const ROAM = 2.8;
 const SOFT = 2.2;
@@ -218,6 +227,8 @@ async function start(): Promise<void> {
   // The sea lies as far below the landing page's camera as it first looks
   // as it does there; the other cameras fly over it nearer or further.
   const eyeHeight = orbit.eye[1] - SEA;
+  // How low the falcon and the cameras may go: just over the sea, or over the land's highest.
+  let floor = FLOOR;
   const rig = new Rig();
   const sound = new FlockSound();
   sound.setBird(BIRD_COLOURS.find(({ colour }) => colour === settings.birdColour)?.name);
@@ -356,6 +367,9 @@ async function start(): Promise<void> {
   const setUp = () => {
     const L = current();
     hour = L.hour;
+    const land = free ? FREE_LANDSCAPES[freeChoice.landscape] : 'Sea';
+    settings.landscape = LANDSCAPES.indexOf(land);
+    floor = land === 'Sea' ? FLOOR : SEA + RELIEF_TOP * eyeHeight + 0.05;
     flock?.destroy();
     flock = new Flock(gpu, { ...settings, count: L.birds, predators: 1 + (L.hawks ?? 0), hour });
     flock.falcon = falcon;
@@ -894,10 +908,11 @@ async function start(): Promise<void> {
       birdChoice(),
       choiceRow('Flock', FREE_SIZES.map((f) => f.name), freeChoice.size, (i) => { freeChoice.size = i; }),
       choiceRow('Hawks', FREE_HAWKS, freeChoice.hawks, (i) => { freeChoice.hawks = i; }),
+      choiceRow('Over', FREE_LANDSCAPES, freeChoice.landscape, (i) => { freeChoice.landscape = i; }),
     );
     show('Falcon 3D · Free flight', [
-      `Fly the ${bird} over the sea for as long as you like, with no clock and no goal: hunt, or just fly. ` +
-        'Choose how big the flock is and how many hawks hunt it with you.',
+      `Fly the ${bird} for as long as you like, with no clock and no goal: hunt, or just fly. ` +
+        'Choose how big the flock is, how many hawks hunt it with you, and whether you fly over the sea, the hills or the mountains.',
       `Steer with the mouse or trackpad, a thumb on a touchscreen, or ← → ↑ ↓; hold the button, Space, a second finger or Dive to dive. ` +
         'Tab changes the camera, T the time of day, W the clouds; Settings (⚙ or S) pauses.',
     ], [
@@ -1059,15 +1074,15 @@ async function start(): Promise<void> {
     let wantPitch = climb !== 0 ? (diving ? mix(-STOOP, Math.sign(climb) * f.climb, Math.abs(climb)) : climb * f.climb) : diving ? -STOOP : 0;
     if (target) wantPitch = pitch + Math.max(-homing * dt, Math.min(homing * dt, target.pitch - pitch)) + climb * PITCH_RATE * dt;
     if (y > CEILING - 0.4) wantPitch = Math.min(wantPitch, -0.25 * smooth((y - CEILING + 0.4) / 0.3));
-    if (y < FLOOR + 0.4 && wantPitch < 0.1) wantPitch = mix(wantPitch, 0.1, smooth((FLOOR + 0.4 - y) / 0.35));
+    if (y < floor + 0.4 && wantPitch < 0.1) wantPitch = mix(wantPitch, 0.1, smooth((floor + 0.4 - y) / 0.35));
     pitch += Math.max(-PITCH_RATE * dt, Math.min(PITCH_RATE * dt, wantPitch - pitch));
 
     const want = diving ? f.dive * (1 + f.drop * Math.max(-Math.sin(pitch), 0) - 0.4 * Math.max(Math.sin(pitch), 0)) : f.cruise * (1 - f.climbLoss * Math.max(Math.sin(pitch), 0));
     speed += (want - speed) * Math.min(EASE * dt, 1);
     const dir = heading();
     let pos: Vec3 = add([x, y, z], dir, speed * dt);
-    if (pos[1] < FLOOR) {
-      pos[1] = FLOOR;
+    if (pos[1] < floor) {
+      pos[1] = floor;
       pitch = Math.max(pitch, 0);
     } else if (pos[1] > CEILING) {
       pos[1] = CEILING;
@@ -1133,6 +1148,8 @@ async function start(): Promise<void> {
       pose = goal;
       from = null;
     }
+    // Behind the falcon, the camera stays out of the hills too.
+    if (mode() !== 'overview' && pose.eye[1] < floor) pose = { ...pose, eye: [pose.eye[0], floor, pose.eye[2]] };
     rig.eye = pose.eye;
     rig.ahead = pose.ahead;
     rig.up = pose.up;
