@@ -671,6 +671,8 @@ async function start(): Promise<void> {
     aim.style.display = shown ? '' : 'none';
     pauseButton.hidden = !playing || touchBar.hidden;
     settingsButton.hidden = !playing;
+    // Dive, only while flying: not under a card.
+    touchBar.style.visibility = playing ? '' : 'hidden';
     if (!shown || !mouseAt) return;
     const cx = innerWidth / 2;
     const cy = innerHeight / 2;
