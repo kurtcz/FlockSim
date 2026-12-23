@@ -4072,6 +4072,20 @@ fn within(d: f32, fine: f32) -> f32 {
   return 1.0 - smoothstep(-fine, fine, d);
 }
 
+// Soft blotches, 0 to 1, about 1 across.
+fn blotch(at: vec2f) -> f32 {
+  let i = floor(at);
+  let f = smoothstep(vec2f(0.0), vec2f(1.0), at - i);
+  return mix(mix(hawk_hash(i), hawk_hash(i + vec2f(1.0, 0.0)), f.x),
+    mix(hawk_hash(i + vec2f(0.0, 1.0)), hawk_hash(i + vec2f(1.0, 1.0)), f.x), f.y);
+}
+
+// The yellow skin of its cere, waxy and uneven.
+fn waxy(X: f32, Z: f32) -> vec3f {
+  let b = blotch(vec2f(X, Z) * 13.0 + 7.0) * 0.6 + blotch(vec2f(X, Z) * 34.0) * 0.4;
+  return mix(vec3f(0.74, 0.47, 0.05), vec3f(0.92, 0.73, 0.2), b);
+}
+
 // The eyeball, `t` from its middle to its lids, X and Z on it: a black pupil
 // `pupil` wide in its iris, dark at its rim and shaded by its brow, with the
 // sky's glint.
@@ -4093,10 +4107,10 @@ fn hawk_head(q: vec4f, ang: f32, shade: f32, detail: f32, pixel: f32) -> vec3f {
   let Z = (q.z - HAWK_FACE.y) / HAWK_FACE.z;
   let fine = max(pixel / HAWK_FACE.z, 0.008);
   if (q.w > 4.5 && q.w < 5.5) { // its lids
-    return mix(vec3f(0.5, 0.46, 0.36), vec3f(0.07, 0.05, 0.04), smoothstep(-0.04, 0.08, Z));
+    return mix(vec3f(0.58, 0.48, 0.22), vec3f(0.07, 0.05, 0.04), smoothstep(-0.04, 0.08, Z));
   }
   if (q.w > 2.5 && q.w < 4.5) {
-    return eyeball(q.w - 3.0, X, Z, vec3f(0.58, 0.29, 0.05), 0.44, 0.125, fine);
+    return eyeball(q.w - 3.0, X, Z, vec3f(0.5, 0.235, 0.05), 0.5, 0.125, fine);
   }
   let form = mix(0.62, 1.0, shade); // darker beneath
   // Its feathers, short on its face and longer down its neck.
@@ -4115,23 +4129,34 @@ fn hawk_head(q: vec4f, ang: f32, shade: f32, detail: f32, pixel: f32) -> vec3f {
   // Dark round and behind its eye, and in the shadow of its brow.
   let mask = 1.0 - smoothstep(0.4, 1.1, length(vec2f((X + 0.16) / 0.42, (Z - 0.0) / 0.2)));
   c *= 1.0 - 0.58 * mask * step(q.w, 5.5);
-  // The bare skin between its eye and its beak, with fine bristles.
-  let lores = (1.0 - smoothstep(0.35, 1.15, length(vec2f((X - 0.4) / 0.3, (Z + 0.13) / 0.17)))) * step(q.w, 5.5);
-  let bristle = 1.0 + detail * (0.14 * sin(ang * 85.0 + 12.0 * X) - 0.35 * smoothstep(0.6, 1.0, sin(ang * 47.0 - 21.0 * X + 2.0 * sin(X * 40.0))));
-  c = mix(c, vec3f(0.44, 0.41, 0.35) * bristle, 0.9 * lores);
-  // Its cere and the corner of its mouth, running back under its eye.
-  let mouth = -0.32 + 0.03 * smoothstep(0.5, 0.1, X);
-  let gape = within(abs(Z - mouth) - 0.03 * smoothstep(0.04, 0.35, X), fine) * step(0.04, X);
-  let cere = within(0.5 + 0.12 * (Z + 0.15) - X, fine);
-  c = mix(c, FACE_YELLOW, max(gape, cere));
+  // The pale skin from its eye to its beak, its edge lost among fine bristles
+  // that sweep back from the beak.
+  let sweep = (Z + 0.14) / (0.35 + max(0.6 - X, 0.0)); // which bristle, fanning out
+  let wisp = blotch(vec2f(X * 5.0, sweep * 34.0)) - 0.5;
+  let hair = blotch(vec2f(X * 9.0 + 3.0, sweep * 80.0)) - 0.5;
+  let lores = (1.0 - smoothstep(0.6, 1.05, length(vec2f((X - 0.36) / 0.38, (Z + 0.13) / 0.2)) + 0.6 * wisp)) * step(q.w, 5.5);
+  c = mix(c, vec3f(0.54, 0.5, 0.41) * (1.0 + detail * (0.5 * hair + 0.4 * wisp)), 0.92 * lores);
+  // Its cere, fullest round its nostril and pinched below it, runs out into
+  // that skin in streaks. The corner of its mouth is a fleshy fold under its eye.
+  let mouth = -0.32 + 0.045 * smoothstep(0.5, 0.05, X);
+  let low = smoothstep(-0.1, -0.31, Z);
+  let lump = blotch(vec2f(X * 8.0, 3.0)) - 0.5;
+  let fold = 0.036 * smoothstep(0.02, 0.2, X) * (0.8 + 0.7 * lump);
+  let gape = within(abs(Z - mouth - 0.012 * lump) - fold, fine + 0.006) * step(0.02, X);
+  let rear = 0.45 + 0.07 * low + 0.08 * smoothstep(-0.07, 0.02, Z);
+  let cere = smoothstep(-0.07, 0.05, X - rear + (0.13 * wisp + 0.06 * hair) * (1.0 - 0.5 * smoothstep(-0.07, 0.02, Z)));
+  let tint = 0.4 * lores * smoothstep(0.1, 0.45, X + 0.2 * wisp);
+  c = mix(c, waxy(X, Z), max(max(gape, cere), tint));
   if ((q.w > 0.5 && q.w < 2.5) || X > 0.5) {
     // Its beak: blue-grey at its base, black at its hook.
-    let horn = within(0.655 - 0.5 * (Z + 0.14) * (Z + 0.14) - X, fine);
+    // The cere swells forward over its nostril, and draws back to its mouth.
+    let edge = 0.64 + 0.025 * smoothstep(0.1, 0.0, abs(Z + 0.1)) - 0.12 * low + 0.03 * (blotch(vec2f(Z * 14.0, 1.0)) - 0.5);
+    let horn = smoothstep(-0.02 - fine, 0.02 + fine, X - edge);
     let tip = smoothstep(0.68, 0.92, X - 0.35 * (Z + 0.2));
     c = mix(c, mix(vec3f(0.36, 0.4, 0.45), vec3f(0.05, 0.05, 0.06), tip), horn);
-    c = mix(c, vec3f(0.04, 0.02, 0.015), within(length(vec2f((X - 0.585) / 0.024, (Z + 0.12 - 0.5 * (X - 0.585)) / 0.042)) - 1.0, fine * 25.0));
+    c = mix(c, vec3f(0.04, 0.02, 0.015), within(length(vec2f((X - 0.572) / 0.022, (Z + 0.12 - 0.5 * (X - 0.572)) / 0.042)) - 1.0, fine * 25.0));
   }
-  c = mix(c, vec3f(0.05, 0.03, 0.025), 0.8 * within(abs(Z - mouth + 0.01 + 0.13 * max(X - 0.55, 0.0)) - 0.007, fine) * step(0.08, X) * (1.0 - step(0.8, X)));
+  c = mix(c, vec3f(0.05, 0.03, 0.025), 0.8 * within(abs(Z - mouth + 0.018 + 0.13 * max(X - 0.55, 0.0)) - 0.007, fine) * step(0.08, X) * (1.0 - step(0.8, X)));
   return c * form;
 }
 
@@ -4144,10 +4169,10 @@ fn falcon_head(q: vec4f, ang: f32, shade: f32, detail: f32, pixel: f32) -> vec3f
   let Z = (q.z - FALCON_FACE.y) / FALCON_FACE.z;
   let fine = max(pixel / FALCON_FACE.z, 0.008);
   if (q.w > 4.5 && q.w < 5.5) {
-    return mix(FACE_YELLOW, vec3f(0.2, 0.14, 0.05), 0.7 * smoothstep(0.02, 0.14, Z));
+    return mix(FACE_YELLOW * 0.8, vec3f(0.12, 0.09, 0.05), 0.8 * smoothstep(0.03, 0.11, Z));
   }
   if (q.w > 2.5 && q.w < 4.5) {
-    return eyeball(q.w - 3.0, X, Z, vec3f(0.1, 0.045, 0.03), 0.6, 0.158, fine);
+    return eyeball(q.w - 3.0, X, Z, vec3f(0.1, 0.045, 0.03), 0.62, 0.118, fine);
   }
   let form = mix(0.7, 1.0, shade);
   let back = max(0.7 - X, 0.0);
@@ -4156,7 +4181,7 @@ fn falcon_head(q: vec4f, ang: f32, shade: f32, detail: f32, pixel: f32) -> vec3f
   let feather = mix(1.0, (0.72 + 0.4 * h.x) * (0.88 + 0.24 * h.z), detail) * (1.0 - 0.07 * barbs);
   // The hood's edge, ragged by its feathers.
   let rag = (0.05 * (h.z - 0.5) + 0.035 * h.x) * detail;
-  let mouth = -0.285 - 0.3 * max(0.46 - X, 0.0);
+  let mouth = -0.208 - 0.28 * max(0.44 - X, 0.0);
   let hood = smoothstep(-0.03, 0.03, Z + 0.17 + 0.12 * smoothstep(-0.3, -0.9, X) * -1.0 + rag);
   let front = 0.27 + 0.9 * (Z + 0.36); // the moustache's front edge, slanting back
   let rear = -0.36 - 0.25 * (Z + 0.3);
@@ -4167,25 +4192,35 @@ fn falcon_head(q: vec4f, ang: f32, shade: f32, detail: f32, pixel: f32) -> vec3f
   let cream = mix(vec3f(0.84, 0.75, 0.62), vec3f(0.78, 0.58, 0.41), smoothstep(0.2, -0.6, X));
   var c = mix(cream * feather, vec3f(0.1, 0.095, 0.115) * (0.25 + 0.9 * feather), max(dark, 0.85 * flecks));
   c = mix(c, vec3f(0.19, 0.15, 0.14), 0.5 * smoothstep(0.35, 0.62, X) * dark * (0.6 + 0.4 * barbs)); // browner, bristled, at its forehead
-  // Bare skin before its eye, widest against its lids, yellower toward them.
-  let to_eye = length(vec2f(X, Z));
-  let wedge = abs(Z - 0.02) - 0.62 * (0.4 - X);
-  let skin = (1.0 - smoothstep(-0.05, 0.03, wedge)) * smoothstep(0.02, 0.1, X) * (1.0 - smoothstep(0.23, 0.34, X)) * (1.0 - smoothstep(0.07, 0.12, Z)) * step(q.w, 5.5);
-  c = mix(c, mix(vec3f(0.66, 0.5, 0.12), vec3f(0.6, 0.62, 0.45), smoothstep(0.165, 0.23, to_eye)) * (1.0 - 0.1 * detail * sin(X * 70.0 + Z * 50.0)), 0.92 * skin);
+  // Bare yellow skin round its eye: a drop, broad below and before it, drawn
+  // out to a blunt point toward its beak, and next to nothing above, under its brow.
+  let along = clamp((X - 0.015) / 0.23, 0.0, 1.0);
+  let drop = length(vec2f(X - 0.015 - 0.23 * along, Z + 0.035 + 0.02 * along)) - mix(0.158, 0.075, along) + 0.3 * rag;
+  let skin = (1.0 - smoothstep(-0.012, 0.014 + fine, drop)) * (1.0 - smoothstep(0.09, 0.13, Z + 0.1 * X)) * step(q.w, 5.5);
+  let creases = 1.0 - detail * (0.03 + 0.03 * sin(length(vec2f(X, Z)) * 150.0 + 2.0 * sin(ang * 23.0)));
+  c = mix(c, mix(vec3f(1.0, 0.76, 0.12), vec3f(0.95, 0.8, 0.3), smoothstep(-0.07, 0.0, drop)) * creases, skin);
   // Its cere and the corner of its mouth, running back under its eye.
-  let gape = within(abs(Z - mouth) - 0.036 * smoothstep(0.14, 0.42, X), fine) * step(0.14, X);
-  let cere = within(0.565 - 0.72 * (0.16 - Z) + 0.5 * (0.16 - Z) * (0.16 - Z) - X, fine) * step(mouth - 0.12, Z);
-  c = mix(c, FACE_YELLOW, max(gape, cere));
-  if ((q.w > 0.5 && q.w < 2.5) || X > 0.5) {
-    let horn = within(0.7 - 0.62 * (0.12 - Z) * (1.0 - smoothstep(-0.2, -0.45, Z) * 0.6) - X, fine * 1.5);
-    let tip = smoothstep(0.66, 0.98, X - 0.3 * (Z + 0.1));
+  // The cere is fullest round its nostril and pinched below it, small dark
+  // feathers growing in over its back edge.
+  let low = smoothstep(0.04, -0.2, Z);
+  let lump = blotch(vec2f(X * 9.0, 3.0)) - 0.5;
+  let tuft = blotch(vec2f(X * 10.0, (Z + 0.5 * X) * 75.0)) - 0.5;
+  let fold = 0.034 * smoothstep(0.12, 0.3, X) * (0.8 + 0.7 * lump);
+  let gape = within(abs(Z - mouth - 0.012 * lump) - fold, fine + 0.004) * step(0.12, X);
+  let back_edge = 0.43 - 0.13 * low + 0.12 * smoothstep(0.03, 0.12, Z);
+  let cere = smoothstep(-0.02, 0.02, X - back_edge + 0.045 * tuft + 0.05 * (blotch(vec2f(Z * 9.0, 5.0)) - 0.5)) * step(mouth - 0.12, Z);
+  c = mix(c, waxy(X, Z), max(gape, cere));
+  if ((q.w > 0.5 && q.w < 2.5) || X > 0.42) {
+    let edge = 0.6 - 0.17 * smoothstep(-0.03, -0.19, Z) + 0.09 * smoothstep(-0.2, -0.24, Z) + 0.03 * (blotch(vec2f(Z * 14.0, 1.0)) - 0.5);
+    let horn = smoothstep(-0.018 - fine, 0.018 + fine, X - edge);
+    let tip = smoothstep(0.58, 0.82, X - 0.3 * (Z + 0.1));
     c = mix(c, mix(vec3f(0.4, 0.46, 0.5), vec3f(0.05, 0.055, 0.075), tip), horn);
     // Its nostril, round, with the small cone inside it.
-    let hole = length(vec2f(X - 0.545, Z - 0.015));
-    c = mix(c, vec3f(0.05, 0.025, 0.01), within(hole - 0.04, fine));
+    let hole = length(vec2f(X - 0.49, Z + 0.04));
+    c = mix(c, vec3f(0.05, 0.025, 0.01), within(hole - 0.034, fine));
     c = mix(c, vec3f(0.3, 0.19, 0.05), within(hole - 0.009, fine));
   }
-  c = mix(c, vec3f(0.06, 0.04, 0.035), 0.75 * within(abs(Z - mouth + 0.12 * max(X - 0.55, 0.0)) - 0.008, fine) * step(0.2, X) * (1.0 - step(0.82, X)));
+  c = mix(c, vec3f(0.06, 0.04, 0.035), 0.75 * within(abs(Z - mouth + 0.2 * max(X - 0.53, 0.0)) - 0.008, fine) * step(0.2, X) * (1.0 - step(0.69, X)));
   return c * form;
 }
 

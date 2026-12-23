@@ -39,7 +39,7 @@ const HTML = `
     tutorial teaches the rest. <kbd>Tab</kbd> changes the camera,
     <kbd>T</kbd> the time of day and <kbd>W</kbd> the clouds; drag with the
     right button, or swipe on a trackpad, to look around.
-    Nobody gets hurt: a caught bird is only marked in gold.
+    A caught bird is carried off in the feet of yours.
     <a href="falcon3d.html">Play Falcon 3D</a> (or press <kbd>G</kbd>).
   </p>
 

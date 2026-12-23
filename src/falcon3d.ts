@@ -201,6 +201,16 @@ const STRIKE_HOLDS = 0.4; // seconds from the catch (as holds_out in common.wgsl
 const STRIKE_IN = 0.45; // and to draw them in from then
 const STRIKE_LEAN = 0.45; // radians
 const GRAB_SHOWS = 1.5; // seconds the last catch of a level is seen before its card
+// Slow motion, on the clock on the wall: at each catch, time drops for a moment.
+const SLOW_PACE = 1 / 3;
+const SLOW_HOLDS = 0.55;
+const SLOW_EASES = 0.35;
+// The catch that wins a level is seen from beside the bird: how long, how soon
+// the camera is there, and how fast time runs by then.
+const CINEMA = 3.2;
+const CINEMA_SWING = 0.5;
+const CINEMA_GRACE = 0.5; // keys and clicks this soon were still meant for the flight
+const cinemaPace = (t: number) => 0.15 + 0.15 * smooth((t - 0.3) / 0.3) + 0.3 * smooth((t - 1.4) / 0.6);
 const DIVE_CRY_REST = 4; // seconds at least between its cries as it dives
 // A dive is paid for in height, not time: only falling gives it speed.
 // Levelled out, or down over the water, it coasts on the speed it has, and is
@@ -269,6 +279,7 @@ const SCORES_KEY = 'flocksim.falcon3d.scores'; // the best score on each level
 const CAMERA_KEY = 'flocksim.falcon3d.camera';
 const LEARNT_KEY = 'flocksim.falcon3d.tutorial'; // the tutorial has been flown to its end
 const BIRD_KEY = 'flocksim.falcon3d.bird'; // which bird the player flies
+const SLOW_KEY = 'flocksim.falcon3d.slow-motion'; // '1' or '0', once chosen
 const SETTINGS_TAB_KEY = 'flocksim.falcon3d.settings-tab'; // the settings' page last open
 
 const starsFor = (L: Level, time: number) => (time <= L.stars[0] ? 3 : time <= L.stars[1] ? 2 : 1);
@@ -465,7 +476,9 @@ async function start(): Promise<void> {
   settingsButton.title = 'Settings (S)';
   settingsButton.setAttribute('aria-label', 'Settings');
   settingsButton.hidden = true;
-  document.body.append(rush, aim, stickBase, ring, lock, hud, lessonBox, hint, airBox, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
+  const skipLabel = el('div', 'falcon-skip');
+  skipLabel.hidden = true;
+  document.body.append(skipLabel, rush, aim, stickBase, ring, lock, hud, lessonBox, hint, airBox, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
 
   let level = nextUp();
   let free = false; // flying freely, rather than a level
@@ -481,6 +494,13 @@ async function start(): Promise<void> {
   let grabbed = -Infinity; // when it last caught a bird (`flown`)
   let grabSide = 0; // and to which side of it the bird was: 1 its left, -1 its right
   let onContact: (() => void) | null = null; // what shows once that bird is in its feet
+  // Slow motion at a catch, off to begin with where the device asks for less motion.
+  const slowChosen = localStorage.getItem(SLOW_KEY);
+  let slowMotion = slowChosen ? slowChosen === '1' : !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let sinceCatch = Infinity; // real seconds
+  // The winning catch, seen from the side: for how long now (real seconds),
+  // from which side (1 its left, -1 its right), and which way it flies, eased.
+  let cinema: { t: number; side: number; dir: Vec3 } | null = null;
   let lastCrowd = 0;
   let score = 0;
   let combo = 0; // catches in a row, each soon after the last
@@ -605,6 +625,9 @@ async function start(): Promise<void> {
     toldOfSlope = false;
     toldOfStamina = learning; // a lesson tells of it
     toldOfTired = false;
+    endCinema();
+    from = null;
+    sinceCatch = Infinity;
     flock?.destroy();
     flock = new Flock(gpu, { ...settings, count: L.birds, predators: 1 + (L.hawks ?? 0), hour });
     flock.falcon = falcon;
@@ -639,7 +662,11 @@ async function start(): Promise<void> {
             if (Math.hypot(...d) < 0.4) grabSide = Math.max(-1, Math.min(1, (d[0] * z - d[2] * x) / 0.05));
           }
           onContact = null;
-          if (playing) for (let i = 0; i < more; i++) scoreCatch();
+          if (playing) {
+            for (let i = 0; i < more; i++) scoreCatch();
+            sinceCatch = 0;
+            if (slowMotion && !cinema && !learning && !free && reached(current()) >= current().goal) startCinema();
+          }
         }
       }
       if (h.crowdedWhen > lastCrowd) {
@@ -674,6 +701,59 @@ async function start(): Promise<void> {
     if (import.meta.env.DEV) Object.assign(window, { flock, sound, thermals });
   };
 
+  // The catch that wins the level: the falcon flies on by itself, seen from
+  // the side the light falls on.
+  const startCinema = () => {
+    const [x, , z] = heading();
+    const sun = skyAt(skyNow()).light.dir;
+    const lit = (sun[0] * z - sun[2] * x) / Math.hypot(x, z);
+    cinema = { t: 0, side: Math.abs(lit) > 0.1 ? Math.sign(lit) : grabSide < 0 ? -1 : 1, dir: heading() };
+    from = { ...pose };
+    moved = 0;
+    letGo();
+    hint.hidden = true;
+    toast.classList.remove('shown');
+    skipLabel.textContent = touching() ? 'Tap to skip' : 'Any key to skip';
+    document.body.classList.add('falcon-cinema');
+  };
+  const endCinema = () => {
+    if (!cinema) return;
+    cinema = null;
+    from = { ...pose };
+    moved = 0;
+    document.body.classList.remove('falcon-cinema');
+  };
+  const cinemaOver = () => {
+    endCinema();
+    won();
+  };
+  // Any key, click or tap skips it. A press skips once it is let go, or its
+  // click would land on the card that comes up.
+  let skipping = false;
+  const skippable = () => cinema !== null && playing;
+  addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (skippable()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat && cinema!.t > CINEMA_GRACE) cinemaOver();
+    } else if (e.repeat && !playing && (e.key === ' ' || e.key === 'Enter') && (e.target as HTMLElement).closest?.('button')) {
+      e.preventDefault(); // still held from the flight: not meant for the card's button
+    }
+  }, { capture: true });
+  addEventListener('pointerdown', (e) => {
+    skipping = skippable() && cinema!.t > CINEMA_GRACE;
+    if (skippable() && !(e.target as HTMLElement).closest?.('a')) e.stopPropagation();
+  }, { capture: true });
+  addEventListener('pointerup', (e) => {
+    // A second finger's tap makes no click.
+    if (!e.isPrimary && skipping && skippable()) cinemaOver();
+  });
+  addEventListener('click', () => {
+    if (skipping && skippable()) cinemaOver();
+    skipping = false;
+  });
+
   // Where a point in the world is on the page, or null behind the camera.
   const onPage = (at: Vec3): [number, number] | null => {
     const r = canvas.getBoundingClientRect();
@@ -696,6 +776,11 @@ async function start(): Promise<void> {
     const top = Math.max(hud.getBoundingClientRect().bottom, airBox.getBoundingClientRect().bottom) + 70;
     b.style.left = `${at ? Math.min(Math.max(at[0], r.left + 100), r.right - 100) : r.left + r.width / 2}px`;
     b.style.top = `${Math.max(at ? at[1] - 90 : r.top + r.height * 0.4, top)}px`;
+    if (cinema) {
+      // The bird fills the middle, a wing up to the top: below it.
+      b.style.left = `${r.left + r.width / 2}px`;
+      b.style.top = `${r.top + r.height * 0.86}px`;
+    }
     card.before(b); // under a card that comes up
     b.addEventListener('animationend', () => b.remove());
   };
@@ -963,7 +1048,7 @@ async function start(): Promise<void> {
     keysLead = false;
   });
   let mouseAt: { x: number; y: number } | null = null;
-  const steering = () => playing && mode() !== 'overview';
+  const steering = () => playing && !cinema && mode() !== 'overview';
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'touch') mouseButtons(e);
     if (looker && e.pointerId === looker.id) {
@@ -1078,11 +1163,13 @@ async function start(): Promise<void> {
   const drawAim = () => {
     const shown = steering() && stick.on && !keysLead && !thumb && !looker?.mouse && mouseAt !== null;
     aim.style.display = shown ? '' : 'none';
-    pauseButton.hidden = !playing || touchBar.hidden;
-    settingsButton.hidden = !playing;
-    cameraLabel.hidden = !playing;
+    const flying = playing && !cinema;
+    pauseButton.hidden = !flying || touchBar.hidden;
+    settingsButton.hidden = !flying;
+    cameraLabel.hidden = !flying;
+    skipLabel.hidden = !cinema || !playing;
     // Dive, only while flying: not under a card.
-    touchBar.style.visibility = playing ? '' : 'hidden';
+    touchBar.style.visibility = flying ? '' : 'hidden';
     if (!shown || !mouseAt) return;
     const cx = innerWidth / 2;
     const cy = innerHeight / 2;
@@ -1179,6 +1266,15 @@ async function start(): Promise<void> {
     );
 
     const page: Record<SettingsTab, HTMLElement> = { Controls: controls.root, Sound: soundPage, Scene: scenePage };
+    const slowBox = el('input', '');
+    slowBox.type = 'checkbox';
+    slowBox.checked = slowMotion;
+    slowBox.addEventListener('change', () => {
+      slowMotion = slowBox.checked;
+      store(SLOW_KEY, slowMotion ? '1' : '0');
+    });
+    scenePage.append(option('Slow motion at a catch', slowBox, 'Time slows for a moment at each catch, and the one that wins a level is seen from the side', 'check'));
+
     const tabs = new Map<SettingsTab, HTMLButtonElement>();
     const showTab = (t: SettingsTab) => {
       settingsTab = t;
@@ -1514,7 +1610,8 @@ async function start(): Promise<void> {
   // the edges of where it may fly and pulled up off the sea.
   const fly = (dt: number) => {
     const held = (...k: string[]) => k.some((key) => keys.has(key));
-    const folding = playing && diveHeld(); // it means to dive, and tips down to
+    const flying = playing && !cinema; // by the player's hand
+    const folding = flying && diveHeld(); // it means to dive, and tips down to
     const diving = folding && (Math.sin(pitch) < -DIVE_FALLS || speed > DIVE_COASTS * flight().cruise);
     // It cries as it starts a dive, though not at every tap of Space.
     if (diving && !falcon.diving) {
@@ -1535,7 +1632,7 @@ async function start(): Promise<void> {
     flown += dt;
     const target = diving ? sighted() : null;
     if (target) nearest = Math.min(nearest, target.distance);
-    if (target && playing) striking = true;
+    if (target && flying) striking = true;
     // From the moment it folds its wings it keeps to one bird.
     const marked = folding ? sighted() : null;
     falcon.lock = marked?.at ?? null;
@@ -1545,7 +1642,7 @@ async function start(): Promise<void> {
     // Turning: left is toward smaller yaw.
     const steerKeys = (held('arrowleft') ? 1 : 0) - (held('arrowright') ? 1 : 0);
     const climbKeys = (held('arrowup') ? 1 : 0) - (held('arrowdown') ? 1 : 0);
-    const pointing = stick.on && !keysLead && !looker?.mouse && mode() !== 'overview';
+    const pointing = stick.on && !keysLead && !looker?.mouse && !cinema && mode() !== 'overview';
     const steer = steerKeys || (pointing ? -stick.x : 0);
     const f = flight();
     const rate = diving ? f.diveTurn : f.turn;
@@ -1606,14 +1703,14 @@ async function start(): Promise<void> {
     const upSlope = slopeLift(x, y, z);
     const lift = thermals.liftAt(x, y, z) + upSlope;
     soaring = lift > 0.03;
-    if (playing && upSlope > 0.08 && !toldOfSlope) {
+    if (flying && upSlope > 0.08 && !toldOfSlope) {
       toldOfSlope = true;
       showToast('Slope lift: the wind rises up the slope here. Turn into it to hang there', 3.5);
-    } else if (playing && lift - upSlope > 0.08 && !toldOfLift) {
+    } else if (flying && lift - upSlope > 0.08 && !toldOfLift) {
       toldOfLift = true;
       showToast('Rising air: circle round its middle, where the arrow points, to climb for free', 3.5);
     }
-    const flapping = playing && rise > CLIMBING && zoom < 1;
+    const flapping = flying && rise > CLIMBING && zoom < 1;
     if (flapping) {
       wings = Math.max(wings - (dt / f.climbTime) * (current().heat ?? 1) * (rise / Math.sin(f.climb)) * (1 - zoom), 0);
       if (wings === 0) tired = true;
@@ -1666,7 +1763,7 @@ async function start(): Promise<void> {
     falcon.strike = smooth(since / STRIKE_OUT) * (1 - smooth((since - STRIKE_HOLDS) / STRIKE_IN));
     falcon.bank = bank + STRIKE_LEAN * grabSide * falcon.strike;
     falcon.caught = lastCatch;
-    falcon.ownEyes = mode() === 'eye';
+    falcon.ownEyes = !cinema && mode() === 'eye';
     if (onContact && since >= GRAB) {
       onContact();
       onContact = null;
@@ -1693,7 +1790,7 @@ async function start(): Promise<void> {
   const PLUME_LASTS = 1.6;
   const plumes: { at: Vec3; vel: Vec3; age: number; turn: number; spin: number; size: number }[] = [];
   const rivalCaught = [0, 0, 0, 0, 0]; // when each bird of prey last caught one
-  const shedPlumes = (at = add(falcon.pos as Vec3, heading(), mode() === 'eye' ? 0.12 : 0.03), flying = falcon.vel as Vec3) => {
+  const shedPlumes = (at = add(falcon.pos as Vec3, heading(), falcon.ownEyes ? 0.12 : 0.03), flying = falcon.vel as Vec3) => {
     const any = () => Math.random() * 2 - 1;
     for (let i = 0; i < 9; i++) {
       const vel = add(flying.map((v) => v * (0.75 + 0.3 * Math.random())) as Vec3, [any(), any(), any()], 0.22);
@@ -1706,7 +1803,7 @@ async function start(): Promise<void> {
       const d = add(f.at, pose.eye, -1);
       const along = d[0] * pose.ahead[0] + d[1] * pose.ahead[1] + d[2] * pose.ahead[2];
       if (!p || along < 0.04) continue;
-      const long = Math.min(f.size * height / 2 / Math.tan(pose.fov / 2) / along, 40);
+      const long = Math.min(f.size * height / 2 / Math.tan(pose.fov / 2) / along, cinema ? 80 : 40);
       pen.save();
       pen.translate(p[0], p[1]);
       pen.rotate(f.turn + f.spin * f.age);
@@ -1735,10 +1832,22 @@ async function start(): Promise<void> {
     const t = flown;
     return [k * (Math.sin(t * 23) + Math.sin(t * 37 + 1)) / 2, k * (Math.sin(t * 29 + 2) + Math.sin(t * 41)) / 2, k * Math.sin(t * 31 + 4)];
   };
-  const poseFor = (dt: number): Pose => {
-    if (!looker && performance.now() > lookUntil) head.ease(dt);
+  // `real` is the time that passed on the wall, more than dt in slow motion.
+  const poseFor = (dt: number, real: number): Pose => {
+    if (!looker && performance.now() > lookUntil) head.ease(real);
     const dir = heading();
     const at = falcon.pos as Vec3;
+    if (cinema) {
+      // From the side, a little below and in front, drifting forward and closer.
+      cinema.dir = norm(mixV(cinema.dir, dir, 1 - Math.exp(-6 * dt)));
+      const [x, , z] = cinema.dir;
+      const ahead = norm([x, 0, z]);
+      const side: Vec3 = [ahead[2] * cinema.side, 0, -ahead[0] * cinema.side];
+      const t = smooth(cinema.t / CINEMA);
+      const eye = add(add(add(at, side, 0.33 - 0.12 * t), ahead, 0.14 + 0.06 * t), [0, 1, 0], -0.07 + 0.015 * t);
+      eye[1] = Math.max(eye[1], floor);
+      return { eye, ahead: norm(add(add(at, [0, 1, 0], 0.03 - 0.045 * t), eye, -1)), up: [0, 1, 0], fov: (48 - 8 * t) * DEG };
+    }
     switch (mode()) {
       case 'behind': {
         behindDir = norm(mixV(behindDir, dir, 1 - Math.exp(-3.5 * dt)));
@@ -1753,16 +1862,16 @@ async function start(): Promise<void> {
         return { eye: add(add(at, dir, 0.03), buffet(), 0.002), ahead, up: banked(ahead, bank * 0.8 * head.lean + 0.015 * buffet()[0]), fov: (68 + 22 * dived) * DEG };
       }
       default: {
-        orbit.update(dt, 3);
+        orbit.update(real, 3);
         const eye = orbit.eye;
         return { eye, ahead: norm(eye.map((v) => -v) as Vec3), up: [0, 1, 0], fov: 50 * DEG };
       }
     }
   };
-  const moveCamera = (dt: number) => {
-    const goal = poseFor(dt);
+  const moveCamera = (dt: number, real: number) => {
+    const goal = poseFor(dt, real);
     if (from && moved < 1) {
-      moved = Math.min(moved + dt / SWITCH_TIME, 1);
+      moved = Math.min(moved + real / (cinema ? CINEMA_SWING : SWITCH_TIME), 1);
       const t = smooth(moved);
       pose = {
         eye: mixV(from.eye, goal.eye, t),
@@ -1775,12 +1884,12 @@ async function start(): Promise<void> {
       from = null;
     }
     // Behind the falcon, the camera stays above the ground too.
-    if (mode() !== 'overview' && pose.eye[1] < floor) pose = { ...pose, eye: [pose.eye[0], floor, pose.eye[2]] };
+    const overview = !cinema && mode() === 'overview';
+    if (!overview && pose.eye[1] < floor) pose = { ...pose, eye: [pose.eye[0], floor, pose.eye[2]] };
     rig.eye = pose.eye;
     rig.ahead = pose.ahead;
     rig.up = pose.up;
     rig.fov = pose.fov;
-    const overview = mode() === 'overview';
     rig.near = overview ? Math.max(0.05, orbit.distance - 4) : 0.01;
     rig.far = overview ? orbit.distance + 6 : 10;
     rig.distance = overview ? orbit.distance : 3.4;
@@ -1807,8 +1916,18 @@ async function start(): Promise<void> {
     }
   };
 
-  const step = (dt: number) => {
+  const step = (real: number) => {
     const L = current();
+    // In slow motion everything slows, the clock too; only the cameras' moves don't.
+    let pace = 1;
+    if (playing && cinema) {
+      pace = cinemaPace(cinema.t);
+      cinema.t += real;
+    } else if (playing && slowMotion) {
+      pace = mix(SLOW_PACE, 1, smooth((sinceCatch - SLOW_HOLDS) / SLOW_EASES));
+      sinceCatch += real;
+    }
+    const dt = real * pace;
     if (playing) {
       // Its goal reached, the clock stops, and the last catch is seen before the card.
       const done = !learning && !free && reached(L) >= L.goal;
@@ -1817,10 +1936,12 @@ async function start(): Promise<void> {
         played += dt;
       }
       if (L.until !== undefined) hour = mix(L.hour, L.until, Math.min(played / L.seconds, 1));
-      stepScore(dt);
+      if (!done) stepScore(dt);
       if (learning) teach(dt);
       else if (free) { /* no end */ } else if (done) {
-        if (flown - grabbed > GRAB_SHOWS) won();
+        if (cinema) {
+          if (cinema.t > CINEMA) cinemaOver();
+        } else if (flown - grabbed > GRAB_SHOWS) won();
       }
       else if (L.misses !== undefined && missed > L.misses) lost();
       else if (left <= 0) lost();
@@ -1830,7 +1951,7 @@ async function start(): Promise<void> {
     thermals.weather(!free && L.land ? underClouds(skyAt(hour), L.clouds ?? 1, L.wind) : sky);
     thermals.step(dt);
     fly(dt);
-    moveCamera(dt);
+    moveCamera(dt, real);
     if (flock) {
     // A real bird of the Kind menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
     if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
@@ -1867,7 +1988,7 @@ async function start(): Promise<void> {
       }
     }
     drawPlumes(rushPen, h);
-    const strength = mode() === 'overview' || !playing ? 0 : dived * Math.min(speed / DIVE, 1.3);
+    const strength = mode() === 'overview' || !playing || cinema ? 0 : dived * Math.min(speed / DIVE, 1.3);
     rush.style.setProperty('--rush', strength.toFixed(3));
     sound.rush(strength);
     if (strength < 0.02) return;
@@ -1909,7 +2030,7 @@ async function start(): Promise<void> {
     const near = playing ? thermals.around(x, y, z) : null;
     const upSlope = playing ? slopeLift(x, y, z) : 0;
     const onSlope = upSlope > 0.03 && upSlope > (near ? thermals.liftAt(x, y, z) : 0);
-    airBox.hidden = !near && !onSlope;
+    airBox.hidden = (!near && !onSlope) || !!cinema;
     if (airBox.hidden) return;
     const middle = !onSlope && near!.middle;
     airBox.classList.toggle('middle', middle);
@@ -1950,7 +2071,7 @@ async function start(): Promise<void> {
     drawRush();
     drawAim();
     // Seen from afar, a ring round the falcon, so it isn't lost among the birds.
-    const at = mode() === 'overview' ? onPage(falcon.pos as Vec3) : null;
+    const at = mode() === 'overview' && !cinema ? onPage(falcon.pos as Vec3) : null;
     ring.hidden = !at;
     if (at) {
       ring.style.left = `${at[0]}px`;
@@ -1960,7 +2081,7 @@ async function start(): Promise<void> {
     // The bird it has its eye on.
     const eyeOn = sighted();
     const at2 = eyeOn ? onPage(eyeOn.at) : null;
-    lock.hidden = !at2 || !playing;
+    lock.hidden = !at2 || !playing || !!cinema;
     if (at2) {
       lock.style.left = `${at2[0]}px`;
       lock.style.top = `${at2[1]}px`;
@@ -1999,6 +2120,9 @@ async function start(): Promise<void> {
         thermals,
         onPage,
         scoreCatch,
+        get cinema() { return cinema?.t ?? null; },
+        get flown() { return flown; },
+        get playing() { return playing; },
         get lift() { const [x, y, z] = falcon.pos; return slopeLift(x, y, z); },
         get level() { return level; },
         get wings() { return wings; },
