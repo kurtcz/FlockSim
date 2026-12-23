@@ -66,6 +66,7 @@ const READBACKS = 3; // buffers in flight back from the GPU; with none free a fr
 // Grid cells are at least the view radius; on very wide or tall screens, or
 // in 3D with a small view radius, they grow so the grid stays within this many.
 const MAX_CELLS = 1 << 16;
+const MASS_WORDS = 8 * 6 * 8 * 4; // after the cells in their buffer: the masses of birds seen from afar (MASSES in flock.wgsl)
 const DEPTH_FORMAT = 'depth24plus';
 
 // The 3D world is a box this big either side of the middle; the camera circles it.
@@ -114,6 +115,8 @@ export interface FlockSettings {
   count: number; // birds; changing it needs a new Flock
   viewRadius: number; // how far a bird sees its neighbours
   nearest: number; // 1: a starling follows its nearest seven, whatever the distance; 0: all it sees (see NEAREST_REACH)
+  roost: number; // 1: starlings are drawn back over their roost (roost_pull in flock.wgsl)
+  sight: number; // 1: stray starlings head for the greatest mass of birds they see (sight_pull)
   separationRadius: number; // closer than this, it moves away
   separation: number;
   alignment: number;
@@ -145,6 +148,8 @@ export const defaultSettings: FlockSettings = {
   count: 2_000,
   viewRadius: 0.045,
   nearest: 0,
+  roost: 0,
+  sight: 0,
   separationRadius: 0.025,
   separation: 2.5,
   alignment: 2.5,
@@ -181,10 +186,11 @@ const defaults3d: Partial<FlockSettings> = {
 
 // How far a starling looks for its nearest seven (`nearest`), in view radii:
 // far enough to find them at the thin edges of a flock.
+// It looks as far to tell whether it is on its own (`sight`).
 const NEAREST_REACH = 2;
 
 // The settings that each mode keeps for itself; the sky, clouds, bird colour, landscape and whom a starling follows are shared.
-const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'nearest', 'followClock', 'hour', 'birdColour', 'landscape', 'clouds', 'wind', 'detail'];
+const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'nearest', 'roost', 'sight', 'followClock', 'hour', 'birdColour', 'landscape', 'clouds', 'wind', 'detail'];
 
 // How much the 3D picture draws, each step costing clearly more than the one
 // before. Low: fewer pixels (LOW_SCALE), stretched over the screen; the sky
@@ -987,7 +993,7 @@ export class Flock {
     });
     const birds = storage(count * BIRD_BYTES);
     const sorted = storage(count * BIRD_BYTES);
-    const cellCount = storage(MAX_CELLS * 4);
+    const cellCount = storage((MAX_CELLS + MASS_WORDS) * 4);
     const cellStart = storage(MAX_CELLS * 4);
     const slots = storage(count * 8);
     const predators = device.createBuffer({
@@ -1283,7 +1289,7 @@ export class Flock {
     compute.setBindGroup(0, this.computeGroup);
     for (const { pipeline, size } of this.passes) {
       compute.setPipeline(pipeline);
-      const threads = size === 'birds' ? this.count : size === 'cells' ? this.cells : WORKGROUP;
+      const threads = size === 'birds' ? this.count : size === 'cells' ? Math.max(this.cells, MASS_WORDS) : WORKGROUP;
       compute.dispatchWorkgroups(size === 'one' ? 1 : Math.ceil(threads / WORKGROUP));
     }
     compute.end();
@@ -1739,8 +1745,10 @@ export class Flock {
     const space = s.separationRadius * scale;
     // It sees at least as far as its wingspan, too (WING_CLEAR).
     const view = Math.max(s.viewRadius * scale, 1.5 * space, 1.2 * wingClear);
-    const nearest = s.nearest > 0 && !this.packs && BIRD_COLOURS.find((b) => b.colour === s.birdColour)?.name === 'Starling';
-    let cell = nearest ? NEAREST_REACH * view : view;
+    const starling = !this.packs && BIRD_COLOURS.find((b) => b.colour === s.birdColour)?.name === 'Starling';
+    const nearest = starling && s.nearest > 0;
+    const sight = starling && s.sight > 0;
+    let cell = nearest || sight ? NEAREST_REACH * view : view;
     const cellsAlong = (half: number) => Math.max(1, Math.ceil((2 * half) / cell));
     let grid = extent.map(cellsAlong);
     while (grid[0] * grid[1] * grid[2] > MAX_CELLS) {
@@ -1844,6 +1852,8 @@ export class Flock {
     f(W + 19, r?.scroll[1] ?? 0);
     f(W + 20, wingClear);
     f(W + 21, nearest ? 1 : 0);
+    f(W + 22, starling && s.roost > 0 ? 1 : 0);
+    f(W + 23, sight ? 1 : 0);
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }

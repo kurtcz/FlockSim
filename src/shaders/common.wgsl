@@ -119,6 +119,11 @@ struct Params {
   // Above 0, a bird follows its nearest NEAREST neighbours, as far off as a
   // cell is wide, instead of all within view_radius (starlings, if asked).
   nearest: f32,
+  // Above 0, birds are drawn back over their roost (roost_pull), and strays
+  // and small groups toward the greatest mass of birds they see (sight_pull):
+  // starlings, if asked.
+  roost: f32,
+  sight: f32,
 }
 
 // The air's own motion, world units a second, which carries birds and birds

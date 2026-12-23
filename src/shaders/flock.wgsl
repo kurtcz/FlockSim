@@ -42,6 +42,14 @@ const NEAREST_CELLS = array<vec3i, 27>(
 );
 const SCAN_THREADS: u32 = 256u;
 
+// With p.sight, `count` also adds each bird to one of MASSES, blocks the world
+// is cut into, for the birds far off to see. They lie in cell_count, after the
+// cells (flock.ts makes room), four words each: how many birds, and the sum of
+// where in the block they are, along x, y and z, in 255ths of its side.
+const MASSES = vec3u(8u, 6u, 8u);
+const MASS_TOTAL: u32 = MASSES.x * MASSES.y * MASSES.z;
+const MASSES_AT: u32 = 65536u; // MAX_CELLS in flock.ts
+
 // Falcon 3D's aim (see fly): how far and how wide of its heading it looks for a bird.
 const PREY_RANGE = 1.0;
 const PREY_CONE = 1.3;
@@ -82,6 +90,9 @@ fn clear(@builtin(global_invocation_id) id: vec3u) {
   if (id.x < cell_total()) {
     atomicStore(&cell_count[id.x], 0u);
   }
+  if (p.sight > 0.0 && id.x < MASS_TOTAL * 4u) {
+    atomicStore(&cell_count[MASSES_AT + id.x], 0u);
+  }
 }
 
 @compute @workgroup_size(64)
@@ -98,6 +109,17 @@ fn count(@builtin(global_invocation_id) id: vec3u) {
   }
   let c = cell_index(cell_of(birds[i].pos));
   slots[i] = vec2u(c, atomicAdd(&cell_count[c], 1u));
+  if (p.sight > 0.0) {
+    // In 2D the world has no depth: z is 0, in the first block.
+    let at = clamp((birds[i].pos + p.extent) / max(2.0 * p.extent, vec3f(1e-6)), vec3f(0.0), vec3f(0.9999)) * vec3f(MASSES);
+    let m = vec3u(at);
+    let k = MASSES_AT + 4u * ((m.z * MASSES.y + m.y) * MASSES.x + m.x);
+    let part = vec3u(fract(at) * 255.0);
+    atomicAdd(&cell_count[k], 1u);
+    atomicAdd(&cell_count[k + 1u], part.x);
+    atomicAdd(&cell_count[k + 2u], part.y);
+    atomicAdd(&cell_count[k + 3u], part.z);
+  }
 }
 
 var<workgroup> sums: array<u32, SCAN_THREADS>;
@@ -177,6 +199,54 @@ fn roost_steer(pos: vec3f) -> vec3f {
   }
   let depth = (d - ROOST_INNER * p.zone.z) / ((1.0 - ROOST_INNER) * p.zone.z);
   return vec3f(-off / d * depth * depth * ROOST_TURN * p.zone_on * p.edge_turn, 0.0);
+}
+
+// Starlings gather over the place where they will sleep. With p.roost a bird
+// that has strayed from over it is drawn back, the harder the further off it
+// is. It is a wide area, not a point: over it nothing pulls, so the flock
+// doesn't bunch into a ball. It lies under the middle of the world, and pulls
+// along the ground only, not up or down.
+const ROOST_AREA = 0.4; // its radius, of the world's half-width
+const ROOST_PULL = 0.3; // world units per second, per second, at the world's edge
+fn roost_pull(pos: vec3f) -> vec3f {
+  let flat = select(vec3f(pos.xy, 0.0), vec3f(pos.x, 0.0, pos.z), p.extent.z > 0.0);
+  let wide = select(p.extent.y, p.extent.x, p.extent.z > 0.0);
+  let d = length(flat);
+  let out = (d / wide - ROOST_AREA) / (1.0 - ROOST_AREA);
+  return -flat / max(d, 1e-6) * ROOST_PULL * clamp(out, 0.0, 1.5);
+}
+
+// With p.sight a bird with few others about it, or with all of them to one
+// side of it (`exposed`, 0 to 1), heads for the greatest mass of birds it
+// sees. It knows only what it could see from where it is: a mass counts by how
+// large it looks, so for less the further off, and for a little more ahead
+// than behind. Squared, the greatest outweighs the rest, lest a bird between
+// two make for the empty air between them.
+const FEW = vec2f(8.0, 24.0); // with fewer about it a bird is wholly exposed; with more, not for that
+const ONE_SIDED = vec2f(0.45, 0.75); // how one-sided those about it are, 0 to 1: about 0.5 at a flat edge
+const SIGHT_PULL = 0.3; // world units per second, per second
+const SIGHT_NEAR = 0.2; // nearer than this are its own companions, which it follows anyway
+const SIGHT_FAR = 0.4; // from here a mass counts in full
+fn sight_pull(pos: vec3f, vel: vec3f, exposed: f32) -> vec3f {
+  let heading = normalize(vel + vec3f(1e-6, 0.0, 0.0));
+  let block = 2.0 * p.extent / vec3f(MASSES);
+  var sum = vec3f(0.0);
+  var total = 0.0;
+  for (var m = 0u; m < MASS_TOTAL; m++) {
+    let k = MASSES_AT + 4u * m;
+    let n = f32(atomicLoad(&cell_count[k]));
+    if (n < 1.0) {
+      continue;
+    }
+    let part = vec3f(vec3u(atomicLoad(&cell_count[k + 1u]), atomicLoad(&cell_count[k + 2u]), atomicLoad(&cell_count[k + 3u])));
+    let c = vec3u(m % MASSES.x, (m / MASSES.x) % MASSES.y, m / (MASSES.x * MASSES.y));
+    let to = (vec3f(c) + part / (255.0 * n)) * block - p.extent - pos;
+    let d = max(length(to), 1e-4);
+    let looks = n / (d * d) * smoothstep(SIGHT_NEAR, SIGHT_FAR, d) * (1.0 + 0.3 * dot(to / d, heading));
+    sum += to / d * looks * looks;
+    total += looks * looks;
+  }
+  return sum / max(total, 1e-6) * SIGHT_PULL * exposed;
 }
 
 // Herding: a bird nearing an obstacle turns away from it, harder the closer
@@ -607,7 +677,10 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   var heard = 0.0; // the most alarmed neighbour
   let grid = vec3i(p.grid);
   let picks = p.nearest > 0.0;
-  let max_scanned = select(MAX_SCANNED, NEAREST_SCANNED, picks);
+  let sees = p.sight > 0.0;
+  let max_scanned = select(MAX_SCANNED, NEAREST_SCANNED, picks || sees);
+  var about = 0.0; // how many are about it, within a cell's width, for its exposure
+  var sides = vec3f(0.0); // and the sum of the ways to them
   var found = 0u; // of its nearest, so far: how far off (squared), nearest first, and which
   var near_d2: array<f32, NEAREST>;
   var near_at: array<u32, NEAREST>;
@@ -620,7 +693,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     if (any(c < vec3i(0)) || any(c >= grid)) {
       continue;
     }
-    if (picks && cell_near2(b.pos, c) >= max(pick2, view2)) {
+    if (picks && !sees && cell_near2(b.pos, c) >= max(pick2, view2)) {
       continue;
     }
     let ci = cell_index(c);
@@ -646,6 +719,10 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
         if (found == NEAREST) {
           pick2 = near_d2[NEAREST - 1u];
         }
+      }
+      if (sees && d2 > 0.0 && d2 < p.cell * p.cell) {
+        about += 1.0;
+        sides += d / sqrt(d2);
       }
       // d2 == 0 is the bird itself (its own copy in `sorted`).
       if (d2 >= view2 || d2 == 0.0) {
@@ -734,6 +811,18 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   }
   if (running()) {
     accel += run_steer(b.pos, b.vel);
+  }
+  // Fleeing a hawk comes first.
+  if (p.roost > 0.0) {
+    accel += (1.0 - 0.7 * alarm) * roost_pull(b.pos);
+  }
+  if (sees) {
+    let few = 1.0 - smoothstep(FEW.x, FEW.y, about);
+    let edge_on = smoothstep(ONE_SIDED.x, ONE_SIDED.y, length(sides) / max(about, 1.0));
+    let exposed = max(few, edge_on);
+    if (exposed > 0.0) {
+      accel += (1.0 - 0.7 * alarm) * sight_pull(b.pos, b.vel, exposed);
+    }
   }
   if (followed > 0u) {
     let inv = 1.0 / f32(followed);

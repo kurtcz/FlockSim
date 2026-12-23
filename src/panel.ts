@@ -27,7 +27,7 @@ const TABS = ['Flock', 'Flight', 'Scene', 'Controls'] as const;
 type Tab = (typeof TABS)[number];
 
 // Rows that are not sliders, placed by name in their group.
-type Extra = 'mode' | 'landscape' | 'clouds' | 'wind' | 'detail' | 'sky' | 'colour' | 'nearest';
+type Extra = 'mode' | 'landscape' | 'clouds' | 'wind' | 'detail' | 'sky' | 'colour' | StarlingChoice;
 
 const GROUPS: { tab: Tab; title: string; only3d?: boolean; first?: Extra[]; controls: Control[] }[] = [
   {
@@ -43,7 +43,7 @@ const GROUPS: { tab: Tab; title: string; only3d?: boolean; first?: Extra[]; cont
   {
     tab: 'Flock',
     title: 'Rules',
-    first: ['nearest'],
+    first: ['nearest', 'roost', 'sight'],
     controls: [
       { key: 'separation', label: 'Separation', hint: 'How hard a bird moves away from birds too close', min: 0, max: 10, digits: 2 },
       { key: 'separationRadius', label: 'Personal space', hint: 'Closer than this, a bird moves away. It grows with the bird’s size', min: 0.002, max: 0.4, digits: 3 },
@@ -210,7 +210,9 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   const wind = createWindControl(settings, handlers);
   const detail = createDetailControl(settings, handlers);
   const colour = createColourControl(settings, handlers);
-  const nearest = createNearestControl(settings, handlers);
+  const nearest = createStarlingControl('nearest', settings, handlers);
+  const roost = createStarlingControl('roost', settings, handlers);
+  const sight = createStarlingControl('sight', settings, handlers);
   // A new time of day can bring a new bird colour, which the swatch shows.
   const sky = createSkyControls(settings, {
     ...handlers,
@@ -227,7 +229,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     const legend = el('legend');
     legend.textContent = group.title;
     fieldset.append(legend);
-    const extras = { mode: mode.row, landscape: landscape.row, clouds: clouds.row, wind: wind.row, detail: detail.row, colour: colour.row, nearest: nearest.row } as const;
+    const extras = { mode: mode.row, landscape: landscape.row, clouds: clouds.row, wind: wind.row, detail: detail.row, colour: colour.row, nearest: nearest.row, roost: roost.row, sight: sight.row } as const;
     for (const extra of group.first ?? []) {
       if (extra === 'sky') sky.mount(fieldset);
       else fieldset.append(extras[extra]);
@@ -308,6 +310,8 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
       detail.refresh();
       colour.refresh();
       nearest.refresh();
+      roost.refresh();
+      sight.refresh();
       for (const fieldset of only3d) fieldset.hidden = settings.mode !== 1;
       for (const { input, output, control } of rows.values()) {
         input.value = String(toSlider(control, settings[control.key]));
@@ -397,28 +401,52 @@ function createLandscapeControl(settings: FlockSettings, handlers: PanelHandlers
   };
 }
 
-// Whom a starling follows; only starlings have the choice.
-function createNearestControl(settings: FlockSettings, handlers: PanelHandlers) {
-  const row = el('label', { title: 'Whom a starling lines up with and draws toward: every bird within its view radius, or, as real starlings do, only its nearest seven, even those further off' });
+// The choices only starlings have, each between the plain rule and one closer
+// to what real ones do.
+const STARLING_CHOICES = {
+  nearest: {
+    name: 'Follows',
+    label: 'Whom a starling follows',
+    options: ['All in view', 'Nearest seven'],
+    title: 'Whom a starling lines up with and draws toward: every bird within its view radius, or, as real starlings do, only its nearest seven, even those further off',
+  },
+  roost: {
+    name: 'Stays',
+    label: 'Where starlings stay',
+    options: ['Anywhere', 'Over the roost'],
+    title: 'Where starlings fly: anywhere, or, as real ones do at dusk, over the place where they will sleep. Those that leave it are drawn gently back',
+  },
+  sight: {
+    name: 'Strays',
+    label: 'What stray starlings do',
+    options: ['Fly on', 'Join the largest flock'],
+    title: 'What a starling does that is alone, in a small group or at the edge of a flock: it flies on, or heads for the largest mass of birds it sees',
+  },
+} as const;
+type StarlingChoice = keyof typeof STARLING_CHOICES;
+
+function createStarlingControl(key: StarlingChoice, settings: FlockSettings, handlers: PanelHandlers) {
+  const choice = STARLING_CHOICES[key];
+  const row = el('label', { title: choice.title });
   row.classList.add('wide');
   const name = el('span');
-  name.textContent = 'Follows';
+  name.textContent = choice.name;
   const menu = el('select');
-  menu.setAttribute('aria-label', 'Whom a starling follows');
-  ['All in view', 'Nearest seven'].forEach((text, i) => {
+  menu.setAttribute('aria-label', choice.label);
+  choice.options.forEach((text, i) => {
     const o = el('option', { value: String(i) });
     o.textContent = text;
     menu.append(o);
   });
   row.append(name, menu);
   menu.addEventListener('change', () => {
-    settings.nearest = +menu.value;
-    handlers.onChange('nearest');
+    settings[key] = +menu.value;
+    handlers.onChange(key);
   });
   return {
     row,
     refresh() {
-      menu.value = String(settings.nearest);
+      menu.value = String(settings[key]);
       const starling = BIRD_COLOURS.find((b) => b.name === 'Starling')?.colour;
       row.style.display = settings.birdColour === starling ? '' : 'none';
     },

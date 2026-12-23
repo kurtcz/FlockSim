@@ -199,9 +199,69 @@ heads one way. (3) Of the largest group: lower is flatter.
   as tuned for all in view. Tuning them for the nearest seven might join the
   groups up. A comparison at 10,000 birds went wrong and was dropped.
 
-**Next, for starlings only:** bring strays and small groups back to the main
-body, then the turn wave, started by a few birds if it can be made to hold,
-then the sheet. Compare each with the switch before making any the default.
+**Tried: the roost and sight (December 2026).** Two more switches beside
+Follows, also for starlings only, off by default and not in the games. How
+they work is in [birds.md](birds.md#flocking).
+
+- **Stays: Over the roost.** A weak pull back toward a wide area under the
+  middle of the box. Over that area nothing pulls.
+- **Strays: Join the largest flock.** A bird on its own, in a small group or at
+  the edge of a flock heads for the largest mass of birds it sees. xlt.pw flies
+  strays to the main body, which it knows; ours judge by how large a mass looks
+  from where they are, so a small flock close by can win.
+
+1,600 birds in 3D, calm wind, no hawks, watched for 60 s after 30 s to settle:
+
+| | Groups | Share in the largest | Nearly alone | In step | Thickness to width | Merges, splits a minute (1) |
+| --- | --- | --- | --- | --- | --- | --- |
+| All in view | 3.0 | 63% | 48% | 0.39 | 0.61 | 17, 13 |
+| + roost | 1.3 | 94% | 24% | 0.32 | 0.78 | 3, 3 |
+| + sight | 1.8 | 83% | 6% | 0.58 | 0.61 | 4, 3 |
+| + both | 1.6 | 83% | 4% | 0.64 | 0.76 | 2, 2 |
+| Nearest seven | 4.3 | 49% | 2% | 0.56 | 0.35 | 13, 10 |
+| + roost | 4.1 | 58% | 1% | 0.64 | 0.61 | 4, 4 |
+| + sight | 2.8 | 62% | 1% | 0.60 | 0.50 | 8, 6 |
+| **+ both** | **2.2** | **74%** | 1% | 0.65 | 0.65 | 3, 2 |
+
+With three hawks (4 starting flocks, 45 s after 20 s):
+
+| | Groups | Share in the largest | Nearly alone | Thickness to width | Merges, splits a minute (1) |
+| --- | --- | --- | --- | --- | --- |
+| All in view | 2.6 | 74% | 24% | 0.47 | 11, 11 |
+| Nearest seven | 3.4 | 78% | 4% | 0.43 | 17, 12 |
+| + roost | 1.9 | 91% | 4% | 0.51 | 5, 4 |
+| + sight | 1.9 | 87% | 3% | 0.46 | 7, 7 |
+| **+ both** | **1.5** | **95%** | 3% | 0.43 | 2, 2 |
+
+The other measures are as in the table for the nearest seven. Without hawks,
+the all-in-view rows are from 6 starting flocks and the nearest-seven rows
+from 14. (1) Comparing the groups of at least 2% of the birds every 3 s. A thin
+bridge of birds that comes and goes counts each time, so read these as more or
+less, not as true rates.
+
+- **They do what they were meant to.** Added to the nearest seven, the two
+  together halve the number of groups, and flocks still split and join. Neither
+  is as good alone. The roost brings flocks over the same place, but at
+  different heights, where they pass without meeting; sight then joins them.
+- **By eye:** nearest seven with both is the best we have had in a calm sky.
+  Instead of flat layers one above another, large masses bend, fold and hang
+  together by bridges.
+- **The price is flatness.** In a calm sky the largest group goes from 0.35 as
+  thick as wide to 0.65, and real flocks are thin. With hawks it stays at 0.43.
+- **Fewer splits is not proof of realism.** We have found no measured rate for
+  real flocks to compare with.
+- **In 2D** little changes, as before: the birds fill the picture.
+- **Cost:** the roost takes no time worth counting. Sight adds about 1 ms a
+  step to the nearest seven with 30,000 birds (1.8 to 2.9 ms), and roughly
+  doubles its small cost with 1,600. The graphics card was also busy with
+  other things, so these are rough.
+- **Not settled:** the strengths of both pulls, the size of the roost and what
+  counts as a stray were set once, by judgement, and not tuned. Flocks still
+  gather near the top of the box, as they did before.
+
+**Next, for starlings only:** the turn wave, started by a few birds if it can
+be made to hold, then the sheet, which would win back the flatness. Compare
+each with the switches before making any the default.
 
 **What it means for us (judgement):** as a murmuration to look at, it is ahead
 of us, so FlockSim should not be sold on looks alone. As a game it does not
@@ -285,8 +345,9 @@ All of this is judgement.
 7. **Hunters that fly differently** (M each), as already planned: goshawk, then
    hobby.
 8. **A better murmuration to watch** (M), for starlings in the simulator. The
-   nearest seven are tried (section 2): fewer strays, but more groups. Next,
-   bring the groups together, then the turn wave and the thin sheet; then a
+   nearest seven, the roost and joining by sight are tried (section 2):
+   together few strays, half the groups and better shapes, but thicker flocks
+   in a calm sky. Next, the turn wave and the thin sheet; then a
    view riding along behind a bird (S).
 9. **Count visits and levels finished**, without personal data (S), to learn
    whether any of this works.

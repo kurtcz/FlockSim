@@ -94,6 +94,23 @@ come from all within view. It is off by default and the games never use it.
 What it changes, measured, and what to try next are in
 [competition.md](competition.md#a-closer-look-at-xltpwmurmuration).
 
+**Where starlings stay, and what strays do.** Two more choices under Rules for
+starlings, off by default and not in the games. That small flocks gather over
+a shared roost before dark, and split and join as they fly, is well known; how
+a bird decides to join is not, so the second is our guess.
+
+- **Stays:** *Over the roost* draws a bird gently back when it is further from
+  the middle than 0.4 of the way to the side of the box, harder the further
+  off, along the ground only. Over the roost itself nothing pulls, so the flock
+  does not bunch into a ball.
+- **Strays:** with *Join the largest flock* a bird that has few others about it
+  (fully below 8, not at all above 24, within two view radii), or has them
+  mostly to one side, heads for the largest mass of birds it sees. A mass
+  counts by how large it looks: its birds divided by the distance squared, a
+  little more ahead than behind. Birds inside a flock ignore this.
+
+Alarm weakens both, so fleeing comes first.
+
 - Starlings: Ballerini M. et al. (2008), *Interaction ruling animal collective
   behavior depends on topological rather than metric distance*, PNAS 105(4).
 - Pigeons: Nagy M. et al. (2010), *Hierarchical group dynamics in pigeon
