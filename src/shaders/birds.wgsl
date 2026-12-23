@@ -3594,7 +3594,7 @@ override HAWK_VERTICES: u32; // how many vertices to each (set by flock.ts)
 override FALCON_VERTICES: u32;
 const RAPTOR_KINDS = 5u; // parts to a kind of bird: part / RAPTOR_KINDS is 0 for a hawk, 1 for a falcon
 const FALCON = 1u;
-const HAWK_ROOT = 0.29; // a hawk's wings turn at the sides of its broad body
+const HAWK_ROOT = 0.22; // a hawk's wings turn at the sides of its broad body
 const FALCON_ROOT = 0.15; // a falcon's at its slim one's
 // Striking, it brakes: its body pitches up STRIKE_PITCH radians, its wings,
 // unfolded, are thrown up to STRIKE_RAISE and forward, cupped; its tail fans
@@ -3607,12 +3607,20 @@ const STRIKE_SECONDS = 0.3; // how long before it hits it begins
 // Its wings folded to stoop (see hawk_vertex): swung back about FOLD_PIVOT
 // (x, the middle of the wing where it meets the body) by FOLD_SWING radians,
 // past square so their tips meet behind its tail, easing in from the root,
-// FOLD_SHORTEN shorter and FOLD_NARROW narrower; its tail TAIL_CLOSE narrower.
+// FOLD_SHORTEN shorter and FOLD_NARROW narrower; its tail TAIL_CLOSE narrower
+// at its end, its feathers stacked to a point, but only TAIL_CLOSE_ROOT where
+// it leaves the body.
 const FOLD_PIVOT = 0.08;
 const FOLD_SWING = 1.64;
 const FOLD_SHORTEN = 0.12;
 const FOLD_NARROW = 0.65;
-const TAIL_CLOSE = 0.6;
+const TAIL_CLOSE = vec2f(0.65, 0.8); // a hawk's, a falcon's
+const TAIL_CLOSE_ROOT = 0.15;
+// A hawk's wings as they bear it: arched, rising from the shoulder by
+// WING_ARCH at the wrist and level over the hand (its fingers bend up from
+// there, see raptor-mesh.ts). ARCH_SPAN is how far out the arch comes down.
+const WING_ARCH = 0.06;
+const ARCH_SPAN = 1.25;
 
 // A bird taken is dead: gripped by the middle, it goes limp, 0 to 1, its wings
 // hanging half open below it, one further than the other, its head and tail
@@ -3749,8 +3757,14 @@ fn hawk_vertex(shape: HawkVertex, pos: vec3f, vel: vec3f, w: vec3f, size: f32, b
     let ca = cos(a);
     let sa = sin(a);
     let l = m.pos * out;
-    m.pos = vec3f(hip.x + l.x * ca - l.z * sa, m.pos.y * (1.0 - 0.65 * grip * smoothstep(0.0, 0.3, -m.pos.z)), hip.y + l.x * sa + l.z * ca);
-    m.normal = vec3f(m.normal.x * ca - m.normal.z * sa, m.normal.y, m.normal.x * sa + m.normal.z * ca);
+    if (m.at < 0.0) {
+      // Its feet as they lie tucked up (see tuckedFeet in raptor-mesh.ts):
+      // drawn into its belly as its legs come out.
+      m.pos = mix(m.pos, vec3f(hip.x, m.pos.y, hip.y + 0.03), out);
+    } else {
+      m.pos = vec3f(hip.x + l.x * ca - l.z * sa, m.pos.y * (1.0 - 0.65 * grip * smoothstep(0.0, 0.3, -m.pos.z)), hip.y + l.x * sa + l.z * ca);
+      m.normal = vec3f(m.normal.x * ca - m.normal.z * sa, m.normal.y, m.normal.x * sa + m.normal.z * ca);
+    }
   }
   // Banked into a turn: rolled about its line of flight (see bank_into).
   let level = bird_frame(vel);
@@ -3763,9 +3777,11 @@ fn hawk_vertex(shape: HawkVertex, pos: vec3f, vel: vec3f, w: vec3f, size: f32, b
   let part = u32(m.part + 0.5);
   let piece = part % RAPTOR_KINDS;
   let left = select(-1.0, 1.0, m.pos.y >= 0.0);
-  // Stooping, its tail closes from a fan to a narrow wedge.
-  let out_from = abs(m.pos.y) * select(1.0, (1.0 - TAIL_CLOSE * tuck) * (1.0 + STRIKE_FAN * brake), piece == HAWK_TAIL);
-  let root = select(HAWK_ROOT, FALCON_ROOT, part / RAPTOR_KINDS == FALCON);
+  let is_falcon = part / RAPTOR_KINDS == FALCON;
+  // Gathering speed, its tail soon closes from a fan to a narrow wedge.
+  let closing = mix(TAIL_CLOSE_ROOT, select(TAIL_CLOSE.x, TAIL_CLOSE.y, is_falcon), smoothstep(0.0, 0.8, m.at)) * (1.0 - pow(1.0 - tuck, 2.5));
+  let out_from = abs(m.pos.y) * select(1.0, (1.0 - closing) * (1.0 + STRIKE_FAN * brake), piece == HAWK_TAIL);
+  let root = select(HAWK_ROOT, FALCON_ROOT, is_falcon);
   let beats = select(0.0, 1.0, piece == HAWK_WING || piece == HAWK_FINGER);
   let from_root = max(out_from - root, 0.0) * beats;
   // Stooping, it folds its wings in close along its sides, their tips back
@@ -3785,13 +3801,18 @@ fn hawk_vertex(shape: HawkVertex, pos: vec3f, vel: vec3f, w: vec3f, size: f32, b
   // Folded, raised a little in a shallow V; braking, thrown up high, the
   // hand cupped higher still.
   let angle = mix(mix(mix(0.12, 0.18, tuck), flap, beating * (1.0 - tuck)), STRIKE_RAISE * (0.85 + 0.25 * smoothstep(0.4, 1.2, out_from)), brake);
-  let turn = angle * smoothstep(0.0, 0.08, from_root);
+  // The arch of a hawk's wing, and its slope there; folded or braking, none.
+  let arched = select(4.0 * WING_ARCH, 0.0, is_falcon) * beats * (1.0 - tuck) * (1.0 - brake);
+  let at_span = from_root / ARCH_SPAN;
+  let arch = arched * at_span * (1.0 - at_span);
+  let slope = arched * (1.0 - 2.0 * at_span) / ARCH_SPAN;
+  let turn = (angle + atan(slope)) * smoothstep(0.0, 0.08, from_root);
   let c = cos(turn);
   let s = sin(turn);
   // A little forward on the way down; braking, swept well forward.
   let sweep = -from_root * 0.1 * w.y * beating * (1.0 - tuck) + from_root * 0.3 * brake;
   let along = min(out_from, root) + reach * cos(angle) - m.pos.z * s;
-  let height = reach * sin(angle) + m.pos.z * c;
+  let height = reach * sin(angle) + arch + m.pos.z * c;
   var local = vec3f(select(m.pos.x, folded_x, beats > 0.0) + sweep, left * along, height);
   // Braking, its tail bends down behind it.
   if (piece == HAWK_TAIL) {
@@ -4491,7 +4512,13 @@ fn fs_predator(in: VOut) -> @location(0) vec4f {
     let scales = 0.9 + 0.1 * sin(t * 47.0 + q.y * 30.0);
     let skin = HAWK_CERE * scales;
     let talon = mix(HAWK_BEAK, vec3f(0.05, 0.05, 0.06), smoothstep(2.0, 2.4, t));
-    let c = mix(mix(trousers, skin, smoothstep(0.3, 0.38, t)), talon, smoothstep(1.97, 2.05, t));
+    var c = mix(mix(trousers, skin, smoothstep(0.3, 0.38, t)), talon, smoothstep(1.97, 2.05, t));
+    if (t < 0.0) {
+      // Tucked up in flight: its shin feathered as its belly, its closed toes
+      // in the shade of its tail, their claws dark.
+      let belly = mix(HAWK_CREAM, HAWK_DROP, 0.92 * drops(-q.x * 9.0, q.y * 24.0, 0.8, 1.05, detail));
+      c = mix(mix(belly, HAWK_CERE * 0.8, step(t, -0.75)), HAWK_BEAK, smoothstep(-1.72, -1.8, t));
+    }
     look_of = Plumage(c, c);
   } else if (in.part / RAPTOR_KINDS == FALCON) {
     look_of = falcon_plumage(q, piece, detail, in.shade, pixel);

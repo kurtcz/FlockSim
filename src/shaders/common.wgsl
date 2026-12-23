@@ -176,7 +176,8 @@ fn grips(since: f32) -> f32 {
 }
 
 // A bird of prey's hips (x, z), inside its belly, in its lengths. In flight its
-// legs are tucked up into its belly feathers, out of sight; in the last moment
+// legs are tucked up into its belly feathers, out of sight but for a hawk's
+// feet, under its tail; in the last moment
 // before it strikes they swing forward and down from the hip, LEG_BACK radians
 // behind straight down to LEG_FORWARD before it, toes spread. Carrying a bird
 // they hang LEG_CARRIES behind. FOOT is how far below the hip it holds the bird.

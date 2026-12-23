@@ -1,10 +1,10 @@
 // The birds of prey as solids, so they look like birds from any side and not
 // like crossed cards. Two kinds, built of the same parts with their own
 // measurements:
-// - a hawk, seen from above as it was first drawn: long broad wings with a
-//   ragged trailing edge ending in five splayed primaries ("fingers"), a short
-//   head with a hooked beak, a heavy body and a broad fanned tail with a
-//   notched end;
+// - a hawk: long broad wings, bent forward at the wrist, with a softly
+//   scalloped trailing edge ending in five splayed primaries ("fingers"), a
+//   short head with a hooked beak, a deep-keeled body, its feet tucked up
+//   under its tail, and a broad fanned tail with a gently scalloped end;
 // - a falcon: long pointed wings, broad at the arm and narrowing to a sharp
 //   tip, a compact body with a round head, and a narrower, longer tail with a
 //   rounded end.
@@ -19,7 +19,9 @@
 // plus 5 for a falcon (FALCON). Wings and fingers beat (past HAWK_ROOT or
 // FALCON_ROOT from its middle); the body and tail do not. Its legs are built
 // reaching straight down from the hip, which is at x = z = 0 (see legs); the
-// vertex shader tucks them away, or swings them forward to strike.
+// vertex shader tucks them away, or swings them forward to strike. A hawk's
+// feet as they lie tucked up are parts of the leg too, built in place, where
+// on it they are below 0 (see tuckedFeet).
 
 export const RAPTOR_FLOATS = 8;
 
@@ -60,6 +62,12 @@ function steps(a: number, b: number, count: number, keys: number[] = []): number
   for (const k of keys) if ((k - a) * (k - b) < 0) all.add(k);
   return [...all].sort((x, y) => (a < b ? x - y : y - x));
 }
+
+// From 0 at `a` to 1 at `b`, easing in and out.
+const ramp = (a: number, b: number, t: number): number => {
+  const u = Math.min(Math.max((t - a) / (b - a), 0), 1);
+  return u * u * (3 - 2 * u);
+};
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: Vec3, b: Vec3): Vec3 => [
@@ -181,15 +189,18 @@ interface Shape {
   // The body, beak to tail, as rings round it: [x, half width, height above
   // its line, depth below it, its line's height].
   body: [number, number, number, number, number][];
+  keel: number; // how far its underside narrows to its breastbone: 0 is round
   // A wing from inside the body out: [y, x] of its leading and trailing
-  // edges, each straight between points or `smooth`; its thickness; where it
-  // ends.
+  // edges; its thickness; where it ends.
   wingLead: Point[];
   wingTrail: Point[];
-  smooth: boolean;
-  // Saw its trailing edge, one tooth to each flight feather: from y `from`,
-  // `every` apart, each tip `depth` behind its notches.
-  serrate?: { from: number; every: number; depth: number };
+  // The tips of its flight feathers along its trailing edge: from y `from`,
+  // `every` apart, each tip `depth` behind the notches between them, pointed
+  // or `round`.
+  serrate: { from: number; every: number; depth: number; round: boolean };
+  // Its feathers in relief: how much each row of coverts stands above the
+  // feathers behind it, and each flight feather above the next.
+  layers?: { coverts: number; quills: number };
   wingThick: Point[];
   wingEnd: number;
   // Fingers, front to back: where each leaves the hand (its front and back
@@ -208,46 +219,56 @@ interface Shape {
   // birds.wgsl, HAWK_HIP and FALCON_HIP), the bare leg's length, the middle
   // toe's, a claw's, and how thick the leg is.
   leg: { hipY: number; length: number; toe: number; claw: number; thick: number };
+  tuckedFeet: boolean; // whether its feet show in flight, tucked up under its tail
   kind: number; // 0, or FALCON
 }
 
-// The hawk: its half width, seen from above, is as the outline was drawn: a
-// broad chest and shoulders.
+// The hawk: a deep chest over the keel of its breastbone, tapering to its tail.
 const HAWK: Shape = {
   body: [
     // (its head is `face`)
-    [0.4, 0.175, 0.135, 0.158, -0.005], // its neck
-    [0.32, 0.25, 0.146, 0.19, -0.01], // the shoulders
-    [0.22, 0.31, 0.15, 0.21, -0.01], // a deep chest
-    [-0.04, 0.29, 0.13, 0.18, 0.0],
-    [-0.3, 0.19, 0.07, 0.085, 0.01], // where the tail begins
-    [-0.4, 0.12, 0.033, 0.036, 0.012],
-    [-0.45, 0.0, 0.0, 0.0, 0.012], // inside the tail
+    [0.4, 0.148, 0.132, 0.155, -0.005], // its neck
+    [0.32, 0.19, 0.145, 0.188, -0.01], // the shoulders
+    [0.2, 0.222, 0.15, 0.208, -0.01], // a deep chest
+    [0.02, 0.208, 0.135, 0.186, -0.003],
+    [-0.15, 0.168, 0.104, 0.136, 0.004],
+    [-0.3, 0.126, 0.068, 0.084, 0.01], // where the tail begins
+    [-0.42, 0.092, 0.038, 0.046, 0.012], // its coverts, lying over the tail
+    [-0.52, 0.055, 0.022, 0.024, 0.012],
+    [-0.58, 0.0, 0.0, 0.0, 0.012],
   ],
-  // Its arm and hand, out to where the fingers spread, as the outline was drawn.
+  keel: 0.3,
+  // Its arm reaches forward to the wrist, and its hand sweeps back from there
+  // to where the fingers spread.
   wingLead: [
-    [0.12, 0.34],
-    [0.17, 0.34],
-    [0.55, 0.42],
-    [0.95, 0.38],
-    [1.18, 0.28],
+    [0.1, 0.335],
+    [0.2, 0.345],
+    [0.35, 0.375],
+    [0.5, 0.425],
+    [0.62, 0.45], // the wrist
+    [0.74, 0.442],
+    [0.88, 0.405],
+    [1.02, 0.345],
+    [1.1, 0.3],
+    [1.18, 0.25],
   ],
-  // The ragged trailing edge, the tips of the secondaries: from each notch
-  // back to a tip and on to the next notch.
-  wingTrail: ragged(
-    [[0.12, -0.18], [0.17, -0.18]],
-    [
-      [0.22, -0.196], [0.305, -0.241], [0.391, -0.286], [0.476, -0.331], [0.562, -0.368], [0.647, -0.355],
-      [0.733, -0.343], [0.818, -0.33], [0.904, -0.317], [0.989, -0.286], [1.075, -0.234], [1.16, -0.182],
-    ],
-    [
-      [0.283, -0.284], [0.368, -0.329], [0.454, -0.374], [0.539, -0.419], [0.625, -0.414], [0.71, -0.401],
-      [0.795, -0.388], [0.881, -0.375], [0.966, -0.355], [1.052, -0.303], [1.137, -0.251],
-    ],
-    [1.18, -0.18],
-  ),
-  smooth: false,
-  wingThick: [[0.12, 0.05], [0.55, 0.04], [0.95, 0.024], [1.14, 0.014], [1.18, 0.0]],
+  wingTrail: [
+    [0.1, -0.29],
+    [0.22, -0.325],
+    [0.35, -0.355],
+    [0.47, -0.378],
+    [0.58, -0.388],
+    [0.7, -0.388],
+    [0.85, -0.36],
+    [0.97, -0.322],
+    [1.07, -0.27],
+    [1.18, -0.195],
+  ],
+  serrate: { from: 0.22, every: 0.0855, depth: 0.014, round: true },
+  layers: { coverts: 0.007, quills: 0.0035 },
+  // Thickest where the muscles of its chest run out into it, and thinner again
+  // inside its body, so that its end is not seen above its back.
+  wingThick: [[0.1, 0.05], [0.2, 0.08], [0.3, 0.075], [0.42, 0.06], [0.62, 0.046], [0.95, 0.027], [1.14, 0.016], [1.18, 0.0]],
   wingEnd: 1.18,
   fingers: [
     [[0.278, 1.1], [0.19, 1.1], [0.35, 1.463], [0.268, 1.481], [0.317, 1.509]],
@@ -256,19 +277,19 @@ const HAWK: Shape = {
     [[0.002, 1.1], [-0.086, 1.1], [-0.142, 1.448], [-0.219, 1.414], [-0.196, 1.465]],
     [[-0.09, 1.1], [-0.178, 1.1], [-0.267, 1.359], [-0.333, 1.307], [-0.323, 1.363]],
   ],
-  // Fanned, its end notched.
+  // Fanned, its end softly scalloped.
   tailFront: [
     [0, -0.25],
-    [0.19, -0.25],
-    [0.192, -0.3],
+    [0.09, -0.25],
+    [0.125, -0.32],
     [0.31, -0.68],
   ],
   tailEnd: [
     [0, -0.76],
-    [0.06, -0.72],
-    [0.12, -0.75],
-    [0.18, -0.7],
-    [0.24, -0.73],
+    [0.06, -0.742],
+    [0.12, -0.752],
+    [0.18, -0.727],
+    [0.24, -0.727],
     [0.31, -0.68],
   ],
   tailHalf: 0.31,
@@ -302,6 +323,7 @@ const HAWK: Shape = {
   // its belly feathers is about a third of that: long legs,
   // and short, stout toes.
   leg: { hipY: 0.085, length: 0.4, toe: 0.15, claw: 0.065, thick: 0.022 },
+  tuckedFeet: true,
   kind: 0,
 };
 
@@ -316,11 +338,13 @@ const FALCON_SHAPE: Shape = {
     [0.2, 0.112, 0.082, 0.112, -0.005], // its short neck
     [0.13, 0.14, 0.096, 0.126, -0.01],
     [0.05, 0.15, 0.1, 0.13, -0.01], // a deep, rounded chest
-    [-0.1, 0.13, 0.085, 0.105, 0.0],
-    [-0.22, 0.09, 0.05, 0.055, 0.01], // where the tail begins
-    [-0.3, 0.06, 0.025, 0.025, 0.012],
-    [-0.34, 0.0, 0.0, 0.0, 0.012], // inside the tail
+    [-0.1, 0.134, 0.086, 0.108, 0.0],
+    [-0.22, 0.108, 0.062, 0.074, 0.007], // its rump, where the tail begins
+    [-0.34, 0.086, 0.038, 0.044, 0.011], // its coverts, lying over the tail
+    [-0.45, 0.058, 0.023, 0.025, 0.012],
+    [-0.54, 0.0, 0.0, 0.0, 0.012],
   ],
+  keel: 0,
   wingLead: [
     [0.06, 0.2], // rounding back into its shoulder, its head clear of it
     [0.13, 0.25],
@@ -352,24 +376,23 @@ const FALCON_SHAPE: Shape = {
     [1.48, 0.03],
     [1.55, 0.075],
   ],
-  smooth: true,
-  serrate: { from: 0.16, every: 0.085, depth: 0.022 },
+  serrate: { from: 0.16, every: 0.085, depth: 0.022, round: false },
   wingThick: [[0.06, 0.04], [0.5, 0.034], [1.0, 0.022], [1.4, 0.01], [1.55, 0.0]],
   wingEnd: 1.55,
   fingers: [],
   tailFront: [
     [0, -0.15],
-    [0.08, -0.15],
-    [0.085, -0.22],
-    [0.17, -0.69],
+    [0.07, -0.15],
+    [0.09, -0.25],
+    [0.145, -0.69],
   ],
   tailEnd: [
     [0, -0.75],
-    [0.06, -0.745],
-    [0.12, -0.73],
-    [0.17, -0.69],
+    [0.05, -0.745],
+    [0.1, -0.728],
+    [0.145, -0.69],
   ],
-  tailHalf: 0.17,
+  tailHalf: 0.145,
   tailRoot: -0.22,
   tailLength: 0.53,
   // Round, its crown a smooth dome, its cheeks full, its eye large; the
@@ -400,14 +423,9 @@ const FALCON_SHAPE: Shape = {
   },
   // A falcon's legs are shorter for its size, its toes long and slender.
   leg: { hipY: 0.045, length: 0.26, toe: 0.13, claw: 0.05, thick: 0.015 },
+  tuckedFeet: false,
   kind: FALCON,
 };
-
-// A trailing edge: a straight `line`, then from each notch back to a tip and
-// on to the next notch, then `end`.
-function ragged(line: Point[], notches: Point[], tips: Point[], end: Point): Point[] {
-  return [...line, ...notches.flatMap((n, i): Point[] => (i < tips.length ? [n, tips[i]] : [n])), end];
-}
 
 // Where the finely drawn head gives way to the body, in the face's units.
 const NAPE = -0.6;
@@ -416,6 +434,7 @@ function body(shape: Shape, out: number[]): void {
   const { face } = shape;
   const { size: s, rings } = face;
   const middle = -0.09; // Z of its widest
+  const join = face.x + NAPE * s; // where its head gives way to its body
   const head = rings.map(([X, w, up, down]): Shape['body'][number] => [
     face.x + X * s, w * s, (up - middle) * s, (middle - down) * s, face.z + middle * s,
   ]);
@@ -438,12 +457,13 @@ function body(shape: Shape, out: number[]): void {
     const up = Math.sin(a);
     // An ellipse round: seen head on, deep and rounded, not flat.
     const z = line(-x) + Math.max(up > 0 ? top(-x) : bottom(-x), 0) * up;
-    const w = Math.max(width(-x), 0);
+    // Beneath its chest and belly it narrows to its keel.
+    const chest = shape.keel * Math.min(Math.max((join - x) / 0.12, 0), 1);
+    const w = Math.max(width(-x), 0) * (up < 0 ? 1 - chest * up * up : 1);
     const X = (x - face.x) / s;
     const out = X > NAPE && w > 0 ? relief(X, (z - face.z) / s) * Math.min(Math.abs(c) * 3, 1) : 0;
     return [x, w * c + Math.sign(c) * out, z];
   };
-  const join = face.x + NAPE * s;
   // Its head's points are closest together along its sides, where its face is.
   tube(steps(rows[0][0], join, 56, head.map((r) => r[0])), 40, (x, v) => {
     const a = v * 2 * Math.PI;
@@ -494,43 +514,50 @@ function eye(shape: Shape, side: number, skin: (X: number, Z: number) => number,
 }
 
 function wing(shape: Shape, side: number, out: number[]): void {
-  const lead = curve(shape.wingLead, shape.smooth);
-  const edge = curve(shape.wingTrail, shape.smooth);
+  const lead = curve(shape.wingLead, true);
+  const edge = curve(shape.wingTrail, true);
   const thick = curve(shape.wingThick, true);
   const start = shape.wingLead[0][0];
-  const keys = shape.smooth ? [] : [...shape.wingLead, ...shape.wingTrail].map((p) => p[0]);
-  const saw = shape.serrate;
-  const TIP = 0.7; // of the way from one notch to the next, a feather's tip
-  if (saw) {
-    for (let y = saw.from; y < shape.wingEnd - saw.every; y += saw.every) keys.push(y, y + TIP * saw.every);
+  const { from, every, depth: deep, round } = shape.serrate;
+  const TIP = 0.7; // of the way from one notch to the next, a pointed feather's tip
+  // Each feather's end drawn from its notch to its tip and on to the next.
+  const keys: number[] = [];
+  for (let y = from; y < shape.wingEnd - every; y += every) {
+    for (const t of round ? [0, 0.1, 0.28, 0.5, 0.72, 0.9] : [0, TIP]) keys.push(y + t * every);
   }
-  // A ragged edge drawn tooth by tooth, smoothed: its mean over about one
-  // tooth's width, so it runs midway between notches and tips.
-  const TOOTH = 0.0855;
-  const smoothEdge = (y: number): number => {
-    let sum = 0;
-    for (let k = 0; k < 9; k++) sum += edge(Math.min(Math.max(y + (k / 8 - 0.5) * TOOTH, start), shape.wingEnd));
-    return sum / 9;
-  };
-  // Its teeth, fading out at the tip, where the wing closes.
-  const depth = (y: number): number => (saw && y >= saw.from ? saw.depth * Math.min((shape.wingEnd - y) / 0.15, 1) : 0);
+  // Its feathers' tips, fading out at the wing's, where it closes.
+  const depth = (y: number): number => (y >= from ? deep * Math.min((shape.wingEnd - y) / 0.15, 1) : 0);
   const trail = (y: number): number => {
-    if (!saw || y < saw.from) return edge(y);
-    const t = ((y - saw.from) / saw.every) % 1;
-    const tooth = t < TIP ? t / TIP : (1 - t) / (1 - TIP);
+    if (y < from) return edge(y);
+    const t = ((y - from) / every) % 1;
+    const tooth = round ? Math.sqrt(Math.max(1 - (2 * t - 1) ** 2, 0)) : t < TIP ? t / TIP : (1 - t) / (1 - TIP);
     return edge(y) - depth(y) * tooth;
   };
-  tube(steps(start, shape.wingEnd, 60, keys), 16, (y, v) => {
-    const [x, z] = section(lead(y), trail(y), Math.max(thick(y), 0), v);
-    // How far across: measured to the smooth edge midway along its teeth, so
+  // Its feathers in relief: two rows of coverts, each ending in a step down
+  // to the row behind it, then its flight feathers, each a little tilted over
+  // the next, slanting as they are painted (quills in birds.wgsl).
+  const { layers } = shape;
+  const relief = (y: number, c: number, top: boolean): number => {
+    if (!layers || y < from) return 0;
+    const fade = Math.min((y - from) / 0.15, (shape.wingEnd - y) / 0.15, 1);
+    const row = (end: number) => ramp(end + 0.03, end - 0.03, c) * ramp(0, 0.6, c / end);
+    const slant = 0.07 * (1 - c) + 0.012 * Math.sin(c * 9 + y * 13);
+    const quill = Math.sin(((y - from + slant) / every) * 2 * Math.PI) * ramp(0.45, 0.65, c);
+    return fade * (layers.coverts * (row(0.27) + row(0.48)) * (top ? 1 : -0.6) + layers.quills * quill);
+  };
+  tube(steps(start, shape.wingEnd, round ? 30 : 60, keys), layers ? 28 : 16, (y, v) => {
+    const [x, z, c0] = section(lead(y), trail(y), Math.max(thick(y), 0), v);
+    // How far across: measured to the edge midway along its feathers' tips, so
     // the patterns across its feathers do not zigzag with them.
-    const back = (saw ? edge(y) : smoothEdge(y)) - 0.5 * depth(y);
+    const back = edge(y) - 0.5 * depth(y);
     const c = (lead(y) - x) / Math.max(lead(y) - back, 1e-4);
-    return [x, side * y, z, c];
+    return [x, side * y, z + relief(y, c0, v < 0.5), c];
   }, PART.wing + shape.kind, out);
 
   // Each finger, a long feather from inside the hand to its tip.
-  for (const [baseFront, baseBack, tipFront, tipBack, tip] of shape.fingers) {
+  for (const [k, [baseFront, baseBack, tipFront, tipBack, tip]] of shape.fingers.entries()) {
+    // The air bends their tips up, the front ones the most, so they part in height too.
+    const lift = 0.085 - 0.014 * k;
     const narrow = 0.88; // of the way along, it starts to narrow to its tip
     const lerp = (a: Point, b: Point, u: number): Point => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
     // From a little inside the hand, so it grows out of it.
@@ -547,17 +574,17 @@ function wing(shape: Shape, side: number, out: number[]): void {
         front = lerp(tipFront, tip, u);
         back = lerp(tipBack, tip, u);
       }
-      const thickness = 0.012 * (1 - t) + 0.002 * Math.sqrt(Math.max(1 - t, 0));
+      const thickness = 0.016 * (1 - t) + 0.002 * Math.sqrt(Math.max(1 - t, 0));
       const [, z, c] = section(0, 1, thickness, v);
       const p = lerp(front, back, c);
-      return [p[0], side * p[1], z + 0.01, t];
+      return [p[0], side * p[1], z + 0.01 + lift * t * t, t];
     }, PART.finger + shape.kind, out);
   }
 }
 
 function tail(shape: Shape, out: number[]): void {
   const front = curve(shape.tailFront);
-  const end = curve(shape.tailEnd, shape.smooth);
+  const end = curve(shape.tailEnd, true);
   const half = shape.tailHalf;
   const keys = [...shape.tailFront, ...shape.tailEnd].flatMap((p) => [p[0], -p[0]]);
   tube(steps(-half, half, 62, keys), 12, (y, v) => {
@@ -653,10 +680,30 @@ function legs(shape: Shape, out: number[]): void {
   }
 }
 
+// Its feet as they lie in flight, tucked up under the base of its tail: the
+// feathered shin, a low swelling of its belly, and the closed toes behind it,
+// their claws at the end. Where on them a point is: -0.5 on the shin, -1 at
+// the ankle to -2 at the claws. The vertex shader draws them in as the legs
+// come out.
+function tuckedFeet(shape: Shape, out: number[]): void {
+  const part = PART.leg + shape.kind;
+  for (const side of [1, -1]) {
+    const line = (a: Vec3, b: Vec3) => (t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, side * (a[1] + (b[1] - a[1]) * t), a[2] + (b[2] - a[2]) * t];
+    const bulge = (t: number) => Math.pow(Math.max(Math.sin(Math.PI * Math.min(Math.max(t, 0), 1)), 0), 0.6);
+    limb(line([-0.04, 0.085, -0.12], [-0.34, 0.056, -0.066]), (t) => 0.046 * bulge(t), () => -0.5, 14, out, part, 14);
+    // Three toes side by side, closed.
+    for (const [k, length] of [[-1, 0.13], [0, 0.155], [1, 0.12]]) {
+      const y = 0.056 + 0.013 * k;
+      limb(line([-0.29, y, -0.088], [-0.29 - length, y - 0.004, -0.062]), (t) => 0.0125 * bulge(0.12 + 0.88 * t), (t) => -1 - t, 10, out, part);
+    }
+  }
+}
+
 function mesh(shape: Shape): Float32Array {
   const out: number[] = [];
   body(shape, out);
   legs(shape, out);
+  if (shape.tuckedFeet) tuckedFeet(shape, out);
   beak(shape, out);
   wing(shape, 1, out);
   wing(shape, -1, out);
