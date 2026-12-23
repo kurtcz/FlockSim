@@ -34,7 +34,7 @@ function bakedTrees(): Promise<TreeAtlas> {
 }
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
-const PARAMS_BYTES = 752; // see Params in common.wgsl
+const PARAMS_BYTES = 768; // see Params in common.wgsl
 export const MAX_OBSTACLES = 24; // as in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
 const WARM_STEP = 1 / 30; // seconds to each step of warmUp, as a frame at 30 fps
@@ -117,6 +117,10 @@ export interface FlockSettings {
   nearest: number; // 1: a starling follows its nearest seven, whatever the distance; 0: all it sees (see NEAREST_REACH)
   roost: number; // 1: starlings are drawn back over their roost (roost_pull in flock.wgsl)
   sight: number; // 1: stray starlings head for the greatest mass of birds they see (sight_pull)
+  waver: number; // 1: a starling's flight wavers a little, now and then sharply (waver)
+  arcs: number; // 1: it turns no sharper than a real one could (in_an_arc)
+  copyTurns: number; // 1: it turns as those it follows turn, besides lining up with them (TURN_COPIED); 2: its turns have momentum, instead of lining up (swing)
+  loose: number; // 1: in 3D, a starling keeps more room on one side than the other, and that side drifts (own_side)
   separationRadius: number; // closer than this, it moves away
   separation: number;
   alignment: number;
@@ -150,6 +154,10 @@ export const defaultSettings: FlockSettings = {
   nearest: 0,
   roost: 0,
   sight: 0,
+  waver: 0,
+  arcs: 0,
+  copyTurns: 0,
+  loose: 0,
   separationRadius: 0.025,
   separation: 2.5,
   alignment: 2.5,
@@ -190,7 +198,7 @@ const defaults3d: Partial<FlockSettings> = {
 const NEAREST_REACH = 2;
 
 // The settings that each mode keeps for itself; the sky, clouds, bird colour, landscape and whom a starling follows are shared.
-const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'nearest', 'roost', 'sight', 'followClock', 'hour', 'birdColour', 'landscape', 'clouds', 'wind', 'detail'];
+const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'nearest', 'roost', 'sight', 'waver', 'arcs', 'copyTurns', 'loose', 'followClock', 'hour', 'birdColour', 'landscape', 'clouds', 'wind', 'detail'];
 
 // How much the 3D picture draws, each step costing clearly more than the one
 // before. Low: fewer pixels (LOW_SCALE), stretched over the screen; the sky
@@ -994,7 +1002,7 @@ export class Flock {
     const sorted = storage(count * BIRD_BYTES);
     const cellCount = storage((MAX_CELLS + MASS_WORDS) * 4);
     const cellStart = storage(MAX_CELLS * 4);
-    const slots = storage(count * 8);
+    const slots = storage(count * 16); // and how each bird turns
     const predators = device.createBuffer({
       size: MAX_PREDATORS * PREDATOR_BYTES,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
@@ -1750,7 +1758,9 @@ export class Flock {
     const starling = !this.packs && BIRD_COLOURS.find((b) => b.colour === s.birdColour)?.name === 'Starling';
     const nearest = starling && s.nearest > 0;
     const sight = starling && s.sight > 0;
-    let cell = nearest || sight ? NEAREST_REACH * view : view;
+    // On the flat there is hardly room for it: the birds are no less even, and touch wings more.
+    const loose = starling && s.loose > 0 && this.is3d;
+    let cell = nearest || sight || loose ? NEAREST_REACH * view : view;
     const cellsAlong = (half: number) => Math.max(1, Math.ceil((2 * half) / cell));
     let grid = extent.map(cellsAlong);
     while (grid[0] * grid[1] * grid[2] > MAX_CELLS) {
@@ -1856,6 +1866,10 @@ export class Flock {
     f(W + 21, nearest ? 1 : 0);
     f(W + 22, starling && s.roost > 0 ? 1 : 0);
     f(W + 23, sight ? 1 : 0);
+    f(W + 24, starling && s.waver > 0 ? 1 : 0);
+    f(W + 25, starling && s.arcs > 0 ? 1 : 0);
+    f(W + 26, starling ? s.copyTurns : 0);
+    f(W + 27, loose ? 1 : 0);
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }

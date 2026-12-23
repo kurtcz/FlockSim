@@ -43,7 +43,7 @@ const GROUPS: { tab: Tab; title: string; only3d?: boolean; first?: Extra[]; cont
   {
     tab: 'Flock',
     title: 'Rules',
-    first: ['nearest', 'roost', 'sight'],
+    first: ['nearest', 'copyTurns', 'loose', 'waver', 'arcs', 'roost', 'sight'],
     controls: [
       { key: 'separation', label: 'Separation', hint: 'How hard a bird moves away from birds too close', min: 0, max: 10, digits: 2 },
       { key: 'separationRadius', label: 'Personal space', hint: 'Closer than this, a bird moves away. It grows with the bird’s size', min: 0.002, max: 0.4, digits: 3 },
@@ -211,6 +211,10 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   const detail = createDetailControl(settings, handlers);
   const colour = createColourControl(settings, handlers);
   const nearest = createStarlingControl('nearest', settings, handlers);
+  const copyTurns = createStarlingControl('copyTurns', settings, handlers);
+  const loose = createStarlingControl('loose', settings, handlers);
+  const waver = createStarlingControl('waver', settings, handlers);
+  const arcs = createStarlingControl('arcs', settings, handlers);
   const roost = createStarlingControl('roost', settings, handlers);
   const sight = createStarlingControl('sight', settings, handlers);
   // A new time of day can bring a new bird colour, which the swatch shows.
@@ -229,7 +233,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     const legend = el('legend');
     legend.textContent = group.title;
     fieldset.append(legend);
-    const extras = { mode: mode.row, landscape: landscape.row, clouds: clouds.row, wind: wind.row, detail: detail.row, colour: colour.row, nearest: nearest.row, roost: roost.row, sight: sight.row } as const;
+    const extras = { mode: mode.row, landscape: landscape.row, clouds: clouds.row, wind: wind.row, detail: detail.row, colour: colour.row, nearest: nearest.row, copyTurns: copyTurns.row, loose: loose.row, waver: waver.row, arcs: arcs.row, roost: roost.row, sight: sight.row } as const;
     for (const extra of group.first ?? []) {
       if (extra === 'sky') sky.mount(fieldset);
       else fieldset.append(extras[extra]);
@@ -310,6 +314,10 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
       detail.refresh();
       colour.refresh();
       nearest.refresh();
+      copyTurns.refresh();
+      loose.refresh();
+      waver.refresh();
+      arcs.refresh();
       roost.refresh();
       sight.refresh();
       for (const fieldset of only3d) fieldset.hidden = settings.mode !== 1;
@@ -410,6 +418,31 @@ const STARLING_CHOICES = {
     options: ['All in view', 'Nearest seven'],
     title: 'Whom a starling lines up with and draws toward: every bird within its view radius, or, as real starlings do, only its nearest seven, even those further off',
   },
+  copyTurns: {
+    name: 'Copies',
+    label: 'What a starling copies',
+    options: ['Headings', 'Headings and turns', 'Turns, with momentum'],
+    title: 'What a starling takes from those it follows: which way they fly, or also how they are turning; or, with momentum, they change how fast it turns instead of where it heads, and it goes on turning by itself, so that a turn sweeps through the whole flock as in real ones',
+  },
+  waver: {
+    name: 'Flies',
+    label: 'How steadily a starling flies',
+    options: ['Steadily', 'Wavering'],
+    title: 'How a starling flies: steadily, or wavering a little to either side and now and then veering off, which can start a turn',
+  },
+  arcs: {
+    name: 'Turns',
+    label: 'How sharply a starling turns',
+    options: ['On the spot', 'In arcs'],
+    title: 'How a starling turns: as sharply as it likes, or in an arc, as a real one must',
+  },
+  loose: {
+    name: 'Spacing',
+    label: 'How evenly starlings are spaced',
+    options: ['Even', 'Loose'],
+    only3d: true,
+    title: 'How far starlings keep from each other: the same all round, so that they settle into rows; or more on one side, which changes as they fly, so that they are spread unevenly',
+  },
   roost: {
     name: 'Stays',
     label: 'Where starlings stay',
@@ -448,7 +481,8 @@ function createStarlingControl(key: StarlingChoice, settings: FlockSettings, han
     refresh() {
       menu.value = String(settings[key]);
       const starling = BIRD_COLOURS.find((b) => b.name === 'Starling')?.colour;
-      row.style.display = settings.birdColour === starling ? '' : 'none';
+      const fits = !('only3d' in choice) || settings.mode === 1;
+      row.style.display = settings.birdColour === starling && fits ? '' : 'none';
     },
   };
 }

@@ -14,7 +14,7 @@
 @group(0) @binding(2) var<storage, read_write> sorted: array<Bird>;
 @group(0) @binding(3) var<storage, read_write> cell_count: array<atomic<u32>>;
 @group(0) @binding(4) var<storage, read_write> cell_start: array<u32>;
-@group(0) @binding(5) var<storage, read_write> slots: array<vec2u>; // (cell, slot in cell)
+@group(0) @binding(5) var<storage, read_write> slots: array<vec2u>; // (cell, slot in cell); after p.count of those, how each bird turns, and each in `sorted`
 @group(0) @binding(6) var<storage, read_write> predators: array<Predator, MAX_PREDATORS>;
 
 // Caps the work per bird inside a dense clump; separation keeps that rare.
@@ -170,7 +170,104 @@ fn scatter(@builtin(global_invocation_id) id: vec3u) {
   if (s.x == NOT_IN_GRID) {
     return;
   }
-  sorted[cell_start[s.x] + s.y] = birds[i];
+  let at = cell_start[s.x] + s.y;
+  sorted[at] = birds[i];
+  if (p.copy_turns == 1.0) {
+    slots[p.count + at].y = slots[p.count + i].x;
+  }
+}
+
+// How a starling turns. No one leads: each rule goes by the bird itself and
+// those it follows.
+// Seen from above, in radians a second, positive from x toward z (3D) or y (2D).
+fn heading_of(vel: vec3f) -> vec2f {
+  return select(vel.xy, vel.xz, p.extent.z > 0.0);
+}
+fn turned(was: vec3f, now: vec3f) -> f32 {
+  let a = heading_of(was);
+  let b = heading_of(now);
+  return atan2(a.x * b.y - a.y * b.x, dot(a, b) + 1e-12);
+}
+// The push that turns a bird flying at `vel` by `turn`.
+fn turn_push(vel: vec3f, turn: f32) -> vec3f {
+  let side = heading_of(vel).yx * vec2f(-1.0, 1.0) * turn;
+  return select(vec3f(side, 0.0), vec3f(side.x, 0.0, side.y), p.extent.z > 0.0);
+}
+// It wavers (p.waver): it drifts to one side or the other, mostly a little,
+// now and then sharply, changing its mind every WAVER_PERIOD, each bird in its own time.
+const WAVER = 1.5; // radians a second, at its sharpest
+const WAVER_PERIOD = 0.7; // seconds
+fn waver(i: u32) -> f32 {
+  let t = p.time / WAVER_PERIOD + random01(hash(i));
+  let k = u32(t);
+  let a = 2.0 * random01(hash(i * 7919u + k)) - 1.0;
+  let b = 2.0 * random01(hash(i * 7919u + k + 1u)) - 1.0;
+  return WAVER * mix(a * a * a, b * b * b, smoothstep(0.0, 1.0, fract(t)));
+}
+// It keeps clear of others' wings, and with p.loose (in 3D only) of more than
+// that to one side: up to SPACE_MORE as far again on the side own_side points
+// to, nothing more on the other. That side drifts, changing every
+// SPACE_PERIOD, each bird in its own time. If all kept the same distance all round, they would settle
+// into a lattice. To make the room it slips aside, with no change of heading:
+// if it steered, the flock would fall out of step.
+const SPACE_MORE = 1.4;
+const SPACE_PERIOD = 3.0; // seconds
+const SLIP_MOST = 0.2; // times the top speed
+fn own_side(i: u32) -> vec3f {
+  let t = p.time / SPACE_PERIOD + random01(hash(i + 0x2bd1e995u));
+  let k = i * 6151u + u32(t);
+  return mix(random_way(k), random_way(k + 1u), smoothstep(0.0, 1.0, fract(t)));
+}
+fn random_way(k: u32) -> vec3f {
+  let a = hash(k + 77u);
+  let turn = 6.28318 * random01(a);
+  let up = 2.0 * random01(hash(a)) - 1.0;
+  return vec3f(sqrt(1.0 - up * up) * vec2f(cos(turn), sin(turn)), up);
+}
+// It turns in an arc (p.arcs): no sharper than this, in radians a second,
+// calm and in full alarm. The edge of the world hurries it as a hawk does.
+const TURN_MOST = vec2f(3.0, 9.0);
+fn in_an_arc(was: vec3f, now: vec3f, alarm: f32) -> vec3f {
+  let ahead = normalize(was + vec3f(1e-6, 0.0, 0.0));
+  let speed = length(now);
+  let to = now / max(speed, 1e-6);
+  let most = mix(TURN_MOST.x, TURN_MOST.y, alarm) * p.dt;
+  let along = clamp(dot(ahead, to), -1.0, 1.0);
+  if (along >= cos(most)) {
+    return now;
+  }
+  var side = to - ahead * along;
+  if (dot(side, side) < 1e-8) {
+    side = turn_push(ahead, 1.0); // straight back: round to one side
+  }
+  return speed * (ahead * cos(most) + normalize(side) * sin(most));
+}
+// It turns as those it follows turn (p.copy_turns), so a turn passes from
+// bird to bird before their headings have come apart, as in real flocks
+// (Attanasi et al. 2014). Below 1, or a turn would never end.
+const TURN_COPIED = 0.9;
+const TURN_FELT = 0.3; // seconds over which a bird's turn shows
+// Or its turns have momentum (p.copy_turns 2), and this takes the place
+// of lining up: neighbours heading elsewhere change how fast it turns, not its
+// heading, and it goes on turning until they, or time, stop it. So a turn
+// travels as a wave does instead of soaking away (the inertial spin model,
+// Cavagna et al. 2015). `mean` is the velocity of those it follows.
+const SWING = 800.0; // per second squared: how hard others change its turning
+const SWING_KEPT = 1.0; // seconds a turn goes on by itself, about
+fn swing(i: u32, vel: vec3f, mean: vec3f, alarm: f32) -> vec3f {
+  let at = p.count + i;
+  let speed = max(length(vel), 1e-6);
+  let ahead = vel / speed;
+  let side = normalize(turn_push(ahead, 1.0) + vec3f(1e-6, 0.0, 0.0));
+  let up = cross(side, ahead) * f32(p.extent.z > 0.0);
+  let off = mean / max(length(mean), 1e-6);
+  let pull = min(SWING * (1.0 + 2.0 * alarm), 1.0 / (p.dt * p.dt + 1e-9)) * vec2f(dot(off, side), dot(off, up));
+  var spin = bitcast<vec2f>(slots[at]) + pull * p.dt;
+  spin *= exp(-p.dt / SWING_KEPT);
+  let most = mix(select(TURN_MOST.y, TURN_MOST.x, p.arcs > 0.0), TURN_MOST.y, alarm);
+  spin *= min(1.0, most / max(length(spin), 1e-6));
+  slots[at] = bitcast<vec2u>(spin);
+  return speed * (side * spin.x + up * spin.y);
 }
 
 // Pushes a bird back toward the middle once it is within edge_margin of an edge.
@@ -665,6 +762,14 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   }
   let home = cell_of(b.pos);
   let view2 = p.view_radius * p.view_radius;
+  let loose = p.loose > 0.0;
+  let least = max(p.separation_radius, p.wing_clear);
+  let space = select(0.0, min(least * (1.0 + SPACE_MORE), p.cell), loose); // the most it may want
+  var side = vec3f(0.0);
+  if (loose) {
+    side = own_side(i);
+  }
+  let space2 = space * space;
   let sep2 = p.separation_radius * p.separation_radius;
   let clear = p.wing_clear;
 
@@ -672,13 +777,15 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   var scanned = 0u;
   var sum_vel = vec3f(0.0);
   var sum_pos = vec3f(0.0);
+  var sum_turn = 0.0; // how those it follows are turning
   var away = vec3f(0.0);
+  var apart = vec3f(0.0); // and from any nearer than it wants on that side
   var bump = vec3f(0.0); // away from any whose wings its own would touch
   var heard = 0.0; // the most alarmed neighbour
   let grid = vec3i(p.grid);
   let picks = p.nearest > 0.0;
   let sees = p.sight > 0.0;
-  let max_scanned = select(MAX_SCANNED, NEAREST_SCANNED, picks || sees);
+  let max_scanned = select(MAX_SCANNED, NEAREST_SCANNED, picks || sees || loose);
   var about = 0.0; // how many are about it, within a cell's width, for its exposure
   var sides = vec3f(0.0); // and the sum of the ways to them
   var found = 0u; // of its nearest, so far: how far off (squared), nearest first, and which
@@ -693,7 +800,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     if (any(c < vec3i(0)) || any(c >= grid)) {
       continue;
     }
-    if (picks && !sees && cell_near2(b.pos, c) >= max(pick2, view2)) {
+    if (picks && !sees && cell_near2(b.pos, c) >= max(max(pick2, view2), space2)) {
       continue;
     }
     let ci = cell_index(c);
@@ -724,6 +831,11 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
         about += 1.0;
         sides += d / sqrt(d2);
       }
+      if (d2 < space2 && d2 > 0.0) {
+        let dist = sqrt(d2);
+        let want = min(least * (1.0 + SPACE_MORE * (0.5 + 0.5 * dot(side, d) / dist)), p.cell);
+        apart -= d / dist * max(1.0 - dist / want, 0.0);
+      }
       // d2 == 0 is the bird itself (its own copy in `sorted`).
       if (d2 >= view2 || d2 == 0.0) {
         continue;
@@ -739,6 +851,9 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
       n++;
       sum_vel += o.vel;
       sum_pos += o.pos;
+      if (p.copy_turns == 1.0) {
+        sum_turn += bitcast<f32>(slots[p.count + j].y);
+      }
       heard = max(heard, o.alarm);
       if (d2 < sep2) {
         let dist = sqrt(d2);
@@ -753,8 +868,12 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     followed = found;
     sum_vel = vec3f(0.0);
     sum_pos = vec3f(0.0);
+    sum_turn = 0.0;
     for (var k = 0u; k < found; k++) {
       let o = sorted[near_at[k]];
+      if (p.copy_turns == 1.0) {
+        sum_turn += bitcast<f32>(slots[p.count + near_at[k]].y);
+      }
       sum_vel += o.vel;
       sum_pos += o.pos;
     }
@@ -827,8 +946,22 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   if (followed > 0u) {
     let inv = 1.0 / f32(followed);
     accel += p.separation * away + WING_PUSH * p.max_speed * bump;
-    accel += p.alignment * (1.0 + 2.0 * alarm) * (sum_vel * inv - b.vel);
+    var along = sum_vel * inv - b.vel;
+    if (p.copy_turns > 1.0) {
+      let ahead = normalize(b.vel + vec3f(1e-6, 0.0, 0.0));
+      along = ahead * dot(along, ahead); // only its speed: swing sees to its heading
+    }
+    accel += p.alignment * (1.0 + 2.0 * alarm) * along;
     accel += p.cohesion * (1.0 - 0.7 * alarm) * (1.0 + WIND_HUDDLE * windy) * (sum_pos * inv - b.pos);
+    if (p.copy_turns == 1.0) {
+      accel += turn_push(b.vel, TURN_COPIED * sum_turn * inv);
+    }
+  }
+  if (p.copy_turns > 1.0) {
+    accel += swing(i, b.vel, sum_vel, alarm);
+  }
+  if (p.waver > 0.0) {
+    accel += turn_push(b.vel, waver(i));
   }
 
   // Falcon: a bird within the diving falcon's reach is caught, unless it is in the
@@ -914,6 +1047,18 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   }
 
   var vel = limit_speed(b.vel + accel * p.dt, alarm);
+  var steered = vel;
+  if (p.arcs > 0.0 || p.copy_turns == 1.0) {
+    // Slipping aside from the wings beside it is no turn: it isn't held to an
+    // arc, nor copied.
+    let aside = select(vec3f(0.0), WING_PUSH * p.max_speed * bump * p.dt, followed > 0u);
+    steered = limit_speed(b.vel + accel * p.dt - aside, alarm);
+    if (p.arcs > 0.0) {
+      // Hurried, by a hawk or the edge of the world, it turns harder.
+      steered = in_an_arc(b.vel, steered, max(alarm, min(length(edge) / p.edge_turn, 1.0)));
+    }
+    vel = limit_speed(steered + aside, alarm);
+  }
   // A gliding bird keeps its height and speed. In 2D (seen from below) lift
   // would move birds toward you, so they stay flat and birds.wgsl shows it.
   let is3d = p.extent.z > 0.0;
@@ -923,9 +1068,20 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   let w = wing_beat(b.vel, b.phase, i, p.time, is3d);
   let push = max(-w.y, 0.0);
   let pulse = w.z * (push * push - 0.25);
+  if (p.copy_turns == 1.0 && p.dt > 0.0) {
+    let was = bitcast<f32>(slots[p.count + i].x);
+    let turn = clamp(turned(b.vel, steered) / p.dt, -TURN_MOST.y, TURN_MOST.y);
+    slots[p.count + i].x = bitcast<u32>(mix(was, turn, min(p.dt / TURN_FELT, 1.0)));
+  }
   var step = vel * (1.0 + SURGE * pulse);
   if (is3d) {
     step.y += LIFT * pulse;
+  }
+  if (loose) {
+    // Never toward one whose wings are near already.
+    let clear_of = bump / max(length(bump), 1e-6);
+    let slip = apart - min(dot(apart, clear_of), 0.0) * clear_of;
+    step += slip * p.max_speed * min(1.0, SLIP_MOST / max(length(slip), 1e-6));
   }
   let beat = b.phase - select(0.0, TAGGED, is_tagged(b.phase));
   let phase = (beat + wing_pace(length(vel), p.size, i) * p.dt) % 6.28318 + select(0.0, TAGGED, tagged);

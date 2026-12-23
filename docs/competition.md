@@ -259,9 +259,197 @@ less, not as true rates.
   counts as a stray were set once, by judgement, and not tuned. Flocks still
   gather near the top of the box, as they did before.
 
-**Next, for starlings only:** the turn wave, started by a few birds if it can
-be made to hold, then the sheet, which would win back the flatness. Compare
-each with the switches before making any the default.
+**Tried: wavering, arcs and copied turns (December 2026).** Rules without a
+conductor: each goes only by the bird itself and the seven it follows. Three
+more switches for starlings, off by default and not in the games. How they work
+is in [birds.md](birds.md#flocking).
+
+1,600 birds in 3D, calm wind, no hawks, 8 starting flocks each, watched for
+45 s after 25 s to settle. "Pulls" are the roost and sight together:
+
+| | Groups | Share in the largest | Nearly alone | In step | Thickness to width | Merges, splits a minute (1) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Nearest seven | 5.5 | 44% | 2% | 0.57 | 0.33 | 18, 14 |
+| + wavering | 4.1 | 50% | 2% | 0.61 | 0.46 | 14, 12 |
+| + arcs | 5.8 | 42% | 5% | 0.54 | 0.31 | 20, 18 |
+| + copied turns | 3.5 | 69% | 3% | 0.44 | 0.66 | 14, 12 |
+| **+ all three** | **3.3** | **60%** | 6% | 0.49 | 0.51 | 11, 9 |
+| Nearest seven and pulls | 2.5 | 66% | 1% | 0.65 | 0.71 | 2, 4 |
+| + wavering | 1.9 | 81% | 1% | 0.60 | 0.73 | 1, 2 |
+| + arcs | 1.6 | 86% | 2% | 0.38 | 0.60 | 1, 1 |
+| + copied turns | 1.1 | 97% | 2% | 0.25 | 0.71 | 1, 1 |
+| + all three | 1.0 | 100% | 4% | 0.42 | 0.75 | 0, 0 |
+
+The nearest-seven rows differ a little from the table above: other starting
+flocks and times. From flock to flock the share in the largest varies enough
+that differences under about 10 points mean little.
+
+- **Copied turns hold a flock together without any pull.** Alone they take the
+  largest group from 44% to 69% of the birds. They don't replace the pulls,
+  which still leave fewer groups and far fewer splits.
+- **No turn wave.** We turned the 5% of birds at one side of the largest group
+  by 90 degrees and compared the rest with the same flock left alone. After a
+  second the rest had turned 1.1 degrees on average, and 2.1 with copied turns,
+  which is within the scatter. The far half never clearly followed. After 4 s
+  chance had moved the birds as much as the push had.
+- **Not flatter.** Copied turns make the flock thicker, and birds less in step.
+  The hope that avoiding climbs would flatten it by itself did not come true.
+- **Wavering and arcs** change little by themselves. Arcs leave a few more birds
+  alone.
+- **With all three and the pulls** the flock is one mass that never splits,
+  which is probably too tidy (judgement).
+- **With three hawks** (5 flocks) none of the three makes a clear difference:
+  nearest seven 3.4 groups, with all three 3.3; with the pulls 1.5 either way.
+- **In 2D** little changes. With arcs some birds swing further past the edge of
+  the picture before they turn back.
+- **Cost:** none we could measure, with 30,000 birds.
+- **Learnt on the way:** if the push away from touching wings is also held to an
+  arc, 3 to 7% of the birds fly with wings overlapping, against under 0.2%. So
+  slipping aside is not held to an arc, nor copied as a turn.
+- **Not settled:** the strengths were tried at a few values only, and how
+  sharply a real starling can turn is our guess, not a measurement.
+
+**Tried: turns with momentum (December 2026).** A third setting of Copies,
+*Turns, with momentum*, for starlings in the simulator, off by default and not
+in the games. It takes the place of lining up. Before, a bird turned its heading
+straight toward its neighbours', which smothers a turn before it travels. Now
+the neighbours change how fast it is *turning*, and it goes on turning until
+they, or about a second, stop it. This is the inertial spin model that the
+authors of the starling paper (22) built to explain their turns (23). Still no
+bird leads, and nothing pulls the flock together but the rules it had.
+
+**A turn now travels.** One flock of 1,600 in open sky, all heading one way; the
+5% at one side turn by 90 degrees and keep that heading. How far the others have
+turned after a time, in fifths of the flock from nearest to farthest (degrees,
+mean of 8 flocks):
+
+| | After 1 s | After 2 s | After 4 s |
+| --- | --- | --- | --- |
+| Lining up (6 flocks) | 10, 0, -1, -1, -1 | 19, 0, 1, -1, -1 | 22, 4, 0, 1, -2 |
+| Lining up, 7 times as strong | 11, 2, 0, 0, 0 | 10, 3, 1, 0, 0 | 8, 4, 2, 1, 0 |
+| **Momentum** | 67, 30, 11, 1, 0 | 82, 57, 40, 22, 11 | 86, 72, 59, 49, 44 |
+| Momentum, wavering | 59, 27, 9, 1, 0 | 74, 49, 33, 17, 11 | 84, 65, 52, 30, 24 |
+| Momentum, in arcs | 44, 11, 6, 2, 1 | 60, 21, 6, 3, 1 | 65, 19, 7, 2, 3 |
+
+It reaches each fifth in even steps, at about three times the speed of the birds
+(our estimate). Real turns travel at 20 to 40 m/s (22). In real flocks a turn
+loses almost nothing on its way; ours fades to about half at the far side, and
+the far fifths differ a lot from flock to flock (standard error about 12
+degrees).
+
+**Holding together**, measured as in the table above, 8 flocks:
+
+| | Groups | Share in the largest | Nearly alone | In step | Thickness to width | Merges, splits a minute (1) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Nearest seven | 4.6 | 53% | 2% | 0.58 | 0.55 | 16, 15 |
+| **+ momentum** | **1.2** | **97%** | 0% | 0.88 | 0.71 | 1, 1 |
+| + momentum, wavering | 1.3 | 95% | 0% | 0.87 | 0.74 | 2, 1 |
+| + momentum, arcs | 2.2 | 84% | 3% | 0.73 | 0.62 | 8, 6 |
+| + momentum, both | 2.6 | 77% | 4% | 0.66 | 0.70 | 12, 9 |
+| Nearest seven and pulls | 2.2 | 75% | 1% | 0.59 | 0.71 | 2, 4 |
+| + momentum | 1.0 | 100% | 0% | 0.95 | 0.80 | 0, 0 |
+| + momentum, both | 1.6 | 86% | 2% | 0.85 | 0.78 | 2, 2 |
+
+- **It does the work of the pulls without them.** In a calm sky the birds stay
+  in one flock, much more in step.
+- **Part of that is strength, not momentum.** Lining up 7 times as strongly also
+  gives larger groups (83% in the largest, 2.4 groups) and more birds in step
+  (0.76). But then no turn travels, so the wave is the momentum's own.
+- **Arcs spoil it.** Held to 3 radians a second, a bird cannot take up the turn
+  fast enough, and it dies out after the nearest fifth. Leave *In arcs* off with
+  this, or measure how sharply starlings turn and loosen it.
+- **Not flatter.** 0.71 against 0.55. The sheet is still missing.
+- **In the box, a turn is hard to tell from chance.** The same push given to a
+  flock in the usual box, with its edges and its own turning, made no clear
+  difference to the rest. The flock does turn together more by itself: 22% of
+  its birds' turning is shared, against 8%.
+- **With three hawks** (5 flocks) no clear difference: 3.2 groups against 3.6,
+  and 76% against 75% in the largest.
+- **The spacing is too even, like a lattice.** Seen in a picture of the 2D sky.
+  As a measure, the distance to the nearest bird over that to the sixth nearest
+  (1 in a perfect lattice; 4 flocks, no hawks):
+
+  | | 2D | 3D |
+  | --- | --- | --- |
+  | Birds scattered at random | 0.36 | 0.49 |
+  | Every bird in view | 0.71 | 0.56 |
+  | Nearest seven | 0.71 | 0.73 |
+  | Nearest seven, momentum | 0.69 | 0.80 |
+  | Nearest seven, momentum, wavering | 0.69 | 0.80 |
+  | Nearest seven, momentum, wavering, arcs | 0.70 | 0.74 |
+
+  (The 2D column was first measured with birds of the 3D size, by mistake; these
+  are the figures at the 2D size.)
+
+  So in 2D it was there before, and in 3D the nearest seven and then momentum
+  make it worse. Wavering does not help: it changes where a bird heads, not how
+  far it keeps from others. The cause (judgement): every bird keeps the same
+  distance with the same push, and in a calm sky nothing disturbs it. We have
+  no figure for real starlings in this measure.
+- **In 2D** the birds fill the sky without flying in step, with or without
+  momentum.
+- **Cost:** about 5% more time for each step with 30,000 birds.
+- **The strength** (`SWING` 800, `SWING_KEPT` 1 s, in flock.wgsl) was picked from
+  15, 40, 100, 200, 400 and 800, and times of 0.1, 0.3, 1 and 3 s. Below about
+  200 the flock falls into disorder; at 400 a turn reaches the far side weakly.
+  Much above 900 the steps of 1/30 s are too coarse, so it is capped there.
+
+**Tried: looser spacing (December 2026).** A choice named Spacing, *Even* or
+*Loose*, for starlings in the 3D simulator, off by default and not in the games.
+A bird still keeps clear of others' wings all round, but on one side it wants up
+to 2.4 times that distance. Which side drifts, changing about every 3 seconds,
+each bird in its own time. It makes the room by slipping aside at up to a fifth
+of its top speed without changing its heading, and never toward a bird whose
+wings are near.
+
+Real flocks are not lattices: their spacing lies somewhere between a liquid's
+and a gas's (24, known to us only from its summary). It gives no figure we can
+compare with, so the aim here is birds placed at random but never nearer than
+their wings allow. Spread is how much the distance to the nearest bird varies
+from bird to bird, as a share of its mean. 1,600 birds in 3D, 4 flocks (8 for
+the groups of the plain nearest seven), no hawks:
+
+| | Nearest over sixth | Spread | Distance to the nearest |
+| --- | --- | --- | --- |
+| Aim: at random, wings clear | 0.55 to 0.60 | 0.23 to 0.34 | |
+| Nearest seven | 0.73 | 0.08 | 0.091 |
+| Nearest seven, loose | 0.71 | 0.10 | 0.093 |
+| Momentum | 0.80 | 0.06 | 0.090 |
+| **Momentum, loose** | **0.69** | **0.22** | 0.099 |
+
+| | Groups | Share in the largest | In step | Thickness to width |
+| --- | --- | --- | --- | --- |
+| Nearest seven | 4.6 | 53% | 0.58 | 0.55 |
+| Nearest seven, loose | 3.7 | 63% | 0.52 | 0.61 |
+| Momentum | 1.2 | 97% | 0.82 | 0.71 |
+| **Momentum, loose** | **1.0** | **99%** | **0.93** | 0.81 |
+
+- **With momentum it helps:** less even than the nearest seven alone. The spread
+  comes close to the aim, the other measure about half way.
+- **Without momentum it hardly does.** Use the two together.
+- **Wings touch no more than before:** fewer than 1 bird in 1,000 has another
+  within a wingspan, with either spacing.
+- **Turns still travel.** Degrees turned in fifths of the flock, as above, 4
+  flocks: after 2 s 112, 65, 34, 14, 7 (even: 85, 58, 43, 25, 11), after 4 s 123,
+  87, 63, 51, 49 (even: 78, 53, 48, 45, 47). A little slower to the far side, and
+  the near side turns too far.
+- **The flock is thicker,** 0.81 against 0.71: further from the thin sheet. The
+  birds are about a tenth further apart.
+- **Not in 2D.** With 2,000 birds the screen is nearly full, and it made no real
+  difference (0.68 against 0.69) while more wings touched (21% of birds against
+  18%). With 800 birds it went from 0.67 to 0.61. So the choice shows in 3D only.
+- **Cost:** about 15% more time for each step with 30,000 birds.
+- **What did not work:** a distance of its own for each bird, the same all round
+  (0.73 to 0.75, spread 0.16 to 0.19). Steering away instead of slipping aside:
+  more uneven (0.61 to 0.64), but the flock fell out of step (0.50 to 0.54) and
+  apart. Changing the personal space does nothing: it lies within the distance
+  kept for the wings. Slipping faster, at 0.3 of top speed, gained little.
+
+**Next, for starlings only.** The thin sheet: nothing tried so far flattens the
+flock, and momentum and looser spacing make it thicker. Drawing together
+and keeping apart still push a bird's heading directly; letting them act through
+the momentum too may lose less of a turn on its way (judgement). Then look at momentum by eye at several sizes of flock before
+making it, with the nearest seven, the default for starlings.
 
 **What it means for us (judgement):** as a murmuration to look at, it is ahead
 of us, so FlockSim should not be sold on looks alone. As a game it does not
@@ -347,8 +535,12 @@ All of this is judgement.
 8. **A better murmuration to watch** (M), for starlings in the simulator. The
    nearest seven, the roost and joining by sight are tried (section 2):
    together few strays, half the groups and better shapes, but thicker flocks
-   in a calm sky. Next, the turn wave and the thin sheet; then a
-   view riding along behind a bird (S).
+   in a calm sky. Wavering, arcs and copied turns are tried too: copied turns
+   hold flocks together without a pull, but gave no turn wave and no flatter
+   flock. Turns with momentum gave both the wave and one flock, still not a
+   flatter one. Looser spacing breaks up the lattice in 3D, with a thicker
+   flock. Next, the thin sheet; then a view riding along behind a bird
+   (S).
 9. **Count visits and levels finished**, without personal data (S), to learn
    whether any of this works.
 10. **Decide on Steam only after that.**
@@ -388,3 +580,6 @@ first two, and Aquila and Eagle Flight show how small and thorny the third is.
 19. [Show HN: Starling murmuration simulator](https://news.ycombinator.com/item?id=50918600)
 20. Hacker News: [Genetic Boids, 158 points](https://news.ycombinator.com/item?id=44075911), [Boids Simulation, 63 points](https://news.ycombinator.com/item?id=9298338)
 21. [web.dev, WebGPU in major browsers](https://web.dev/blog/webgpu-supported-major-browsers), [caniuse](https://caniuse.com/webgpu)
+22. Attanasi A. et al. (2014), [Information transfer and behavioural inertia in starling flocks](https://pmc.ncbi.nlm.nih.gov/articles/PMC4173114), Nature Physics 10
+23. Cavagna A. et al. (2015), [Flocking and turning: a new model for self-organized collective motion](https://arxiv.org/abs/1403.1202), J. Stat. Phys. 158
+24. Cavagna A. et al. (2008), [New statistical tools for analyzing the structure of animal groups](https://pubmed.ncbi.nlm.nih.gov/18586280/), Mathematical Biosciences

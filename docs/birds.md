@@ -111,8 +111,41 @@ a bird decides to join is not, so the second is our guess.
 
 Alarm weakens both, so fleeing comes first.
 
+**How a starling turns, and its spacing.** Four more choices under Rules for starlings, off by
+default and not in the games. No bird leads: each goes only by itself and those
+it follows. What they do, measured, is in
+[competition.md](competition.md#a-closer-look-at-xltpwmurmuration).
+
+- **Copies:** with *Headings and turns* a bird also turns as those it follows
+  are turning, at 0.9 of their mean, besides lining up with them. A bird's turn
+  shows over 0.3 s. Real starlings pass turns from bird to bird (Attanasi et
+  al. 2014); this simple form of it did not make a wave.
+  With *Turns, with momentum* it doesn't line up at all: neighbours heading
+  elsewhere change how fast it is turning, and it goes on turning until they,
+  or about a second, stop it (Cavagna et al. 2015). Then a turn does travel
+  through the flock, and the flock holds together. It works best without *In
+  arcs*.
+- **Flies:** *Wavering* lets each bird drift to either side in its own time,
+  mostly a little, now and then up to 1.5 radians a second.
+- **Turns:** *In arcs* lets a bird turn by no more than 3 radians a second, and
+  up to 9 in alarm or at the edge of the box. These numbers are our guess.
+  Slipping aside from another's wings is not held to it.
+- **Spacing** (in 3D only): with *Loose* a bird wants more room on one side than
+  on the other, up to 2.4 times what its wings need, and that side drifts about
+  every 3 seconds. It slips aside to get it, without turning. With *Even* they
+  settle into something like a lattice, which real flocks are not (Cavagna et
+  al. 2008). The side and the numbers are our invention, not something seen in
+  starlings. It works best with *Turns, with momentum*.
+
 - Starlings: Ballerini M. et al. (2008), *Interaction ruling animal collective
   behavior depends on topological rather than metric distance*, PNAS 105(4).
+- Starlings' turns: Attanasi A. et al. (2014), *Information transfer and
+  behavioural inertia in starling flocks*, Nature Physics 10.
+- Starlings' turns, the model: Cavagna A. et al. (2015), *Flocking and turning:
+  a new model for self-organized collective motion*, J. Stat. Phys. 158.
+- Starlings' spacing: Cavagna A. et al. (2008), *New statistical tools for
+  analyzing the structure of animal groups*, Mathematical Biosciences (we
+  read only its summary).
 - Pigeons: Nagy M. et al. (2010), *Hierarchical group dynamics in pigeon
   flocks*, Nature 464.
 - Jackdaws: Ling H. et al. (2019), *Collective turns in jackdaw flocks*, Proc.

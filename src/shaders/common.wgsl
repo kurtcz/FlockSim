@@ -127,6 +127,15 @@ struct Params {
   // starlings, if asked.
   roost: f32,
   sight: f32,
+  // Starlings again, each if asked: above 0, a bird wavers in its flight
+  // (waver); turns no sharper than TURN_MOST; and turns as its neighbours
+  // turn, besides lining up with them (TURN_COPIED), or at 2 with momentum
+  // instead of lining up (swing).
+  waver: f32,
+  arcs: f32,
+  copy_turns: f32,
+  // And above 0 (in 3D only), each keeps more room on one side than the other (own_side).
+  loose: f32,
 }
 
 // The air's own motion, world units a second, which carries birds and birds
