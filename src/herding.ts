@@ -395,6 +395,7 @@ async function start(): Promise<void> {
       // Away from the ring, more or less.
       heading: Math.atan2(y - zone.y, x - zone.x) + (Math.random() - 0.5) * 0.8,
     });
+    flock.packs = true;
     flock.obstacles = obstacles;
     flock.onHear = (h) => {
       if (sound.on) sound.hear(h);

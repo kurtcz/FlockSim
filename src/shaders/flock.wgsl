@@ -19,10 +19,8 @@
 
 // Caps the work per bird inside a dense clump; separation keeps that rare.
 // However close Personal space lets them, no bird comes within its wingspan
-// of another (times its length: the widest of the real birds, a swift's or a
-// gull's, is about 2.7), lest their wings strike: inside it, a hard push
-// apart, whatever Separation is set to.
-const WING_CLEAR = 3.0;
+// of another (p.wing_clear), lest their wings strike: inside it, a hard push
+// apart, whatever Separation is set to. Not in the 2D games.
 const WING_PUSH = 200.0; // times the top speed, per second
 
 const MAX_NEIGHBOURS: u32 = 64u;
@@ -525,7 +523,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   let home = cell_of(b.pos);
   let view2 = p.view_radius * p.view_radius;
   let sep2 = p.separation_radius * p.separation_radius;
-  let clear = WING_CLEAR * p.size;
+  let clear = p.wing_clear;
 
   var n = 0u;
   var scanned = 0u;

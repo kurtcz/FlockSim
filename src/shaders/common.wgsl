@@ -109,6 +109,9 @@ struct Params {
   // RUN_SWARM: the climb or sink the flock is steered to (x, world units a
   // second) and how hard (y); how far the far and near scenery have scrolled (z, w, of the screen's width).
   lift: vec4f,
+  // No bird comes closer to another than this (world units), whatever its
+  // separation radius: about its wingspan, or 0 in the 2D games.
+  wing_clear: f32,
 }
 
 // The air's own motion, world units a second, which carries birds and birds

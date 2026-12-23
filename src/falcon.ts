@@ -208,6 +208,7 @@ async function start(): Promise<void> {
     const flockStart = { x: (Math.random() - 0.5) * 0.6 * a, y: 0.25 + Math.random() * 0.3, radius: 0.3, heading: Math.random() * Math.PI * 2 };
     flock?.destroy();
     flock = new Flock(gpu, { ...settings, count: L.birds }, flockStart);
+    flock.packs = true;
     flock.obstacles = obstacles;
     flock.falcon = falcon;
     falcon.crowd = L.crowd;

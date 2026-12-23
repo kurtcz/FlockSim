@@ -33,7 +33,7 @@ function bakedTrees(): Promise<TreeAtlas> {
 }
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
-const PARAMS_BYTES = 736; // see Params in common.wgsl
+const PARAMS_BYTES = 752; // see Params in common.wgsl
 export const MAX_OBSTACLES = 24; // as in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
 const WARM_STEP = 1 / 30; // seconds to each step of warmUp, as a frame at 30 fps
@@ -79,7 +79,9 @@ const BIRD_VERTICES = BIRD_SHAPE.length / 4; // as in birds.wgsl
 // The birds of prey as solids, as HawkVertex in birds.wgsl: the hawks, and
 // after them the player's falcon (Falcon, Falcon 3D).
 const HAWK_MESH = hawkMesh();
-// No bird comes closer than this many of its lengths to another (as in flock.wgsl).
+// No bird comes closer than this many of its lengths to another (the widest of
+// the real birds, a swift or a gull, spans about 2.7), but in the 2D games
+// (see Flock.packs).
 const WING_CLEAR = 3.0;
 
 // The Kind menu's real birds, each in its own shape (species-mesh.ts).
@@ -866,6 +868,11 @@ export class Flock {
   // On the landing page, in 3D, a flock of bigger birds has a bigger world
   // to fly in (see worldScale); the games keep theirs as it is.
   growsWorld = false;
+  // The 2D games: the flock flies just as the game sets it, whatever the kind
+  // of bird. Its birds pack as close as their personal space lets them, wings
+  // overlapping, and every kind is a starling's size, as fast and as close
+  // together. The games' gaps, rings and catches are tuned to such a flock.
+  packs = false;
   private world = 0; // worldScale, eased toward the bird's size; 0 until the first frame
   // In 3D, where the eye is over the sea: x and z, and its height over the
   // water, all in heights of the eye as the landing page first looks (see
@@ -1686,11 +1693,12 @@ export class Flock {
     // time: flying a starling's speed through a gull's distances, it would
     // turn back toward its neighbours too soon and bunch up. The speeds set
     // (each kind's own, see KIND_RULES) are a starling's.
-    const real = this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].size : 1;
+    const real = this.kind >= 0 && !this.packs ? SPECIES_MESHES.kinds[this.kind].size : 1;
+    const wingClear = this.packs ? 0 : WING_CLEAR * s.birdSize * real;
     const scale = real * (this.sizeReference > 0 ? s.birdSize / this.sizeReference : 1);
     const space = s.separationRadius * scale;
-    // It sees at least as far as its wingspan, too (WING_CLEAR in flock.wgsl).
-    const view = Math.max(s.viewRadius * scale, 1.5 * space, 1.2 * WING_CLEAR * s.birdSize * real);
+    // It sees at least as far as its wingspan, too (WING_CLEAR).
+    const view = Math.max(s.viewRadius * scale, 1.5 * space, 1.2 * wingClear);
     let cell = view;
     const cellsAlong = (half: number) => Math.max(1, Math.ceil((2 * half) / cell));
     let grid = extent.map(cellsAlong);
@@ -1793,6 +1801,7 @@ export class Flock {
     f(W + 17, r?.climbPull ?? 0);
     f(W + 18, r?.scroll[0] ?? 0);
     f(W + 19, r?.scroll[1] ?? 0);
+    f(W + 20, wingClear);
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }

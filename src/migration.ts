@@ -275,6 +275,7 @@ export async function startMigration(control: Control): Promise<void> {
     const homeX = (control === 'leader' ? LEADER_X : control === 'swarm' ? SWARM_X : SHAPE_X) * a;
     flock?.destroy();
     flock = new Flock(gpu, { ...settings, count: L.birds + strayTotal }, { x: homeX - 0.15, y: 0.05, radius: 0.25, heading: 0 });
+    flock.packs = true;
     flock.run = run;
     flock.wind = [-SCROLL, 0];
     // The strays, waiting in the world ahead.
