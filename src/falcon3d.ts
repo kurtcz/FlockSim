@@ -228,10 +228,10 @@ const CROWD_HINT = 2.5;
 // back from SOFT on.
 const SEA = -1.5;
 const FLOOR = SEA + 0.05;
-// Over land, its hills, trees and rocks stand up to this many of the
-// landing page's eye heights above the sea's level (RELIEF_TOP in
-// birds.wgsl), and it flies above the highest of them.
-const RELIEF_TOP = 0.2;
+// Over land, trees and rocks stand up to this many of the landing page's eye
+// heights above the ground (TREES_TALL in birds.wgsl), and it flies above the
+// highest of them, over hill and valley.
+const TREES_TALL = 0.21;
 const CEILING = 1.7;
 const CLOUD_BASE = 1.95; // where the thermals' cumuli float, a little above the ceiling
 const ROAM = 2.8;
@@ -370,8 +370,10 @@ async function start(): Promise<void> {
   // The sea lies as far below the landing page's camera as it first looks
   // as it does there; the other cameras fly over it nearer or further.
   const eyeHeight = orbit.eye[1] - SEA;
-  // How low the falcon and the cameras may go: just over the sea, or over the land's highest.
-  let floor = FLOOR;
+  // How low the falcon and the cameras may go: just over the sea, or over the trees on the land.
+  let floor = FLOOR; // where the ground lies lowest
+  const floorAt = (x: number, z: number) =>
+    overLand ? floor + (flock?.updraught?.groundAt(x, z, LANDSCAPES[settings.landscape] === 'Hills', eyeHeight) ?? 0) : floor;
   // Over land, rising air to soar in (none over the sea).
   const thermals = new Thermals(FLOOR, CEILING);
   let soaring = false; // in rising air, this frame
@@ -622,7 +624,7 @@ async function start(): Promise<void> {
     settings.cohesion = usual.cohesion * together;
     settings.roost = 1; // starlings gather over their roost (the others have none, see flock.ts): one flock, not strays all over the sky
     sound.setBird(L.prey);
-    floor = land === 'Sea' ? FLOOR : SEA + RELIEF_TOP * eyeHeight + 0.05;
+    floor = land === 'Sea' ? FLOOR : SEA + TREES_TALL * eyeHeight + 0.05;
     thermals.reset(land !== 'Sea', floor);
     toldOfLift = false;
     overLand = land !== 'Sea';
@@ -1698,8 +1700,10 @@ async function start(): Promise<void> {
     // Its wings tired out, it can only fly level or glide down, or zoom up on its speed.
     if (tired) wantPitch = Math.min(wantPitch, ZOOM_PITCH * zoom);
     if (y > CEILING - 0.4) wantPitch = Math.min(wantPitch, -0.25 * smooth((y - CEILING + 0.4) / 0.3));
-    // Low over the ground, it pulls up.
-    if (y < floor + 0.4 && wantPitch < 0.1) wantPitch = mix(wantPitch, 0.1, smooth((floor + 0.4 - y) / 0.35));
+    // Low over the ground, or with a hill rising ahead, it pulls up.
+    const [hx, , hz] = heading();
+    const low = Math.max(floorAt(x, z), floorAt(x + hx * 0.4, z + hz * 0.4)) + 0.4;
+    if (y < low && wantPitch < 0.1) wantPitch = mix(wantPitch, 0.1, smooth((low - y) / 0.35));
     pitch += Math.max(-PITCH_RATE * dt, Math.min(PITCH_RATE * dt, wantPitch - pitch));
 
     // Climbing, it flaps, which tires its wings, the steeper the faster;
@@ -1766,8 +1770,9 @@ async function start(): Promise<void> {
       const blows = smooth(0.5 + 0.5 * Math.sin(played * 0.7) + 0.35 * Math.sin(played * 1.9 + 1));
       if (w > 0) pos = add(pos, [wx / w, 0.25 * Math.sin(played * 2.6), wz / w], GUST * gusts * blows * dt);
     }
-    if (pos[1] < floor) {
-      pos[1] = floor;
+    const lowest = floorAt(pos[0], pos[2]);
+    if (pos[1] < lowest) {
+      pos[1] = lowest;
       pitch = Math.max(pitch, 0);
     } else if (pos[1] > CEILING) {
       pos[1] = CEILING;
@@ -1867,7 +1872,7 @@ async function start(): Promise<void> {
       const side: Vec3 = [ahead[2] * cinema.side, 0, -ahead[0] * cinema.side];
       const t = smooth(cinema.t / CINEMA);
       const eye = add(add(add(at, side, 0.33 - 0.12 * t), ahead, 0.14 + 0.06 * t), [0, 1, 0], -0.07 + 0.015 * t);
-      eye[1] = Math.max(eye[1], floor);
+      eye[1] = Math.max(eye[1], floorAt(eye[0], eye[2]));
       return { eye, ahead: norm(add(add(at, [0, 1, 0], 0.03 - 0.045 * t), eye, -1)), up: [0, 1, 0], fov: (48 - 8 * t) * DEG };
     }
     switch (mode()) {
@@ -1907,7 +1912,8 @@ async function start(): Promise<void> {
     }
     // Behind the falcon, the camera stays above the ground too.
     const overview = !cinema && mode() === 'overview';
-    if (!overview && pose.eye[1] < floor) pose = { ...pose, eye: [pose.eye[0], floor, pose.eye[2]] };
+    const least = floorAt(pose.eye[0], pose.eye[2]);
+    if (!overview && pose.eye[1] < least) pose = { ...pose, eye: [pose.eye[0], least, pose.eye[2]] };
     rig.eye = pose.eye;
     rig.ahead = pose.ahead;
     rig.up = pose.up;

@@ -7,14 +7,14 @@
 // rise, on the lee side, the air sinks. No wind, no lift.
 //
 // The ground is the one you see: its shape comes from the drawing (bake_lie
-// in birds.wgsl), read back once.
+// in birds.wgsl), read back once. The raptor and its cameras keep above it too.
 
-export const LIE_SIDE = 144; // points a side, for each landscape
-export const LIE_LANDS = 2; // the mountains, then the hills
-const LIE_HALF = 9; // eye heights either way of the middle
+export const LIE_SIDE = 176; // points a side, for each landscape
+export const LIE_LANDS = 3; // the mountains, their woods adding to the height, then the hills; then the mountains' bare ground
+const LIE_HALF = 11; // eye heights either way of the middle
 const FELT = 3; // points round about that the wind feels the ground over
 
-const LIFT: [number, number] = [70, 130]; // lift for each unit of the wind's speed up a slope of 1: the hills are lower, but as good to soar over
+const LIFT: [number, number] = [19, 24]; // lift for each unit of the wind's speed up a slope of 1, over the mountains and the hills: the hills are lower, but as good to soar over
 const MOST = 0.6; // world units a second, at most, in a gale
 const LEE = 0.5; // of the lift, the air sinking behind a rise
 const REACH = 1.3; // world units above the ground where it has died away to a third
@@ -27,9 +27,9 @@ const smooth = (t: number) => {
 export class Updraught {
   private felt: Float32Array[]; // the ground as the wind feels it, blurred: the air rises before it meets a slope
 
-  constructor(lie: Float32Array) {
+  constructor(private lie: Float32Array) {
     this.felt = [];
-    for (let land = 0; land < LIE_LANDS; land++) {
+    for (let land = 0; land < 2; land++) {
       const at = land * LIE_SIDE * LIE_SIDE;
       this.felt.push(blur(lie.subarray(at, at + LIE_SIDE * LIE_SIDE)));
     }
@@ -53,15 +53,26 @@ export class Updraught {
     return MOST * Math.tanh((up * fade) / MOST) * (1 - smooth((y - (ceiling - 0.5)) / 0.5));
   }
 
-  private height(land: number, x: number, z: number): number {
-    const u = Math.min(Math.max(((x / LIE_HALF + 1) / 2) * (LIE_SIDE - 1), 0), LIE_SIDE - 1.001);
-    const v = Math.min(Math.max(((z / LIE_HALF + 1) / 2) * (LIE_SIDE - 1), 0), LIE_SIDE - 1.001);
-    const [i, j] = [Math.floor(u), Math.floor(v)];
-    const [s, t] = [u - i, v - j];
-    const h = this.felt[land];
-    const k = j * LIE_SIDE + i;
-    return (h[k] * (1 - s) + h[k + 1] * s) * (1 - t) + (h[k + LIE_SIDE] * (1 - s) + h[k + LIE_SIDE + 1] * s) * t;
+  // How high the ground lies at (x, z), above the sea's level, all in world units.
+  groundAt(x: number, z: number, farm: boolean, eyeHeight: number): number {
+    const land = farm ? 1 : 2;
+    const at = land * LIE_SIDE * LIE_SIDE;
+    return between(this.lie, at, x / eyeHeight, z / eyeHeight) * eyeHeight;
   }
+
+  private height(land: number, x: number, z: number): number {
+    return between(this.felt[land], 0, x, z);
+  }
+}
+
+// The height in `h`, from its place `at` on, at (x, z) in eye heights.
+function between(h: Float32Array, at: number, x: number, z: number): number {
+  const u = Math.min(Math.max(((x / LIE_HALF + 1) / 2) * (LIE_SIDE - 1), 0), LIE_SIDE - 1.001);
+  const v = Math.min(Math.max(((z / LIE_HALF + 1) / 2) * (LIE_SIDE - 1), 0), LIE_SIDE - 1.001);
+  const [i, j] = [Math.floor(u), Math.floor(v)];
+  const [s, t] = [u - i, v - j];
+  const k = at + j * LIE_SIDE + i;
+  return (h[k] * (1 - s) + h[k + 1] * s) * (1 - t) + (h[k + LIE_SIDE] * (1 - s) + h[k + LIE_SIDE + 1] * s) * t;
 }
 
 function blur(h: Float32Array): Float32Array {

@@ -265,6 +265,20 @@ woods, on grass, and a bush alone stands only in a field of grass. Near a lake a
 frame takes about 1.5 to 5 ms longer (from 11 to 13 ms, at the highest detail).
 Left: streams and the river, when they come, want the same strip.
 
+**Hills and valleys, and lake banks in the Mountains** (done). The ground the
+birds fly over is no longer level in either land: small hills, some eye heights
+across, with valleys between, and the lakes in the lowest ground. The middle is a
+valley, and the hills level out 27 to 44 eye heights from it, before the painted
+ranges. The fields are laid out by the lie of the land, with borders that follow
+the contours. `land_height` in the shader is the one source for this:
+`src/updraught.ts` reads the heights back from it. The mountain lakes have banks too, wider
+than in Hills: rough grass, sedge, willow and alder thickets, birches and
+spruces. In eight views at the highest detail, 1280 by 800 on a Mac, six
+frames cost up to 1.2 ms more than on flat ground; low over the ground it is 1.8
+more in Hills (12.7 to 14.5) and 2.6 in the Mountains (13.2 to 15.8), close to
+the limit for 60 frames a second. The first visit, when the shader is compiled,
+takes 3 to 5 seconds longer (from 9 to 11 up to 12 to 16). Not tried on a phone.
+
 ## 5. The city
 
 **Why it looks too regular:** streets lie on a square grid (`BLOCK`), hardly
@@ -462,7 +476,8 @@ see the soaring idea already set aside for Falcon 3D.
 10. **New city plan** (L), then the night chapter.
 11. Golden eagle, lakes, kestrel prototype, desert.
 
-The lake banks in Hills (section 4) are done.
+The lake banks, and the hills and valleys, in Hills and Mountains (section 4) are
+done.
 The roost in Falcon 3D's starling levels (section 11) is done.
 
 Before the larger steps, the small ones in
@@ -497,9 +512,10 @@ player searches instead of hunting.
 
 The land is further along than it looks:
 
-- **The ground has no edge.** Its swells, fields, woods and trees are worked out
-  from the position alone, so it already goes on in every direction. No map has
-  to be made for a larger arena over the Hills and the Mountains.
+- **The ground has no edge.** Its hills, fields, woods and trees are worked out
+  from the position alone, so no map has to be made for a larger arena over the
+  Hills and the Mountains. The hills do level out, 27 to 44 eye heights from the
+  middle (`HILLS_END`), only because the painted ranges stand on level ground.
 - **The ranges are painted.** The nearest stands on a circle about 7.5 units
   from the middle in the Mountains, and 8.4 in the Hills. You can come closer
   to it, but not fly over it or behind it.
@@ -533,7 +549,7 @@ middle every few seconds, and flew on with no harm.
 | Part | Effort | Why |
 | --- | --- | --- |
 | Mountains, coast and rivers you can reach | L | the ranges are painted by direction and must become real ground |
-| Drawing land far away | L | relief is now drawn only 2.3 to 3.7 units from the eye; past it the ground is a flat painting |
+| Drawing land far away | L | hills stand up at any distance, but plants are drawn in relief only 2.3 to 3.7 units from the eye; past it they are painted on the ground |
 | Lift, water, trees and clouds anywhere | M | they are placed round one middle |
 | A city that goes on | L | needs a street plan first (section 5) |
 | Several flocks, coming and going | M to L | there is one flock now, always in play |
