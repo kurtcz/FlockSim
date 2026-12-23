@@ -3614,7 +3614,7 @@ const FOLD_PIVOT = 0.08;
 const FOLD_SWING = 1.64;
 const FOLD_SHORTEN = 0.12;
 const FOLD_NARROW = 0.65;
-const TAIL_CLOSE = vec2f(0.65, 0.8); // a hawk's, a falcon's
+const TAIL_CLOSE = vec2f(0.75, 0.8); // a hawk's, a falcon's
 const TAIL_CLOSE_ROOT = 0.15;
 // A hawk's wings as they bear it: arched, rising from the shoulder by
 // WING_ARCH at the wrist and level over the hand (its fingers bend up from
@@ -3811,11 +3811,14 @@ fn hawk_vertex(shape: HawkVertex, pos: vec3f, vel: vec3f, w: vec3f, size: f32, b
   let s = sin(turn);
   // A little forward on the way down; braking, swept well forward.
   let sweep = -from_root * 0.1 * w.y * beating * (1.0 - tuck) + from_root * 0.3 * brake;
-  let along = min(out_from, root) + reach * cos(angle) - m.pos.z * s;
+  // Out to its root as built, and from there turned; its body and tail, which
+  // do not turn, as built all the way.
+  let along = select(out_from, min(out_from, root), beats > 0.0) + reach * cos(angle) - m.pos.z * s;
   let height = reach * sin(angle) + arch + m.pos.z * c;
   var local = vec3f(select(m.pos.x, folded_x, beats > 0.0) + sweep, left * along, height);
-  // Braking, its tail bends down behind it.
-  if (piece == HAWK_TAIL) {
+  // Braking, its tail bends down behind it, and the coverts over its base, at
+  // the end of its body, with it.
+  if (piece == HAWK_TAIL || piece == HAWK_BODY) {
     let behind = max(-(m.pos.x + 0.2), 0.0);
     local.z -= behind * STRIKE_TAIL_DIP * brake;
   }
