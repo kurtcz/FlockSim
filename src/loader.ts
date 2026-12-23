@@ -4,79 +4,126 @@
 // seconds; later the browser has them cached and it is all but instant.
 
 import { initGpu, type Gpu } from './gpu';
-import { preparePipelines, preparePlainly } from './flock';
+import { preparePipelines, preparePlainly, type Watcher } from './flock';
 
-const SLOW = 2500; // ms of compiling after which the screen says a first visit is slow
-const HOLD = 400; // ms the full bar is held before fading, after a wait long enough to notice one
+const HOLD = 200; // ms the full bar is held before fading, after a wait long enough to notice one
 const NOTICED = 1000; // ms: a load shorter than this is gone without holding
-const STEP = 2; // seconds a short step is taken to last
-const COMPILE = 10; // seconds compiling is taken to last on a first visit, until this browser has shown how long
-const COMPILE_KEY = 'flocksim-compile'; // how long it last took here, when it was long enough to notice
+const COMPILED = 0.92; // how far the bar is once the shaders are compiled, 0 to 1
+const SWEEP = 0.7; // seconds the whole bar would take to fill at the end: what is left of it then fills at that pace
+
+// Seconds each pipeline takes to compile when the browser doesn't have it
+// cached, all of them being compiled at once: these, until this browser has
+// shown how long they take here. The others are QUICK.
+const TIMES: Record<string, number> = { predator: 4.8, draw: 5, species: 5.2, glare: 6.2, sky: 9.2, skyLow: 9.2 };
+const QUICK = 0.6;
+const ALONE = 0.55; // of that time, when only one or two are compiled, the rest being cached
+const CACHED = 1; // seconds: one ready sooner may have been cached, which says nothing of how long it takes
+const TIMES_KEY = 'flocksim-compile-times';
 
 // Kept once this browser has failed to compile the shaders: its user agent,
 // so that they are tried in full again after an update.
 const PLAIN_KEY = 'flocksim-plain';
 
-let at = 0.03; // how far the bar is, 0 to 1
-let toward = 0.03; // how far it goes before the next step
-let lasts = STEP; // and in about how many seconds
-let since = performance.now();
-let creeping = 0;
-
 const element = (name: string) => document.querySelector<HTMLElement>(name);
 
-// How far through a step the bar is, `x` its time over the time expected: at
-// a steady pace for most of it, then ever slower, so it never stands still
-// however late the step ends.
-const pace = (x: number) => (x < 0.8 ? x : 1 - 0.2 * Math.exp((0.8 - x) / 0.2));
+// What the screen says, each for its share of the bar. The pages themselves start with the first.
+const STATUSES = ['Gathering the flock…', 'Catching the updraft…', 'Taking flight!'];
+
+let at = 0.03; // how far the bar is, 0 to 1
 
 function show(): void {
-  const fill = element('.loader-fill');
-  if (!fill) return;
-  const t = (performance.now() - since) / 1000;
-  const shown = at + (toward - at) * pace(t / lasts);
-  fill.style.setProperty('--loaded', shown.toFixed(3));
-  element('#loader')?.setAttribute('aria-valuenow', String(Math.round(shown * 100)));
-}
-
-function say(status: string): void {
+  element('.loader-fill')?.style.setProperty('--loaded', at.toFixed(4));
+  element('#loader')?.setAttribute('aria-valuenow', String(Math.round(at * 100)));
   const line = element('.loader-status');
-  if (line) line.textContent = status;
+  const status = STATUSES[Math.min(Math.floor(at * STATUSES.length), STATUSES.length - 1)];
+  if (line && line.textContent !== status) line.textContent = status;
 }
 
-function step(now: number, next: number, status?: string, seconds = STEP): void {
-  show(); // from where it has crept to
-  const crept = Number(element('.loader-fill')?.style.getPropertyValue('--loaded')) || at;
-  at = Math.max(at, crept, now);
-  toward = Math.max(at, next);
-  lasts = seconds;
-  since = performance.now();
-  if (status !== undefined) say(status);
-  show();
-  if (!creeping) {
-    const creep = () => {
-      show();
-      const loader = element('#loader');
-      creeping = !loader || loader.classList.contains('done') ? 0 : requestAnimationFrame(creep);
+function keptTimes(): Record<string, number> {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(TIMES_KEY) ?? '{}');
+    const times = Object.entries(kept ?? {}).filter(([, t]) => typeof t === 'number' && t > 0 && t < 120);
+    return { ...TIMES, ...Object.fromEntries(times) };
+  } catch {
+    return TIMES; // storage blocked, or nonsense in it
+  }
+}
+
+// Moves the bar while the shaders compile, and is told as each is ready. How
+// many are ready says little of how far it has got, as a few take nearly all
+// the time; nor does the time it took before, as any of them may be cached
+// now. So the bar goes at the pace that would fill it when the slowest of
+// those still compiling is expected, a pace set anew as they get ready.
+class CompileBar implements Watcher {
+  private readonly times = keptTimes();
+  private readonly pending = new Set<string>();
+  private total = 0;
+  private slowness = 0; // how long they take this time, to the time expected: the least of those ready, 0 before any is
+  private alone = false;
+  private began = 0;
+  private last = 0;
+  private frame = 0;
+
+  // `inTurn`: compiled one after another, not all at once.
+  constructor(private readonly inTurn = false) {}
+
+  asked(names: string[]): void {
+    for (const name of names) this.pending.add(name);
+    this.total = names.length;
+    this.began = this.last = performance.now();
+    // On from where the page's own animation (loader.css) has taken it.
+    const fill = element('.loader-fill');
+    if (fill && !fill.classList.contains('driven')) {
+      at = Math.max(at, new DOMMatrix(getComputedStyle(fill).transform).a);
+      fill.classList.add('driven');
+    }
+    const tick = () => {
+      this.move();
+      this.frame = requestAnimationFrame(tick);
     };
-    creeping = requestAnimationFrame(creep);
+    tick();
   }
-}
 
-function compileTime(): number {
-  try {
-    const kept = Number(localStorage.getItem(COMPILE_KEY));
-    return kept > 0 ? Math.min(kept, 60) : COMPILE;
-  } catch {
-    return COMPILE; // storage blocked
+  ready(name: string): void {
+    this.pending.delete(name);
+    const took = (performance.now() - this.began) / 1000;
+    if (this.inTurn || took < CACHED) return;
+    const slowness = Math.min(Math.max(took / this.expected(name), 0.3), 4);
+    this.slowness = this.slowness ? Math.min(this.slowness, slowness) : slowness;
+    this.times[name] = Number((took / (this.alone ? ALONE : 1)).toFixed(1));
+    try {
+      localStorage.setItem(TIMES_KEY, JSON.stringify(this.times));
+    } catch {
+      // Storage blocked: the usual times, then.
+    }
   }
-}
 
-function keepCompileTime(seconds: number): void {
-  try {
-    localStorage.setItem(COMPILE_KEY, seconds.toFixed(1));
-  } catch {
-    // Storage blocked: the usual time, then.
+  stop(): void {
+    cancelAnimationFrame(this.frame);
+  }
+
+  private expected(name: string): number {
+    return (this.times[name] ?? QUICK) * (this.alone ? ALONE : 1);
+  }
+
+  // Seconds until all are ready, as far as can be told.
+  private left(elapsed: number): number {
+    if (this.inTurn) {
+      const done = this.total - this.pending.size;
+      return Math.max(this.pending.size, 1) * (done ? elapsed / done : QUICK);
+    }
+    if (!this.slowness && this.pending.size <= 2) this.alone = true;
+    const end = Math.max(QUICK, ...[...this.pending].map((name) => this.expected(name) * (this.slowness || 1)));
+    // Later than expected, the bar goes ever slower, but never stands still.
+    return Math.max(end - elapsed, 0.15 * elapsed, 0.1);
+  }
+
+  private move(): void {
+    const now = performance.now();
+    const share = (now - this.last) / 1000 / this.left((now - this.began) / 1000);
+    this.last = now;
+    at += Math.max(COMPILED - at, 0) * Math.min(share, 1);
+    show();
   }
 }
 
@@ -112,22 +159,18 @@ async function again(canvas: HTMLCanvasElement): Promise<Gpu> {
 
 // Sets up WebGPU and compiles the flock's shaders, showing how far it has got.
 export async function prepareGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
-  step(0.05, 0.15, 'Gathering the flock…');
   let gpu = await initGpu(canvas);
-  // Compiling the shaders: the long part, on a first visit. The long ones
-  // finish together, at the end, so how many are ready says nothing of how
-  // far it has got: the bar goes by the time it took before.
-  step(0.15, 0.92, 'Catching the updraft…', compileTime());
-  const began = performance.now();
-  const slow = window.setTimeout(() => say('Catching the updraft… a first visit takes a moment'), SLOW);
+  // Compiling the shaders: the long part, on a first visit.
+  let bar = new CompileBar(plain());
   if (plain()) {
-    await preparePlainly(gpu);
+    await preparePlainly(gpu, bar);
   } else {
     try {
-      await preparePipelines(gpu);
+      await preparePipelines(gpu, bar);
     } catch (e) {
       // What failed may have left the driver in a bad way: from the start, then,
       // on a new device, asking as little of it as can be, now and on later visits.
+      bar.stop();
       const kept = keepPlain();
       console.warn('Starting again with the lightest shaders:', e);
       gpu.device.destroy();
@@ -143,13 +186,11 @@ export async function prepareGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
         const say = (x: unknown) => (x instanceof Error ? x.message : String(x));
         throw new Error(`${say(e)} Graphics chip: ${chip}. Starting again failed: ${say(e2)}`);
       }
-      await preparePlainly(gpu);
+      bar = new CompileBar(true);
+      await preparePlainly(gpu, bar);
     }
   }
-  clearTimeout(slow);
-  const took = (performance.now() - began) / 1000;
-  if (took * 1000 > NOTICED) keepCompileTime(took);
-  step(0.92, 0.98, 'Taking flight!');
+  bar.stop();
   return gpu;
 }
 
@@ -158,17 +199,26 @@ export async function prepareGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
 export function whenDrawn(gpu: Gpu): void {
   requestAnimationFrame(() => {
     void gpu.device.queue.onSubmittedWorkDone().then(() => {
-      step(1, 1);
       const loader = element('#loader');
       if (!loader) return;
-      // Long enough to have been watched, the full bar is held a moment, to be seen to be done.
-      window.setTimeout(
-        () => {
-          loader.classList.add('done');
-          loader.addEventListener('transitionend', () => loader.remove(), { once: true });
-        },
-        performance.now() > NOTICED ? HOLD : 0,
-      );
+      const fade = () => {
+        loader.classList.add('done');
+        loader.addEventListener('transitionend', () => loader.remove(), { once: true });
+      };
+      // After a wait long enough to have been watched, the bar is seen to
+      // fill, and held full a moment; else it fills as the screen fades.
+      const watched = performance.now() > NOTICED;
+      if (!watched) fade();
+      // What is left of the bar fills at an even pace.
+      let last = performance.now();
+      const fill = (now: number) => {
+        at = Math.min(at + Math.max(now - last, 0) / 1000 / SWEEP, 1);
+        last = Math.max(now, last);
+        show();
+        if (at < 1) requestAnimationFrame(fill);
+        else if (watched) window.setTimeout(fade, HOLD);
+      };
+      requestAnimationFrame(fill);
     });
   });
 }

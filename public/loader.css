@@ -48,7 +48,21 @@
   transform: scaleX(var(--loaded, 0.03));
   transform-origin: left;
   background: #e6e9f0;
-  transition: transform 0.4s ease-out;
+  animation: loader-start 6s ease-out forwards;
+}
+
+/* Until the script has loaded and moves the bar itself, it creeps on alone. */
+.loader-fill.driven {
+  animation: none;
+}
+
+@keyframes loader-start {
+  from {
+    transform: scaleX(0.03);
+  }
+  to {
+    transform: scaleX(0.15);
+  }
 }
 
 /* A glint running along the bar, so it is seen to be alive while it waits. */

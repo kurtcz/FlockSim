@@ -603,17 +603,28 @@ async function compiled<T>(name: string, reason: unknown, tries: (() => Promise<
   throw new Error(`The graphics driver of this device could not compile the shader "${name}": ${say(reason)}`);
 }
 
+// Told of the pipelines about to be compiled, and then of each that is done.
+export interface Watcher {
+  asked(names: string[]): void;
+  ready(name: string): void;
+}
+
 // Compiles the flock's pipelines for `gpu` in the background.
-export function preparePipelines(gpu: Gpu): Promise<void> {
+export function preparePipelines(gpu: Gpu, watcher?: Watcher): Promise<void> {
   const { device } = gpu;
   let promise = preparing.get(device);
   if (!promise) {
     const d = pipelineDescriptors(gpu);
     const computeNames = Object.keys(d.compute) as (keyof Pipelines['compute'])[];
     const renderNames = Object.keys(d.render) as (keyof Pipelines['render'])[];
+    watcher?.asked([...computeNames, ...renderNames]);
+    const watched = <T>(name: string, made: Promise<T>) => {
+      made.then(() => watcher?.ready(name), () => {}); // a failure is dealt with below
+      return made;
+    };
     promise = Promise.all([
-      Promise.allSettled(computeNames.map((name) => device.createComputePipelineAsync(d.compute[name]))),
-      Promise.allSettled(renderNames.map((name) => device.createRenderPipelineAsync(d.render[name]))),
+      Promise.allSettled(computeNames.map((name) => watched(name, device.createComputePipelineAsync(d.compute[name])))),
+      Promise.allSettled(renderNames.map((name) => watched(name, device.createRenderPipelineAsync(d.render[name])))),
     ]).then(async ([computed, rendered]) => {
       // Those that failed are tried again, one at a time: all at once may have
       // been too much for the driver. Then, those that draw, from ever lighter shaders.
@@ -657,9 +668,10 @@ export function preparePipelines(gpu: Gpu): Promise<void> {
 
 // As preparePipelines, for a driver that failed at that: only the lightest
 // shaders, one at a time. Should some fail still, the error says which.
-export async function preparePlainly(gpu: Gpu): Promise<void> {
+export async function preparePlainly(gpu: Gpu, watcher?: Watcher): Promise<void> {
   const { device } = gpu;
   const d = pipelineDescriptors(gpu, LIGHTER[LIGHTER.length - 1]);
+  watcher?.asked([...Object.keys(d.compute), ...Object.keys(d.render)]);
   const failed: string[] = [];
   let why = '';
   void device.lost.then((info) => (why += ` The device was lost: ${info.message || info.reason}.`));
@@ -668,6 +680,7 @@ export async function preparePlainly(gpu: Gpu): Promise<void> {
     for (const [name, descriptor] of Object.entries(descriptors)) {
       try {
         made[name] = await make(descriptor);
+        watcher?.ready(name);
       } catch (e) {
         failed.push(name);
         if (failed.length === 1) why = (e instanceof Error ? e.message : String(e)) + why;
