@@ -168,10 +168,21 @@ chapter over when it is built.
 
 ## 2. More vegetation in the Mountains
 
-**Now:** only single firs, stands of firs, conifers on the crests, meadows and
-boulders. The mountains use a simple cone for a tree (`lone_fir_hit`), while the
-Hills use the baked tree pictures (`lone_tree_hit`), and the bushes too belong
-to the Hills alone.
+**Before:** only single firs, stands of firs, conifers on the crests, meadows
+and boulders. A tree in the mountains was a simple cone, while the Hills used
+the baked tree pictures, and the bushes too belonged to the Hills alone.
+
+**Done, the first step:** plants now change with height, from what we already
+had. Beech, birch and spruce with green bushes low down; then spruce and pine;
+smaller, sparser and some dead trees toward the tree line; above it dark
+thickets of dwarf pine with alpenrose in flower; then flowers in the grass,
+scree, rock, lichen and patches of snow. The thickets are one shape cut from
+bent noise, so neighbours merge and no grid shows. Near trees use the baked
+pictures, far ones stay cones. The shape of the land is unchanged, so the
+rising air is too.
+
+**Left, the second step:** larch and dwarf pine as baked trees of their own.
+Also not done: the avalanche paths, fallen trunks, reeds and the hut below.
 
 **In nature** plants change with height. That gives variety with a reason:
 
@@ -192,7 +203,7 @@ for larch and dwarf pine. Baked trees cost more than cones, so keep cones far
 away and use pictures near. Measure frame time before and after.
 
 **Recommendation:** do it in two steps. First belts, bushes and colours from
-what exists (M), then larch and dwarf pine (M).
+what exists (M, done), then larch and dwarf pine (M).
 
 ## 3. Four seasons
 
@@ -418,7 +429,8 @@ see the soaring idea already set aside for Falcon 3D.
 
 1. **Prey that fits each level** (S). Done, see section 1.
 2. **Watch and Play on the first page** (S).
-3. **Mountain vegetation, first step** (M).
+3. **Mountain vegetation, first step** (M). Done, see section 2; larch and dwarf
+   pine are left.
 4. **Room for more predators in the code** (M), then **the goshawk** (M).
 5. **Autumn** (M).
 6. **Hobby and the swift chapter** (M): the first unlocked bird.
