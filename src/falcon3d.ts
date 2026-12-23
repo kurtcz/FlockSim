@@ -620,6 +620,7 @@ async function start(): Promise<void> {
     settings.maxSpeed = usual.maxSpeed * pace / kindSize(L.prey);
     settings.alignment = usual.alignment * together;
     settings.cohesion = usual.cohesion * together;
+    settings.roost = 1; // starlings gather over their roost (the others have none, see flock.ts): one flock, not strays all over the sky
     sound.setBird(L.prey);
     floor = land === 'Sea' ? FLOOR : SEA + RELIEF_TOP * eyeHeight + 0.05;
     thermals.reset(land !== 'Sea', floor);

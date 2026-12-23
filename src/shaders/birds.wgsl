@@ -1802,13 +1802,20 @@ fn fir_stands(p: vec2f) -> f32 {
   return fir_stands_at(p, 0.0, alp(p, land_height(p, false)));
 }
 
+// Where to ask for the finer noise in the outline of a stand: on a grid turned
+// and bent, so that no small stand or clearing comes out square.
+fn stand_bent(p: vec2f) -> vec2f {
+  return vec2f(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y) + 0.2 * sin(p.yx * 3.3 + vec2f(1.1, 2.7));
+}
+
 // The same at height `a` (see alp), with what is finer than the footprint
 // `fp` left out. Further out the woods gather in some parts of the valley and
 // leave others open. They give out toward the tree line.
 fn fir_stands_at(p: vec2f, fp: f32, a: f32) -> f32 {
   let broad = (noise(p * 0.045 + vec2f(2.7, 6.1)) - 0.52) * 0.5 * smoothstep(8.0, 22.0, length(p));
   let belt = 0.05 * smoothstep(0.3, 0.42, a) - 0.45 * smoothstep(0.6, 0.78, a);
-  return broad + belt + noise(p * 0.33 + vec2f(5.3, 9.1)) * 0.55 + fine(noise(p * 0.9), 1.1, fp) * 0.3 + fine(noise(p * 2.6), 0.4, fp) * 0.15;
+  let bent = stand_bent(p);
+  return broad + belt + noise(p * 0.33 + vec2f(5.3, 9.1)) * 0.55 + fine(noise(bent * 0.9), 1.1, fp) * 0.3 + fine(noise(bent * 2.6), 0.4, fp) * 0.15;
 }
 
 // The same, quicker, for the relief: only where the edge of a stand may be
@@ -1820,7 +1827,8 @@ fn fir_stands_about(p: vec2f, a: f32) -> f32 {
   if (rough < -0.03 || rough > 0.75) {
     return rough;
   }
-  return rough + noise(p * 0.9) * 0.3 + noise(p * 2.6) * 0.15;
+  let bent = stand_bent(p);
+  return rough + noise(bent * 0.9) * 0.3 + noise(bent * 2.6) * 0.15;
 }
 
 // How far from the eye the trees of a stand are drawn from the pictures
@@ -1846,10 +1854,13 @@ const TREES_TALL = 0.21;
 const BUSHES_TALL = 0.075;
 const LOW_TALL = 0.048;
 
-// The place `c` in the stands' grid, STAND_GRID eye heights across: where its tree would stand.
+// The place `c` in the stands' grid, STAND_GRID eye heights across: where its
+// tree would stand. Nearly anywhere in it, or the treetops show as rows from
+// above; but no nearer its edge than lets a crown of the widest radius, 0.58,
+// be found from the four places round a point (ground_at, stands_from_above).
 const STAND_GRID = 0.1;
 fn stand_place(c: vec2f) -> vec2f {
-  return c + 0.5 + (vec2f(ihash(c, 3u), ihash(c, 11u)) - 0.5) * 0.5;
+  return c + 0.5 + (vec2f(ihash(c, 3u), ihash(c, 11u)) - 0.5) * 0.84;
 }
 // The height of the tree there, by its size (0 to 1), kind and height up the mountain.
 fn stand_tall(size: f32, kind: i32, a: f32) -> f32 {
@@ -2321,7 +2332,7 @@ fn lone_fir_hit(o: vec3f, d: vec3f, t0: f32, t1: f32) -> ReliefHit {
 }
 
 // The trees of the stands near the eye, from the pictures. Walks the rows of
-// their grid that the ray crosses, looking at the three places nearest to it
+// their grid that the ray crosses, looking at the four places nearest to it
 // in each: a crown reaches over into the next place.
 fn stand_hit(o: vec3f, d: vec3f, t0: f32, known: ReliefHit) -> ReliefHit {
   var best = known;
@@ -2346,8 +2357,8 @@ fn stand_hit(o: vec3f, d: vec3f, t0: f32, known: ReliefHit) -> ReliefHit {
     if (mid - per_row > min(best.t, end)) {
       break;
     }
-    let lane = floor(b0 + db * mid);
-    for (var j = -1; j <= 1; j++) {
+    let lane = floor(b0 + db * mid + 0.5);
+    for (var j = -2; j <= 1; j++) {
       let c = select(vec2f(lane + f32(j), row), vec2f(row, lane + f32(j)), along_x);
       let place = ihash(c, 71u);
       if (place >= 0.9) {

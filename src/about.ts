@@ -112,7 +112,7 @@ const HTML = `
     plays. Pigeons take off with a clatter of wings now and then, and when
     the flock takes fright, when the hawk cries too. In the 3D rain you hear it
     fall, harder in a storm. The recordings, here trimmed, levelled and
-    looped, are shared on Freesound:
+    looped, are shared on Freesound, but for the falcon’s:
   </p>
   <ul class="about-sounds">
     ${credit('523896', 'steffcaffrey', 'One Thousand Birds', 'starlings')}
@@ -122,6 +122,8 @@ const HTML = `
     ${credit('554806', 'Tom Corax', 'Colony Blackheaded Gulls Zwillbrock', 'gulls')}
     ${credit('616623', 'TRP', 'Pigeon flock fly away, wing flaps', 'pigeons')}
     ${credit('875513', 'loganzsound', 'Red Tailed Hawk Cries', 'hawk')}
+    <li>The falcon: <a href="https://commons.wikimedia.org/wiki/File:%EB%A7%A4(Falco_peregrinus_Tunstall).ogg" target="_blank" rel="noopener">매 (Falco peregrinus Tunstall)</a>
+      by the National Institute of Biological Resources, Korea (국립생물자원관), from Wikimedia Commons (<a href="https://www.mcst.go.kr/site/s_open/kogl/koglType.jsp" target="_blank" rel="noopener">KOGL Type 1</a>)</li>
     ${credit('866204', 'MichiJung', 'Birds of Prey: Eurasian Goshawk, medium loud alert calls', 'goshawk', 'CC BY 4.0')}
     ${credit('454146', 'kyles', 'rain porch light medium heavy', 'rain')}
   </ul>

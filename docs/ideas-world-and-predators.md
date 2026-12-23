@@ -26,6 +26,8 @@ point of view.
 | Ground animals? | Not yet. First a flock feeding on the ground, flushed by the hunter |
 | Lock the landing page behind the game? | No. Make the game more visible instead |
 | Unlock predators one by one? | Yes for new ones; today's two stay open |
+| Keep the box round the birds? | Yes, at today's size. A larger sky was tried and gave nothing; a roost in today's box holds the flock together (section 11) |
+| An open, generated world? | No. Too much work for a game of short rounds; places made from a seed give most of the variety |
 
 ## 1. What is real
 
@@ -253,6 +255,15 @@ the updraught code, as Hills and Mountains have.
 
 **Recommendation:** coast first, then a lake with reeds and a river in Hills.
 
+**Lake banks in Hills.** Fields should not run all the way to the water. Real
+lakes usually have a strip of grass, shrubs or trees around them, and the crops
+stop short of it. So: reeds at the water's edge in places, then rough grass,
+then bushes and trees such as willow and alder, in a strip of uneven width with
+gaps where the water shows. It needs no new land, only the ones we have:
+`basin` in `src/shaders/birds.wgsl` already tells how near a lake is, so it can
+end the fields and thicken the bushes and trees there (S to M, judgement).
+Streams and the river, when they come, want the same strip.
+
 ## 5. The city
 
 **Why it looks too regular:** streets lie on a square grid (`BLOCK`), hardly
@@ -331,6 +342,15 @@ lands give only the briefing's word that a falcon is more at home over the sea.
 Rivals in Falcon 3D are still falcons over the sea and hawks elsewhere, so hawks
 hunt swifts in the mountains, which real ones don't.
 
+The goshawk (done) is the first kind added this way. It hunts in FlockSim by
+turns with the other two, and can be chosen in Falcon 3D. Its outline, wing,
+tail, beak and legs were measured from photographs on Wikimedia Commons and
+checked against published sizes, and its colours and barring were painted beside
+the same photographs. No bird is to be made from memory. How it flies is our
+judgement of what is written about it: the tightest turns, the slowest dive, and
+soon tired. Its call is a recording of a real one. Left: goshawks among the
+rivals.
+
 Each new kind needs its record, a `Shape` in `raptor-mesh.ts`, plumage in
 `birds.wgsl`, a call that we may legally use, and tuning (M each). The falcon's
 outline was measured from a lanner photo, so a saker, lanner or gyrfalcon would
@@ -342,15 +362,6 @@ be cheap.
 eagles and buzzard an honest job. **Against:** FlockSim is about flocks. Ground
 hunting needs animals, their movement, places to hide, and close ground that
 holds up to a look from two metres. It is nearly a second game.
-The goshawk (done) is the first kind added this way. It hunts in FlockSim by
-turns with the other two, and can be chosen in Falcon 3D. Its outline, wing,
-tail, beak and legs were measured from photographs on Wikimedia Commons and
-checked against published sizes, and its colours and barring were painted beside
-the same photographs. No bird is to be made from memory. How it flies is our
-judgement of what is written about it: the tightest turns, the slowest dive, and
-soon tired. Its call is a recording of a real one. Left: goshawks among the
-rivals.
-
 
 **What makes it realistic**
 
@@ -450,12 +461,178 @@ see the soaring idea already set aside for Falcon 3D.
 10. **New city plan** (L), then the night chapter.
 11. Golden eagle, lakes, kestrel prototype, desert.
 
+The lake banks in Hills (section 4) are small and can be done at any time.
+So can the roost in Falcon 3D's starling levels (section 11). Do it before
+more levels are tuned, since it changes how the flock flies.
+
 Before the larger steps, the small ones in
 [competition.md](competition.md), section 6, are worth more: telling people the
 game exists, and watching a few of them play its first two minutes.
 
 Steps 1 to 3 do not depend on each other. Step 4 must come before any new
 predator.
+
+## 11. The box, a bigger sky, or an open world?
+
+**How it is now.** There are two limits, and neither is drawn in the game.
+
+- **The flock** has a box 3 wide, 2 tall and 3 deep, in world units. Near a side
+  each bird is pushed back, the harder the closer it is.
+- **The falcon** has a round arena, 5.6 across and larger than the box. Past 2.2
+  from the middle it is turned back, and at 2.8 it is stopped. The peregrine
+  crosses it in about 13 seconds of level flight.
+
+**What is wrong with the box.** The walls spoil the flock more than they spoil
+the game. In trials with 1,600 starlings, the same rules gave a flat flock,
+whole and in step, in open sky, and a thicker one in the box, because birds
+keep turning back from the sides. Real flocks have no wall; they have a roost
+they return to. The player meets a limit too: a falcon turned back by nothing
+visible.
+
+**What is wrong with no limit at all.** A round lasts 90 to 180 seconds and is
+about catching birds. A flock that can fly anywhere can fly away, and then the
+player searches instead of hunting.
+
+### What the land allows
+
+The land is further along than it looks:
+
+- **The ground has no edge.** Its swells, fields, woods and trees are worked out
+  from the position alone, so it already goes on in every direction. No map has
+  to be made for a larger arena over the Hills and the Mountains.
+- **The ranges are painted.** The nearest stands on a circle about 7.5 units
+  from the middle in the Mountains, and 8.4 in the Hills. You can come closer
+  to it, but not fly over it or behind it.
+- **Some things are made for the middle only**: the three lakes, the map that
+  slope wind goes by (it reaches about 3 units out), and the thermals (2.4).
+- **The city is drawn in a simpler way**, as a floor and a skyline, and was not
+  checked for flying further out.
+
+So the arena can grow to about twice as wide with the land we have. Past that,
+the painted ranges have to become real ones, and that is where the cost jumps.
+
+### The choices
+
+| Choice | Effort | For | Against |
+| --- | --- | --- | --- |
+| Keep the box | none | levels are tuned to it; the flock is always near | walls disturb the flock |
+| Bigger box and arena, up to twice as wide | S to M | longer approaches, room for a real stoop; no better flock (tried, below) | flock is harder to find; levels need tuning again; lift must reach further |
+| **A roost instead of side walls** | S to M | natural; the pull exists already in the simulator (**Stays**) | a frightened flock can stray far, so a far limit has to stay |
+| **A box that moves with the flock** | M | the flock never meets a wall; costs the graphics card nothing more | the flock may leave the lakes and the lift behind; the player needs a limit of their own |
+| Wrap round, out one side and in at the other | S | cheap | over land you can see, the jump shows. Not recommended |
+| **Places made from a seed**: each with its own lakes, woods, roost and wind | M to L | a new place for every chapter or day, still a bounded arena | each must be checked to be fair and good-looking |
+| **An open world** | L, several times over | freedom, exploring, journeys | see below |
+
+The box that moves has had a small test: the whole flock was moved back to the
+middle every few seconds, and flew on with no harm.
+
+### What an open, generated world would cost
+
+**Work** (judgement). It is not one large step but a row of them:
+
+| Part | Effort | Why |
+| --- | --- | --- |
+| Mountains, coast and rivers you can reach | L | the ranges are painted by direction and must become real ground |
+| Drawing land far away | L | relief is now drawn only 2.3 to 3.7 units from the eye; past it the ground is a flat painting |
+| Lift, water, trees and clouds anywhere | M | they are placed round one middle |
+| A city that goes on | L | needs a street plan first (section 5) |
+| Several flocks, coming and going | M to L | there is one flock now, always in play |
+| Not flying into the ground, and finding your way | M | real mountains need collisions; a wide world needs signs or a map |
+| Something to do there | L | the largest risk, and no code solves it |
+
+**Drawing time.** Not measured. The birds are not the problem: their cost goes
+by how many there are, not by the size of the world, as long as the grid that
+finds neighbours follows the flock. If the box itself is stretched instead, the
+grid is limited to 65,536 cells; past that the cells grow, and each bird has to
+look through more neighbours. With a starling's usual view, a box 1.5 times as
+wide and deep still fits (57,500), and one twice as wide does not. The land is the problem. The belts of plants
+alone made the Mountains 14 to 31 % slower to draw on Medium, and real
+mountains to the horizon would cost more, on phones above all.
+
+**Download.** Almost nothing: a world made by rules is code, not files.
+
+**The game.** Falcon 3D's rounds, stars and tuned levels do not carry over to
+an open world; it would be a second game. Generated land is cheap to make
+endless and hard to make interesting. Superflight shows the other way: short
+rounds in ever new generated places, liked by 96 % of its reviewers (see
+[competition.md](competition.md)).
+
+### Tried: a larger sky (December 2026)
+
+Box and falcon's arena 1.5 times as wide and deep, as tall as before, with and
+without a roost. The roost was the same size in both skies, that of **Stays**
+in today's box. It was tried in a copy; nothing in the game has changed.
+
+The flock: 1,600 starlings under the games' rules, 8 starting flocks, watched
+for 60 s after 30 s of settling, calm wind.
+
+| | Groups | Share in the largest | Nearly alone | In step | Thickness to width |
+| --- | --- | --- | --- | --- | --- |
+| **No hawks** | | | | | |
+| Today | 2.3 | 65% | 67% | 0.26 | 0.54 |
+| Today + roost | 1.0 | 94% | 38% | 0.22 | 0.82 |
+| Larger | 3.8 | 11% | 92% | 0.42 | 0.47 |
+| Larger + roost | 1.0 | 94% | 38% | 0.26 | 0.81 |
+| **Two hawks** | | | | | |
+| Today | 1.8 | 79% | 36% | 0.36 | 0.44 |
+| Today + roost | 1.5 | 92% | 17% | 0.40 | 0.45 |
+| Larger | 3.7 | 20% | 82% | 0.45 | 0.58 |
+| Larger + roost | 1.3 | 93% | 19% | 0.39 | 0.42 |
+
+The game: a simple bot flew level 2 (goal 5) 8 times in each sky, for up to
+60 s. "Reached" is the first time 40 birds were within 0.5 of the falcon.
+
+| | Reached after (median) | Caught (mean) |
+| --- | --- | --- |
+| Today | 14.5 s | 4.1 |
+| Today + roost | 19 s | 3.3 |
+| Larger | 55.5 s, and only in 3 flights of 8 | 2.0 |
+| Larger + roost | 24.5 s | 2.6 |
+
+- **Width alone does harm.** The same birds in 2.25 times the room hardly find
+  each other: the flock falls apart, and the player searches.
+- **With a roost, width does nothing for the flock.** In the larger sky it
+  flies as it does in today's box with the same roost, within the scatter of
+  the measurements. The roost keeps it away from the walls in both.
+- **The roost is what helps.** One flock in place of two or three, and half as
+  many birds alone. In a calm sky it makes the flock thicker, which is the
+  wrong way; with hawks about, as in the game, it does not.
+- **A roost half as large again** in the larger sky gave roughly today's flock
+  (78% in the largest group without hawks, 82% with two).
+- **The nearest-seven rules with sight** gave the same picture: whole 88% today
+  and 49% in the larger sky with two hawks, 97% with the roost in either.
+- **The larger sky makes catching slower**, so levels would have to be tuned
+  again. The bot is no player, and 8 flights are few: read these as more or
+  less. The roost may make today's levels a little harder too.
+- **Drawing time** did not change measurably: 3 to 4 ms a frame in every sky,
+  on Medium, over the sea and in the Mountains (starting views only, on this
+  computer; phones not tried).
+- **By eye**, from 2 units off after 12 s: with the roost in today's box the
+  flock is one clear mass. In the larger sky it has not gathered yet even with
+  the roost, and without it the birds are spread over the whole view.
+
+To build it again: scale x and z in `extent()` in `flock.ts`, `ROAM` and `SOFT`
+in `falcon3d.ts`, and `REACH` in `thermals.ts`, with more thermals and clouds
+for the area; make `LIE_HALF` and `LIE_SIDE` larger in both places; and set
+`roost_pull` in `flock.wgsl` by a fixed size, not by the width of the box.
+
+### Recommendation
+
+No open world, and no larger sky for the flock's sake:
+
+1. **Put the roost into Falcon 3D's starling levels**, in today's box (S). The
+   pull exists already. Then fly the levels and check their goals and stars.
+2. **Make the arena larger only for the player's sake**, if a real stoop or
+   more land to fly over calls for it (M). The roost has to come first, the
+   flock should start gathered, and the levels need tuning again.
+3. **The box that moves with the flock** is not needed while a roost holds it.
+4. **Places from a seed** (M to L), once seasons and the coast exist, as
+   there is then more to vary. A place of the day, the same for everybody,
+   would also give a reason to come back.
+
+Look at an open world again only if players ask to explore, and then start with
+**a journey**, a long corridor along a coast or a valley, as in Migration. It
+gives the feeling of travel for a small part of the cost.
 
 ## Sources
 

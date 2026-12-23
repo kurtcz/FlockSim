@@ -7,7 +7,7 @@
 // clearer the more of the flock is near, and lean to its side; the wind blows
 // while the flock flies. Both die down when it is paused. When the flock takes
 // fright, the hawk cries (a recording of a red-tailed hawk, one of its cries
-// at random); a player who flies a goshawk has a goshawk's call. Wings, calls and a hawk made from noise were tried and set
+// at random); a player who flies a falcon or a goshawk has that bird's own call. Wings, calls and a hawk made from noise were tried and set
 // aside: they crackled or sounded like a gale. An early version is in the git
 // history (644cdd4).
 
@@ -53,7 +53,8 @@ const TAKE_OFF_FRIGHT = 0.25; // Hearing.alarm above which the flock takes frigh
 // The cries of the birds of prey: where each begins in its recording, in
 // seconds, how much of it is played, and when in that it begins to fade. A
 // hawk screams once; a goshawk chatters, so three of its calls are played in a
-// row, from any of the first four. One is played, at random, when the flock
+// row, from any of the first four; a falcon chatters faster and harsher, and six
+// notes of it are played. One is played, at random, when the flock
 // takes fright, at most every CRY_REST seconds.
 interface Cries {
   recording: string;
@@ -68,8 +69,8 @@ const HAWK_CRIES: Cries = {
   fade: 0.675,
 };
 const GOSHAWK_CRIES: Cries = { recording: 'goshawk', starts: [0.28, 0.92, 1.45, 2.05], length: 1.75, fade: 1.6 };
-// The falcon has the hawk's until there is a recording of its own.
-const CRIES: Record<RaptorId, Cries> = { hawk: HAWK_CRIES, falcon: HAWK_CRIES, goshawk: GOSHAWK_CRIES };
+const FALCON_CRIES: Cries = { recording: 'falcon', starts: [0.59, 0.84, 3.0, 3.23, 4.79], length: 1.56, fade: 1.52 };
+const CRIES: Record<RaptorId, Cries> = { hawk: HAWK_CRIES, falcon: FALCON_CRIES, goshawk: GOSHAWK_CRIES };
 const CRY_PEAK = 0.12; // each cry is levelled to this peak
 const CRY_REST = 5;
 // The player's own cry at a catch (Falcon 3D) is this much louder, to be heard
