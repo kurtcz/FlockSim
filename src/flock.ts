@@ -658,6 +658,7 @@ export async function preparePlainly(gpu: Gpu): Promise<void> {
   const d = pipelineDescriptors(gpu, LIGHTER[LIGHTER.length - 1]);
   const failed: string[] = [];
   let why = '';
+  void device.lost.then((info) => (why += ` The device was lost: ${info.message || info.reason}.`));
   const each = async <D, T>(descriptors: Record<string, D>, make: (descriptor: D) => Promise<T>) => {
     const made: Record<string, T> = {};
     for (const [name, descriptor] of Object.entries(descriptors)) {
@@ -665,7 +666,7 @@ export async function preparePlainly(gpu: Gpu): Promise<void> {
         made[name] = await make(descriptor);
       } catch (e) {
         failed.push(name);
-        why ||= e instanceof Error ? e.message : String(e);
+        if (failed.length === 1) why = (e instanceof Error ? e.message : String(e)) + why;
       }
     }
     return made;
@@ -674,9 +675,17 @@ export async function preparePlainly(gpu: Gpu): Promise<void> {
   const render = await each(d.render, (r) => device.createRenderPipelineAsync(r));
   if (failed.length) {
     const worked = [...Object.keys(compute), ...Object.keys(render)];
+    // Which half of the first that failed to draw is at fault: its vertices alone, with no pixels.
+    const name = failed.find((n) => n in d.render) as keyof Pipelines['render'] | undefined;
+    const vertices =
+      name &&
+      (await device.createRenderPipelineAsync({ ...d.render[name], fragment: undefined }).then(
+        () => ` The vertex half of ${name} compiles alone.`,
+        () => ` The vertex half of ${name} fails alone too.`,
+      ));
     throw new Error(
       `The graphics driver of this device could not compile these shaders: ${failed.join(', ')}. ` +
-        `It could compile: ${worked.join(', ') || 'none'}. Graphics chip: ${gpu.chip}${gpu.compat ? ' (compatibility level)' : ''}. ${why}`,
+        `It could compile: ${worked.join(', ') || 'none'}. Graphics chip: ${gpu.chip}${gpu.compat ? ' (compatibility level)' : ''}.${vertices ?? ''} ${why}`,
     );
   }
   prepared.set(device, { computeLayout: d.computeLayout, compute, render } as Pipelines);

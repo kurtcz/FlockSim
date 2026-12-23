@@ -24,7 +24,7 @@ export async function initGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
   // Without all of WebGPU, its compatibility level will do.
   const compat = !adapter;
   adapter ??= await navigator.gpu.requestAdapter({ featureLevel: 'compatibility', powerPreference: 'high-performance' });
-  if (!adapter) throw new Error('This browser has WebGPU, but it does not work with the graphics chip or driver of this device. Updating the browser or the system may help.');
+  if (!adapter) throw new Error('This browser has WebGPU, but it does not work with the graphics chip or driver of this device. Closing the browser fully and opening it again may help, or updating it or the system.');
   // Timestamps, where offered, let the landing page time its frames on the GPU (see Flock.judgeDetail).
   const timed = adapter.features.has('timestamp-query');
   const device = await adapter.requestDevice(timed ? { requiredFeatures: ['timestamp-query'] } : undefined);

@@ -13,6 +13,10 @@ const STEP = 2; // seconds a short step is taken to last
 const COMPILE = 10; // seconds compiling is taken to last on a first visit, until this browser has shown how long
 const COMPILE_KEY = 'flocksim-compile'; // how long it last took here, when it was long enough to notice
 
+// Kept once this browser has failed to compile the shaders: its user agent,
+// so that they are tried in full again after an update.
+const PLAIN_KEY = 'flocksim-plain';
+
 let at = 0.03; // how far the bar is, 0 to 1
 let toward = 0.03; // how far it goes before the next step
 let lasts = STEP; // and in about how many seconds
@@ -76,6 +80,36 @@ function keepCompileTime(seconds: number): void {
   }
 }
 
+function plain(): boolean {
+  try {
+    return localStorage.getItem(PLAIN_KEY) === navigator.userAgent;
+  } catch {
+    return false;
+  }
+}
+
+// Whether it could be kept.
+function keepPlain(): boolean {
+  try {
+    localStorage.setItem(PLAIN_KEY, navigator.userAgent);
+  } catch {
+    // Storage blocked.
+  }
+  return plain();
+}
+
+// Sets up WebGPU again after a failure, which can take the browser a while to get over.
+async function again(canvas: HTMLCanvasElement): Promise<Gpu> {
+  for (let left = 3; ; left--) {
+    await new Promise((done) => window.setTimeout(done, 700));
+    try {
+      return await initGpu(canvas);
+    } catch (e) {
+      if (left === 1) throw e;
+    }
+  }
+}
+
 // Sets up WebGPU and compiles the flock's shaders, showing how far it has got.
 export async function prepareGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
   step(0.05, 0.15, 'Gathering the flock…');
@@ -86,17 +120,31 @@ export async function prepareGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
   step(0.15, 0.92, 'Catching the updraft…', compileTime());
   const began = performance.now();
   const slow = window.setTimeout(() => say('Catching the updraft… a first visit takes a moment'), SLOW);
-  try {
-    await preparePipelines(gpu);
-  } catch (e) {
-    // What failed may have left the driver in a bad way: from the start, then,
-    // on a new device, asking as little of it as can be.
-    console.warn('Starting again with the lightest shaders:', e);
-    gpu.device.destroy();
-    gpu = await initGpu(canvas).catch(() => {
-      throw e;
-    });
+  if (plain()) {
     await preparePlainly(gpu);
+  } else {
+    try {
+      await preparePipelines(gpu);
+    } catch (e) {
+      // What failed may have left the driver in a bad way: from the start, then,
+      // on a new device, asking as little of it as can be, now and on later visits.
+      const kept = keepPlain();
+      console.warn('Starting again with the lightest shaders:', e);
+      gpu.device.destroy();
+      const { chip } = gpu;
+      try {
+        gpu = await again(canvas);
+      } catch (e2) {
+        // No new device to be had on this page: a new page may get one, and starts plainly.
+        if (kept) {
+          location.reload();
+          return new Promise(() => {});
+        }
+        const say = (x: unknown) => (x instanceof Error ? x.message : String(x));
+        throw new Error(`${say(e)} Graphics chip: ${chip}. Starting again failed: ${say(e2)}`);
+      }
+      await preparePlainly(gpu);
+    }
   }
   clearTimeout(slow);
   const took = (performance.now() - began) / 1000;
