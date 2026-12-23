@@ -659,7 +659,7 @@ async function start(): Promise<void> {
     return [r.left + (x / w * 0.5 + 0.5) * r.width, r.top + (0.5 - y / w * 0.5) * r.height];
   };
 
-  // A catch, or a near one: what it earned, rising where the falcon is.
+  // A catch, or a near one, and what it earned, rising where the falcon is.
   const burst = (text: string, more = '') => {
     const at = onPage(falcon.pos as Vec3);
     const r = canvas.getBoundingClientRect();
@@ -675,7 +675,7 @@ async function start(): Promise<void> {
     nearest = missedAt = emptyAt = Infinity;
     striking = false;
     if (learning) {
-      burst(`${caught}`);
+      burst('Caught!');
       return;
     }
     combo = Math.min(combo + 1, COMBO_MOST);
@@ -685,7 +685,7 @@ async function start(): Promise<void> {
     if (fromHigh) high++;
     const points = (POINTS + (fromHigh ? HIGH_POINTS : 0)) * combo;
     score += points;
-    burst(`+${points}`, [combo > 1 ? `Combo ×${combo}` : '', fromHigh ? 'High dive' : current().rule === 'high' ? 'Too low to count' : ''].filter(Boolean).join(' · '));
+    burst('Caught!', [`+${points}`, combo > 1 ? `Combo ×${combo}` : '', fromHigh ? 'High dive' : current().rule === 'high' ? 'Too low to count' : ''].filter(Boolean).join(' · '));
   };
   // The combo runs down; and a dive that came close, and caught nothing, counts a little.
   const stepScore = (dt: number) => {
@@ -702,7 +702,7 @@ async function start(): Promise<void> {
     missedAt = Infinity;
     score += CLOSE_POINTS;
     if (combo > 0) comboLeft = Math.min(comboLeft + CLOSE_KEEPS, comboTime());
-    burst(`+${CLOSE_POINTS}`, 'So close');
+    burst('So close!', `+${CLOSE_POINTS}`);
   };
   let hintTimer = 0;
   const showHint = (text: string, ms = 2000) => {
@@ -1903,6 +1903,7 @@ async function start(): Promise<void> {
         slopeLift,
         thermals,
         onPage,
+        scoreCatch,
         get lift() { const [x, y, z] = falcon.pos; return slopeLift(x, y, z); },
         get level() { return level; },
         get wings() { return wings; },
