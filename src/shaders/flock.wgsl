@@ -25,6 +25,11 @@ const WING_PUSH = 200.0; // times the top speed, per second
 
 const MAX_NEIGHBOURS: u32 = 64u;
 const MAX_SCANNED: u32 = 256u;
+// Real starlings follow their nearest six or seven, however far off those are
+// (Ballerini et al. 2008). With p.nearest a bird does so too: it lines up with
+// and draws toward those alone. To find them it looks at more birds.
+const NEAREST: u32 = 7u;
+const NEAREST_SCANNED: u32 = 1024u;
 // The 3×3×3 cells round a bird's own, nearest first.
 const NEAREST_CELLS = array<vec3i, 27>(
   vec3i(0, 0, 0),
@@ -53,6 +58,15 @@ fn cell_of(pos: vec3f) -> vec3i {
   let c = vec3i(floor((pos + p.extent) / p.cell));
   // Birds pushed past the edge (or left outside by a resize) use the border cells.
   return clamp(c, vec3i(0), vec3i(p.grid) - 1);
+}
+
+// How near a bird in cell `c` can be to `pos`, squared. The border cells also
+// hold the birds beyond the edge, so they reach out without end.
+fn cell_near2(pos: vec3f, c: vec3i) -> f32 {
+  let low = select(vec3f(c) * p.cell - p.extent, vec3f(-1e6), c <= vec3i(0));
+  let high = select(vec3f(c + 1) * p.cell - p.extent, vec3f(1e6), c >= vec3i(p.grid) - 1);
+  let gap = max(max(low - pos, pos - high), vec3f(0.0));
+  return dot(gap, gap);
 }
 
 fn cell_index(c: vec3i) -> u32 {
@@ -592,12 +606,21 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   var bump = vec3f(0.0); // away from any whose wings its own would touch
   var heard = 0.0; // the most alarmed neighbour
   let grid = vec3i(p.grid);
+  let picks = p.nearest > 0.0;
+  let max_scanned = select(MAX_SCANNED, NEAREST_SCANNED, picks);
+  var found = 0u; // of its nearest, so far: how far off (squared), nearest first, and which
+  var near_d2: array<f32, NEAREST>;
+  var near_at: array<u32, NEAREST>;
+  var pick2 = p.cell * p.cell; // nearer than this, a bird is among them
 
   // Its own cell first, then those beside it, then the corners: in a crowd
   // the nearest are heeded before MAX_NEIGHBOURS and MAX_SCANNED run out.
-  for (var k = 0u; k < 27u && scanned < MAX_SCANNED; k++) {
+  for (var k = 0u; k < 27u && scanned < max_scanned; k++) {
     let c = home + NEAREST_CELLS[k];
     if (any(c < vec3i(0)) || any(c >= grid)) {
+      continue;
+    }
+    if (picks && cell_near2(b.pos, c) >= max(pick2, view2)) {
       continue;
     }
     let ci = cell_index(c);
@@ -605,11 +628,25 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     let end = start + atomicLoad(&cell_count[ci]);
     // Past MAX_NEIGHBOURS it heeds only those near enough to touch
     // wings, looking at no more than MAX_SCANNED in all.
-    for (var j = start; j < end && scanned < MAX_SCANNED; j++) {
+    for (var j = start; j < end && scanned < max_scanned; j++) {
       scanned++;
       let o = sorted[j];
       let d = o.pos - b.pos;
       let d2 = dot(d, d);
+      if (picks && d2 > 0.0 && d2 < pick2) {
+        // Into its place in the list, the furthest dropping out.
+        var at = min(found, NEAREST - 1u);
+        for (; at > 0u && near_d2[at - 1u] > d2; at--) {
+          near_d2[at] = near_d2[at - 1u];
+          near_at[at] = near_at[at - 1u];
+        }
+        near_d2[at] = d2;
+        near_at[at] = j;
+        found = min(found + 1u, NEAREST);
+        if (found == NEAREST) {
+          pick2 = near_d2[NEAREST - 1u];
+        }
+      }
       // d2 == 0 is the bird itself (its own copy in `sorted`).
       if (d2 >= view2 || d2 == 0.0) {
         continue;
@@ -630,6 +667,19 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
         let dist = sqrt(d2);
         away -= d / dist * (1.0 - dist / p.separation_radius);
       }
+    }
+  }
+
+  var followed = n;
+  if (picks) {
+    // Alarm and personal space stay as they are, from all within view.
+    followed = found;
+    sum_vel = vec3f(0.0);
+    sum_pos = vec3f(0.0);
+    for (var k = 0u; k < found; k++) {
+      let o = sorted[near_at[k]];
+      sum_vel += o.vel;
+      sum_pos += o.pos;
     }
   }
 
@@ -685,8 +735,8 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   if (running()) {
     accel += run_steer(b.pos, b.vel);
   }
-  if (n > 0u) {
-    let inv = 1.0 / f32(n);
+  if (followed > 0u) {
+    let inv = 1.0 / f32(followed);
     accel += p.separation * away + WING_PUSH * p.max_speed * bump;
     accel += p.alignment * (1.0 + 2.0 * alarm) * (sum_vel * inv - b.vel);
     accel += p.cohesion * (1.0 - 0.7 * alarm) * (1.0 + WIND_HUDDLE * windy) * (sum_pos * inv - b.pos);

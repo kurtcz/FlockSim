@@ -85,6 +85,15 @@ Every bird keeps at least three of its lengths from the next, for its wings
 (`WING_CLEAR`). So a personal space under that, which the plain bird's is,
 changes little, and a kind that keeps its distance needs one well beyond it.
 
+**Whom a starling follows.** By default every bird lines up with and draws
+toward all it sees within its view radius, up to 64. Real starlings follow
+their nearest six or seven, however far off. With Kind set to Starling, the
+**Follows** setting under Rules offers that: *Nearest seven*. It looks up to
+two view radii away for them. Personal space, room for wings and alarm still
+come from all within view. It is off by default and the games never use it.
+What it changes, measured, and what to try next are in
+[competition.md](competition.md#a-closer-look-at-xltpwmurmuration).
+
 - Starlings: Ballerini M. et al. (2008), *Interaction ruling animal collective
   behavior depends on topological rather than metric distance*, PNAS 105(4).
 - Pigeons: Nagy M. et al. (2010), *Hierarchical group dynamics in pigeon

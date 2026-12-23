@@ -113,6 +113,7 @@ export interface FlockSettings {
   mode: number; // MODE_2D or MODE_3D; changing it needs a new Flock
   count: number; // birds; changing it needs a new Flock
   viewRadius: number; // how far a bird sees its neighbours
+  nearest: number; // 1: a starling follows its nearest seven, whatever the distance; 0: all it sees (see NEAREST_REACH)
   separationRadius: number; // closer than this, it moves away
   separation: number;
   alignment: number;
@@ -143,6 +144,7 @@ export const defaultSettings: FlockSettings = {
   mode: MODE_3D,
   count: 2_000,
   viewRadius: 0.045,
+  nearest: 0,
   separationRadius: 0.025,
   separation: 2.5,
   alignment: 2.5,
@@ -177,8 +179,12 @@ const defaults3d: Partial<FlockSettings> = {
   fearRadius: FEAR_RADIUS_3D,
 };
 
-// The settings that each mode keeps for itself; the sky, clouds, bird colour and landscape are shared.
-const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'followClock', 'hour', 'birdColour', 'landscape', 'clouds', 'wind', 'detail'];
+// How far a starling looks for its nearest seven (`nearest`), in view radii:
+// far enough to find them at the thin edges of a flock.
+const NEAREST_REACH = 2;
+
+// The settings that each mode keeps for itself; the sky, clouds, bird colour, landscape and whom a starling follows are shared.
+const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'nearest', 'followClock', 'hour', 'birdColour', 'landscape', 'clouds', 'wind', 'detail'];
 
 // How much the 3D picture draws, each step costing clearly more than the one
 // before. Low: fewer pixels (LOW_SCALE), stretched over the screen; the sky
@@ -1733,7 +1739,8 @@ export class Flock {
     const space = s.separationRadius * scale;
     // It sees at least as far as its wingspan, too (WING_CLEAR).
     const view = Math.max(s.viewRadius * scale, 1.5 * space, 1.2 * wingClear);
-    let cell = view;
+    const nearest = s.nearest > 0 && !this.packs && BIRD_COLOURS.find((b) => b.colour === s.birdColour)?.name === 'Starling';
+    let cell = nearest ? NEAREST_REACH * view : view;
     const cellsAlong = (half: number) => Math.max(1, Math.ceil((2 * half) / cell));
     let grid = extent.map(cellsAlong);
     while (grid[0] * grid[1] * grid[2] > MAX_CELLS) {
@@ -1836,6 +1843,7 @@ export class Flock {
     f(W + 18, r?.scroll[0] ?? 0);
     f(W + 19, r?.scroll[1] ?? 0);
     f(W + 20, wingClear);
+    f(W + 21, nearest ? 1 : 0);
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }

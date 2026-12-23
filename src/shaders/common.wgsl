@@ -116,6 +116,9 @@ struct Params {
   // No bird comes closer to another than this (world units), whatever its
   // separation radius: about its wingspan, or 0 in the 2D games.
   wing_clear: f32,
+  // Above 0, a bird follows its nearest NEAREST neighbours, as far off as a
+  // cell is wide, instead of all within view_radius (starlings, if asked).
+  nearest: f32,
 }
 
 // The air's own motion, world units a second, which carries birds and birds

@@ -115,7 +115,10 @@ but it is luck.
 
 #### A closer look at xlt.pw/murmuration
 
-Watched by Kurt, then the source read (MIT licence, one HTML file) [1].
+- The page: <https://xlt.pw/murmuration/>
+- Its source code: <https://github.com/xaviertorgerson/murmuration>
+
+Watched by Kurt, then the source read (MIT licence, one HTML file).
 
 | Seen | Our view |
 | --- | --- |
@@ -139,10 +142,70 @@ Watched by Kurt, then the source read (MIT licence, one HTML file) [1].
 
 Alarm passes from bird to bird as a dark band in both.
 
+**What each is built on.** Both start from
+[boids](https://en.wikipedia.org/wiki/Boids) (Craig Reynolds, 1987): keep your
+space, match your neighbours, stay together. Boids was made to look right in
+animation, not fitted to real birds. xlt.pw adds findings from filmed starling
+flocks. Its author names these; we have not checked the papers:
+
+| Its rule | What it rests on |
+| --- | --- |
+| Follow the nearest seven or so | Ballerini et al. 2008: each starling over Rome responded to about six or seven others |
+| A thin sheet, about 1 : 2.8 : 5.6 | Ballerini et al. 2008, a second paper, on flock shape |
+| A turn crosses the flock at 27 m/s | Attanasi et al. 2014: 20 to 40 m/s measured |
+| Alarm crosses at about 15 m/s | Procaccini et al. 2011: 13.4 m/s on average under attack |
+| The band is dark because birds roll | Hemelrijk et al. 2015 |
+
+**Which is more realistic (judgement)?** For starlings, theirs. Its neighbour
+rule is realistic in cause. Its turns and sheet are realistic only in result:
+the page picks when and where a turn starts and times every bird to join it,
+and the sheet is imposed. In a real flock a few birds start and the turn
+spreads. Its author tried that first, but the flock kept breaking up. Our
+shapes come only from birds reacting to neighbours, edges, wind and hunters:
+purer, but less like starlings.
+
+**Tried: the nearest seven (December 2026).** Built into the simulator as a
+switch, for starlings only and off by default: Settings, Flock, Rules,
+**Follows**. The games do not use it. How it works is in
+[birds.md](birds.md#flocking). Both rules flew from the same starting birds, in
+3D, in calm wind:
+
+| All in view → nearest seven | 1,600 birds, no hawks | 1,600, three hawks | 4,000, no hawks |
+| --- | --- | --- | --- |
+| Birds nearly alone (1) | 50% → **2%** | 20% → **4%** | not measured |
+| In step (2), 0 to 1 | 0.36 → **0.56** | 0.43 → 0.41 | 0.21 → 0.20 |
+| Thickness to width (3) | 0.59 → **0.36** | 0.42 → 0.44 | 0.58 → 0.57 |
+| Share in the largest group | 64% → 53% | 82% → 82% | 97% → 95% |
+| Groups | 3.1 → 4.4 | 1.9 → 2.8 | 1.0 → 1.5 |
+| Starting flocks, seconds watched | 20, 90 s | 10, 90 s | 5, 40 s |
+
+(1) Fewer than four others within 0.15, a tenth of the way from the middle of
+the box to its side; 8 starting flocks, 60 s. (2) How far the largest group
+heads one way. (3) Of the largest group: lower is flatter.
+
+- **By eye:** without hawks, all-in-view starlings are a haze filling the whole
+  box, and nearest-seven ones are separate, clean-edged flocks in flat layers.
+  With hawks both make sheets and arcs, with far fewer strays under the new
+  rule.
+- **It does not hold the flock in one piece.** It splits into more groups. So
+  the rule alone does not give xlt.pw's look, which must owe more to the turn
+  wave, the sheet and the strays flown back (judgement).
+- **In 2D** no difference: at the usual 2,000 birds they fill the picture
+  evenly under both rules.
+- **Cost:** a step of the flock takes about 0.18 ms instead of 0.13 with 1,600
+  birds, 0.39 instead of 0.17 with 10,000, and 1.5 instead of 0.4 with 30,000,
+  on Kurt's Mac.
+- **Not settled:** the other rules (separation, cohesion and so on) were left
+  as tuned for all in view. Tuning them for the nearest seven might join the
+  groups up. A comparison at 10,000 birds went wrong and was dropped.
+
+**Next, for starlings only:** bring strays and small groups back to the main
+body, then the turn wave, started by a few birds if it can be made to hold,
+then the sheet. Compare each with the switch before making any the default.
+
 **What it means for us (judgement):** as a murmuration to look at, it is ahead
 of us, so FlockSim should not be sold on looks alone. As a game it does not
-compete with Falcon 3D at all. The turn wave and the sheet are the two ideas
-most worth trying, first in the simulator: Falcon 3D's levels are tuned to the
+compete with Falcon 3D at all. Try these ideas in the simulator first: Falcon 3D's levels are tuned to the
 flock as it is, and a flock that holds together better is also harder to split.
 The ideas are free to use; copied code must keep its licence notice.
 
@@ -221,8 +284,10 @@ All of this is judgement.
 6. **Daily hunt and a result to share** (M).
 7. **Hunters that fly differently** (M each), as already planned: goshawk, then
    hobby.
-8. **A better murmuration to watch** (M): try the turn wave and the thin sheet
-   for starlings in the simulator, then a view riding along behind a bird (S).
+8. **A better murmuration to watch** (M), for starlings in the simulator. The
+   nearest seven are tried (section 2): fewer strays, but more groups. Next,
+   bring the groups together, then the turn wave and the thin sheet; then a
+   view riding along behind a bird (S).
 9. **Count visits and levels finished**, without personal data (S), to learn
    whether any of this works.
 10. **Decide on Steam only after that.**
