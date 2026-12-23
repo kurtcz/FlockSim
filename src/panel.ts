@@ -316,7 +316,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     },
     showHour(hour) {
       sky.showHour(hour);
-      colour.refresh();
+      colour.showSwatch();
     },
     setStats(text) {
       stats.textContent = text;
@@ -520,17 +520,23 @@ function createColourControl(settings: FlockSettings, handlers: PanelHandlers) {
     const listed = BIRD_COLOURS.some(({ colour }) => colour === settings.birdColour);
     own.hidden = settings.birdColour < 0 || listed;
     own.value = String(settings.birdColour);
+    menu.value = settings.birdColour >= 0 ? String(settings.birdColour) : SKY;
+    showSwatch();
+  }
+
+  // Only the swatch: this runs twice a second while the sky follows the
+  // clock, and touching the menu or its options while it is open can make
+  // the browser drop the choice being clicked.
+  function showSwatch(): void {
     if (settings.birdColour >= 0) {
-      menu.value = String(settings.birdColour);
       swatch.style.background = '#' + settings.birdColour.toString(16).padStart(6, '0');
     } else {
-      menu.value = SKY;
       const hour = settings.followClock ? clockHour() : settings.hour;
       swatch.style.background = rgbToHex(skyAt(hour).bird);
     }
   }
 
-  return { row, refresh };
+  return { row, refresh, showSwatch };
 }
 
 // The sky menu (Clock or a named time) and a time-of-day slider. Choosing a

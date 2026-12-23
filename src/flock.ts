@@ -169,7 +169,7 @@ export const defaultSettings: FlockSettings = {
 // Birds spread through a volume are much sparser than on a plane, so in 3D
 // they see further to keep about as many neighbours, and are drawn bigger.
 const defaults3d: Partial<FlockSettings> = {
-  count: 3_200,
+  count: 1_600,
   viewRadius: 0.09,
   separationRadius: 0.045,
   separation: 7.5,
