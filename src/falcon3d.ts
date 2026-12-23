@@ -106,11 +106,11 @@ const freeLevel = (): Level => ({
 
 const LEVELS: Level[] = [
   // Sunset at sea
-  { goal: 4, seconds: 110, prey: 'Starling', birds: 1200, crowd: 5, stars: [40, 70], hour: 19.2, aim: { cone: 0.25, range: 0.7, homing: 1.7 }, jink: 1.5 },
-  { goal: 5, seconds: 120, prey: 'Starling', birds: 1600, crowd: 5, stars: [55, 85], hour: 19.3, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 6, seconds: 120, prey: 'Starling', birds: 2000, crowd: 4, stars: [60, 90], hour: 19.42, aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
-  { goal: 6, seconds: 120, prey: 'Starling', birds: 2000, crowd: 4, stars: [60, 90], hour: 19.52, rivals: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
-  { goal: 7, seconds: 145, prey: 'Starling', birds: 2400, crowd: 4, stars: [100, 130], hour: 19.68, rivals: 2, aim: { cone: 0.17, range: 0.55, homing: 1.1 }, jink: 1.8 },
+  { goal: 4, seconds: 90, prey: 'Starling', birds: 1200, crowd: 5, stars: [35, 60], hour: 19.2, aim: { cone: 0.25, range: 0.7, homing: 1.7 }, jink: 1.5 },
+  { goal: 5, seconds: 100, prey: 'Starling', birds: 1600, crowd: 5, stars: [45, 70], hour: 19.3, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 6, seconds: 100, prey: 'Starling', birds: 2000, crowd: 4, stars: [50, 75], hour: 19.42, aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
+  { goal: 6, seconds: 100, prey: 'Starling', birds: 2000, crowd: 4, stars: [50, 75], hour: 19.52, rivals: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  { goal: 7, seconds: 120, prey: 'Starling', birds: 2400, crowd: 4, stars: [85, 110], hour: 19.68, rivals: 2, aim: { cone: 0.17, range: 0.55, homing: 1.1 }, jink: 1.8 },
   // Warm air
   { goal: 4, tip: 'Climbing tires you fast here. Circle in the rising specks to climb for free.', seconds: 140, prey: 'Starling', birds: 1600, crowd: 5, stars: [70, 105], hour: 12, land: 'Hills', clouds: 1, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   { goal: 5, seconds: 150, prey: 'Jackdaw', birds: 2000, crowd: 4, stars: [80, 115], hour: 13.5, land: 'Hills', clouds: 1, heat: 2, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
@@ -124,17 +124,17 @@ const LEVELS: Level[] = [
   { goal: 4, misses: 5, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [80, 115], hour: 11.5, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 6, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Swift', birds: 2400, crowd: 4, stars: [125, 155], hour: 12.5, land: 'Mountains', clouds: 2, wind: 4, heat: 2, airOnly: true, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
   // The storm
-  { goal: 5, tip: 'Gusts push you off your line: steer against them.', seconds: 130, prey: 'Starling', birds: 1800, crowd: 5, stars: [70, 100], hour: 14, clouds: 2, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 3, rule: 'combo', seconds: 155, prey: 'Starling', birds: 2000, crowd: 4, stars: [70, 115], hour: 15, clouds: 5, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 5, tip: 'Gusts push you off your line: steer against them.', seconds: 110, prey: 'Starling', birds: 1800, crowd: 5, stars: [60, 85], hour: 14, clouds: 2, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 3, rule: 'combo', seconds: 130, prey: 'Starling', birds: 2000, crowd: 4, stars: [60, 95], hour: 15, clouds: 5, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   { goal: 4, rule: 'high', seconds: 170, prey: 'Starling', birds: 2200, crowd: 4, stars: [90, 125], hour: 16, clouds: 5, wind: 3, gusts: 0.6, rivals: 1, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 1500, rule: 'points', seconds: 155, prey: 'Starling', birds: 2200, crowd: 4, stars: [90, 125], hour: 16.5, clouds: 4, wind: 4, gusts: 1, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 8, seconds: 190, prey: 'Starling', birds: 2600, crowd: 4, stars: [140, 170], hour: 17.5, until: 19, clouds: 4, wind: 4, gusts: 1, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  { goal: 1500, rule: 'points', seconds: 130, prey: 'Starling', birds: 2200, crowd: 4, stars: [75, 105], hour: 16.5, clouds: 4, wind: 4, gusts: 1, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 8, seconds: 160, prey: 'Starling', birds: 2600, crowd: 4, stars: [115, 140], hour: 17.5, until: 19, clouds: 4, wind: 4, gusts: 1, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
   // Last light
   { goal: 5, tip: 'The rising specks fade with the sun. Then ride the wind up the slopes.', seconds: 140, prey: 'Jackdaw', birds: 2000, crowd: 4, stars: [80, 110], hour: 17.5, until: 19.3, land: 'Hills', clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 5, misses: 5, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [90, 120], hour: 18.6, until: 19.8, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 4, rule: 'combo', seconds: 180, prey: 'Starling', birds: 2400, crowd: 4, stars: [95, 140], hour: 19.3, until: 20.3, clouds: 1, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 4, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2400, crowd: 4, stars: [80, 115], hour: 19.3, until: 20.3, clouds: 1, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 1600, rule: 'points', seconds: 160, prey: 'Rook', birds: 2400, crowd: 4, stars: [105, 135], hour: 19.6, until: 20.8, land: 'Hills', clouds: 0, wind: 3, heat: 1.5, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
-  { goal: 12, tip: 'The last hunt: from sunset into the night.', seconds: 290, prey: 'Starling', birds: 4000, crowd: 4, stars: [200, 245], hour: 19, until: 22, clouds: 1, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  { goal: 12, tip: 'The last hunt: from sunset into the night.', seconds: 240, prey: 'Starling', birds: 4000, crowd: 4, stars: [165, 205], hour: 19, until: 22, clouds: 1, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
 ];
 
 // The levels come in chapters, each bringing in one thing. A chapter is

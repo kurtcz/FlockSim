@@ -638,17 +638,25 @@ the bot catches 0.83 times as fast (90% range 0.74 to 0.94). The other levels
 had one or two flights each; levels 17 and 23 had none. Over the hills there
 was no difference to see.
 
-- **What was changed:** the 12 starling levels over the sea have a fifth more
-  time, on the clock and for the stars. Goals are as they were, and so are the
-  two starling levels in Hills.
-- **Flown again with the new times**, 5 flights each, birds caught before the
-  roost, with it, and with it and more time: level 1 3.6, 2.6, 3.6; level 4
-  4.0, 3.0, 3.4; level 18 4.0, 3.0, 2.6. So level 1 is back where it was,
-  level 4 nearly, and level 18 may still be harder than before.
+- **What was changed first:** the 12 starling levels over the sea were given a
+  fifth more time, on the clock and for the stars. Flown again, 5 flights
+  each, birds caught before the roost, with it, and with it and more time:
+  level 1 3.6, 2.6, 3.6; level 4 4.0, 3.0, 3.4; level 18 4.0, 3.0, 2.6.
+- **A second test did not find the levels harder.** Another bot, which heads
+  for the thickest part of the flock nearby, flew all 14 starling levels with
+  the old times, 6 flights each with the roost and 6 without, after the flock
+  had 6 s to gather. It won 83 of 84 with the roost and 81 of 84 without, with
+  three stars 51 and 46 times. Its rounds were 0.93 times as long with the
+  roost (95% range 0.83 to 1.03), so no difference is certain. Level 16 looked
+  slower at first, but not in 8 more flights each way. Level 18 is hard either
+  way: 7 of 14 won with the roost, 6 of 14 without.
+- **So the old times are back**, on every level but 18, which keeps its fifth
+  more. Why the two tests disagree is not known; how the bots choose their
+  birds may be the reason.
 - **What did not help:** letting a bird with one more neighbour be caught
-  (`crowd`). So we don't know why it is slower; that the flock is denser and
-  birds harder to single out was only a guess.
-- **Still to do:** the bot is no player. Let people fly these levels, level 18
+  (`crowd`), in the first test. That a denser flock makes birds harder to
+  single out was only a guess.
+- **Still to do:** a bot is no player. Let people fly these levels, level 18
   above all.
 
 ### Recommendation
