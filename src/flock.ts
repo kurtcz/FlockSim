@@ -9,6 +9,8 @@ import flockCode from './shaders/flock.wgsl?raw';
 import birdsCode from './shaders/birds.wgsl?raw';
 import listenCode from './shaders/listen.wgsl?raw';
 import speciesCode from './shaders/species.wgsl?raw';
+import storedCode from './shaders/stored.wgsl?raw';
+import texturedCode from './shaders/textured.wgsl?raw';
 import { RAPTOR_FLOATS, falconMesh, hawkMesh } from './raptor-mesh';
 import { SPECIES_LODS, speciesMeshes, speciesOf } from './species-mesh';
 import type { Light, SkyColours } from './sky';
@@ -391,7 +393,81 @@ const preparing = new WeakMap<GPUDevice, Promise<Pipelines>>();
 // relief, the longest part by far (see RELIEF in birds.wgsl).
 const FAR_ONLY = { RELIEF: 0 };
 
-function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
+// The drawing shaders are very large, and the drivers of some phones fail to
+// compile them. Such a pipeline is then made from a lighter shader, leaving
+// out the parts marked //<name> to //</name> in birds.wgsl: the ground in
+// relief, then the land but for its colour, then the clouds and the rain.
+const LIGHTER = [[], ['relief'], ['relief', 'land'], ['relief', 'land', 'clouds']];
+function drawCode(compat: boolean, without: string[]): string {
+  let code = common + birdsCode + speciesCode + (compat ? texturedCode : storedCode);
+  for (const part of without) {
+    code = code.replace(new RegExp(`//<${part}>[^]*?//</${part}>`, 'g'), part === 'land' ? 'return plain_land(c, d);' : '');
+  }
+  // The compatibility level doesn't say which corner of a triangle a flat value is from.
+  return compat ? code.replaceAll('@interpolate(flat)', '@interpolate(flat, either)') : code;
+}
+
+// What each drawing pipeline is bound to: spelled out, since a lighter shader
+// uses less of it than the whole one.
+function drawLayouts(device: GPUDevice, compat: boolean) {
+  const V = GPUShaderStage.VERTEX;
+  const F = GPUShaderStage.FRAGMENT;
+  const uniform = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: V | F, buffer: { type: 'uniform' } });
+  const texture = (binding: number, visibility: number = F): GPUBindGroupLayoutEntry => ({ binding, visibility, texture: {} });
+  const sampler = (binding: number, visibility: number = F): GPUBindGroupLayoutEntry => ({ binding, visibility, sampler: {} });
+  const data = (binding: number, visibility: number = V): GPUBindGroupLayoutEntry =>
+    compat
+      ? { binding: binding + MIRRORED, visibility, texture: { sampleType: 'uint' } }
+      : { binding, visibility, buffer: { type: 'read-only-storage' } };
+  const ground = (visibility: number = F) => [
+    texture(9, visibility), texture(10, visibility), sampler(11, visibility), data(16, visibility), texture(20, visibility),
+  ];
+  const layout = (...entries: GPUBindGroupLayoutEntry[]) =>
+    device.createPipelineLayout({ bindGroupLayouts: [device.createBindGroupLayout({ entries })] });
+  const sky = layout(uniform(2), ...ground());
+  return {
+    draw: layout(uniform(0), data(1), uniform(2), ...ground()),
+    species: layout(uniform(0), data(1), uniform(2), data(13), data(14, V | F), ...ground()),
+    predator: layout(uniform(0), data(1), uniform(2), data(3), data(6), ...ground()),
+    sky,
+    skyLow: sky,
+    skyBlit: layout(texture(7), sampler(8)),
+    glare: layout(uniform(2), ...ground(V | F)),
+    rain: layout(uniform(2)),
+    box: layout(uniform(0), uniform(2)),
+    land: layout(uniform(0), uniform(2), texture(4), sampler(5)),
+  };
+}
+
+// At the compatibility level, a storage buffer that the drawing shaders read,
+// copied into a texture for them (see textured.wgsl).
+const MIRROR_WIDE = 4096; // as in textured.wgsl
+const MIRRORED = 20; // added to a buffer's binding for its texture's
+class Mirror {
+  readonly texture: GPUTexture;
+  private readonly texels: number;
+
+  constructor(device: GPUDevice, private readonly buffer: GPUBuffer, private readonly texelBytes: 4 | 16) {
+    this.texels = buffer.size / texelBytes;
+    this.texture = device.createTexture({
+      size: [MIRROR_WIDE, Math.ceil(this.texels / MIRROR_WIDE)],
+      format: texelBytes === 4 ? 'r32uint' : 'rgba32uint',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+  }
+
+  copy(encoder: GPUCommandEncoder): void {
+    const bytesPerRow = MIRROR_WIDE * this.texelBytes;
+    const rows = Math.floor(this.texels / MIRROR_WIDE);
+    const rest = this.texels % MIRROR_WIDE;
+    const { buffer, texture } = this;
+    if (rows) encoder.copyBufferToTexture({ buffer, bytesPerRow }, { texture }, [MIRROR_WIDE, rows]);
+    if (rest) encoder.copyBufferToTexture({ buffer, offset: rows * bytesPerRow, bytesPerRow }, { texture, origin: [0, rows] }, [rest, 1]);
+  }
+}
+
+// `without`: the parts left out of the drawing shaders (see LIGHTER).
+function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] = []): PipelineDescriptors {
   const visibility = GPUShaderStage.COMPUTE;
   const computeLayout = device.createBindGroupLayout({
     entries: [
@@ -399,12 +475,15 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
       ...[1, 2, 3, 4, 5, 6, 7].map((binding) => ({ binding, visibility, buffer: { type: 'storage' as const } })),
     ],
   });
-  const module = device.createShaderModule({ code: common + flockCode + listenCode });
+  // The compatibility level is only sure to have workgroups of up to 128 threads.
+  const simulating = compat ? flockCode.replace('SCAN_THREADS: u32 = 256u', 'SCAN_THREADS: u32 = 128u') : flockCode;
+  const module = device.createShaderModule({ code: common + simulating + listenCode });
   const layout = device.createPipelineLayout({ bindGroupLayouts: [computeLayout] });
   const computing = (entryPoint: string): GPUComputePipelineDescriptor => ({ layout, compute: { module, entryPoint } });
-  const draw = device.createShaderModule({ code: common + birdsCode + speciesCode });
-  const sky = (entryPoint: string, depthStencil?: GPUDepthStencilState): GPURenderPipelineDescriptor => ({
-    layout: 'auto',
+  const draw = device.createShaderModule({ code: drawCode(compat, without) });
+  const layouts = drawLayouts(device, compat);
+  const sky = (name: keyof typeof layouts, entryPoint: string, depthStencil?: GPUDepthStencilState): GPURenderPipelineDescriptor => ({
+    layout: layouts[name],
     vertex: { module: draw, entryPoint: 'vs_sky' },
     fragment: { module: draw, entryPoint, targets: [{ format }] },
     primitive: { topology: 'triangle-list' },
@@ -433,31 +512,31 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
     },
     render: {
       draw: {
-        layout: 'auto',
+        layout: layouts.draw,
         vertex: { module: draw, entryPoint: 'vs' },
         fragment: { module: draw, entryPoint: 'fs', constants: FAR_ONLY, targets: [{ format }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
       },
       species: {
-        layout: 'auto',
+        layout: layouts.species,
         vertex: { module: draw, entryPoint: 'vs_species' },
         fragment: { module: draw, entryPoint: 'fs_species', constants: FAR_ONLY, targets: [{ format }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
       },
       predator: {
-        layout: 'auto',
+        layout: layouts.predator,
         vertex: { module: draw, entryPoint: 'vs_predator', constants: { HAWK_VERTICES, FALCON_VERTICES } },
         fragment: { module: draw, entryPoint: 'fs_predator', constants: FAR_ONLY, targets: [{ format }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
       },
-      sky: sky('fs_sky', behind),
-      skyLow: sky('fs_sky'),
-      skyBlit: sky('fs_sky_low', behind),
+      sky: sky('sky', 'fs_sky', behind),
+      skyLow: sky('skyLow', 'fs_sky'),
+      skyBlit: sky('skyBlit', 'fs_sky_low', behind),
       glare: {
-        ...sky('fs_glare', behind),
+        ...sky('glare', 'fs_glare', behind),
         vertex: { module: draw, entryPoint: 'vs_glare', constants: FAR_ONLY },
         fragment: {
           module: draw,
@@ -467,7 +546,7 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
       },
       // Rain falling past the eye (3D), over everything.
       rain: {
-        ...sky('fs_rain', behind),
+        ...sky('rain', 'fs_rain', behind),
         fragment: {
           module: draw,
           entryPoint: 'fs_rain',
@@ -475,7 +554,7 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
         },
       },
       box: {
-        layout: 'auto',
+        layout: layouts.box,
         vertex: { module: draw, entryPoint: 'vs_box' },
         fragment: {
           module: draw,
@@ -495,9 +574,26 @@ function pipelineDescriptors({ device, format }: Gpu): PipelineDescriptors {
         depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'less-equal' },
       },
       // The 2D sky's scenery (see setLand).
-      land: sky('fs_land', behind),
+      land: sky('land', 'fs_land', behind),
     },
   };
+}
+
+// The first of `tries` at pipeline `name` that the driver compiles, after it
+// failed for `reason`, and how many failed before it.
+async function compiled<T>(name: string, reason: unknown, tries: (() => Promise<T>)[]): Promise<{ pipeline: T; tried: number }> {
+  const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
+  for (const [k, attempt] of tries.entries()) {
+    // A mistake in the shader or its use is a mistake however often it is tried.
+    if (reason instanceof GPUPipelineError && reason.reason === 'validation') break;
+    console.warn(`Pipeline "${name}" failed to compile, trying again (${k + 1} of ${tries.length}): ${say(reason)}`);
+    try {
+      return { pipeline: await attempt(), tried: k };
+    } catch (e) {
+      reason = e;
+    }
+  }
+  throw new Error(`The graphics driver of this device could not compile the shader "${name}": ${say(reason)}`);
 }
 
 // Compiles the flock's pipelines for `gpu` in the background.
@@ -509,9 +605,36 @@ export function preparePipelines(gpu: Gpu): Promise<void> {
     const computeNames = Object.keys(d.compute) as (keyof Pipelines['compute'])[];
     const renderNames = Object.keys(d.render) as (keyof Pipelines['render'])[];
     promise = Promise.all([
-      Promise.all(computeNames.map((name) => device.createComputePipelineAsync(d.compute[name]))),
-      Promise.all(renderNames.map((name) => device.createRenderPipelineAsync(d.render[name]))),
-    ]).then(([compute, render]) => {
+      Promise.allSettled(computeNames.map((name) => device.createComputePipelineAsync(d.compute[name]))),
+      Promise.allSettled(renderNames.map((name) => device.createRenderPipelineAsync(d.render[name]))),
+    ]).then(async ([computed, rendered]) => {
+      // Those that failed are tried again, one at a time: all at once may have
+      // been too much for the driver. Then, those that draw, from ever lighter shaders.
+      const compute: GPUComputePipeline[] = [];
+      for (const [k, name] of computeNames.entries()) {
+        const got = computed[k];
+        compute.push(
+          got.status === 'fulfilled'
+            ? got.value
+            : (await compiled(name, got.reason, [() => device.createComputePipelineAsync(d.compute[name])])).pipeline,
+        );
+      }
+      const lighter: PipelineDescriptors[] = [d];
+      const render: GPURenderPipeline[] = [];
+      let light = 0; // how light the shaders have had to be: what failed for one isn't tried for the next
+      for (const [k, name] of renderNames.entries()) {
+        const got = rendered[k];
+        if (got.status === 'fulfilled') {
+          render.push(got.value);
+          continue;
+        }
+        const tries = LIGHTER.map((without, n) => () =>
+          device.createRenderPipelineAsync((lighter[n] ??= pipelineDescriptors(gpu, without)).render[name]),
+        );
+        const { pipeline, tried } = await compiled(name, got.reason, tries.slice(light));
+        render.push(pipeline);
+        light += tried;
+      }
       const made: Pipelines = {
         computeLayout: d.computeLayout,
         compute: Object.fromEntries(computeNames.map((name, k) => [name, compute[k]])) as Pipelines['compute'],
@@ -779,7 +902,7 @@ export class Flock {
     this.sizeReference = settings.birdSize;
 
     const storage = (size: number) =>
-      device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
     this.params = device.createBuffer({
       size: PARAMS_BYTES,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
@@ -813,6 +936,20 @@ export class Flock {
     this.buffers = [this.params, this.look, birds, sorted, cellCount, cellStart, slots, predators, this.stats];
     device.queue.writeBuffer(birds, 0, randomBirds(count, this.extent(), this.settings, start));
     device.queue.writeBuffer(predators, 0, randomPredators(this.extent()));
+
+    // A buffer as the drawing shaders read it: itself or, at the compatibility
+    // level, its copy in a texture, kept up to date in frame() if it changes.
+    const mirrors = new Map<GPUBuffer, Mirror>();
+    const seen = (binding: number, buffer: GPUBuffer, texelBytes: 4 | 16 = 16): GPUBindGroupEntry => {
+      if (!gpu.compat) return { binding, resource: { buffer } };
+      let mirror = mirrors.get(buffer);
+      if (!mirror) {
+        mirror = new Mirror(device, buffer, texelBytes);
+        mirrors.set(buffer, mirror);
+        this.mirrors.push(mirror);
+      }
+      return { binding: binding + MIRRORED, resource: mirror.texture.createView() };
+    };
 
     const pipelines = pipelinesFor(gpu);
     this.landPipeline = pipelines.render.land;
@@ -880,7 +1017,7 @@ export class Flock {
       { binding: 9, resource: this.treeLook.createView() },
       { binding: 10, resource: this.treeMore.createView() },
       { binding: 11, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }) },
-      { binding: 16, resource: { buffer: crests } },
+      seen(16, crests, 4),
       { binding: 20, resource: noise.createView() },
     ];
     // The baked atlas goes up to the GPU a band at a time, one each frame (see
@@ -926,14 +1063,14 @@ export class Flock {
       layout: this.drawPipeline.getBindGroupLayout(0),
       entries: [
         { binding: 0, resource: { buffer: this.params } },
-        { binding: 1, resource: { buffer: birds } },
+        seen(1, birds),
         { binding: 2, resource: { buffer: this.look } },
         ...trees,
       ],
     });
     const hawk = device.createBuffer({
       size: HAWK_MESH.byteLength + FALCON_MESH.byteLength,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
     });
     device.queue.writeBuffer(hawk, 0, HAWK_MESH);
     device.queue.writeBuffer(hawk, HAWK_MESH.byteLength, FALCON_MESH);
@@ -943,10 +1080,10 @@ export class Flock {
       layout: this.predatorPipeline.getBindGroupLayout(0),
       entries: [
         { binding: 0, resource: { buffer: this.params } },
-        { binding: 1, resource: { buffer: birds } }, // its prey, to reach for it (see vs_predator)
+        seen(1, birds), // its prey, to reach for it (see vs_predator)
         { binding: 2, resource: { buffer: this.look } },
-        { binding: 3, resource: { buffer: predators } },
-        { binding: 6, resource: { buffer: hawk } },
+        seen(3, predators),
+        seen(6, hawk),
         ...trees,
       ],
     });
@@ -976,10 +1113,10 @@ export class Flock {
       layout: this.speciesPipeline.getBindGroupLayout(0),
       entries: [
         { binding: 0, resource: { buffer: this.params } },
-        { binding: 1, resource: { buffer: birds } },
+        seen(1, birds),
         { binding: 2, resource: { buffer: this.look } },
-        { binding: 13, resource: { buffer: lodBirds } },
-        { binding: 14, resource: { buffer: speciesMesh } },
+        seen(13, lodBirds, 4),
+        seen(14, speciesMesh),
         ...trees,
       ],
     });
@@ -1013,7 +1150,18 @@ export class Flock {
         { binding: 2, resource: { buffer: this.look } },
       ],
     });
+    if (gpu.compat) {
+      this.changing = [birds, predators, lodBirds].map((buffer) => mirrors.get(buffer)!);
+      const copying = device.createCommandEncoder();
+      for (const mirror of this.mirrors) mirror.copy(copying);
+      device.queue.submit([copying.finish()]);
+    }
   }
+
+  // At the compatibility level, the buffers the drawing shaders read, as
+  // textures (see Mirror), and those of them that change each frame.
+  private readonly mirrors: Mirror[] = [];
+  private readonly changing: Mirror[] = [];
 
   // Seconds the flock has still to fly unseen (see warmUp), and when it began.
   private warming = 0;
@@ -1097,6 +1245,7 @@ export class Flock {
       cull.dispatchWorkgroups(Math.ceil(this.count / WORKGROUP));
       cull.end();
     }
+    for (const mirror of this.changing) mirror.copy(encoder);
     // Listening: only while someone wants to hear, and a buffer is free to bring it back.
     const readback = this.onHear && dt > 0 ? this.readbacks.pop() : undefined;
     if (readback) {
@@ -1440,6 +1589,7 @@ export class Flock {
     this.treeMore.destroy();
     for (const texture of this.treeStaging) texture.destroy();
     this.noise.destroy();
+    for (const { texture } of this.mirrors) texture.destroy();
     this.timer?.set.destroy();
     this.timer?.resolve.destroy(); // its readbacks, mapped, go with the device's garbage
   }

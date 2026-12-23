@@ -56,9 +56,9 @@ struct Kind {
 }
 
 fn kind_at(base: u32) -> Kind {
-  let a = species[base];
-  let b = species[base + 1u];
-  let c = species[base + 2u];
+  let a = species_at(base);
+  let b = species_at(base + 1u);
+  let c = species_at(base + 2u);
   var k: Kind;
   k.root = a.pos.x;
   k.glide = a.pos.y;
@@ -137,11 +137,11 @@ fn vs_species(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) ->
   let kind = kind_at(kind_base());
   // Which level of detail this vertex is of, so which list the bird is in.
   let lod = select(select(0u, 1u, v >= kind.near), 2u, v >= kind.close);
-  let i = drawn[lod * p.count + k];
-  let b = birds[i];
+  let i = drawn_at(lod * p.count + k);
+  let b = bird_at(i);
   let w = wing_beat(b.vel, b.phase, i, p.time, p.extent.z > 0.0);
   let state = state_of(b.phase);
-  var out = species_vertex(species[v], kind, b.pos, b.vel, w, drawn_size(i, b.phase));
+  var out = species_vertex(species_at(v), kind, b.pos, b.vel, w, drawn_size(i, b.phase));
   out.alarm = select(b.alarm, -1.0, is_tagged(b.phase) || state == WAITING); // as vs
   if (running() && p.run.x > 1.5 && p.run.x < 2.5 && i == 0u) {
     out.alarm = -2.0;

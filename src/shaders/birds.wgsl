@@ -377,11 +377,13 @@ fn sky_toward(d: vec3f) -> vec3f {
 // or only their average (see clouds_over); in the rain, if it rains.
 fn sky_seen(d: vec3f, detailed: bool) -> vec3f {
   var c = dry_sky_seen(d, detailed);
+  //<clouds>
   let rain = sky_rain();
-  if (rain <= 0.0) {
-    return c;
+  if (rain > 0.0) {
+    c = in_rain(c, d, rain);
   }
-  return in_rain(c, d, rain);
+  //</clouds>
+  return c;
 }
 
 // How hard it rains: 0 dry to 1 a downpour (3D).
@@ -587,10 +589,14 @@ fn with_cumuli(c: vec3f, d: vec3f) -> vec3f {
 }
 
 fn dry_sky_seen(d: vec3f, detailed: bool) -> vec3f {
-  var c = clouds_over(open_sky(d, true), d, detailed);
+  var c = open_sky(d, true);
+  //<clouds>
+  c = clouds_over(c, d, detailed);
   if (detailed) {
     c = with_cumuli(c, d);
   }
+  //</clouds>
+  //<land>
   let elevation = asin(clamp(d.y, -1.0, 1.0));
   let kind = i32(look.ahead.w + 0.5);
   if (elevation > select(select(0.1, 0.2, kind == CITY), 0.32, kind == MOUNTAINS) || kind == NO_HORIZON) {
@@ -625,6 +631,20 @@ fn dry_sky_seen(d: vec3f, detailed: bool) -> vec3f {
     return mix(land_from_home(c, land, air, d, elevation, az, day, kind, detailed), open, away);
   }
   return land_from_home(c, land, air, d, elevation, az, day, kind, detailed);
+  //</land>
+}
+
+// All there is of the land or the sea on a device that can't compile the rest
+// (see LIGHTER in flock.ts): one colour below the horizon, paling toward it.
+fn plain_land(c: vec3f, d: vec3f) -> vec3f {
+  let kind = i32(look.ahead.w + 0.5);
+  if (kind == NO_HORIZON) {
+    return c;
+  }
+  let sky = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.6);
+  let near = select(mix(sky * 0.32, LAND_BY_DAY, full_day()), sky * vec3f(0.4, 0.5, 0.55), kind == SEA);
+  let below = mix(near, look.sky_horizon.rgb, 0.7 * exp(min(d.y, 0.0) * 12.0));
+  return mix(c, below, smoothstep(0.002, -0.002, d.y));
 }
 
 // How far the eye has left the landing page's viewpoint, in the middle and 1
@@ -1074,7 +1094,7 @@ fn range_height(az: f32, n: i32) -> f32 {
   let u = fract(az / 6.2831853 + 0.5) * f32(CREST_SAMPLES);
   let i = min(u32(u), CREST_SAMPLES - 1u);
   let base = u32(n) * CREST_SAMPLES;
-  return mix(crests[base + i], crests[base + (i + 1u) % CREST_SAMPLES], u - f32(i));
+  return mix(crest_at(base + i), crest_at(base + (i + 1u) % CREST_SAMPLES), u - f32(i));
 }
 
 // The conifers along wooded range `n`'s crest, how far they stand above it:
@@ -2466,6 +2486,7 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
   var fp = PIXEL_ANGLE * h * (1.0 + dot(rel, rel)); // a pixel's footprint there
 
   var hit = ReliefHit(false, 0.0, Ground(0.0, M_GROUND, vec2f(0.0), 0.0), vec3f(0.0));
+  //<relief>
   if (RELIEF && detailed && relief_reach() > 0.05 && d.y < -0.002) {
     hit = relief_hit(o, d, farm);
     if (hit.found) {
@@ -2474,6 +2495,7 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
       fp = max(PIXEL_ANGLE * hit.t, min(fp, PIXEL_ANGLE * h * (1.0 + dist * dist / (h * h))));
     }
   }
+  //</relief>
 
   // Toward the hills the trees close in; water lies out in the open.
   let foot = select(smoothstep(painted_edge - 0.035, painted_edge, -atan(1.0 / max(dist, 1e-3))), 0.0, open);
@@ -2492,10 +2514,12 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
   let shallow = smoothstep(level - 0.1, level, lake_n);
   let lie = lie_normal(p, fp, farm);
   if (hit.found) {
+    //<relief>
     if (hit.g.mat != M_WATER && hit.g.mat != M_GROUND) {
       lake *= 1.0 - fade; // a tree or a hedge, in front of the water
     }
     daylit = relief_colour(hit, o + d * hit.t, d, farm, flat_col, fp, lie);
+    //</relief>
   } else {
     let sun_in = flat_col.a * sun_through(p, fp);
     daylit = flat_col.rgb * (land_light(day) * 1.1 * ground_facing(lie) * sun_in + ambient * sky_side(lie, day));
@@ -3812,7 +3836,7 @@ const TAIL_CLOSE = 0.6;
 
 @vertex
 fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
-  let b = birds[i];
+  let b = bird_at(i);
   let w = wing_beat(b.vel, b.phase, i, p.time, p.extent.z > 0.0);
   // A caught bird (Falcon) is drawn a little larger, to stand out in its gold.
   let state = state_of(b.phase);
@@ -3840,7 +3864,7 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
 fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -> VOut {
   // The hawk's shape, or after it the falcon's, as its kind; past the end
   // of its shape, a vertex is not drawn.
-  let as_falcon = k < p.predators && predators[k].kind == FALCON_KIND;
+  let as_falcon = k < p.predators && predator_at(k).kind == FALCON_KIND;
   let first = select(0u, HAWK_VERTICES, as_falcon);
   let count = select(HAWK_VERTICES, FALCON_VERTICES, as_falcon);
   if (v >= count || k >= p.predators || (k == 0u && (u32(look.eye_sea.w) & 1u) != 0u)) {
@@ -3848,7 +3872,7 @@ fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -
     out.pos = vec4f(2.0, 2.0, 2.0, 1.0); // off screen, and every vertex the same
     return out;
   }
-  let h = predators[k];
+  let h = predator_at(k);
   var w = wing_beat(h.vel, h.phase, k + 7919u, p.time, p.extent.z > 0.0);
   if (h.state == CRUISING) {
     // It mostly glides, wings out; now and then, or climbing, it flaps.
@@ -3865,11 +3889,11 @@ fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -
   // at 1.5 of its lengths), then flings them open and its feet forward.
   var strike = 0.0;
   if (h.state == ATTACKING && p.count > 0u) {
-    let gap = distance(birds[h.prey % p.count].pos, h.pos) - 1.5 * p.predator_size;
+    let gap = distance(bird_at(h.prey % p.count).pos, h.pos) - 1.5 * p.predator_size;
     let seconds = gap / max(length(h.vel), 1e-6); // till it hits
     strike = smoothstep(STRIKE_SECONDS, 0.05, seconds);
   }
-  return hawk_vertex(hawk[first + v], h.pos, h.vel, w, p.predator_size, h.bank, h.fold, strike);
+  return hawk_vertex(hawk_at(first + v), h.pos, h.vel, w, p.predator_size, h.bank, h.fold, strike);
 }
 
 // A bird's frame flying along `vel`: forward, its left and its up. A bird's

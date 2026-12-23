@@ -5,12 +5,25 @@ export interface Gpu {
   context: GPUCanvasContext;
   format: GPUTextureFormat;
   canvas: HTMLCanvasElement;
+  // Whether WebGPU is only at its compatibility level here, as on many phones:
+  // its vertex shaders can't read storage buffers (see textured.wgsl).
+  compat: boolean;
+}
+
+// Why there is no WebGPU here, and what may help.
+function unsupported(): string {
+  if (!isSecureContext) return 'WebGPU works only on a secure page: open this one at its https:// address.';
+  if (/Android/.test(navigator.userAgent)) return 'This browser does not support WebGPU. On Android, try an up-to-date Chrome.';
+  return 'This browser does not support WebGPU.';
 }
 
 export async function initGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
-  if (!navigator.gpu) throw new Error('This browser does not support WebGPU.');
-  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-  if (!adapter) throw new Error('No WebGPU adapter is available on this device.');
+  if (!navigator.gpu) throw new Error(unsupported());
+  let adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+  // Without all of WebGPU, its compatibility level will do.
+  const compat = !adapter;
+  adapter ??= await navigator.gpu.requestAdapter({ featureLevel: 'compatibility', powerPreference: 'high-performance' });
+  if (!adapter) throw new Error('This browser has WebGPU, but it does not work with the graphics chip or driver of this device. Updating the browser or the system may help.');
   // Timestamps, where offered, let the landing page time its frames on the GPU (see Flock.judgeDetail).
   const timed = adapter.features.has('timestamp-query');
   const device = await adapter.requestDevice(timed ? { requiredFeatures: ['timestamp-query'] } : undefined);
@@ -21,7 +34,7 @@ export async function initGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
   context.configure({ device, format, alphaMode: 'opaque' });
 
   trackSize(canvas, device.limits.maxTextureDimension2D);
-  return { device, context, format, canvas };
+  return { device, context, format, canvas, compat };
 }
 
 // Keeps the canvas's backing store at its on-screen size in device pixels,
