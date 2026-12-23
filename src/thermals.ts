@@ -126,6 +126,26 @@ export class Thermals {
     return lift * (1 - smooth((y - (this.ceiling - 0.5)) / 0.5));
   }
 
+  // The thermal at or just by (x, y, z), if any: the way to its middle, how much
+  // of its best lift there is here (0 to 1), and whether this is its middle: as
+  // near as a raptor circling round it keeps.
+  around(x: number, y: number, z: number): { to: [number, number]; fill: number; middle: boolean } | null {
+    if (this.power <= 0.02) return null;
+    let best: Thermal | null = null;
+    let near = 1.4; // of its radius
+    for (const t of this.list) {
+      const d = Math.hypot(x - t.x, z - t.z) / t.radius;
+      if (d < near && this.strength(t) > 0.15 * t.lift * this.power) [best, near] = [t, d];
+    }
+    if (!best) return null;
+    const lift = Math.max(this.liftAt(x, y, z), 0);
+    return {
+      to: [best.x - x, best.z - z],
+      fill: Math.min(lift / (best.lift * this.power), 1),
+      middle: near < Math.max(0.5, 0.3 / best.radius),
+    };
+  }
+
   // The specks to draw: each with where it is and how strongly it shows (0 to 1).
   *specks(eye: [number, number, number]): Generator<[[number, number, number], number]> {
     if (this.power <= 0.02) return;

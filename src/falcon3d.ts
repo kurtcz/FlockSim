@@ -406,6 +406,15 @@ async function start(): Promise<void> {
   hud.append(hudLevel, hudCaught, hudTime, barLabel, bar, wingLabel, wingMeter, comboLabel, comboMeter);
   const hint = el('div', 'falcon-hint');
   hint.hidden = true;
+  // In rising air: how much of its lift there is here, and the way to its middle.
+  const airBox = el('div', 'falcon-air');
+  const airArrow = el('span', 'falcon-air-arrow', '↑');
+  const airText = el('span', 'falcon-air-text');
+  const airMeter = el('div', 'herd-meter');
+  const airFill = el('div', 'herd-meter-fill');
+  airMeter.append(airFill);
+  airBox.append(airArrow, airText, airMeter);
+  airBox.hidden = true;
   const lessonBox = el('div', 'falcon-lesson'); // what the tutorial asks for now
   lessonBox.setAttribute('role', 'status');
   lessonBox.hidden = true;
@@ -447,7 +456,7 @@ async function start(): Promise<void> {
   settingsButton.title = 'Settings (S)';
   settingsButton.setAttribute('aria-label', 'Settings');
   settingsButton.hidden = true;
-  document.body.append(rush, aim, stickBase, ring, lock, hud, lessonBox, hint, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
+  document.body.append(rush, aim, stickBase, ring, lock, hud, lessonBox, hint, airBox, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
 
   let level = nextUp();
   let free = false; // flying freely, rather than a level
@@ -654,6 +663,7 @@ async function start(): Promise<void> {
   const burst = (text: string, more = '') => {
     const at = onPage(falcon.pos as Vec3);
     const r = canvas.getBoundingClientRect();
+    document.querySelector('.falcon-burst')?.remove(); // the one before, still showing
     const b = el('div', 'falcon-burst', text);
     if (more) b.append(el('small', '', more));
     b.style.left = `${at ? at[0] : r.left + r.width / 2}px`;
@@ -1572,7 +1582,7 @@ async function start(): Promise<void> {
       showToast('Slope lift: the wind rises up the slope here. Turn into it to hang there', 3.5);
     } else if (playing && lift - upSlope > 0.08 && !toldOfLift) {
       toldOfLift = true;
-      showToast('Rising air: circle in it to climb without a wingbeat', 3);
+      showToast('Rising air: circle round its middle, where the arrow points, to climb for free', 3.5);
     }
     const flapping = playing && rise > CLIMBING && zoom < 1;
     if (flapping) {
@@ -1798,6 +1808,26 @@ async function start(): Promise<void> {
     }
   };
 
+  const SLOPE_FULL = 0.2; // world units a second of slope wind that fill the bar
+  const drawAir = () => {
+    const [x, y, z] = falcon.pos;
+    const near = playing ? thermals.around(x, y, z) : null;
+    const upSlope = playing ? slopeLift(x, y, z) : 0;
+    const onSlope = upSlope > 0.03 && upSlope > (near ? thermals.liftAt(x, y, z) : 0);
+    airBox.hidden = !near && !onSlope;
+    if (airBox.hidden) return;
+    const middle = !onSlope && near!.middle;
+    airBox.classList.toggle('middle', middle);
+    airArrow.hidden = onSlope || middle;
+    airText.textContent = onSlope ? 'Slope wind' : middle ? 'Middle of the rising air' : near!.fill > 0.02 ? 'Rising air' : 'Rising air nearby';
+    airFill.style.width = `${(onSlope ? Math.min(upSlope / SLOPE_FULL, 1) : near!.fill) * 100}%`;
+    if (airArrow.hidden) return;
+    // As seen from the camera: up is ahead.
+    const [ax, , az] = pose.ahead;
+    const [tx, tz] = near!.to;
+    airArrow.style.transform = `rotate(${Math.atan2(tz * ax - tx * az, tx * ax + tz * az)}rad)`;
+  };
+
   levels();
 
   let last = performance.now();
@@ -1821,6 +1851,7 @@ async function start(): Promise<void> {
     wingMeter.classList.toggle('low', !tired && wings < 0.25);
     wingMeter.classList.toggle('soaring', playing && soaring);
     wingLabel.classList.toggle('tired', tired);
+    drawAir();
     drawRush();
     drawAim();
     // Seen from afar, a ring round the falcon, so it isn't lost among the birds.
@@ -1870,6 +1901,8 @@ async function start(): Promise<void> {
         get pitch() { return pitch; },
         set pitch(a: number) { pitch = a; },
         slopeLift,
+        thermals,
+        onPage,
         get lift() { const [x, y, z] = falcon.pos; return slopeLift(x, y, z); },
         get level() { return level; },
         get wings() { return wings; },

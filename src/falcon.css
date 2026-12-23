@@ -25,11 +25,12 @@
   font: 600 22px/1 system-ui, sans-serif;
   text-shadow: 0 0 8px rgba(255, 204, 77, 0.8), 0 1px 2px rgba(0, 0, 0, 0.6);
   pointer-events: none;
-  animation: falcon-rise 1.1s ease-out forwards;
+  animation: falcon-rise 2.8s ease-out forwards;
 }
 @keyframes falcon-rise {
-  from { opacity: 1; margin-top: 0; }
-  to { opacity: 0; margin-top: -40px; }
+  0% { opacity: 1; margin-top: 0; }
+  80% { opacity: 1; }
+  100% { opacity: 0; margin-top: -40px; }
 }
 
 /* A hint, under the HUD. */
@@ -381,3 +382,37 @@ body.falcon-touching #view { touch-action: none; }
 .herd-card.wide h2 { margin: 8px 0 4px; font-size: 0.85rem; }
 .herd-card.wide .herd-levels button { padding: 5px 0 4px; gap: 0; }
 .falcon-locked { font-weight: 400; opacity: 0.7; }
+
+/* In rising air: how strong it is here, and an arrow to its middle. */
+.falcon-air {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 114px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(11, 16, 32, 0.7);
+  color: #fff;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.falcon-air[hidden], .falcon-air-arrow[hidden] { display: none; }
+.falcon-lesson:not([hidden]) ~ .falcon-air { top: calc(env(safe-area-inset-top) + 156px); }
+.falcon-hint:not([hidden]) + .falcon-air { top: calc(env(safe-area-inset-top) + 156px); }
+.falcon-lesson:not([hidden]) + .falcon-hint:not([hidden]) + .falcon-air { top: calc(env(safe-area-inset-top) + 198px); }
+/* Below the pause and settings buttons. */
+@media (max-width: 560px) {
+  .falcon-air { top: calc(env(safe-area-inset-top) + 164px); }
+  .falcon-hint:not([hidden]) + .falcon-air { top: calc(env(safe-area-inset-top) + 206px); }
+  .falcon-lesson:not([hidden]) ~ .falcon-air { top: calc(env(safe-area-inset-top) + 252px); }
+  .falcon-lesson:not([hidden]) + .falcon-hint:not([hidden]) + .falcon-air { top: calc(env(safe-area-inset-top) + 294px); }
+}
+.falcon-air-arrow { font-size: 20px; line-height: 1; }
+.falcon-air .herd-meter { width: 72px; height: 6px; margin: 0; border-radius: 3px; }
+.falcon-air .herd-meter-fill { background: #ffcc4d; }
+.falcon-air.middle { color: #a8dca0; }
+.falcon-air.middle .herd-meter-fill { background: #9fdc9a; }
