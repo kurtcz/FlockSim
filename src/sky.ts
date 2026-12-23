@@ -31,6 +31,7 @@ export interface Light {
 const SUNRISE = 6;
 const SUNSET = 19.6;
 const SUN_HIGH = 1.0;
+const SUN_HIGH_AUTUMN = 0.5; // late in October, at middle latitudes
 const SUNSET_AZIMUTH = Math.PI + 0.6;
 // The sun fades out a little below the horizon; past that the moon, opposite
 // it, takes over, fainter.
@@ -41,14 +42,16 @@ const MOON_STRENGTH = 0.35;
 // latitudes, low over the horizon all night, at its highest at midnight.
 const MOON_HIGH = 0.5;
 
-export function lightAt(hour: number): Light {
+// `autumn`, how far autumn has come (season.ts): the sun climbs less high. (The
+// hours it rises and sets at stay as they are, so the named times still fit.)
+export function lightAt(hour: number, autumn = 0): Light {
   const h = ((hour % 24) + 24) % 24;
   let elevation: number;
   let azimuth: number;
   let night = 0; // how far through the night, 0 at sunset to 1 at sunrise
   if (h >= SUNRISE && h <= SUNSET) {
     const t = (h - SUNRISE) / (SUNSET - SUNRISE);
-    elevation = SUN_HIGH * Math.sin(Math.PI * t);
+    elevation = (SUN_HIGH + (SUN_HIGH_AUTUMN - SUN_HIGH) * autumn) * Math.sin(Math.PI * t);
     azimuth = SUNSET_AZIMUTH - Math.PI * (1 - t);
   } else {
     night = (((h - SUNSET) % 24) + 24) % 24 / (24 - (SUNSET - SUNRISE));
@@ -104,7 +107,7 @@ export function clockHour(date = new Date()): number {
   return date.getHours() + date.getMinutes() / 60 + date.getSeconds() / 3600;
 }
 
-export function skyAt(hour: number): SkyColours {
+export function skyAt(hour: number, autumn = 0): SkyColours {
   const h = ((hour % 24) + 24) % 24;
   let i = 0;
   while (KEYFRAMES[i + 1].hour <= h && i < KEYFRAMES.length - 2) i++;
@@ -115,7 +118,7 @@ export function skyAt(hour: number): SkyColours {
     top: mix(hex(a.top), hex(b.top), t),
     horizon: mix(hex(a.horizon), hex(b.horizon), t),
     bird: mix(hex(a.bird), hex(b.bird), t),
-    light: lightAt(h),
+    light: lightAt(h, autumn),
     cover: 0,
     storm: 0,
     wind: 0,

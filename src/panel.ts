@@ -4,6 +4,7 @@ import { DETAILS, LANDSCAPES, OFFERED_LANDSCAPES, type FlockSettings } from './f
 import { BIRD_COLOURS } from './species-mesh';
 import { createControlsPage, resetControlOptions } from './controls';
 import { CLOUDS, CLOUD_ORDER, PRESETS, WINDS, clockHour, formatHour, rgbToHex, skyAt } from './sky';
+import { SEASONS, SEASONS_DRAWN, SEASON_MENU } from './season';
 
 type Key = keyof FlockSettings;
 
@@ -27,7 +28,7 @@ const TABS = ['Flock', 'Flight', 'Scene', 'Controls'] as const;
 type Tab = (typeof TABS)[number];
 
 // Rows that are not sliders, placed by name in their group.
-type Extra = 'mode' | 'landscape' | 'clouds' | 'wind' | 'detail' | 'sky' | 'colour' | StarlingChoice;
+type Extra = 'mode' | 'landscape' | 'season' | 'clouds' | 'wind' | 'detail' | 'sky' | 'colour' | StarlingChoice;
 
 const GROUPS: { tab: Tab; title: string; only3d?: boolean; first?: Extra[]; controls: Control[] }[] = [
   {
@@ -80,7 +81,7 @@ const GROUPS: { tab: Tab; title: string; only3d?: boolean; first?: Extra[]; cont
     tab: 'Scene',
     title: '3D scene',
     only3d: true,
-    first: ['landscape', 'clouds', 'wind', 'detail'],
+    first: ['landscape', 'season', 'clouds', 'wind', 'detail'],
     controls: [
       { key: 'cameraSpin', label: 'Spin', hint: 'How fast the camera circles the flock, in degrees per second; 0 holds it still. Moving the camera yourself stops it.', min: 0, max: 20, digits: 1 },
     ],
@@ -206,6 +207,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   }
   const mode = createModeControl(settings, handlers);
   const landscape = createLandscapeControl(settings, handlers);
+  const season = createSeasonControl(settings, handlers);
   const clouds = createCloudsControl(settings, handlers);
   const wind = createWindControl(settings, handlers);
   const detail = createDetailControl(settings, handlers);
@@ -234,7 +236,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     const legend = el('legend');
     legend.textContent = group.title;
     fieldset.append(legend);
-    const extras = { mode: mode.row, landscape: landscape.row, clouds: clouds.row, wind: wind.row, detail: detail.row, colour: colour.row, nearest: nearest.row, copyTurns: copyTurns.row, loose: loose.row, level: level.row, waver: waver.row, arcs: arcs.row, roost: roost.row, sight: sight.row } as const;
+    const extras = { mode: mode.row, landscape: landscape.row, season: season.row, clouds: clouds.row, wind: wind.row, detail: detail.row, colour: colour.row, nearest: nearest.row, copyTurns: copyTurns.row, loose: loose.row, level: level.row, waver: waver.row, arcs: arcs.row, roost: roost.row, sight: sight.row } as const;
     for (const extra of group.first ?? []) {
       if (extra === 'sky') sky.mount(fieldset);
       else fieldset.append(extras[extra]);
@@ -310,6 +312,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
       sky.refresh();
       mode.refresh();
       landscape.refresh();
+      season.refresh();
       clouds.refresh();
       wind.refresh();
       detail.refresh();
@@ -386,6 +389,31 @@ function createModeControl(settings: FlockSettings, handlers: PanelHandlers) {
 }
 
 // What lies round the horizon in 3D.
+function createSeasonControl(settings: FlockSettings, handlers: PanelHandlers) {
+  const row = el('label', { title: 'The season over the hills and mountains: the leaves, the fields, the mist and how high the sun climbs (Y)' });
+  row.classList.add('wide');
+  const name = el('span');
+  name.textContent = 'Season';
+  const menu = el('select');
+  menu.setAttribute('aria-label', 'Season');
+  SEASON_MENU.forEach((i) => {
+    const o = el('option', { value: String(i), disabled: i >= SEASONS_DRAWN });
+    o.textContent = i < SEASONS_DRAWN ? SEASONS[i] : `${SEASONS[i]} (not yet)`;
+    menu.append(o);
+  });
+  row.append(name, menu);
+  menu.addEventListener('change', () => {
+    settings.season = +menu.value;
+    handlers.onChange('season');
+  });
+  return {
+    row,
+    refresh() {
+      menu.value = String(settings.season);
+    },
+  };
+}
+
 function createLandscapeControl(settings: FlockSettings, handlers: PanelHandlers) {
   const row = el('label', { title: 'What lies round the horizon (L)' });
   row.classList.add('wide');

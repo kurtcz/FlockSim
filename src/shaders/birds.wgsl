@@ -23,6 +23,7 @@ struct Look {
   cumulus: array<vec4f, 5>,
   // xy: how far the rain drifts in the wind (x and z) as it falls one unit,
   // the tangent of its lean from upright (3D, see Flock.rainLean).
+  // z: the season, 0 in summer to 1 when the leaves have turned (season.ts).
   rain_lean: vec4f,
 }
 
@@ -915,6 +916,20 @@ const SNOW = vec3f(0.95, 0.96, 1.0);
 const FOREST = vec3f(0.11, 0.18, 0.08);
 const MEADOW = vec3f(0.3, 0.37, 0.16);
 
+// How far autumn has come, 0 in summer to 1 when the leaves have turned.
+// Its colours, here and below, are sampled from dated photographs taken from
+// the air and from the hills (see docs/ideas-world-and-predators.md,
+// section 3), darkened as far as the summer ones are.
+fn autumn() -> f32 {
+  return look.rain_lean.z;
+}
+
+// Mountain grass in the sun: green in summer, tawny in autumn, the more so
+// the higher (`high`, 0 to 1).
+fn meadow_green(high: f32) -> vec3f {
+  return mix(MEADOW, vec3f(0.46, 0.37, 0.15), autumn() * mix(0.9, 0.95, high));
+}
+
 fn hash2(p: vec2f) -> f32 {
   return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453);
 }
@@ -1210,6 +1225,15 @@ fn gullies(q: vec2f, period: f32, scale: f32) -> f32 {
   return h / 0.9375;
 }
 
+// Beech and birch among a far forest's conifers, once they have turned.
+const FOREST_TURNED = vec3f(0.31, 0.21, 0.07);
+
+// How far down the snow comes, as a share of where it ends in summer: the
+// first of it falls on the high ranges in October.
+fn first_snow() -> f32 {
+  return 1.0 - 0.35 * autumn();
+}
+
 // How much mist lies in the valleys between the ranges, 0 to 1: most at
 // night and at dawn, burning off as the sun climbs through the morning, a
 // little coming back as it sinks in the evening; under a grey sky it stays,
@@ -1221,7 +1245,7 @@ fn valley_mist(day: f32) -> f32 {
   let toward_set = dot(normalize(sun.xz + vec2f(1e-5, 0.0)), vec2f(-0.5646, -0.8253));
   let rising = smoothstep(0.3, -0.5, toward_set);
   let low = smoothstep(0.75, 0.25, sun.y);
-  let by_day = 0.12 + low * mix(0.35, 0.88, rising);
+  let by_day = 0.12 + 0.08 * autumn() + low * mix(0.35, 0.88, rising);
   // Thinner for an eye flying among it, which has more of it to look through.
   let clear = mix(0.7, by_day, day) * mix(1.0, 0.6, roaming());
   return mix(clear, 1.0, min(sky_cover() * 0.6 + sky_storm() * 0.4 + sky_rain() * 0.3, 1.0));
@@ -1274,9 +1298,9 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
     // several times the rest of a bird.
     let treeline = mix(3.5, 7.5, around(az, 4.0, 71.0 + k));
     let wooded = select(smoothstep(0.5, -0.5, (alt - treeline) / max(treeline * 0.12, 0.3)) * 0.8, 1.0, forested);
-    let snowline = mix(8.0, 40.0, smoothstep(0.15, 0.85, around(az, 2.0, 41.0) * 0.7 + around(az, 5.0, 45.0 + k) * 0.3));
+    let snowline = mix(8.0, 40.0, smoothstep(0.15, 0.85, around(az, 2.0, 41.0) * 0.7 + around(az, 5.0, 45.0 + k) * 0.3)) * first_snow();
     let snow = smoothstep(-0.03, 0.03, (alt - snowline) / snowline) * 0.6 * select(1.0, 0.0, forested);
-    let ground = mix(mix(vec3f(0.45, 0.43, 0.4), FOREST * 0.75, wooded), SNOW, snow);
+    let ground = mix(mix(vec3f(0.45, 0.43, 0.4), mix(FOREST, FOREST_TURNED, 0.3 * autumn()) * 0.75, wooded), SNOW, snow);
     let up = mix(0.3, 0.9, smoothstep(0.05, 1.0, down));
     let normal = normalize(-toward + vec3f(0.0, up, 0.0));
     let sunlit = max(dot(normalize(normal + vec3f(0.0, 0.45, 0.0)), look.sun.xyz), 0.0);
@@ -1341,7 +1365,8 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   wooded *= 1.0 - 0.7 * channel * smoothstep(0.55, 0.35, flat);
   wooded = select(wooded, 1.0, forested);
   let grassy = smoothstep(0.5, -0.5, (alt - grassline) / (grassline * 0.1) + wobble) * smoothstep(0.38, 0.6, flat + 0.15 * green);
-  ground = mix(ground, MEADOW * (0.8 + 0.4 * g0), grassy);
+  let grass = meadow_green(smoothstep(0.0, treeline, alt));
+  ground = mix(ground, grass * (0.8 + 0.4 * g0), grassy);
   // Tree crowns: on the slopes, and below the horizon, the forest seen from
   // above, in perspective, blurring to an even tone far off.
   let qf = vec2f(az * scale * 1.2, depth_in * scale);
@@ -1359,14 +1384,20 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   // afar. Where you look down on level ground they give way to its own.
   var clearing = smoothstep(0.66, 0.84, pnoise(qf * 0.5 + vec2f(0.0, 7.0), period * 0.6) + 0.12 * (g0 - 0.5)) * select(0.0, 0.75, n >= 2 && n <= 3);
   clearing *= (1.0 - 0.5 * smoothstep(0.55, 0.8, crowns)) * (1.0 - as_ground);
-  let glade = mix(MEADOW * 0.62, FOREST * 1.1, 0.25) * (0.8 + 0.4 * g0);
-  ground = mix(ground, mix(FOREST * (1.0 - 0.6 * (1.0 - crowns)), glade, clearing), wooded);
+  let glade = mix(grass * 0.62, FOREST * 1.1, 0.25) * (0.8 + 0.4 * g0);
+  // In autumn the broadleaved trees show among the conifers, most of them low down.
+  var forest = FOREST;
+  if (autumn() > 0.0) {
+    let broad = smoothstep(0.42, 0.68, 0.6 * pnoise(qf * 1.5 + vec2f(3.0, 1.0), period * 1.8) + 0.4 * crowns) * smoothstep(treeline, treeline * 0.2, alt);
+    forest = mix(FOREST, FOREST_TURNED, 0.8 * broad * autumn());
+  }
+  ground = mix(ground, mix(forest * (1.0 - 0.6 * (1.0 - crowns)), glade, clearing), wooded);
 
   // Snow above a snowline that differs from stretch to stretch, so the tall
   // ranges are white on high and the lower ones only now and then. It lies
   // where the ground is not too steep and runs down the gullies; on the
   // steepest faces the rock shows through.
-  let snowline = mix(8.0, 40.0, smoothstep(0.15, 0.85, around(az, 2.0, 41.0) * 0.7 + around(az, 5.0, 45.0 + k) * 0.3));
+  let snowline = mix(8.0, 40.0, smoothstep(0.15, 0.85, around(az, 2.0, 41.0) * 0.7 + around(az, 5.0, 45.0 + k) * 0.3)) * first_snow();
   let patchy = pnoise(q * 0.7 + vec2f(0.0, 13.0), period * 0.7) - 0.5;
   let over = (alt - snowline) / snowline + 0.25 * channel + 0.15 * patchy;
   let lie = smoothstep(0.12, 0.38, flat + 0.2 * channel);
@@ -1414,6 +1445,66 @@ const WILLOW = vec3f(0.2, 0.26, 0.12);
 const REED = vec3f(0.27, 0.36, 0.13);
 const REED_PLUMES = vec3f(0.45, 0.38, 0.23);
 
+// Willow yellows as autumn comes, alder dulls to olive brown, and reeds dry to straw.
+fn alder() -> vec3f {
+  return mix(ALDER, vec3f(0.22, 0.19, 0.08), autumn());
+}
+fn willow() -> vec3f {
+  return mix(WILLOW, vec3f(0.38, 0.34, 0.11), autumn());
+}
+fn reed() -> vec3f {
+  return mix(REED, vec3f(0.46, 0.39, 0.21), autumn());
+}
+
+// The colour each kind of tree turns, in TREE_LEAVES' order, and (w) how far
+// autumn has come when it begins to: birch, lime, maple and poplar first, to
+// yellow; beech after them, to copper; the oaks last, to russet. Ash drops
+// its leaves early, hardly yellowed; spruce and pine stay green. Of the maples
+// every other one turns red.
+const RED_LEAVES = vec3f(0.44, 0.14, 0.05);
+const TURNED = array<vec4f, 10>(
+  vec4f(0.31, 0.19, 0.075, 0.5), vec4f(0.45, 0.35, 0.09, 0.1), vec4f(0.5, 0.33, 0.08, 0.15), vec4f(0.26, 0.27, 0.09, 0.1), vec4f(0.27, 0.17, 0.065, 0.5),
+  vec4f(0.0, 0.0, 0.0, 9.0), vec4f(0.0, 0.0, 0.0, 9.0), vec4f(0.45, 0.37, 0.1, 0.2), vec4f(0.49, 0.38, 0.1, 0.1), vec4f(0.4, 0.23, 0.07, 0.3),
+);
+
+// Leaves that are `green` in summer, on a tree of `kind`, as autumn has them.
+// `chance`, the tree's own, 0 to 1: some turn before their neighbours, and a
+// few still have a little green when the rest have turned.
+fn turned_leaves(green: vec3f, kind: i32, chance: f32) -> vec3f {
+  if (autumn() <= 0.0) {
+    return green;
+  }
+  let to = TURNED[kind];
+  let so_far = smoothstep(to.w, to.w + 0.3, autumn() * (0.85 + 0.3 * chance));
+  let red = kind == 2 && fract(chance * 7.3) < 0.5;
+  return mix(green, select(to.rgb, RED_LEAVES, red), so_far * mix(0.8, 1.0, smoothstep(0.02, 0.2, chance)));
+}
+
+// A crown of the broadleaf woods at `p`: oak, beech, and maple, lime and birch
+// among them, one or the other more common from stretch to stretch, so their
+// colours run into one another. `pick` and `chance`, the tree's own, 0 to 1;
+// `far`, how far to blur it to the woods' average there.
+fn wood_leaves(pick: f32, chance: f32, p: vec2f, far: f32) -> vec3f {
+  if (autumn() <= 0.0) {
+    return TREES;
+  }
+  let q = vec2f(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y);
+  let stretch = 0.9 * (0.65 * noise(q * 0.31 + vec2f(8.0, 1.0)) + 0.35 * noise(q * 0.83) - 0.5);
+  var one = vec3f(0.0);
+  if (far < 1.0) {
+    let lean = pick + stretch;
+    let light = select(select(TREE_BIRCH, 1, chance < 0.7), 2, chance < 0.4); // lime, maple
+    one = turned_leaves(TREES, select(select(light, TREE_BEECH, lean < 0.72), 0, lean < 0.36), chance);
+  }
+  if (far > 0.0) {
+    let oaks = clamp(0.36 - stretch, 0.0, 1.0);
+    let lights = clamp(0.28 + stretch, 0.0, 1.0);
+    let mean = turned_leaves(TREES, 0, 0.5) * oaks + mix(turned_leaves(TREES, 2, 0.5), RED_LEAVES, 0.2 * autumn()) * lights + turned_leaves(TREES, TREE_BEECH, 0.5) * (1.0 - oaks - lights);
+    one = mix(one, mean, far);
+  }
+  return one;
+}
+
 // Where the sun casts a shadow from: the way toward it along the ground, and
 // how far a tree of eye height `tall` throws its shadow.
 fn toward_sun() -> vec2f {
@@ -1442,9 +1533,9 @@ fn tree_dot(p: vec2f, density: f32, away: f32) -> vec3f {
 
 // A wood's canopy seen from above at `p` (eye heights on the ground): round
 // crowns, each a dome lit on its sunny side, crowding one another, with dark
-// gaps between. x, how bright, about 1 on average; y and z, how much of a
-// crown has turned gold and rust. Far off it evens out to the average.
-fn canopy(p: vec2f, fp: f32) -> vec3f {
+// gaps between. a, how bright, about 1 on average; rgb, the colour of its
+// leaves. Far off it evens out to the average.
+fn canopy(p: vec2f, fp: f32) -> vec4f {
   let spacing = 0.22; // eye heights between crowns
   let g = p / spacing;
   let cell = floor(g);
@@ -1475,7 +1566,7 @@ fn canopy(p: vec2f, fp: f32) -> vec3f {
   let lit = max(dot(normal, look.sun.xyz), 0.0);
   let rim = 1.0 - 0.35 * smoothstep(0.5, 1.0, r2); // darker toward its edge, where it meets the next
   var shade = mix(0.5, (0.65 + 0.6 * lit) * rim * (0.85 + 0.3 * hash2(id + 41.0)), inside);
-  // Autumn: now and then a crown turning, more of them in some stretches.
+  // Even in summer a crown turns now and then, more of them in some stretches.
   let season = smoothstep(0.55, 0.8, noise(p * 0.25 + vec2f(8.0, 1.0)));
   let turning = 0.025 + 0.1 * season;
   let turned = step(hash2(id + 53.0), turning) * inside;
@@ -1483,7 +1574,13 @@ fn canopy(p: vec2f, fp: f32) -> vec3f {
   let far = smoothstep(0.15, 0.5, fp / spacing);
   let distant = 0.97 * (0.85 + 0.3 * fine(noise(p * 1.2 + vec2f(2.0, 9.0)), 0.8, fp));
   shade = mix(shade, distant, far);
-  return vec3f(shade, mix(turned * (1.0 - rust), turning * 0.65, far), mix(turned * rust, turning * 0.35, far));
+  if (autumn() > 0.0) {
+    return vec4f(wood_leaves(hash2(id + 53.0), hash2(id + 67.0), p, far), shade);
+  }
+  let gold = mix(turned * (1.0 - rust), turning * 0.65, far);
+  var leaves = mix(TREES, vec3f(0.36, 0.33, 0.09), gold * 0.6);
+  leaves = mix(leaves, vec3f(0.34, 0.18, 0.07), mix(turned * rust, turning * 0.35, far) * 0.6);
+  return vec4f(leaves, shade);
 }
 
 // Lone trees: x, a crown's cover; y, its shadow's; z, how sunlit the crown is.
@@ -1507,6 +1604,16 @@ const CROPS: array<vec3f, 7> = array<vec3f, 7>(
   vec3f(0.76, 0.70, 0.14), // rape in flower
   vec3f(0.40, 0.31, 0.20), // ploughed
   vec3f(0.36, 0.42, 0.20), // vines
+);
+// The same fields in autumn: the wheat is cut, the ground worked and sown.
+const AUTUMN_CROPS: array<vec3f, 7> = array<vec3f, 7>(
+  vec3f(0.25, 0.37, 0.13), // winter wheat, up
+  vec3f(0.33, 0.34, 0.14), // pasture, fading
+  vec3f(0.56, 0.45, 0.25), // stubble
+  vec3f(0.39, 0.30, 0.16), // harrowed and drilled
+  vec3f(0.2, 0.32, 0.12), // winter rape, in leaf
+  vec3f(0.34, 0.25, 0.14), // ploughed
+  vec3f(0.48, 0.38, 0.13), // vines, yellow
 );
 
 struct Field {
@@ -1623,7 +1730,8 @@ fn lake_bank(p: vec2f, away: f32, farm: bool) -> vec3f {
 fn rough_grass(p: vec2f, fp: f32, away: f32) -> vec3f {
   let tussocks = 0.6 * fine(noise(p * 2.3 + vec2f(5.7, 3.8)), 0.43, fp) + 0.4 * fine(noise(p * 11.0), 0.09, fp);
   var rough = mix(vec3f(0.27, 0.34, 0.15), vec3f(0.44, 0.42, 0.23), smoothstep(0.3, 0.7, tussocks));
-  rough = mix(rough, vec3f(0.22, 0.32, 0.13), smoothstep(0.06, 0.0, away) * 0.7);
+  rough = mix(rough, mix(vec3f(0.36, 0.34, 0.16), vec3f(0.53, 0.47, 0.29), smoothstep(0.3, 0.7, tussocks)), 0.75 * autumn());
+  rough = mix(rough, vec3f(0.22, 0.32, 0.13), smoothstep(0.06, 0.0, away) * (0.7 - 0.4 * autumn()));
   return rough * (0.85 + 0.3 * tussocks);
 }
 
@@ -1634,9 +1742,9 @@ fn bank_plants(c: vec3f, p: vec2f, fp: f32, bank: vec3f, much: f32) -> vec3f {
   if (bank.y > 0.0) {
     let grown = scrub(p, bank.y);
     let cover = mix(smoothstep(0.0, 0.3, grown.x), 0.65 * bank.y, smoothstep(0.02, 0.07, fp));
-    out = mix(out, mix(ALDER, WILLOW, mix(grown.y, 0.4, smoothstep(0.05, 0.2, fp))) * 1.1, cover * much);
+    out = mix(out, mix(alder(), willow(), mix(grown.y, 0.4, smoothstep(0.05, 0.2, fp))) * 1.1, cover * much);
   }
-  return mix(out, mix(REED, REED_PLUMES, 0.35), bank.z * much);
+  return mix(out, mix(reed(), REED_PLUMES, 0.35), bank.z * much);
 }
 
 // Where scrub gathers along the borders of the fields and round the woods:
@@ -1669,7 +1777,7 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32, away: f32) -> vec4f 
   let f = field_at(p);
   let pick = hash2(f.cell + 61.0);
   let i = select(select(select(select(select(i32(pick / 0.6 * 3.0), 3, pick >= 0.6), 4, pick >= 0.74), 5, pick >= 0.8), 6, pick >= 0.9), 0, false);
-  var crop = CROPS[min(i, 6)] * (0.85 + 0.3 * hash2(f.cell + 7.0));
+  var crop = mix(CROPS[min(i, 6)], AUTUMN_CROPS[min(i, 6)], smoothstep(0.0, 0.6, autumn())) * (0.85 + 0.3 * hash2(f.cell + 7.0));
   crop *= 0.88 + 0.24 * fine(noise(p * 0.7 + vec2f(2.0, 0.0)), 1.4, fp);
   // Rows of vines; tractor lines in the rest.
   let vine = 0.5 + 0.5 * sin(f.local.y * 6.2831853 * 6.0);
@@ -1694,13 +1802,13 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32, away: f32) -> vec4f 
 
   var trees = grown_over.x * flat_trees;
   let cano = canopy(p, fp);
-  let crowns = clamp(cano.x * 0.6, 0.0, 1.0);
+  let crowns = clamp(cano.a * 0.6, 0.0, 1.0);
   let lone = lone_trees(p, fp, 0.04 + 0.06 * woods, away, bank.y);
-  // Broadleaf woods, some crowns turning gold and rust.
-  var leaves = mix(TREES, vec3f(0.36, 0.33, 0.09), cano.y * 0.6);
-  leaves = mix(leaves, vec3f(0.34, 0.18, 0.07), cano.z * 0.6);
-  var colour = mix(crop, leaves * cano.x, trees);
-  colour = mix(colour, TREES * 1.6 * (0.6 + 0.8 * lone.z), lone.x * flat_trees);
+  var colour = mix(crop, cano.rgb * cano.a, trees);
+  // (Each lone tree of the kind that stands there in relief.)
+  let spot = floor(p * 2.5);
+  let lone_leaves = turned_leaves(TREES * 1.35, lone_tree_kind(spot), ihash(spot, 83u)) / 1.35;
+  colour = mix(colour, lone_leaves * 1.6 * (0.6 + 0.8 * lone.z), lone.x * flat_trees);
 
   // Hedges and woods throw long shadows when the sun is low: a hedge is
   // not much taller than a lone tree, and light gets round and through it,
@@ -1981,7 +2089,8 @@ fn alpine_kind(id: vec2f, a: f32) -> i32 {
 // spruce has died, and stands grey.
 fn alpine_leaves(id: vec2f, kind: i32) -> vec3f {
   let dead = kind == TREE_SPRUCE && ihash(id, 31u) < 0.02;
-  return select(TREES * 1.35 * TREE_LEAVES[kind], vec3f(0.3, 0.28, 0.25), dead) * (0.8 + 0.4 * ihash(id, 19u));
+  let leaves = turned_leaves(TREES * 1.35 * TREE_LEAVES[kind], kind, ihash(id, 83u));
+  return select(leaves, vec3f(0.3, 0.28, 0.25), dead) * (0.8 + 0.4 * ihash(id, 19u));
 }
 
 struct AlpineTree {
@@ -2996,12 +3105,12 @@ fn floor_colour(p: vec2f, fp: f32, foot: f32, shore: f32, away: f32, farm: bool,
   let fields = fine(noise(p * 0.18 + vec2f(4.4, 8.8)), 5.0, fp);
   let swathe = fine(noise(p * 0.8 + vec2f(1.9, 0.0)), 1.2, fp);
   let tuft = fine(noise(p * 6.0), 0.17, fp);
-  var meadow = MEADOW * (0.65 + 0.3 * fields + 0.4 * swathe + 0.2 * tuft);
+  var meadow = meadow_green(smoothstep(0.15, 0.6, a)) * (0.65 + 0.3 * fields + 0.4 * swathe + 0.2 * tuft);
   meadow = mix(meadow, vec3f(0.46, 0.44, 0.22), smoothstep(0.6, 0.8, fields) * 0.5); // drier, yellower grass
   meadow = mix(meadow, vec3f(0.42, 0.42, 0.28), shore * 0.5);
   // Greener, lusher hollows.
   let patchy = fine(noise(p * 7.0 + vec2f(9.0, 3.0)), 0.15, fp);
-  meadow *= mix(vec3f(1.0), vec3f(0.8, 0.95, 0.75), smoothstep(0.4, 0.7, patchy)) * (0.85 + 0.3 * patchy);
+  meadow *= mix(vec3f(1.0), mix(vec3f(0.8, 0.95, 0.75), vec3f(0.85, 0.85, 0.75), autumn()), smoothstep(0.4, 0.7, patchy)) * (0.85 + 0.3 * patchy);
   meadow = high_ground(meadow, p, fp, a);
   let bank = lake_bank(p, away, false);
   if (bank.x > 0.0) {
@@ -3014,7 +3123,7 @@ fn floor_colour(p: vec2f, fp: f32, foot: f32, shore: f32, away: f32, farm: bool,
   let shrub_off = (p / 0.12 - sc - 0.5 - (vec2f(ihash(sc, 109u), ihash(sc, 113u)) - 0.5) * 0.4) / (0.16 + 0.14 * ihash(sc, 127u));
   let shrub = mix(step(ihash(sc, 107u), shrubby) * smoothstep(1.0, 0.7, length(shrub_off)), shrubby * 0.17, smoothstep(0.02, 0.06, fp));
   let leafy = leaves_lit();
-  meadow = mix(meadow, mix(TREES, vec3f(0.2, 0.26, 0.1), ihash(sc, 7u)) * 1.2 * leafy, shrub);
+  meadow = mix(meadow, shrub_leaves(ihash(sc, 7u)) * 1.2 * leafy, shrub);
   // The bushes above the tree line, dark patches from further off.
   meadow = mix(meadow, vec3f(0.09, 0.14, 0.065) * leafy, 0.6 * dwarf * trees);
   meadow = bank_plants(meadow, p, fp, bank, trees);
@@ -3028,6 +3137,11 @@ fn floor_colour(p: vec2f, fp: f32, foot: f32, shore: f32, away: f32, farm: bool,
   return vec4f(ground, 1.0 - 0.45 * shadow * trees);
 }
 
+// The leaves of the low shrubs, each its own (`pick`, 0 to 1).
+fn shrub_leaves(pick: f32) -> vec3f {
+  return mix(mix(TREES, vec3f(0.2, 0.26, 0.1), pick), mix(vec3f(0.27, 0.19, 0.08), vec3f(0.36, 0.29, 0.1), pick), 0.92 * autumn());
+}
+
 // The mountain meadow `meadow` at `p` as its height `a` (see alp) makes it:
 // above the forest the grass shorter and drier, with flowers in patches and
 // scree; at the top rock, with lichen on it, and patches of old snow.
@@ -3036,9 +3150,10 @@ fn high_ground(meadow: vec3f, p: vec2f, fp: f32, a: f32) -> vec3f {
   if (high <= 0.0) {
     return meadow;
   }
-  var c = mix(meadow, vec3f(0.31, 0.31, 0.15) * (0.55 + 1.2 * meadow.g), high * 0.65);
+  let short_grass = mix(vec3f(0.31, 0.31, 0.15), vec3f(0.42, 0.33, 0.2), 0.8 * autumn());
+  var c = mix(meadow, short_grass * (0.55 + 1.2 * meadow.g), high * 0.65);
   // Flowers: each patch mostly of one colour.
-  let patches = smoothstep(0.52, 0.72, noise(p * 1.2 + vec2f(6.4, 2.2))) * high;
+  let patches = smoothstep(0.52, 0.72, noise(p * 1.2 + vec2f(6.4, 2.2))) * high * smoothstep(0.4, 0.0, autumn());
   if (patches > 0.0) {
     let q = p / 0.013;
     let id = floor(q);
@@ -3060,9 +3175,9 @@ fn high_ground(meadow: vec3f, p: vec2f, fp: f32, a: f32) -> vec3f {
     let lichen = smoothstep(0.55, 0.75, fine(noise(p * 19.0 + vec2f(0.8, 4.6)), 0.05, fp)) * 0.5;
     c = mix(c, mix(ROCK * 0.75, vec3f(0.4, 0.41, 0.2), lichen) * (0.6 + 0.6 * blocks + 0.2 * grit), rock);
   }
-  // Snow, left in the hollows of the highest ground.
-  let snow = smoothstep(0.0, 0.03, 0.9 * (a - 1.0) + 0.5 * (0.44 - coarse) + 0.04 * (blocks - 0.5));
-  return mix(c, SNOW * (0.56 + 0.1 * coarse + 0.05 * grit), snow * smoothstep(0.82, 0.9, a) * high);
+  // Snow, left in the hollows of the highest ground; in autumn the first new snow, further down.
+  let snow = smoothstep(0.0, 0.03, 0.9 * (a - 1.0 + 0.08 * autumn()) + 0.5 * (0.44 - coarse) + 0.04 * (blocks - 0.5));
+  return mix(c, SNOW * (0.56 + 0.1 * coarse + 0.05 * grit), snow * smoothstep(0.82, 0.9, a + 0.05 * autumn()) * high);
 }
 
 // A lone tree on the mountain meadows at `p` from above: its cover, where on it (-1 to 1), and its kind.
@@ -3079,7 +3194,7 @@ fn lone_fir_dot(p: vec2f) -> vec4f {
 // their colour, for the painting, blurring to the average far off.
 fn stands_from_above(p: vec2f, fp: f32, a: f32) -> vec3f {
   let broad = broadleaved(a);
-  let leaves = mix(FOREST * vec3f(1.05, 1.12, 0.95), TREES * 1.35 * (TREE_LEAVES[TREE_BEECH] * 0.55 + TREE_LEAVES[TREE_BIRCH] * 0.45), broad);
+  let leaves = mix(FOREST * vec3f(1.05, 1.12, 0.95), turned_leaves(TREES * 1.35 * TREE_LEAVES[TREE_BEECH], TREE_BEECH, 0.5) * 0.55 + turned_leaves(TREES * 1.35 * TREE_LEAVES[TREE_BIRCH], TREE_BIRCH, 0.5) * 0.45, broad);
   let mean = leaves * 1.1 * (0.85 + 0.3 * fine(noise(p * 1.2 + vec2f(2.0, 9.0)), 0.8, fp));
   let far = smoothstep(0.02, 0.065, fp);
   if (far >= 1.0) {
@@ -3163,21 +3278,26 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
       let rust = step(0.65, ihash(g.id, 67u));
       albedo = mix(TREES, vec3f(0.36, 0.33, 0.09), turned * (1.0 - rust) * 0.6);
       albedo = mix(albedo, vec3f(0.34, 0.18, 0.07), turned * rust * 0.6);
+      if (autumn() > 0.0) {
+        albedo = wood_leaves(ihash(g.id, 53u), ihash(g.id, 67u), p, 0.0);
+      }
       albedo *= 0.85 + 0.3 * ihash(g.id, 41u);
       ao = mix(0.35, 1.0, g.up);
     }
     case M_HEDGE: {
-      albedo = TREES * (0.85 + 0.25 * hash2(g.id + 3.0));
+      // In autumn yellow-brown, with a little green left in places.
+      let still_green = smoothstep(0.35, 0.65, noise(p * 3.1 + vec2f(1.7, 6.3)));
+      albedo = mix(TREES, vec3f(0.33, 0.25, 0.1), autumn() * mix(0.95, 0.65, still_green)) * (0.85 + 0.25 * hash2(g.id + 3.0));
       ao = mix(0.5, 1.0, g.up);
     }
     case M_BUSH: {
       var leaves = 1.0;
-      albedo = mix(TREES, vec3f(0.2, 0.26, 0.1), ihash(g.id, 7u)) * select(1.2, 1.1, farm);
+      albedo = shrub_leaves(ihash(g.id, 7u)) * select(1.2, 1.1, farm);
       if (farm) {
         // Among the hawthorn, dark blackthorn and lighter, yellower hazel.
         let kind = ihash(g.id, 11u);
-        albedo = mix(albedo, vec3f(0.11, 0.15, 0.07), step(0.7, kind) * 0.8);
-        albedo = mix(albedo, vec3f(0.36, 0.42, 0.14), step(kind, 0.2) * 0.7);
+        albedo = mix(albedo, mix(vec3f(0.11, 0.15, 0.07), vec3f(0.2, 0.15, 0.08), autumn()), step(0.7, kind) * 0.8);
+        albedo = mix(albedo, mix(vec3f(0.36, 0.42, 0.14), vec3f(0.47, 0.39, 0.12), autumn()), step(kind, 0.2) * 0.7);
       }
       if (!farm || g.id.x >= 2000.0) {
         // Leaves and shade between them.
@@ -3186,14 +3306,15 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
       if (g.id.x == 2500.0) {
         // Hawthorn and blackthorn, and lighter, yellower hazel.
         albedo = mix(vec3f(0.14, 0.2, 0.08), vec3f(0.26, 0.33, 0.12), g.id.y);
+        albedo = mix(albedo, mix(vec3f(0.26, 0.17, 0.08), vec3f(0.42, 0.34, 0.11), g.id.y), 0.92 * autumn());
       } else if (g.id.x == 2000.0) {
-        albedo = mix(ALDER, WILLOW, g.id.y) * select(1.0, 1.25, farm);
+        albedo = mix(alder(), willow(), g.id.y) * select(1.0, 1.25, farm);
       } else if (!farm && g.id.x == 3000.0) {
         // Dwarf pine, dark; among it alpenrose, in flower on top.
         let rose = g.id.y;
         albedo = mix(vec3f(0.075, 0.125, 0.06), vec3f(0.1, 0.16, 0.065), rose);
         let bloom = smoothstep(0.5, 0.7, noise(p * 90.0)) * smoothstep(0.4, 0.8, g.up);
-        let flowers = rose * mix(bloom, 0.07, smoothstep(0.004, 0.012, fp)) * 0.7;
+        let flowers = rose * mix(bloom, 0.07, smoothstep(0.004, 0.012, fp)) * 0.7 * smoothstep(0.3, 0.0, autumn());
         albedo = mix(albedo, vec3f(0.55, 0.13, 0.22), flowers);
         leaves = mix(leaves, 1.0, flowers);
       }
@@ -3201,20 +3322,20 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
       ao = mix(0.55, 1.0, g.up);
     }
     case M_VINE: {
-      albedo = vec3f(0.2, 0.3, 0.09);
+      albedo = mix(vec3f(0.2, 0.3, 0.09), vec3f(0.44, 0.33, 0.09), autumn());
       ao = mix(0.5, 1.0, g.up);
     }
     case M_REED: {
       // Green stalks, brown plumes on top.
-      albedo = mix(REED, REED_PLUMES, smoothstep(0.6, 1.0, g.up) * 0.8) * (0.8 + 0.4 * noise(p * 5.0));
+      albedo = mix(reed(), REED_PLUMES, smoothstep(0.6, 1.0, g.up) * 0.8) * (0.8 + 0.4 * noise(p * 5.0));
       ao = mix(0.5, 1.0, g.up);
     }
     case M_CROWN: {
       // Each tree its own green, its leaves a little yellower here and there;
       // `up`, how much sky reaches them (as baked).
-      albedo = select(alpine_leaves(floor(g.id), g.kind % BY_LAKE), TREES * 1.35 * TREE_LEAVES[g.kind % BY_LAKE] * (0.9 + 0.2 * ihash(floor(g.id), 9u)), farm);
+      albedo = select(alpine_leaves(floor(g.id), g.kind % BY_LAKE), turned_leaves(TREES * 1.35 * TREE_LEAVES[g.kind % BY_LAKE], g.kind % BY_LAKE, ihash(floor(g.id), 83u)) * (0.9 + 0.2 * ihash(floor(g.id), 9u)), farm);
       if (g.kind >= BY_LAKE) {
-        albedo = select(ALDER, WILLOW * 1.1, g.kind == BY_LAKE + 2) * (0.9 + 0.2 * ihash(floor(g.id), 9u));
+        albedo = select(alder(), willow() * 1.1, g.kind == BY_LAKE + 2) * (0.9 + 0.2 * ihash(floor(g.id), 9u));
       }
       albedo = mix(albedo, albedo * vec3f(1.25, 1.1, 0.75), fract(g.id.y) * 0.6);
       ao = g.up;
@@ -3247,7 +3368,12 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
     case M_LITTER: {
       // Needles and moss, a fern here and there.
       let moss = noise(p * 14.0 + vec2f(3.0, 6.0));
-      let floor_col = mix(vec3f(0.13, 0.1, 0.06), vec3f(0.1, 0.15, 0.05), smoothstep(0.35, 0.65, moss));
+      var floor_col = mix(vec3f(0.13, 0.1, 0.06), vec3f(0.1, 0.15, 0.05), smoothstep(0.35, 0.65, moss));
+      if (autumn() > 0.0) {
+        // Under the beeches and birches, fallen leaves.
+        let fallen = smoothstep(0.3, 0.6, noise(p * 9.0) + 0.3 * (moss - 0.5)) * broadleaved(alp(p, land_height(p, farm))) / 0.7;
+        floor_col = mix(floor_col, vec3f(0.3, 0.19, 0.08) * (0.7 + 0.6 * noise(p * 120.0)), 0.85 * fallen * autumn());
+      }
       albedo = mix(albedo, floor_col, smoothstep(0.1, 0.6, g.up));
       ao = mix(1.0, 0.6, g.up);
     }
@@ -3397,6 +3523,7 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
     // As much as over the ranges that stand as far off.
     thick = select(min(0.025 * sqrt(dist), 0.4), min(0.0047 * dist, 0.6), farm);
   }
+  thick *= 1.0 + 0.4 * autumn();
   return mix(c, mix(here, mist, thick), cover);
 }
 
@@ -3446,7 +3573,7 @@ fn over_hills(c: vec3f, land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i3
   let woods = 0.1 + 0.6 * near_top * hash1(k * 3.0 + 1.0);
   var f = farmland(p, fp, woods, 1.0, 1.0);
   if (depth_in < 0.0) {
-    f = vec4f(TREES, 0.8); // the crest's trees against the sky
+    f = vec4f(wood_leaves(0.5, 0.5, p, 1.0), 0.8); // the crest's trees against the sky
   }
   let ambient = ground_ambient() * (0.45 + 0.55 * normal.y) * sky_side(normal, day);
   let daylit = f.rgb * (land_light(day) * 1.25 * sunlit * f.a * sun_through(on_ground, fp) + ambient);
@@ -3799,10 +3926,10 @@ fn city_ground(c: vec3f, land: vec3f, air: vec3f, d: vec3f, elevation: f32, day:
   } else if (here.kind == U_PARK) {
     let crowns = fine(noise(p * 9.0), 0.11, fp);
     let path = step(abs(fract(dot(p, vec2f(0.7, 0.7)) * 3.0) - 0.5), 0.03);
-    albedo = mix(vec3f(0.3, 0.46, 0.15), TREES * (0.7 + 0.8 * crowns), smoothstep(0.45, 0.55, crowns));
+    albedo = mix(vec3f(0.3, 0.46, 0.15), wood_leaves(noise(p * 9.0 + 3.0), noise(p * 7.0), p, 0.0) * (0.7 + 0.8 * crowns), smoothstep(0.45, 0.55, crowns));
     albedo = mix(albedo, vec3f(0.6, 0.56, 0.48), path);
   } else if (here.kind == U_TREE) {
-    albedo = TREES * 1.4;
+    albedo = turned_leaves(TREES * 1.4, select(1, 2, hash2(floor(p * 4.0)) > 0.5), hash2(floor(p * 4.0) + 5.0)); // limes and maples
   } else {
     albedo = vec3f(0.3, 0.31, 0.27); // courtyard
   }
