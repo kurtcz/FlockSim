@@ -553,6 +553,7 @@ async function start(): Promise<void> {
     meter.classList.toggle('low', !spent && breath < 0.25);
     // Where the falcon is heading.
     target.hidden = !playing || !aim;
+    canvas.style.cursor = playing ? 'none' : 'default'; // the target stands in for the arrow, but not under a card
     if (aim) {
       const r = canvas.getBoundingClientRect();
       const px = r.height / 2;

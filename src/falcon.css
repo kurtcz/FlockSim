@@ -71,8 +71,6 @@
 .falcon-lesson:not([hidden]) + .falcon-hint { top: calc(env(safe-area-inset-top) + 156px); }
 .herd-hud.stamina .falcon-wings { outline: 2px solid #ffd76a; outline-offset: 2px; }
 
-#view { cursor: none; }
-
 /* Falcon 3D: the camera, and the key that changes it. */
 .falcon-camera {
   position: fixed;

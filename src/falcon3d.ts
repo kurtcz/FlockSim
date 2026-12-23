@@ -1699,7 +1699,9 @@ async function start(): Promise<void> {
     rig.far = overview ? orbit.distance + 6 : 10;
     rig.distance = overview ? orbit.distance : 3.4;
     rig.boxAlpha = overview ? orbit.boxAlpha : 0;
-    canvas.style.cursor = overview ? 'grab' : 'none';
+    // The arrow gives way to the aim's dot only while the pointer steers: not
+    // under a card, nor with the pointer set to do nothing.
+    canvas.style.cursor = overview ? 'grab' : playing && falconOptions.gestures.move === 'steer' ? 'none' : 'default';
     if (flock) {
       // Through its eyes, the falcon itself is not drawn.
       const near = Math.hypot(...([0, 1, 2].map((k) => pose.eye[k] - falcon.pos[k]) as Vec3));
