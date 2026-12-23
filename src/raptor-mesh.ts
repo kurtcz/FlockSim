@@ -150,6 +150,32 @@ function section(lead: number, trail: number, thick: number, v: number): [number
   return [lead - c * (lead - trail), camber + (a < Math.PI ? t : -0.6 * t), c];
 }
 
+// A bird of prey's head, measured from photos of one from the side, in units
+// of about its depth from crown to chin (`size`), from the middle of its eye,
+// which is at `x` and `z`: X forward, Z up. As FALCON_FACE and HAWK_FACE in
+// birds.wgsl, which paints it by the same measure.
+interface Face {
+  x: number;
+  z: number;
+  size: number;
+  // Rings round it, front to back: [X, half width, its top's Z, its bottom's].
+  rings: [number, number, number, number][];
+  brow: number; // how far the ridge over its eye stands out
+  // The feathered shelf of its brow, which cuts across the top of its eye and
+  // makes it look stern: [X, Z] along it, front to back, and its thickness.
+  shelf: Point[];
+  shelfThick: number;
+  eye: number; // its eyeball's radius, as seen between its lids
+  // Its beak from the side, base to tip: the ridge along its top and its
+  // cutting edge, [X, Z] each, as many of both; and its half width there.
+  culmen: Point[];
+  edge: Point[];
+  wide: number[];
+  // The lower half, likewise: its top and bottom.
+  lowerTop: Point[];
+  lowerBottom: Point[];
+}
+
 // A kind of bird of prey's measurements.
 interface Shape {
   // The body, beak to tail, as rings round it: [x, half width, height above
@@ -177,9 +203,7 @@ interface Shape {
   tailHalf: number;
   tailRoot: number;
   tailLength: number;
-  // Its hooked beak: where its base is (x and the height of its middle) and
-  // how big it is, 1 for the hawk's.
-  beak: { x: number; z: number; size: number };
+  face: Face;
   // Its legs: how far out from its middle each hip is (its x and z are in
   // birds.wgsl, HAWK_HIP and FALCON_HIP), the bare leg's length, the middle
   // toe's, a claw's, and how thick the leg is.
@@ -191,11 +215,9 @@ interface Shape {
 // broad chest and shoulders.
 const HAWK: Shape = {
   body: [
-    [0.795, 0.0, 0.0, 0.0, 0.0], // its face, where its beak (see beak) begins
-    [0.76, 0.1, 0.07, 0.06, 0.005],
-    [0.67, 0.15, 0.1, 0.09, 0.01], // the head
-    [0.56, 0.17, 0.1, 0.115, 0.0],
-    [0.42, 0.26, 0.14, 0.18, -0.01], // the shoulders
+    // (its head is `face`)
+    [0.4, 0.175, 0.135, 0.158, -0.005], // its neck
+    [0.32, 0.25, 0.146, 0.19, -0.01], // the shoulders
     [0.22, 0.31, 0.15, 0.21, -0.01], // a deep chest
     [-0.04, 0.29, 0.13, 0.18, 0.0],
     [-0.3, 0.19, 0.07, 0.085, 0.01], // where the tail begins
@@ -252,7 +274,30 @@ const HAWK: Shape = {
   tailHalf: 0.31,
   tailRoot: -0.3,
   tailLength: 0.46,
-  beak: { x: 0.77, z: 0.0, size: 1 },
+  // Long and flat-crowned, a heavy brow over its eye, the beak deep, with a
+  // long hook.
+  face: {
+    x: 0.635, z: 0.03, size: 0.25,
+    rings: [
+      [0.6, 0.0, -0.1, -0.1], // inside its beak
+      [0.59, 0.1, 0.03, -0.3],
+      [0.52, 0.15, 0.09, -0.38],
+      [0.42, 0.19, 0.19, -0.44],
+      [0.25, 0.265, 0.285, -0.5],
+      [0.0, 0.345, 0.36, -0.56],
+      [-0.3, 0.4, 0.42, -0.61],
+      [-0.55, 0.46, 0.43, -0.66],
+    ],
+    brow: 0.05,
+    shelf: [[0.4, 0.0], [0.2, 0.065], [0.0, 0.118], [-0.2, 0.15], [-0.38, 0.16]],
+    shelfThick: 0.062,
+    eye: 0.125,
+    culmen: [[0.45, 0.03], [0.56, 0.035], [0.665, 0.01], [0.775, -0.06], [0.88, -0.19], [0.945, -0.335], [0.945, -0.48], [0.89, -0.63]],
+    edge: [[0.35, -0.3], [0.45, -0.31], [0.55, -0.33], [0.66, -0.355], [0.76, -0.38], [0.835, -0.42], [0.87, -0.51], [0.885, -0.63]],
+    wide: [0.155, 0.15, 0.135, 0.115, 0.09, 0.06, 0.035, 0.0],
+    lowerTop: [[0.3, -0.3], [0.45, -0.31], [0.6, -0.34], [0.72, -0.37], [0.79, -0.395]],
+    lowerBottom: [[0.3, -0.42], [0.45, -0.425], [0.6, -0.43], [0.72, -0.43], [0.79, -0.4]],
+  },
   // A red-shouldered hawk is 48 cm long; reaching out to strike, its leg below
   // its belly feathers is about a third of that: long legs,
   // and short, stout toes.
@@ -267,11 +312,9 @@ const HAWK: Shape = {
 // trailing edge.
 const FALCON_SHAPE: Shape = {
   body: [
-    [0.455, 0.0, 0.0, 0.0, 0.005], // its face, where its beak (see beak) begins
-    [0.42, 0.065, 0.05, 0.048, 0.005],
-    [0.36, 0.09, 0.075, 0.07, 0.01], // a round head
-    [0.29, 0.095, 0.072, 0.082, 0.0],
-    [0.2, 0.13, 0.095, 0.12, -0.01],
+    // (its head is `face`)
+    [0.2, 0.112, 0.082, 0.112, -0.005], // its short neck
+    [0.13, 0.14, 0.096, 0.126, -0.01],
     [0.05, 0.15, 0.1, 0.13, -0.01], // a deep, rounded chest
     [-0.1, 0.13, 0.085, 0.105, 0.0],
     [-0.22, 0.09, 0.05, 0.055, 0.01], // where the tail begins
@@ -279,9 +322,10 @@ const FALCON_SHAPE: Shape = {
     [-0.34, 0.0, 0.0, 0.0, 0.012], // inside the tail
   ],
   wingLead: [
-    [0.06, 0.36],
-    [0.25, 0.37],
-    [0.45, 0.41],
+    [0.06, 0.2], // rounding back into its shoulder, its head clear of it
+    [0.13, 0.25],
+    [0.25, 0.33],
+    [0.45, 0.405],
     [0.6, 0.435],
     [0.75, 0.42], // the wrist
     [0.9, 0.39],
@@ -328,7 +372,30 @@ const FALCON_SHAPE: Shape = {
   tailHalf: 0.17,
   tailRoot: -0.22,
   tailLength: 0.53,
-  beak: { x: 0.43, z: 0.008, size: 0.62 }, // short and deep
+  // Round, its crown a smooth dome, its cheeks full, its eye very large; the
+  // beak short and deep, curving from its base, with a tooth behind its hook.
+  face: {
+    x: 0.367, z: 0.018, size: 0.175,
+    rings: [
+      [0.62, 0.0, -0.1, -0.1], // inside its beak
+      [0.6, 0.15, 0.13, -0.32],
+      [0.52, 0.2, 0.19, -0.4],
+      [0.4, 0.26, 0.25, -0.45],
+      [0.2, 0.345, 0.315, -0.51],
+      [0.0, 0.405, 0.35, -0.565],
+      [-0.25, 0.44, 0.36, -0.62],
+      [-0.5, 0.47, 0.33, -0.66],
+    ],
+    brow: 0.025,
+    shelf: [[0.36, 0.1], [0.2, 0.145], [0.0, 0.172], [-0.18, 0.16], [-0.32, 0.12]],
+    shelfThick: 0.036,
+    eye: 0.158,
+    culmen: [[0.5, 0.15], [0.6, 0.155], [0.69, 0.125], [0.8, 0.035], [0.89, -0.095], [0.945, -0.25], [0.955, -0.4], [0.92, -0.55]],
+    edge: [[0.35, -0.29], [0.45, -0.28], [0.55, -0.285], [0.66, -0.3], [0.76, -0.325], [0.835, -0.37], [0.875, -0.4], [0.912, -0.55]],
+    wide: [0.21, 0.205, 0.185, 0.16, 0.125, 0.085, 0.045, 0.0],
+    lowerTop: [[0.3, -0.29], [0.45, -0.28], [0.6, -0.295], [0.72, -0.32], [0.8, -0.35]],
+    lowerBottom: [[0.3, -0.44], [0.45, -0.435], [0.6, -0.425], [0.72, -0.405], [0.8, -0.355]],
+  },
   // A falcon's legs are shorter for its size, its toes long and slender.
   leg: { hipY: 0.045, length: 0.26, toe: 0.13, claw: 0.05, thick: 0.015 },
   kind: FALCON,
@@ -340,20 +407,88 @@ function ragged(line: Point[], notches: Point[], tips: Point[], end: Point): Poi
   return [...line, ...notches.flatMap((n, i): Point[] => (i < tips.length ? [n, tips[i]] : [n])), end];
 }
 
+// Where the finely drawn head gives way to the body, in the face's units.
+const NAPE = -0.6;
+
 function body(shape: Shape, out: number[]): void {
-  const rows = shape.body;
-  const keys = rows.map((b) => b[0]);
-  const at = (k: number, smooth: boolean) => curve(rows.map((b): Point => [-b[0], b[k]]), smooth);
-  const width = at(1, false);
-  const top = at(2, true);
-  const bottom = at(3, true);
-  const line = at(4, true);
-  tube(steps(rows[0][0], rows[rows.length - 1][0], 50, keys), 18, (x, v) => {
-    const a = v * 2 * Math.PI;
-    const s = Math.sin(a);
+  const { face } = shape;
+  const { size: s, rings } = face;
+  const middle = -0.09; // Z of its widest
+  const head = rings.map(([X, w, up, down]): Shape['body'][number] => [
+    face.x + X * s, w * s, (up - middle) * s, (middle - down) * s, face.z + middle * s,
+  ]);
+  const rows = [...head, ...shape.body];
+  const at = (k: number) => curve(rows.map((b): Point => [-b[0], b[k]]), true);
+  const width = at(1);
+  const top = at(2);
+  const bottom = at(3);
+  const line = at(4);
+  // How far a point on its side stands out from that round shape: its brow
+  // ridge, over its eye and forward of it, and the hollow its eye sits in.
+  const relief = (X: number, Z: number): number => {
+    const ridge = 0.175 - 0.16 * X;
+    const over = Math.exp(-(((Z - ridge) / 0.055) ** 2)) * Math.exp(-(((X - 0.06) / 0.27) ** 4));
+    const hollow = Math.exp(-((X - 0.12) ** 2 + (Z + 0.02) ** 2) / 0.035);
+    return (face.brow * over - 0.035 * hollow) * s;
+  };
+  const point = (x: number, a: number): Vec3 => {
+    const c = Math.cos(a);
+    const up = Math.sin(a);
     // An ellipse round: seen head on, deep and rounded, not flat.
-    return [x, Math.max(width(-x), 0) * Math.cos(a), line(-x) + Math.max(s > 0 ? top(-x) : bottom(-x), 0) * s];
+    const z = line(-x) + Math.max(up > 0 ? top(-x) : bottom(-x), 0) * up;
+    const w = Math.max(width(-x), 0);
+    const X = (x - face.x) / s;
+    const out = X > NAPE && w > 0 ? relief(X, (z - face.z) / s) * Math.min(Math.abs(c) * 3, 1) : 0;
+    return [x, w * c + Math.sign(c) * out, z];
+  };
+  const join = face.x + NAPE * s;
+  // Its head's points are closest together along its sides, where its face is.
+  tube(steps(rows[0][0], join, 56, head.map((r) => r[0])), 40, (x, v) => {
+    const a = v * 2 * Math.PI;
+    return point(x, a - 0.33 * Math.sin(2 * a));
   }, PART.body + shape.kind, out);
+  tube(steps(join + 0.004, rows[rows.length - 1][0], 40, shape.body.map((r) => r[0])), 20, (x, v) =>
+    point(x, v * 2 * Math.PI), PART.body + shape.kind, out);
+  for (const side of [1, -1]) eye(shape, side, (X, Z) => {
+    const x = face.x + X * s;
+    const up = face.z + Z * s - line(-x);
+    return point(x, Math.asin(up / (up > 0 ? top(-x) : bottom(-x))))[1];
+  }, out);
+}
+
+// An eyeball, a shallow dome set in its head, and the bare rim of its lids
+// round it. Where on it a point is: 3 at the middle of the eyeball to 4 at
+// its lids; 5 on the lids; 6 on its brow. `skin` gives how far out its head's side is.
+function eye(shape: Shape, side: number, skin: (X: number, Z: number) => number, out: number[]): void {
+  const { x, z, size: s, eye: r } = shape.face;
+  // Facing as the skin round it does.
+  const slopeX = (skin(r, 0) - skin(-r, 0)) / (2 * r * s);
+  const slopeZ = (skin(0, r) - skin(0, -r)) / (2 * r * s);
+  const facing = norm([-slopeX, 1, -slopeZ * 0.5]);
+  const e1 = norm(cross(facing, [0, 0, 1]));
+  const e2 = cross(e1, facing);
+  const y = Math.max(skin(0, 0), (skin(r, 0) + skin(-r, 0)) / 2);
+  const place = (round: number, angle: number, lift: number): Vec3 => {
+    const a = Math.cos(angle) * round;
+    const b = Math.sin(angle) * round;
+    const p = [0, 1, 2].map((k) => (facing[k] * lift + e1[k] * a + e2[k] * b) * s);
+    return [x + p[0], side * (y + p[1]), z + p[2]];
+  };
+  const part = PART.body + shape.kind;
+  tube(steps(0, 1.1, 7), 24, (t, v) => [...place(t * r, v * 2 * Math.PI, 0.45 * r * (1 - t * t) + 0.012), 3 + Math.min(t, 1)], part, out);
+  const thick = 0.1 * r;
+  tube(steps(0, 1, 28), 7, (t, v) => {
+    const a = v * 2 * Math.PI;
+    return [...place(r * 1.05 + thick * Math.cos(a), t * 2 * Math.PI, 0.004 + thick * Math.sin(a)), 5];
+  }, part, out);
+  // Its brow, tapering into its head at both ends.
+  const { shelf, shelfThick } = shape.face;
+  const along = (k: number) => curve(shelf.map((p, i): Point => [i / (shelf.length - 1), p[k]]), true);
+  const [sx, sz] = [along(0), along(1)];
+  limb((t) => {
+    const [X, Z] = [sx(t), sz(t)];
+    return [x + X * s, side * (skin(X, Z) + 0.03 * s * Math.sin(Math.PI * t)), z + Z * s];
+  }, (t) => shelfThick * s * Math.pow(Math.sin(Math.PI * Math.min(Math.max(t, 0), 1)), 0.6), () => 6, 18, out, part, 12);
 }
 
 function wing(shape: Shape, side: number, out: number[]): void {
@@ -432,37 +567,25 @@ function tail(shape: Shape, out: number[]): void {
   }, PART.tail + shape.kind, out);
 }
 
-// The hooked beak, deep and narrow. Its upper half, seen from the side, is
-// a band curling down about a point below its base: its top, the culmen, an
-// arc; its cutting edge underneath sweeping out to meet it at the sharp tip
-// of the hook, which hangs down past the short lower half. Where on it a
-// point is goes from 1 at its base to 2 at its tip (0 is the rest of the body).
+// The hooked beak, deep and narrow: its upper half between its ridge and its
+// cutting edge, curling down to the sharp tip of its hook past the short lower
+// half. Where on it a point is goes from 1 at its base to 2 at its tip.
 function beak(shape: Shape, out: number[]): void {
-  const { x: x0, z: z0, size: s } = shape.beak;
-  const ox = x0;
-  const oz = z0 - 0.035 * s; // the point it curls about
-  const R = 0.075 * s;
-  const from = Math.PI / 2;
-  const to = -0.45; // radians: its tip, hooked down and back a little
-  tube(steps(0, 1, 18), 14, (t, v) => {
-    const angle = from + (to - from) * t;
-    const outer = R;
-    const inner = R * (0.07 + 0.93 * Math.pow(t, 1.6));
-    const middle = (outer + inner) / 2;
-    const half = (outer - inner) / 2;
-    const a = v * 2 * Math.PI;
-    // Narrow, and narrowest at its ridge; sharp at its tip.
-    const width = 0.028 * s * Math.pow(1 - t, 0.8) * (1 - 0.35 * Math.max(Math.sin(a), 0));
-    const r = middle + half * Math.sin(a);
-    return [ox + r * Math.cos(angle), width * Math.cos(a), oz + r * Math.sin(angle), 1 + t]; // 1 at its base to 2 at its tip
-  }, PART.body + shape.kind, out);
-  // The lower half: short and slim, under the upper half's cutting edge.
-  const length = 0.05 * s;
-  tube(steps(0, 1, 8), 10, (u, v) => {
-    const a = v * 2 * Math.PI;
-    const shrink = Math.sqrt(Math.max(1 - u * u, 0));
-    return [x0 - 0.005 * s + u * length, 0.022 * s * shrink * Math.cos(a), z0 - 0.034 * s - 0.006 * s * u + 0.009 * s * shrink * Math.sin(a), 1 + u];
-  }, PART.body + shape.kind, out);
+  const { x, z, size: s, culmen, edge, wide, lowerTop, lowerBottom } = shape.face;
+  const half = (above: Point[], below: Point[], width: number[], rows: number, cols: number) => {
+    const along = (values: number[]) => curve(values.map((v, i): Point => [i / (values.length - 1), v]), true);
+    const [ax, az, bx, bz] = [above, below].flatMap((l) => [along(l.map((p) => p[0])), along(l.map((p) => p[1]))]);
+    const w = along(width);
+    tube(steps(0, 1, rows), cols, (t, v) => {
+      const a = v * 2 * Math.PI;
+      const up = 0.5 + 0.5 * Math.sin(a); // 0 at its lower edge, 1 at its upper
+      // Narrowest at its ridge.
+      const y = Math.max(w(t), 0) * Math.cos(a) * (1 - 0.3 * Math.max(Math.sin(a), 0));
+      return [x + (bx(t) + (ax(t) - bx(t)) * up) * s, y * s, z + (bz(t) + (az(t) - bz(t)) * up) * s, 1 + t];
+    }, PART.body + shape.kind, out);
+  };
+  half(culmen, edge, wide, 28, 20);
+  half(lowerTop, lowerBottom, [0.9, 0.88, 0.75, 0.5, 0.0].map((k) => k * wide[0]), 10, 12);
 }
 
 const norm = (a: Vec3): Vec3 => {
@@ -472,8 +595,8 @@ const norm = (a: Vec3): Vec3 => {
 
 // A round limb along `path` (t from 0 to 1), `radius` thick, where on the leg
 // each ring is given by `at`.
-function limb(path: (t: number) => Vec3, radius: (t: number) => number, at: (t: number) => number, rows: number, out: number[], part: number): void {
-  tube(steps(0, 1, rows), 8, (t, v) => {
+function limb(path: (t: number) => Vec3, radius: (t: number) => number, at: (t: number) => number, rows: number, out: number[], part: number, cols = 8): void {
+  tube(steps(0, 1, rows), cols, (t, v) => {
     const p = path(t);
     const q = path(Math.min(t + 0.01, 1));
     const o = path(Math.max(t - 0.01, 0));

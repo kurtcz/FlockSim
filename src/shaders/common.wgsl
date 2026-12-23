@@ -32,6 +32,7 @@ struct Predator {
   bank: f32, // its roll into a turn (3D), radians: positive drops its left wing
   fold: f32, // how far its wings are folded back for an attack dive (3D), 0 to 1
   kind: u32, // HAWK or FALCON_KIND: how it is drawn and how it flies
+  caught: f32, // when it last caught a bird (Falcon 3D), on p.time's clock; 0 if never
 }
 const HAWK = 0u;
 const FALCON_KIND = 1u;
@@ -154,11 +155,65 @@ fn is_tagged(phase: f32) -> bool {
 fn is_taken(phase: f32) -> bool {
   return p.extent.z > 0.0 && is_tagged(phase);
 }
-// A caught bird is drawn a little larger, to stand out in its gold; one taken
+// Which bird of prey took it: 10 more on its phase for each before that one,
+// so 0 for the player's.
+const TAKEN_BY = 10.0;
+fn taken_by(phase: f32) -> u32 {
+  return u32(max(phase - TAGGED, 0.0) / TAKEN_BY);
+}
+// It is carried until CARRY seconds after the catch, long enough to be noticed,
+// and shrinks away in the last TAKEN_SHRINKS of that. A rival's feet stay flung
+// out a moment, as falcon3d.ts has the player's: how far, 1 to 0.
+const CARRY = 2.5;
+const TAKEN_SHRINKS = 0.1;
+fn holds_out(alarm: f32) -> f32 {
+  return 1.0 - smoothstep(0.4, 0.85, (1.0 - alarm) * CARRY);
+}
+// Flying on, it carries the bird in its feet, its legs hanging below its belly,
+// till it is gone: how firmly, `since` seconds after the catch.
+fn grips(since: f32) -> f32 {
+  return smoothstep(0.0, 0.1, since) * (1.0 - smoothstep(CARRY * (1.0 - TAKEN_SHRINKS), CARRY, since));
+}
+
+// A bird of prey's hips (x, z), inside its belly, in its lengths. In flight its
+// legs are tucked up into its belly feathers, out of sight; in the last moment
+// before it strikes they swing forward and down from the hip, LEG_BACK radians
+// behind straight down to LEG_FORWARD before it, toes spread. Carrying a bird
+// they hang LEG_CARRIES behind. FOOT is how far below the hip it holds the bird.
+const HAWK_HIP = vec2f(-0.04, -0.11);
+const FALCON_HIP = vec2f(-0.07, -0.06);
+const LEG_BACK = 1.4;
+const LEG_FORWARD = 1.05;
+const LEG_CARRIES = 0.35;
+const FOOT = array<f32, 2>(0.44, 0.3);
+const STRIKE_PITCH = 0.8; // radians its body pitches up, striking
+fn leg_angle(strike: f32, grip: f32) -> f32 {
+  return max(mix(-LEG_BACK, LEG_FORWARD, smoothstep(0.0, 1.0, strike)), mix(-LEG_BACK, -LEG_CARRIES, grip));
+}
+fn leg_out(strike: f32, grip: f32) -> f32 {
+  return max(smoothstep(0.0, 0.45, strike), grip);
+}
+// Where its feet hold a bird: ahead of and above its middle, in its lengths (as hawk_vertex draws them).
+fn feet_at(kind: u32, strike: f32, grip: f32) -> vec2f {
+  let a = leg_angle(strike, grip);
+  let long = FOOT[min(kind, 1u)] * leg_out(strike, grip);
+  let foot = select(HAWK_HIP, FALCON_HIP, kind == FALCON_KIND) + long * vec2f(sin(a), -cos(a));
+  let pitch = STRIKE_PITCH * smoothstep(0.0, 0.6, strike);
+  return vec2f(foot.x * cos(pitch) - foot.y * sin(pitch), foot.x * sin(pitch) + foot.y * cos(pitch));
+}
+// The alarm a bird is drawn with, or -1, in gold: caught, or a stray. A bird
+// taken in 3D keeps its own colours, as the feet and the message tell of it.
+fn shown_alarm(phase: f32, alarm: f32) -> f32 {
+  if (is_taken(phase)) {
+    return 0.0;
+  }
+  return select(alarm, -1.0, is_tagged(phase) || state_of(phase) == WAITING);
+}
+// A caught bird is drawn a little larger, to stand out; one taken
 // shrinks away at the last.
 fn tag_size(phase: f32, alarm: f32) -> f32 {
   if (is_taken(phase)) {
-    return 1.2 * smoothstep(0.0, 0.2, alarm);
+    return 1.2 * smoothstep(0.0, TAKEN_SHRINKS, alarm);
   }
   return select(1.0, 1.4, is_tagged(phase));
 }

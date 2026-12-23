@@ -340,6 +340,7 @@ export interface Falcon {
   cooldown: number; // seconds between catches
   fold?: number; // Falcon 3D: how far its wings are folded back for a dive, 0 to 1
   bank?: number; // Falcon 3D: its roll into a turn, radians, positive dropping its left wing (see bank_into in flock.wgsl)
+  caught?: number; // Falcon 3D: when it last caught a bird, on Flock.flown's clock; 0 if never
   strike?: number; // Falcon 3D: how far it has thrown its feet forward to take a bird, 0 to 1
   ownEyes?: boolean; // Falcon 3D: seen through its own eyes, so a bird it takes is held where they see it
   jink?: number; // Falcon 3D: how hard a lone bird it dives on breaks away (world units a second, a second)
@@ -355,6 +356,7 @@ export interface RaptorSighting {
   bank: number; // its roll into a turn, radians, positive dropping its left wing
   fold: number; // how far its wings are folded back for a dive, 0 to 1
   falcon: boolean; // a falcon, or else a hawk
+  caught: number; // when it last caught a bird (Falcon 3D's rivals), on Flock.flown's clock; 0 if never
 }
 
 // Where a new flock starts: all together in a disc, flying one way (2D),
@@ -899,7 +901,8 @@ export class Flock {
   private readonly predatorBuffer: GPUBuffer;
   private readonly falconData = new ArrayBuffer(PREDATOR_BYTES);
   // While set, each frame also brings the birds of prey back from the GPU,
-  // for the landing page's cameras that follow them (see predatorAt).
+  // for the landing page's cameras that follow them, and the feathers of what
+  // Falcon 3D's rivals catch (see predatorAt).
   watchPredators = false;
   private readonly predatorReadbacks: GPUBuffer[] = [];
   private watched: { time: number; f: Float32Array; u: Uint32Array } | null = null;
@@ -922,6 +925,7 @@ export class Flock {
       bank: f[o + 16],
       fold: f[o + 17],
       falcon: u[o + 18] === 1,
+      caught: f[o + 19],
     };
   }
   // Seconds of flight so far: the clock the GPU's catches are timed by.
@@ -1509,6 +1513,7 @@ export class Flock {
     f[16] = this.is3d ? fa.bank ?? 0 : 0;
     f[17] = this.is3d ? fa.fold ?? 0 : 0;
     u[18] = this.playerFalcon ? 1 : 0; // FALCON_KIND or HAWK
+    f[19] = this.is3d ? fa.caught ?? 0 : 0;
     this.gpu.device.queue.writeBuffer(this.predatorBuffer, 0, this.falconData);
   }
 

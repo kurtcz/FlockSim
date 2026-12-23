@@ -3596,19 +3596,10 @@ const RAPTOR_KINDS = 5u; // parts to a kind of bird: part / RAPTOR_KINDS is 0 fo
 const FALCON = 1u;
 const HAWK_ROOT = 0.29; // a hawk's wings turn at the sides of its broad body
 const FALCON_ROOT = 0.15; // a falcon's at its slim one's
-// Its hips (x, z), inside its belly. Its legs are drawn only as it strikes:
-// in flight they are tucked up into its belly feathers, out of sight; in the
-// last moment before it strikes they swing forward and down from the hip,
-// LEG_BACK radians behind straight down to LEG_FORWARD before it, toes spread.
-const HAWK_HIP = vec2f(-0.04, -0.11);
-const FALCON_HIP = vec2f(-0.07, -0.06);
-const LEG_BACK = 1.4;
-const LEG_FORWARD = 1.05;
 // Striking, it brakes: its body pitches up STRIKE_PITCH radians, its wings,
 // unfolded, are thrown up to STRIKE_RAISE and forward, cupped; its tail fans
 // STRIKE_FAN wider and bends down by STRIKE_TAIL_DIP; its legs reach out
 // before its chest.
-const STRIKE_PITCH = 0.8;
 const STRIKE_RAISE = 0.85;
 const STRIKE_FAN = 0.3;
 const STRIKE_TAIL_DIP = 0.35;
@@ -3623,14 +3614,48 @@ const FOLD_SHORTEN = 0.12;
 const FOLD_NARROW = 0.65;
 const TAIL_CLOSE = 0.6;
 
+// A bird taken is dead: gripped by the middle, it goes limp, 0 to 1, its wings
+// hanging half open below it, one further than the other, its head and tail
+// lolling down, and swings a little as it is carried. Told to bird_vertex and
+// species_vertex as a wing beat's strength (see wing_beat) below 0.
+fn limp(alarm: f32) -> f32 {
+  return smoothstep(0.0, 0.25, (1.0 - alarm) * CARRY) * 0.999 + 0.001;
+}
+const LIMP_FOLD = 0.55; // how far its wings are folded, of a dive's
+const LIMP_WING = 1.2; // radians they hang below level
+const LIMP_HEAD = 1.25; // radians its head lolls down
+const LIMP_TAIL = 0.7; // and its tail
+const LIMP_PITCH = 0.3; // radians it lies head down
+const LIMP_ROLL = 0.4; // and over to one side
+fn limp_wing(left: f32, out: f32) -> f32 {
+  return -(LIMP_WING + 0.2 * left + 0.25 * out + 0.08 * sin(p.time * 9.0 + left));
+}
+// Its body's bend at `x` along it, radians nose down (tail down behind).
+fn limp_bend(x: f32) -> f32 {
+  return LIMP_HEAD * smoothstep(0.1, 0.38, x) - LIMP_TAIL * smoothstep(0.08, 0.4, -x);
+}
+// A point of its body bent so, about where the bend begins.
+fn limp_body(q: vec3f, by: f32) -> vec3f {
+  let a = limp_bend(q.x) * by;
+  let bend = clamp(q.x, -0.08, 0.1);
+  let x = q.x - bend;
+  return vec3f(bend + x * cos(a) + q.z * sin(a), q.y, q.z * cos(a) - x * sin(a));
+}
+// And the whole of it as it lies in the claws.
+fn limp_lie(q: vec3f, by: f32) -> vec3f {
+  let a = (LIMP_PITCH + 0.07 * sin(p.time * 6.0)) * by;
+  let r = (LIMP_ROLL + 0.1 * sin(p.time * 4.3)) * by;
+  let t = vec3f(q.x * cos(a) + q.z * sin(a), q.y, q.z * cos(a) - q.x * sin(a));
+  return vec3f(t.x, t.y * cos(r) - t.z * sin(r), t.y * sin(r) + t.z * cos(r));
+}
+
 @vertex
 fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
   let b = bird_at(i);
   var w = wing_beat(b.vel, b.phase, i, p.time, p.extent.z > 0.0);
   if (is_taken(b.phase)) {
-    w.z = 0.0; // limp in the falcon's feet
+    w.z = -limp(b.alarm);
   }
-  let state = state_of(b.phase);
   let leader = running() && p.run.x > 1.5 && p.run.x < 2.5 && i == 0u;
   var size = p.size * tag_size(b.phase, b.alarm);
   if (leader) {
@@ -3643,7 +3668,7 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
   } else {
     out = bird_vertex(vec3f(s.x, 0.0, s.z), s.y, true, WING_ROOT, 1.0, b.pos, b.vel, w, size);
   }
-  out.alarm = select(b.alarm, -1.0, is_tagged(b.phase) || state == WAITING); // a caught bird, or a stray: see fs
+  out.alarm = shown_alarm(b.phase, b.alarm);
   if (leader) {
     out.alarm = -2.0;
   }
@@ -3679,15 +3704,19 @@ fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -
   // its wings folded until a split second before it hits (as in flock.wgsl,
   // at 1.5 of its lengths), then flings them open and its feet forward.
   var strike = 0.0;
+  let since = p.time - h.caught;
+  let holding = h.caught > 0.0 && since >= 0.0 && since < CARRY;
   if (k == 0u && p.player.x > 0.0) {
     let told = bitcast<f32>(h.prey); // the player's, as falcon3d.ts has it
     strike = clamp(select(told, told - 10.0, told > 5.0), 0.0, 1.0);
+  } else if (holding) {
+    strike = holds_out(1.0 - since / CARRY); // the bird in them
   } else if (h.state == ATTACKING && p.count > 0u) {
     let gap = distance(bird_at(h.prey % p.count).pos, h.pos) - 1.5 * p.predator_size;
     let seconds = gap / max(length(h.vel), 1e-6); // till it hits
     strike = smoothstep(STRIKE_SECONDS, 0.05, seconds);
   }
-  return hawk_vertex(hawk_at(first + v), h.pos, h.vel, w, p.predator_size, h.bank, h.fold, strike);
+  return hawk_vertex(hawk_at(first + v), h.pos, h.vel, w, p.predator_size, h.bank, h.fold, strike, select(0.0, grips(since), holding));
 }
 
 // A bird's frame flying along `vel`: forward, its left and its up. A bird's
@@ -3706,20 +3735,21 @@ fn bird_frame(vel: vec3f) -> mat3x3f {
 // (see wing_beat), `size` long. Its wings beat as a small bird's do (see
 // bird_vertex), but shallowly, so its long span stays in view; each wing turns
 // as a whole about its root, its thickness and its normals with it.
-fn hawk_vertex(shape: HawkVertex, pos: vec3f, vel: vec3f, w: vec3f, size: f32, bank: f32, fold: f32, strike: f32) -> VOut {
+fn hawk_vertex(shape: HawkVertex, pos: vec3f, vel: vec3f, w: vec3f, size: f32, bank: f32, fold: f32, strike: f32, grip: f32) -> VOut {
   var m = shape;
   let piece_of = u32(m.part + 0.5) % RAPTOR_KINDS;
   if (piece_of == HAWK_LEG) {
     // Its legs swing about its hip, from back under its tail to forward and
     // down, growing out of its belly feathers as they come: tucked away, they
-    // shrink into its hip, inside its body, and are not seen.
+    // shrink into its hip, inside its body, and are not seen. Carrying a
+    // bird, they hang down with their feet together on it.
     let hip = select(HAWK_HIP, FALCON_HIP, u32(m.part + 0.5) / RAPTOR_KINDS == FALCON);
-    let out = smoothstep(0.0, 0.45, strike);
-    let a = mix(-LEG_BACK, LEG_FORWARD, smoothstep(0.0, 1.0, strike));
+    let out = leg_out(strike, grip);
+    let a = leg_angle(strike, grip);
     let ca = cos(a);
     let sa = sin(a);
     let l = m.pos * out;
-    m.pos = vec3f(hip.x + l.x * ca - l.z * sa, m.pos.y, hip.y + l.x * sa + l.z * ca);
+    m.pos = vec3f(hip.x + l.x * ca - l.z * sa, m.pos.y * (1.0 - 0.65 * grip * smoothstep(0.0, 0.3, -m.pos.z)), hip.y + l.x * sa + l.z * ca);
     m.normal = vec3f(m.normal.x * ca - m.normal.z * sa, m.normal.y, m.normal.x * sa + m.normal.z * ca);
   }
   // Banked into a turn: rolled about its line of flight (see bank_into).
@@ -3814,7 +3844,8 @@ fn hawk_vertex(shape: HawkVertex, pos: vec3f, vel: vec3f, w: vec3f, size: f32, b
 // to its left, z its shade); its wings turn about lines `root` either side of
 // its middle, their beat scaled by `beat`. `height` raises it above the wings'
 // plane, for its body seen from the side (`profile`).
-fn bird_vertex(shape: vec3f, height: f32, profile: bool, root: f32, beat: f32, pos: vec3f, vel: vec3f, w: vec3f, size: f32) -> VOut {
+fn bird_vertex(shape: vec3f, height: f32, profile: bool, root: f32, beat: f32, pos: vec3f, vel: vec3f, wings: vec3f, size: f32) -> VOut {
+  let w = vec3f(wings.xy, max(wings.z, 0.0));
   let frame = bird_frame(vel);
   let dir = frame[0];
   let side = frame[1];
@@ -3827,14 +3858,22 @@ fn bird_vertex(shape: vec3f, height: f32, profile: bool, root: f32, beat: f32, p
   // the span snaps between full and narrow; in 3D the wings rise and fall. A
   // gliding bird holds them out, slightly raised; a diving one tucks them in,
   // swept back along its body.
-  let tuck = dive(vel, is3d);
+  let dead = max(-wings.z, 0.0);
+  let tuck = select(dive(vel, is3d), LIMP_FOLD, dead > 0.0);
   let reach = max(abs(shape.y) - root, 0.0) * (1.0 - 0.6 * tuck);
   let outer = 0.75 + 0.45 * smoothstep(0.3, 1.0, abs(shape.y));
   let flap = min(p.flap * beat * (0.2 + 0.8 * w.x) * outer, 1.5);
-  let angle = mix(mix(0.12, 0.3, tuck), flap, w.z);
+  let angle = mix(mix(mix(0.12, 0.3, tuck), flap, w.z), limp_wing(sign(shape.y), abs(shape.y)), dead);
   let sweep = -reach * (0.1 * w.y * w.z + 0.9 * tuck); // a little forward on the way down; back in a dive
   let span = sign(shape.y) * (min(abs(shape.y), root) + reach * cos(angle));
-  let local = vec3f(shape.x + sweep, span, reach * sin(angle) + height) * size;
+  var local = vec3f(shape.x + sweep, span, reach * sin(angle) + height);
+  if (dead > 0.0) {
+    if (reach == 0.0) {
+      local = limp_body(local, dead);
+    }
+    local = limp_lie(local, dead);
+  }
+  local *= size;
   // Lift seen from below (2D): each downstroke carries the bird up, away from
   // you, so it shrinks a little, then grows again as it sinks. (In 3D the
   // flight itself rises and sinks; see flock.wgsl.)
@@ -3927,7 +3966,6 @@ const HAWK_BROWN = vec3f(0.2, 0.125, 0.07); // its back
 const HAWK_DARK = vec3f(0.09, 0.06, 0.04); // its darkest feathers, between feathers
 const HAWK_PALE = vec3f(0.72, 0.64, 0.52); // the spots above
 const HAWK_BUFF = vec3f(0.46, 0.36, 0.25); // the bars across its flight feathers above
-const HAWK_HEAD = vec3f(0.36, 0.3, 0.25); // grey-brown
 const HAWK_CREAM = vec3f(0.8, 0.72, 0.58); // beneath
 const HAWK_RUFOUS = vec3f(0.5, 0.25, 0.11); // its shoulders, and a warmth to its back
 const HAWK_DROP = vec3f(0.17, 0.1, 0.05); // the dark drops beneath it
@@ -4005,9 +4043,156 @@ struct Plumage {
   below: vec3f,
 }
 
+// Where the middle of the eye is on each (x and z), and the size of the head,
+// as `face` in raptor-mesh.ts: the head is painted from the side, by how far
+// forward (X) and up (Z) of its eye a point is, in that size.
+const HAWK_FACE = vec3f(0.635, 0.03, 0.25);
+const FALCON_FACE = vec3f(0.367, 0.018, 0.175);
+const FACE_YELLOW = vec3f(0.86, 0.62, 0.07); // the cere, gape and lids
+
+// Pointed feathers lying over one another like tiles, rows `u` apart, tips
+// toward greater u, `v` across: how far along its feather a point is (0 at
+// its root, 1 at its tip), how near its edge (1 on it), and which feather.
+fn hackles(u: f32, v: f32) -> vec3f {
+  let row = floor(u);
+  let t = u - row;
+  let shifted = v + 0.5 * (row % 2.0) + 0.15 * sin(row * 2.7);
+  let a = abs(fract(shifted) - 0.5) * 2.0;
+  let width = 1.0 - 0.9 * t * t;
+  if (a < width) {
+    return vec3f(0.35 + 0.65 * t, smoothstep(0.55, 1.0, a / width), hawk_hash(vec2f(row, floor(shifted))));
+  }
+  // Past its edge, the root of a feather of the next row, in its shadow.
+  let next = v + 0.5 * ((row + 1.0) % 2.0) + 0.15 * sin((row + 1.0) * 2.7);
+  return vec3f(0.35 * smoothstep(0.0, 0.5, a - width), 0.0, hawk_hash(vec2f(row + 1.0, floor(next))));
+}
+
+// 1 where `d` is under 0, softened over a pixel, `fine` wide.
+fn within(d: f32, fine: f32) -> f32 {
+  return 1.0 - smoothstep(-fine, fine, d);
+}
+
+// The eyeball, `t` from its middle to its lids, X and Z on it: a black pupil
+// `pupil` wide in its iris, dark at its rim and shaded by its brow, with the
+// sky's glint.
+fn eyeball(t: f32, X: f32, Z: f32, iris: vec3f, pupil: f32, r: f32, fine: f32) -> vec3f {
+  let soft = max(fine / r, 0.05);
+  var c = iris * (1.0 - 0.75 * smoothstep(-0.1, 0.65, Z / r)) * (0.95 + 0.07 * sin(atan2(Z, X) * 31.0) + 0.25 * smoothstep(0.75, 0.45, t));
+  c = mix(c, vec3f(0.02), smoothstep(0.82, 1.0, t));
+  c = mix(c, vec3f(0.012), within(t - pupil, soft));
+  let sky = within(length(vec2f(X - 0.22 * r, Z - 0.22 * r) / vec2f(0.42, 0.24) / r) - 1.0, max(soft, 0.35));
+  c = mix(c, vec3f(0.3, 0.37, 0.46), 0.55 * sky);
+  return mix(c, vec3f(1.0), within(length(vec2f(X - 0.32 * r, Z - 0.2 * r)) / r - 0.13, soft));
+}
+
+// A hawk's head, brown: dark-streaked rufous on its crown, long golden
+// pointed feathers down its nape, its face darker round its eye, and pale
+// bare skin before it; yellow at its cere and gape; an amber eye.
+fn hawk_head(q: vec4f, ang: f32, shade: f32, detail: f32, pixel: f32) -> vec3f {
+  let X = (q.x - HAWK_FACE.x) / HAWK_FACE.z;
+  let Z = (q.z - HAWK_FACE.y) / HAWK_FACE.z;
+  let fine = max(pixel / HAWK_FACE.z, 0.008);
+  if (q.w > 4.5 && q.w < 5.5) { // its lids
+    return mix(vec3f(0.5, 0.46, 0.36), vec3f(0.07, 0.05, 0.04), smoothstep(-0.04, 0.08, Z));
+  }
+  if (q.w > 2.5 && q.w < 4.5) {
+    return eyeball(q.w - 3.0, X, Z, vec3f(0.58, 0.29, 0.05), 0.44, 0.125, fine);
+  }
+  let form = mix(0.62, 1.0, shade); // darker beneath
+  // Its feathers, short on its face and longer down its neck.
+  let back = max(0.62 - X, 0.0);
+  let long = hackles(9.0 * log(1.0 + 1.1 * back) + 0.5 * cos(ang * 2.0), ang * 6.5);
+  let short = hackles(24.0 * log(1.0 + 1.1 * back) + 0.8 * cos(ang * 2.0), ang * 14.0);
+  let h = mix(short, long, smoothstep(-0.12, -0.42, X + 0.1 * (long.z - 0.5)));
+  let nape = smoothstep(-0.25, -0.7, X) * smoothstep(-0.9, 0.0, ang);
+  var c = mix(vec3f(0.26, 0.14, 0.078), vec3f(0.48, 0.3, 0.155), nape);
+  c = mix(c, vec3f(0.36, 0.25, 0.16), 0.6 * smoothstep(-0.3, -0.5, Z) * smoothstep(-0.5, 0.1, X)); // a paler chin
+  // Paler at its edges, a dark streak down its shaft.
+  let feather = (0.5 + 0.6 * h.x) * (0.76 + 0.48 * h.z) * (0.82 + 0.42 * h.y);
+  c *= mix(0.85, feather, detail);
+  let barbs = sin(ang * 95.0 + 5.0 * sin(X * 9.0) + 4.0 * h.z);
+  c *= 1.0 - 0.16 * detail * barbs;
+  // Dark round and behind its eye, and in the shadow of its brow.
+  let mask = 1.0 - smoothstep(0.4, 1.1, length(vec2f((X + 0.16) / 0.42, (Z - 0.0) / 0.2)));
+  c *= 1.0 - 0.58 * mask * step(q.w, 5.5);
+  // The bare skin between its eye and its beak, with fine bristles.
+  let lores = (1.0 - smoothstep(0.35, 1.15, length(vec2f((X - 0.4) / 0.3, (Z + 0.13) / 0.17)))) * step(q.w, 5.5);
+  let bristle = 1.0 + detail * (0.14 * sin(ang * 85.0 + 12.0 * X) - 0.35 * smoothstep(0.6, 1.0, sin(ang * 47.0 - 21.0 * X + 2.0 * sin(X * 40.0))));
+  c = mix(c, vec3f(0.44, 0.41, 0.35) * bristle, 0.9 * lores);
+  // Its cere and the corner of its mouth, running back under its eye.
+  let mouth = -0.32 + 0.03 * smoothstep(0.5, 0.1, X);
+  let gape = within(abs(Z - mouth) - 0.03 * smoothstep(0.04, 0.35, X), fine) * step(0.04, X);
+  let cere = within(0.5 + 0.12 * (Z + 0.15) - X, fine);
+  c = mix(c, FACE_YELLOW, max(gape, cere));
+  if ((q.w > 0.5 && q.w < 2.5) || X > 0.5) {
+    // Its beak: blue-grey at its base, black at its hook.
+    let horn = within(0.655 - 0.5 * (Z + 0.14) * (Z + 0.14) - X, fine);
+    let tip = smoothstep(0.68, 0.92, X - 0.35 * (Z + 0.2));
+    c = mix(c, mix(vec3f(0.36, 0.4, 0.45), vec3f(0.05, 0.05, 0.06), tip), horn);
+    c = mix(c, vec3f(0.04, 0.02, 0.015), within(length(vec2f((X - 0.585) / 0.024, (Z + 0.12 - 0.5 * (X - 0.585)) / 0.042)) - 1.0, fine * 25.0));
+  }
+  c = mix(c, vec3f(0.05, 0.03, 0.025), 0.8 * within(abs(Z - mouth + 0.01 + 0.13 * max(X - 0.55, 0.0)) - 0.007, fine) * step(0.08, X) * (1.0 - step(0.8, X)));
+  return c * form;
+}
+
+// A peregrine's head: a slate-black hood, down over its cheek in a broad
+// moustache; a cream throat, and a buff patch behind its cheek, flecked dark
+// where they meet; a big dark eye in yellow lids, pale bare skin before it;
+// a yellow cere with a round nostril.
+fn falcon_head(q: vec4f, ang: f32, shade: f32, detail: f32, pixel: f32) -> vec3f {
+  let X = (q.x - FALCON_FACE.x) / FALCON_FACE.z;
+  let Z = (q.z - FALCON_FACE.y) / FALCON_FACE.z;
+  let fine = max(pixel / FALCON_FACE.z, 0.008);
+  if (q.w > 4.5 && q.w < 5.5) {
+    return mix(FACE_YELLOW, vec3f(0.2, 0.14, 0.05), 0.7 * smoothstep(0.02, 0.14, Z));
+  }
+  if (q.w > 2.5 && q.w < 4.5) {
+    return eyeball(q.w - 3.0, X, Z, vec3f(0.1, 0.045, 0.03), 0.6, 0.158, fine);
+  }
+  let form = mix(0.7, 1.0, shade);
+  let back = max(0.7 - X, 0.0);
+  let h = hackles(21.0 * log(1.0 + 0.9 * back), ang * 11.0);
+  let barbs = sin(ang * 90.0 + 4.0 * sin(X * 8.0)) * detail;
+  let feather = mix(1.0, (0.72 + 0.4 * h.x) * (0.88 + 0.24 * h.z), detail) * (1.0 - 0.07 * barbs);
+  // The hood's edge, ragged by its feathers.
+  let rag = (0.05 * (h.z - 0.5) + 0.035 * h.x) * detail;
+  let mouth = -0.285 - 0.3 * max(0.46 - X, 0.0);
+  let hood = smoothstep(-0.03, 0.03, Z + 0.17 + 0.12 * smoothstep(-0.3, -0.9, X) * -1.0 + rag);
+  let front = 0.27 + 0.9 * (Z + 0.36); // the moustache's front edge, slanting back
+  let rear = -0.36 - 0.25 * (Z + 0.3);
+  let tash = smoothstep(-0.03, 0.03, front - X + rag) * smoothstep(-0.05, 0.05, X - rear + rag) * smoothstep(-1.2, -1.05, ang + rag);
+  let lore = smoothstep(-0.02, 0.02, Z - mouth) * step(0.0, X);
+  let dark = max(max(hood, tash), lore);
+  let flecks = drops(back * 11.0, ang * 7.0, 0.8, 1.0, detail) * smoothstep(-0.95, -0.4, X) * step(X, rear + 0.05) * smoothstep(-0.55, -0.2, Z);
+  let cream = mix(vec3f(0.84, 0.75, 0.62), vec3f(0.78, 0.58, 0.41), smoothstep(0.2, -0.6, X));
+  var c = mix(cream * feather, vec3f(0.1, 0.095, 0.115) * (0.25 + 0.9 * feather), max(dark, 0.85 * flecks));
+  c = mix(c, vec3f(0.19, 0.15, 0.14), 0.5 * smoothstep(0.35, 0.62, X) * dark * (0.6 + 0.4 * barbs)); // browner, bristled, at its forehead
+  // Bare skin before its eye, widest against its lids, yellower toward them.
+  let to_eye = length(vec2f(X, Z));
+  let wedge = abs(Z - 0.02) - 0.62 * (0.4 - X);
+  let skin = (1.0 - smoothstep(-0.05, 0.03, wedge)) * smoothstep(0.02, 0.1, X) * (1.0 - smoothstep(0.23, 0.34, X)) * (1.0 - smoothstep(0.07, 0.12, Z)) * step(q.w, 5.5);
+  c = mix(c, mix(vec3f(0.66, 0.5, 0.12), vec3f(0.6, 0.62, 0.45), smoothstep(0.165, 0.23, to_eye)) * (1.0 - 0.1 * detail * sin(X * 70.0 + Z * 50.0)), 0.92 * skin);
+  // Its cere and the corner of its mouth, running back under its eye.
+  let gape = within(abs(Z - mouth) - 0.036 * smoothstep(0.14, 0.42, X), fine) * step(0.14, X);
+  let cere = within(0.565 - 0.72 * (0.16 - Z) + 0.5 * (0.16 - Z) * (0.16 - Z) - X, fine) * step(mouth - 0.12, Z);
+  c = mix(c, FACE_YELLOW, max(gape, cere));
+  if ((q.w > 0.5 && q.w < 2.5) || X > 0.5) {
+    let horn = within(0.7 - 0.62 * (0.12 - Z) * (1.0 - smoothstep(-0.2, -0.45, Z) * 0.6) - X, fine * 1.5);
+    let tip = smoothstep(0.66, 0.98, X - 0.3 * (Z + 0.1));
+    c = mix(c, mix(vec3f(0.4, 0.46, 0.5), vec3f(0.05, 0.055, 0.075), tip), horn);
+    // Its nostril, round, with the small cone inside it.
+    let hole = length(vec2f(X - 0.545, Z - 0.015));
+    c = mix(c, vec3f(0.05, 0.025, 0.01), within(hole - 0.04, fine));
+    c = mix(c, vec3f(0.3, 0.19, 0.05), within(hole - 0.009, fine));
+  }
+  c = mix(c, vec3f(0.06, 0.04, 0.035), 0.75 * within(abs(Z - mouth + 0.12 * max(X - 0.55, 0.0)) - 0.008, fine) * step(0.2, X) * (1.0 - step(0.82, X)));
+  return c * form;
+}
+
 // A hawk's feathers at `q` (VOut.local), on `part` of it; `detail` 1 where
-// they are large enough to see, fading to 0.
-fn hawk_plumage(q: vec4f, part: u32, detail: f32) -> Plumage {
+// they are large enough to see, fading to 0. `shade` is 1 on its
+// upper side to 0 beneath, `pixel` how much of it a pixel covers.
+fn hawk_plumage(q: vec4f, part: u32, detail: f32, shade: f32, pixel: f32) -> Plumage {
   let side = abs(q.y);
   var above = HAWK_BROWN;
   var below = HAWK_CREAM;
@@ -4080,35 +4265,20 @@ fn hawk_plumage(q: vec4f, part: u32, detail: f32) -> Plumage {
     default: { // the body: rows of small feathers; a streaked head; a barred breast
       let ang = atan2(q.z, side); // -pi/2 beneath, 0 at its side, pi/2 on top
       let sc = scales(-q.x * 16.0, ang * 4.0, 0.25) * detail;
-      let head = smoothstep(0.45, 0.58, q.x);
       var back = mix(HAWK_BROWN, HAWK_RUFOUS * 0.7, 0.3 * sc.z);
       back = mix(mix(back, HAWK_PALE, 0.7 * sc.y), HAWK_DARK, 0.6 * sc.x);
-      // Its head: grey-brown, streaked dark from front to back.
-      let streaks = smoothstep(0.3, 0.9, sin(ang * 22.0 + 3.0 * sin(q.x * 40.0))) * detail;
-      let crown = mix(HAWK_HEAD, HAWK_DARK * 1.5, 0.6 * streaks);
-      above = mix(back, crown, head);
+      above = back;
       // Beneath: cream, thickly spotted with dark brown drops, each down the
-      // shaft of a feather, heaviest in a band across its belly; streaked at
-      // its throat.
+      // shaft of a feather, heaviest in a band across its belly.
       let belly = 1.0 - smoothstep(0.1, 0.3, abs(q.x - 0.1)); // its belly band
       let drop = drops(-q.x * 9.0, ang * 3.8, mix(0.8, 1.0, belly), mix(1.05, 1.4, belly), detail);
-      let throat = smoothstep(0.55, 0.65, q.x);
-      below = mix(HAWK_CREAM, HAWK_DROP, 0.92 * drop * (1.0 - throat));
-      below = mix(below, mix(HAWK_HEAD, HAWK_DARK * 1.5, 0.5 * streaks), throat);
-      // A pale brow over its eye, dark in a yellow ring, on each side of its head.
-      let brow = 1.0 - smoothstep(0.7, 1.0, length(vec2f((q.x - 0.7) / 0.06, (ang - 0.75) / 0.15)));
-      above = mix(above, HAWK_PALE, 0.7 * brow);
-      let eye = length(vec2f((q.x - 0.705) / 0.026, (ang - 0.32) / 0.26));
-      let ring = 1.0 - smoothstep(0.9, 1.0, eye);
-      let pupil = 1.0 - smoothstep(0.55, 0.65, eye);
-      let face = mix(mix(above, HAWK_CERE, ring), vec3f(0.03), pupil);
-      above = face;
-      below = mix(below, face, ring);
-      // Its beak: yellow at its base, dark and hooked beyond.
-      let cere = step(0.5, q.w); // the beak, from its base (q.w 1) to its tip (2)
-      let beak = smoothstep(1.24, 1.3, q.w);
-      above = mix(mix(above, HAWK_CERE, cere), HAWK_BEAK, beak);
-      below = mix(mix(below, HAWK_CERE, cere), HAWK_BEAK, beak);
+      below = mix(HAWK_CREAM, HAWK_DROP, 0.92 * drop);
+      // Its brown head and neck, giving way to its back and its spotted breast.
+      if (q.x > 0.27) {
+        let head = hawk_head(q, ang, shade, detail, pixel);
+        above = mix(above, head, smoothstep(0.3, 0.42, q.x));
+        below = mix(below, head, smoothstep(0.32, 0.44, q.x + 0.03 * sc.z));
+      }
     }
   }
   return Plumage(above, below);
@@ -4175,7 +4345,7 @@ fn heavybars(along_in: f32, across_in: f32, cover: f32, weight: f32, detail: f32
   return mix(min(1.6 * weight * cover, 0.8), dash, detail);
 }
 
-fn falcon_plumage(q: vec4f, part: u32, detail: f32) -> Plumage {
+fn falcon_plumage(q: vec4f, part: u32, detail: f32, shade: f32, pixel: f32) -> Plumage {
   let side = abs(q.y);
   var above = FALCON_GREY;
   var below = FALCON_WHITE;
@@ -4257,24 +4427,11 @@ fn falcon_plumage(q: vec4f, part: u32, detail: f32) -> Plumage {
       let throat = smoothstep(0.17, 0.23, q.x);
       let ground = mix(mix(FALCON_BUFF, FALCON_WASH, 0.3), FALCON_WASH, smoothstep(-0.06, 0.08, q.x));
       below = mix(ground, FALCON_BAR, (0.85 * barring + 0.8 * flecks * breast) * (1.0 - throat));
-      // Its head: a black hood down over its eye and cheek, and a broad
-      // moustache down to its pale throat; a dark eye in a yellow ring.
-      let head = smoothstep(0.26, 0.32, q.x);
-      let hood = smoothstep(-0.45, -0.3, ang + 1.5 * (q.x - 0.36));
-      let tash = (1.0 - smoothstep(0.03, 0.045, abs(q.x - 0.37 - 0.035 * (ang - 0.3)))) * smoothstep(-1.0, -0.8, ang);
-      let mark = mix(mix(FALCON_WHITE, FALCON_WASH, 0.4), FALCON_DARK, max(hood, 0.95 * tash));
-      above = mix(above, mark, head);
-      below = mix(below, mark, head);
-      let eye = length(vec2f((q.x - 0.395) / 0.022, (ang - 0.36) / 0.23));
-      let ring = 1.0 - smoothstep(0.9, 1.0, eye);
-      let pupil = 1.0 - smoothstep(0.55, 0.65, eye);
-      above = mix(mix(above, HAWK_CERE, ring), vec3f(0.03), pupil);
-      below = mix(mix(below, HAWK_CERE, ring), vec3f(0.03), pupil);
-      // Its beak: yellow at its base, dark and hooked beyond.
-      let cere = step(0.5, q.w); // the beak, from its base (q.w 1) to its tip (2)
-      let beak = smoothstep(1.24, 1.3, q.w);
-      above = mix(mix(above, HAWK_CERE, cere), HAWK_BEAK, beak);
-      below = mix(mix(below, HAWK_CERE, cere), HAWK_BEAK, beak);
+      if (q.x > 0.18) {
+        let head = falcon_head(q, ang, shade, detail, pixel);
+        above = mix(above, head, smoothstep(0.2, 0.27, q.x));
+        below = mix(below, head, smoothstep(0.2, 0.27, q.x));
+      }
     }
   }
   return Plumage(above, below);
@@ -4284,7 +4441,8 @@ fn falcon_plumage(q: vec4f, part: u32, detail: f32) -> Plumage {
 fn fs_predator(in: VOut) -> @location(0) vec4f {
   let q = in.local;
   // How much of a feather a pixel covers: past a few, its pattern fades.
-  let detail = 1.0 - smoothstep(0.006, 0.025, length(fwidth(q.xyz)));
+  let pixel = length(fwidth(q.xyz));
+  let detail = 1.0 - smoothstep(0.006, 0.025, pixel);
   let piece = in.part % RAPTOR_KINDS;
   var look_of: Plumage;
   if (piece == HAWK_LEG) {
@@ -4301,9 +4459,9 @@ fn fs_predator(in: VOut) -> @location(0) vec4f {
     let c = mix(mix(trousers, skin, smoothstep(0.3, 0.38, t)), talon, smoothstep(1.97, 2.05, t));
     look_of = Plumage(c, c);
   } else if (in.part / RAPTOR_KINDS == FALCON) {
-    look_of = falcon_plumage(q, piece, detail);
+    look_of = falcon_plumage(q, piece, detail, in.shade, pixel);
   } else {
-    look_of = hawk_plumage(q, piece, detail);
+    look_of = hawk_plumage(q, piece, detail, in.shade, pixel);
   }
   let above = look_of.above;
   let below = look_of.below;

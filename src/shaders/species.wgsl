@@ -144,11 +144,10 @@ fn vs_species(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) ->
   let b = bird_at(i);
   var w = wing_beat(b.vel, b.phase, i, p.time, p.extent.z > 0.0);
   if (is_taken(b.phase)) {
-    w.z = 0.0; // as vs
+    w.z = -limp(b.alarm); // as vs
   }
-  let state = state_of(b.phase);
   var out = species_vertex(species_at(v), kind, b.pos, b.vel, w, drawn_size(i, b.phase, b.alarm));
-  out.alarm = select(b.alarm, -1.0, is_tagged(b.phase) || state == WAITING); // as vs
+  out.alarm = shown_alarm(b.phase, b.alarm);
   if (running() && p.run.x > 1.5 && p.run.x < 2.5 && i == 0u) {
     out.alarm = -2.0;
   }
@@ -162,10 +161,12 @@ const SP_FOLD = 1.25; // radians its wings swing back, folded for a dive
 // bird_vertex), each turning as a whole about its root, its thickness and
 // normals with it (as hawk_vertex); diving, they fold back along its sides
 // and its tail closes.
-fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, w: vec3f, size: f32) -> VOut {
+fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: vec3f, size: f32) -> VOut {
+  let w = vec3f(wings.xy, max(wings.z, 0.0));
   let frame = bird_frame(vel);
   let is3d = p.extent.z > 0.0;
-  let tuck = dive(vel, is3d);
+  let dead = max(-wings.z, 0.0); // limp in a hawk's feet (see limp)
+  let tuck = select(dive(vel, is3d), LIMP_FOLD, dead > 0.0);
   let part = u32(m.part + 0.5);
   let left = select(-1.0, 1.0, m.pos.y >= 0.0);
   let beats = select(0.0, 1.0, part == SP_WING || part == SP_FINGER);
@@ -180,19 +181,28 @@ fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, w: vec3f
   let reach = chord * sin(swing) + span * cos(swing);
   let outer = 0.75 + 0.45 * smoothstep(0.3, 1.0, out_frac);
   let flap = min(p.flap * kind.beat * (0.2 + 0.8 * w.x) * outer, 1.5);
-  let angle = mix(mix(kind.glide, 0.15, tuck), flap, w.z * (1.0 - tuck));
+  let angle = mix(mix(mix(kind.glide, 0.15, tuck), flap, w.z * (1.0 - tuck)), limp_wing(left, out_frac), dead);
   let turn = angle * smoothstep(0.0, 0.06, out_frac);
   let c = cos(turn);
   let s = sin(turn);
   let sweep = -from_root * 0.1 * w.y * w.z * (1.0 - tuck); // a little forward on the way down
   let along = min(out_from, kind.root) + reach * c - m.pos.z * s * beats;
   let height = select(m.pos.z, reach * s + m.pos.z * c, beats > 0.0);
-  let local = vec3f(select(m.pos.x, folded_x + sweep, beats > 0.0), left * along, height);
+  var local = vec3f(select(m.pos.x, folded_x + sweep, beats > 0.0), left * along, height);
   let n_x = m.normal.x * cos(swing) - left * m.normal.y * sin(swing);
   let n_out = m.normal.x * sin(swing) + left * m.normal.y * cos(swing);
   var normal = vec3f(n_x, left * (n_out * c - m.normal.z * s), n_out * s + m.normal.z * c);
   if (beats == 0.0) {
     normal = m.normal;
+  }
+  if (dead > 0.0) {
+    if (beats == 0.0) {
+      let a = limp_bend(local.x) * dead;
+      normal = vec3f(normal.x * cos(a) + normal.z * sin(a), normal.y, normal.z * cos(a) - normal.x * sin(a));
+      local = limp_body(local, dead);
+    }
+    local = limp_lie(local, dead);
+    normal = limp_lie(normal, dead);
   }
   var scale = 1.0;
   if (!is3d) {

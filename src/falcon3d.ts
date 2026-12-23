@@ -193,14 +193,14 @@ const EASE = 2; // how quickly it picks up or loses speed (a second)
 const REACH = 0.11; // how close it catches a bird
 const COOLDOWN = 1.2;
 // A caught bird is snatched to its feet in GRAB seconds (as in flock.wgsl). It
-// flings them forward, holds them out and tucks them up again, the bird with
-// them, leaning over to the side the bird was on.
+// flings them forward, leaning over to the side the bird was on, then lets them
+// hang below it, carrying the bird till it is gone (CARRY in common.wgsl).
 const GRAB = 0.15;
 const STRIKE_OUT = 0.12;
-const STRIKE_HOLDS = 0.4; // seconds from the catch
-const STRIKE_IN = 0.35; // and to tuck them up from then
+const STRIKE_HOLDS = 0.4; // seconds from the catch (as holds_out in common.wgsl)
+const STRIKE_IN = 0.45; // and to draw them in from then
 const STRIKE_LEAN = 0.45; // radians
-const GRAB_SHOWS = 0.7; // seconds the last catch of a level is seen before its card
+const GRAB_SHOWS = 1.5; // seconds the last catch of a level is seen before its card
 const DIVE_CRY_REST = 4; // seconds at least between its cries as it dives
 // A dive is paid for in height, not time: only falling gives it speed.
 // Levelled out, or down over the water, it coasts on the speed it has, and is
@@ -611,6 +611,8 @@ async function start(): Promise<void> {
     flock.paleOverSea = true;
     flock.playerFalcon = bird === 'falcon';
     flock.onlyHawks(); // the briefing says its rivals are hawks
+    flock.watchPredators = (L.hawks ?? 0) > 0;
+    rivalCaught.fill(0);
     falcon.crowd = L.crowd;
     falcon.aim = L.aim.cone;
     falcon.range = L.aim.range;
@@ -1663,11 +1665,19 @@ async function start(): Promise<void> {
     const since = flown - grabbed;
     falcon.strike = smooth(since / STRIKE_OUT) * (1 - smooth((since - STRIKE_HOLDS) / STRIKE_IN));
     falcon.bank = bank + STRIKE_LEAN * grabSide * falcon.strike;
+    falcon.caught = lastCatch;
     falcon.ownEyes = mode() === 'eye';
     if (onContact && since >= GRAB) {
       onContact();
       onContact = null;
       shedPlumes();
+    }
+    // A rival's catch leaves a few feathers too, once the bird is in its feet.
+    for (let k = 1; flock && k < flock.predatorCount; k++) {
+      const rival = flock.predatorAt(k);
+      if (!rival || rival.caught <= rivalCaught[k] || flock.flown - rival.caught < GRAB) continue;
+      rivalCaught[k] = rival.caught;
+      shedPlumes(rival.pos, rival.vel);
     }
     for (const f of plumes) {
       f.age += dt;
@@ -1682,11 +1692,11 @@ async function start(): Promise<void> {
   // A few feathers, knocked out of a bird as it is taken, left in the air.
   const PLUME_LASTS = 1.6;
   const plumes: { at: Vec3; vel: Vec3; age: number; turn: number; spin: number; size: number }[] = [];
-  const shedPlumes = () => {
+  const rivalCaught = [0, 0, 0, 0, 0]; // when each bird of prey last caught one
+  const shedPlumes = (at = add(falcon.pos as Vec3, heading(), mode() === 'eye' ? 0.12 : 0.03), flying = falcon.vel as Vec3) => {
     const any = () => Math.random() * 2 - 1;
-    const at = add(falcon.pos as Vec3, heading(), mode() === 'eye' ? 0.12 : 0.03);
     for (let i = 0; i < 9; i++) {
-      const vel = add(falcon.vel.map((v) => v * (0.75 + 0.3 * Math.random())) as Vec3, [any(), any(), any()], 0.22);
+      const vel = add(flying.map((v) => v * (0.75 + 0.3 * Math.random())) as Vec3, [any(), any(), any()], 0.22);
       plumes.push({ at, vel, age: 0, turn: Math.random() * 6.3, spin: any() * 5, size: 0.008 + 0.007 * Math.random() });
     }
   };

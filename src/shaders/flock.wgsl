@@ -500,12 +500,6 @@ const ALARM_PASSED_ON = vec2f(0.85, 0.93);
 // seconds, wherever within reach it was, and carried under its belly until
 // CARRY seconds after the catch; then it is put away, out of the world.
 const GRAB = 0.15; // as in falcon3d.ts
-const CARRY = 1.0; // less than the time between catches
-// Where the bird hangs from the falcon's feet, flung forward to strike, and
-// drawn in under it (ahead of and above its middle, in its sizes): a hawk's,
-// then a falcon's. Low enough to be seen past its body from behind.
-const FEET_OUT = array<vec2f, 2>(vec2f(0.44, -0.2), vec2f(0.25, -0.2));
-const FEET_IN = array<vec2f, 2>(vec2f(-0.1, -0.45), vec2f(-0.1, -0.38));
 // Seen through the falcon's own eyes, its feet are out of sight or too near:
 // the bird is held out before it instead (world units), and sinks out of view.
 const EYES_OUT = vec2f(0.12, -0.055);
@@ -514,22 +508,28 @@ fn carry(i: u32, b: Bird) {
   if (b.alarm <= 0.0) {
     return; // gone
   }
-  let left = b.alarm - p.dt / CARRY;
+  var left = b.alarm - p.dt / CARRY;
+  if (taken_by(b.phase) == 0u && f32(atomicLoad(&stats[17])) / 1000.0 > p.time - (1.0 - b.alarm) * CARRY + 0.3) {
+    left = min(left, TAKEN_SHRINKS); // the player's falcon has caught another since: it makes room
+  }
   if (left <= 0.0) {
     birds[i] = Bird(vec3f(0.0, -100.0, 0.0), b.phase, b.vel, 0.0);
     return;
   }
-  let falcon = predators[0];
+  let by = min(taken_by(b.phase), MAX_PREDATORS - 1u);
+  let falcon = predators[by];
   let ahead = normalize(falcon.vel + vec3f(1e-6, 0.0, 0.0));
   let right = normalize(cross(ahead, vec3f(0.0, 1.0, 0.0)) + vec3f(0.0, 0.0, 1e-6));
-  let up = cross(right, ahead);
-  let told = bitcast<f32>(falcon.prey);
-  let kind = min(falcon.kind, 1u);
-  var feet = mix(FEET_IN[kind], FEET_OUT[kind], clamp(told, 0.0, 1.0)) * p.predator_size;
+  let level = cross(right, ahead);
+  let up = level * cos(falcon.bank) - right * sin(falcon.bank);
+  let told = select(bitcast<f32>(falcon.prey), holds_out(b.alarm), by > 0u);
+  var feet = feet_at(falcon.kind, clamp(told, 0.0, 1.0), grips((1.0 - b.alarm) * CARRY)) * p.predator_size;
   if (told > 5.0) {
     feet = mix(EYES_IN, EYES_OUT, told - 10.0);
   }
-  let at = falcon.pos + ahead * feet.x + up * feet.y;
+  // A rival flies on after this, in hunt; the player's has already flown.
+  let on = select(vec3f(0.0), (falcon.vel + air()) * p.dt, by > 0u);
+  let at = falcon.pos + on + ahead * feet.x + up * feet.y;
   // The gap closes evenly, to nothing as GRAB is up, and stays closed.
   let to_go = GRAB - (1.0 - b.alarm) * CARRY;
   let part = clamp(p.dt / max(to_go, p.dt), 0.0, 1.0);
@@ -807,7 +807,8 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
 //    its prey and, once the bird is steeply below it and within STOOP_RANGE,
 //    folds its wings and dives. A dive is fast but hard to turn, so it may
 //    well miss; after it, it swings back up on its speed.
-// It breaks off when it strikes (birds are never caught), when the bird gets
+// It breaks off when it strikes (only Falcon 3D's rivals ever catch a bird, see
+// RIVAL_CATCHES), when the bird gets
 // away, when it dives past it, or when the attack runs too long, and glides
 // slowly about, above the flock, a while before it may attack again.
 const ATTACK_RANGE = 1.0; // close enough that the bird has seen it too
@@ -819,6 +820,7 @@ const STOOP_SUN_LOW = 0.45; // radians: by day it dives out of the sun, but from
 const STOOP_FLOOR = -0.3; // of the box's height: not at a bird too near the ground to pull out
 const STOOP_CHANCE = vec2f(0.55, 0.9); // in 3D, the share of attacks that are stoops: a hawk's, a falcon's
 const STOOP_WAIT = 5.0; // seconds it will wait to get above a bird, before it chases instead
+const RIVAL_CATCHES = 0.35; // the share of a rival's strikes that take the bird
 const ATTACK_TIME = vec2f(3.0, 5.0); // seconds before it gives up, at least and at most
 const REST_TIME = vec2f(1.5, 3.0); // seconds cruising before it may attack again
 const ATTACK_TURN = vec2f(3.2, 2.4); // how quickly it turns toward its prey (per second)
@@ -901,8 +903,9 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
   h.timer -= p.dt;
   h.seed = hash(h.seed);
   h.prey = h.prey % p.count;
-  if (is_taken(birds[h.prey].phase)) {
-    h.prey = hash(h.seed + 311u) % p.count; // the player's falcon got there first
+  let holding = is_taken(birds[h.prey].phase) && taken_by(birds[h.prey].phase) == k && birds[h.prey].alarm > 0.0;
+  if (is_taken(birds[h.prey].phase) && !holding) {
+    h.prey = hash(h.seed + 311u) % p.count; // another got there first, or it has had it
   }
   if (!is3d) {
     h.style = CHASE; // seen from below, there is no above to stoop from
@@ -937,7 +940,9 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
     }
     let setting_out = h.timer < 0.0;
 
-    if (!setting_out) {
+    if (holding) {
+      // It keeps hold of the bird in its feet.
+    } else if (!setting_out) {
       // Resting or waiting, it keeps its eye on the most crowded place it sees.
       let crowd_elsewhere = seen_elsewhere / f32(CROWD_LOOKS);
       if (crowd_elsewhere > h.crowd + CROWD_SWITCH) {
@@ -1012,8 +1017,15 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
     // It pulls out of a dive with room to spare above the ground.
     let past = stoop && (h.pos.y < prey.pos.y - 0.3 * p.fear_radius || h.pos.y < -0.5 * p.extent.y);
     if (gap < p.predator_size * 1.5 || gap > escape || past || h.timer <= 0.0 || sheltered(prey.pos)) {
+      // Falcon 3D: a rival's strike now and then takes the bird, but never
+      // one the player's falcon has its eye on.
+      if (gap < p.predator_size * 1.5 && is3d && p.player.x > 0.0 && !is_taken(prey.phase)
+          && distance(prey.pos, predators[0].aim) > PREY_LOCK && random01(h.seed + 7u) < RIVAL_CATCHES) {
+        birds[h.prey] = Bird(prey.pos, TAGGED + TAKEN_BY * f32(k) + prey.phase % 6.28318, prey.vel, 1.0);
+        h.caught = p.time;
+      }
       h.state = CRUISING;
-      h.timer = mix(REST_TIME.x, REST_TIME.y, random01(h.seed + 1u));
+      h.timer = mix(REST_TIME.x, REST_TIME.y, random01(h.seed + 1u)) + select(0.0, CARRY, h.caught == p.time && p.time > 0.0);
       h.aim.y = cruise_height(h.seed);
       h.style = select(CHASE, STOOP, is3d && random01(h.seed + 6u) < of_kind(h, STOOP_CHANCE));
     }
