@@ -5,9 +5,9 @@
 //   scalloped trailing edge ending in five splayed primaries ("fingers"), a
 //   high-crowned head with a small hooked beak, a broad, deep-keeled body, its
 //   feet tucked up under its tail, and a half-open tail with a scalloped end;
-// - a falcon: long pointed wings, broad at the arm and narrowing to a sharp
-//   tip, a compact body with a round head, and a narrower, longer tail with a
-//   rounded end;
+// - a falcon: long pointed wings, broad at the arm and narrowing to a tip
+//   whose outer feathers part a little, a deep-chested, wedge-shaped body with
+//   a flat-crowned head, and a tail of middling length with a rounded end;
 // - a goshawk: the hawk's build with shorter, blunter wings, bulging behind,
 //   six fingers to each, and a longer tail, held nearly closed.
 // Each part is given thickness: a rounded body, wings with an airfoil's
@@ -210,6 +210,7 @@ export interface Shape {
   // Fingers, front to back: where each leaves the hand (its front and back
   // x, at one y), where it narrows to its tip (front and back), and its tip.
   fingers: [Point, Point, Point, Point, Point][];
+  bend?: number; // how far the air bends the front one's tip up, if not as far as a hawk's
   // The tail: across it, [y, its front edge x (inside the body, then along
   // its flared side)] and [y, its end x]; its half width; where it leaves the
   // body (x) and how long it is from there, down its middle.
@@ -368,105 +369,127 @@ export const HAWK: Shape = {
   tuckedFeet: [-0.2, 0.015],
 };
 
-// The falcon, as a lanner, its outline measured from a photo of one seen from
-// below: about as wide as the hawk but shorter. Its wings are long and reach
-// straight out, broad at the arm, the leading edge bowed forward, narrowing
-// over the hand to a rounded point; the tips of its flight feathers saw the
-// trailing edge.
+// The falcon, a peregrine, measured from photographs of real ones, not drawn
+// from memory: its outline from one seen from straight below, the lie and
+// depth of its body from one flying past, its head from a close portrait from
+// the side and one from the front. A unit is about 33 cm, which puts its span
+// at 102 cm and its length at 46, as measured birds have. Its body is a smooth
+// wedge, deep and heavy at the chest; its wings are broad at the arm and
+// narrow to a point, whose outer feathers part a little; its tail is of middling
+// length, its corners rounded off.
 export const FALCON: Shape = {
   body: [
     // (its head is `face`)
-    [0.2, 0.112, 0.082, 0.112, -0.005], // its short neck
-    [0.13, 0.14, 0.096, 0.126, -0.01],
-    [0.05, 0.15, 0.1, 0.13, -0.01], // a deep, rounded chest
-    [-0.1, 0.134, 0.086, 0.108, 0.0],
-    [-0.22, 0.108, 0.062, 0.074, 0.007], // its rump, where the tail begins
-    [-0.34, 0.086, 0.038, 0.044, 0.011], // its coverts, lying over the tail
-    [-0.45, 0.058, 0.023, 0.025, 0.012],
-    [-0.54, 0.0, 0.0, 0.0, 0.012],
+    [0.3, 0.118, 0.1, 0.134, 0.0], // its neck, short and thick
+    [0.2, 0.152, 0.116, 0.158, 0.0],
+    [0.1, 0.17, 0.122, 0.17, 0.0], // a deep chest over its keel
+    [0.0, 0.17, 0.116, 0.165, 0.0],
+    [-0.12, 0.152, 0.1, 0.143, 0.0],
+    [-0.24, 0.125, 0.076, 0.107, 0.0],
+    [-0.36, 0.1, 0.053, 0.08, 0.0], // its coverts, running smoothly into its tail
+    [-0.48, 0.076, 0.034, 0.053, 0.004],
+    [-0.58, 0.048, 0.018, 0.027, 0.008],
+    [-0.66, 0.0, 0.0, 0.0, 0.011],
   ],
-  keel: [0, 0],
+  keel: [0.5, 0.6],
   wingLead: [
-    [0.06, 0.2], // rounding back into its shoulder, its head clear of it
-    [0.13, 0.25],
-    [0.25, 0.33],
-    [0.45, 0.405],
-    [0.6, 0.435],
-    [0.75, 0.42], // the wrist
-    [0.9, 0.39],
-    [1.0, 0.36],
-    [1.1, 0.33],
-    [1.2, 0.29],
-    [1.3, 0.25],
-    [1.4, 0.2],
-    [1.48, 0.15],
-    [1.55, 0.08], // the tip
+    [0.06, 0.345],
+    [0.17, 0.368],
+    [0.245, 0.37],
+    [0.39, 0.381],
+    [0.54, 0.399],
+    [0.65, 0.395], // the wrist
+    [0.76, 0.381],
+    [0.87, 0.336],
+    [0.985, 0.288],
+    [1.095, 0.251],
+    [1.21, 0.21],
+    [1.34, 0.167],
   ],
   wingTrail: [
-    [0.06, -0.12],
-    [0.25, -0.115],
-    [0.45, -0.117],
-    [0.6, -0.115],
-    [0.75, -0.1],
-    [0.9, -0.085],
-    [1.0, -0.075],
-    [1.1, -0.06],
-    [1.2, -0.04],
-    [1.3, -0.02],
-    [1.4, 0.0],
-    [1.48, 0.03],
-    [1.55, 0.075],
+    [0.06, -0.18],
+    [0.17, -0.185],
+    [0.264, -0.185],
+    [0.357, -0.182],
+    [0.467, -0.163],
+    [0.58, -0.148],
+    [0.69, -0.14],
+    [0.8, -0.126],
+    [0.91, -0.121],
+    [1.08, -0.118],
+    [1.17, -0.105],
+    [1.28, -0.08],
+    [1.34, -0.055],
   ],
-  serrate: { from: 0.16, every: 0.085, depth: 0.022, round: false },
-  wingThick: [[0.06, 0.04], [0.5, 0.034], [1.0, 0.022], [1.4, 0.01], [1.55, 0.0]],
-  wingEnd: 1.55,
-  fingers: [],
+  // As close as its feathers are: closer in the arm than in the hand, about this between.
+  serrate: { from: 0.2, every: 0.08, depth: 0.018, round: true },
+  layers: { coverts: 0.006, quills: 0.003 },
+  wingThick: [[0.06, 0.045], [0.16, 0.076], [0.3, 0.07], [0.42, 0.058], [0.65, 0.044], [0.95, 0.026], [1.2, 0.014], [1.34, 0.0]],
+  wingEnd: 1.34,
+  // The point of its wing: the second feather the longest, the first hardly
+  // shorter, each narrow at its end, and stiff.
+  fingers: [
+    [[0.205, 1.22], [0.135, 1.22], [0.122, 1.49], [0.086, 1.49], [0.106, 1.54]],
+    [[0.15, 1.22], [0.078, 1.22], [0.083, 1.502], [0.043, 1.5], [0.055, 1.553]],
+    [[0.093, 1.22], [0.018, 1.22], [0.034, 1.448], [-0.011, 1.445], [0.004, 1.495]],
+    [[0.035, 1.22], [-0.045, 1.22], [0.002, 1.392], [-0.045, 1.388], [-0.03, 1.439]],
+    [[-0.02, 1.22], [-0.1, 1.22], [-0.03, 1.318], [-0.077, 1.314], [-0.06, 1.362]],
+  ],
+  bend: 0.04,
   tailFront: [
-    [0, -0.15],
-    [0.07, -0.15],
+    [0, -0.25],
     [0.09, -0.25],
-    [0.145, -0.69],
+    [0.12, -0.4],
+    [0.2, -0.725],
   ],
+  // Its feathers' ends, no two quite level.
   tailEnd: [
-    [0, -0.75],
-    [0.05, -0.745],
-    [0.1, -0.728],
-    [0.145, -0.69],
+    [0, -0.82],
+    [0.034, -0.811],
+    [0.07, -0.813],
+    [0.103, -0.795],
+    [0.137, -0.79],
+    [0.168, -0.764],
+    [0.2, -0.725],
   ],
-  tailHalf: 0.145,
-  tailRoot: -0.22,
-  tailLength: 0.53,
-  // Round, its crown a smooth dome, its cheeks full, its eye large; the
-  // beak short and slim, starting no higher than the middle of its eye, under
-  // a steep forehead, with a tooth behind its hook.
+  tailHalf: 0.2,
+  tailRoot: -0.28,
+  tailLength: 0.54,
+  tailFan: 0.15,
+  // Its crown low and long, nearly flat over its eye, falling steeply to its
+  // cere; its eye large, under a jutting brow; its beak short, set below the
+  // middle of its eye, curving from its root, with a tooth behind its hook.
   face: {
-    x: 0.367, z: 0.018, size: 0.175,
+    x: 0.45, z: 0.03, size: 0.165,
     rings: [
       [0.56, 0.0, -0.1, -0.1], // inside its beak
-      [0.54, 0.12, 0.03, -0.27],
-      [0.48, 0.165, 0.09, -0.33],
-      [0.42, 0.215, 0.18, -0.385],
-      [0.34, 0.27, 0.26, -0.44],
-      [0.2, 0.345, 0.32, -0.505],
-      [0.0, 0.405, 0.35, -0.565],
-      [-0.25, 0.44, 0.36, -0.62],
-      [-0.5, 0.47, 0.33, -0.66],
+      [0.545, 0.08, -0.04, -0.28],
+      [0.515, 0.125, 0.0, -0.36],
+      [0.45, 0.172, 0.076, -0.42],
+      [0.35, 0.235, 0.152, -0.475],
+      [0.248, 0.3, 0.187, -0.51],
+      [0.128, 0.358, 0.211, -0.54],
+      [0.0, 0.395, 0.223, -0.58],
+      [-0.23, 0.44, 0.232, -0.65],
+      [-0.4, 0.47, 0.25, -0.72],
+      [-0.55, 0.51, 0.29, -0.785],
     ],
-    brow: 0.025,
-    shelf: [[0.36, 0.09], [0.2, 0.122], [0.0, 0.14], [-0.16, 0.13], [-0.3, 0.095]],
-    shelfThick: 0.032,
-    eye: 0.118,
-    culmen: [[0.42, 0.1], [0.52, 0.07], [0.61, 0.015], [0.69, -0.055], [0.75, -0.14], [0.78, -0.225], [0.782, -0.3], [0.76, -0.375]],
-    edge: [[0.3, -0.244], [0.42, -0.21], [0.5, -0.205], [0.58, -0.215], [0.65, -0.235], [0.7, -0.265], [0.727, -0.295], [0.753, -0.375]],
-    wide: [0.185, 0.165, 0.14, 0.115, 0.088, 0.06, 0.034, 0.0],
-    lowerTop: [[0.3, -0.244], [0.42, -0.21], [0.52, -0.21], [0.61, -0.228], [0.67, -0.25]],
-    lowerBottom: [[0.3, -0.36], [0.42, -0.335], [0.52, -0.315], [0.61, -0.295], [0.67, -0.255]],
+    brow: 0.04,
+    shelf: [[0.33, 0.065], [0.2, 0.09], [0.07, 0.108], [-0.06, 0.112], [-0.2, 0.095]],
+    shelfThick: 0.038,
+    eye: 0.119,
+    culmen: [[0.46, 0.03], [0.55, -0.025], [0.635, -0.078], [0.703, -0.132], [0.746, -0.197], [0.768, -0.277], [0.763, -0.355], [0.72, -0.429]],
+    edge: [[0.3, -0.222], [0.42, -0.219], [0.5, -0.219], [0.57, -0.232], [0.625, -0.275], [0.688, -0.332], [0.7, -0.364], [0.718, -0.428]],
+    wide: [0.165, 0.155, 0.135, 0.11, 0.083, 0.057, 0.032, 0.0],
+    lowerTop: [[0.3, -0.19], [0.42, -0.185], [0.53, -0.19], [0.61, -0.232], [0.688, -0.315]], // shut up inside the upper half
+    lowerBottom: [[0.3, -0.33], [0.43, -0.338], [0.52, -0.362], [0.61, -0.368], [0.688, -0.336]],
   },
-  // A falcon's legs are shorter for its size, its toes long and slender.
-  wingRoot: 0.15, // at its slim one's
-  wingArch: 0,
-  tailClose: 0.8,
-  leg: { hip: [-0.07, -0.06], hipY: 0.045, holds: 0.3, length: 0.26, toe: 0.13, claw: 0.05, thick: 0.015 },
+  // A falcon's legs are short for its size, its toes long and slender.
+  wingRoot: 0.15,
+  wingArch: 0.05,
+  tailClose: 0.6,
+  leg: { hip: [-0.07, -0.08], hipY: 0.055, holds: 0.32, length: 0.26, toe: 0.15, claw: 0.055, thick: 0.017 },
+  tuckedFeet: [-0.05, -0.012],
 };
 
 // The goshawk, measured from photographs of real ones, not drawn from memory:
@@ -719,7 +742,7 @@ function wing(shape: Shape, side: number, out: number[]): void {
   for (const [k, [baseFront, baseBack, tipFront, tipBack, tip]] of shape.fingers.entries()) {
     // The air bends their tips up, the front ones the most, so they part in height too.
     // A short one less, or it would stand on end.
-    const lift = (0.085 - 0.014 * k) * Math.min((tip[1] - baseFront[1]) / 0.23, 1);
+    const lift = (shape.bend ?? 0.085) * (1 - 0.165 * k) * Math.min((tip[1] - baseFront[1]) / 0.23, 1);
     const narrow = 0.88; // of the way along, it starts to narrow to its tip
     const lerp = (a: Point, b: Point, u: number): Point => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
     // From a little inside the hand, so it grows out of it.
