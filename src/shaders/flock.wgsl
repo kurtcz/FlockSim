@@ -536,6 +536,19 @@ fn carry(i: u32, b: Bird) {
   birds[i] = Bird(mix(b.pos, at, part), b.phase, falcon.vel, left);
 }
 
+// Falcon 3D: how far to the side of the falcon's line a bird may be and still
+// be caught (world units): about as far as the falcon is wide, so that it is
+// seen to hit the bird.
+const CATCH_SIDE = 0.05;
+fn on_line(pos: vec3f) -> bool {
+  if (p.extent.z <= 0.0) {
+    return true;
+  }
+  let rel = pos - predators[0].pos;
+  let ahead = normalize(predators[0].vel + vec3f(1e-6, 0.0, 0.0));
+  return length(rel - ahead * dot(rel, ahead)) < CATCH_SIDE;
+}
+
 @compute @workgroup_size(64)
 fn fly(@builtin(global_invocation_id) id: vec3u) {
   let i = id.x;
@@ -686,7 +699,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   var tagged = is_tagged(b.phase);
   let lock_off = select(1e3, distance(b.pos, predators[0].aim), p.player.x > 0.0 && p.extent.z > 0.0);
   let crowd_limit = p.player.z + select(0.0, PREY_LOCK_CROWD, lock_off < PREY_LOCK);
-  if (p.player.x > 1.5 && !tagged && p.dt > 0.0 && distance(b.pos, predators[0].pos) < p.player.y) {
+  if (p.player.x > 1.5 && !tagged && p.dt > 0.0 && distance(b.pos, predators[0].pos) < p.player.y && on_line(b.pos)) {
     let now = u32(p.time * 1000.0);
     if (f32(n) <= crowd_limit) {
       let last = atomicLoad(&stats[17]);

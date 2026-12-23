@@ -191,11 +191,17 @@ const DIVE_TIPS = 0.15; // and at least this far for a ringed bird, until it has
 const PITCH_RATE = 1.4; // radians a second it can tip up or down
 const EASE = 2; // how quickly it picks up or loses speed (a second)
 const REACH = 0.11; // how close it catches a bird
+// A bird counts as caught only close to its line (CATCH_SIDE in flock.wgsl).
+// Close behind one the player has steered after, it swerves over into it.
+const SWERVE_FROM = 0.35; // world units from the bird
+const SWERVE = 0.3; // how fast it slides over at most, world units a second
+const SWERVE_LEAN = 0.6; // radians it leans over at that
 const COOLDOWN = 1.2;
 // A caught bird is snatched to its feet in GRAB seconds (as in flock.wgsl). It
 // flings them forward, leaning over to the side the bird was on, then lets them
 // hang below it, carrying the bird till it is gone (CARRY in common.wgsl).
 const GRAB = 0.15;
+const CARRY = 2.5; // as in common.wgsl: until then its feet are out, and it looks for no other bird
 const STRIKE_OUT = 0.12;
 const STRIKE_HOLDS = 0.4; // seconds from the catch (as holds_out in common.wgsl)
 const STRIKE_IN = 0.45; // and to draw them in from then
@@ -211,7 +217,6 @@ const CINEMA = 3.2;
 const CINEMA_SWING = 0.5;
 const CINEMA_GRACE = 0.5; // keys and clicks this soon were still meant for the flight
 const cinemaPace = (t: number) => 0.15 + 0.15 * smooth((t - 0.3) / 0.3) + 0.3 * smooth((t - 1.4) / 0.6);
-const DIVE_CRY_REST = 4; // seconds at least between its cries as it dives
 // A dive is paid for in height, not time: only falling gives it speed.
 // Levelled out, or down over the water, it coasts on the speed it has, and is
 // over once that is spent.
@@ -491,6 +496,7 @@ async function start(): Promise<void> {
   let left = 0;
   let caught = 0;
   let lastCatch = 0;
+  let swerving = 0; // how far it leans into its swerve at a bird
   let grabbed = -Infinity; // when it last caught a bird (`flown`)
   let grabSide = 0; // and to which side of it the bird was: 1 its left, -1 its right
   let onContact: (() => void) | null = null; // what shows once that bird is in its feet
@@ -669,6 +675,8 @@ async function start(): Promise<void> {
           }
         }
       }
+      // Its feet full, it has its eye on no other bird until they are tucked away.
+      if (flown - grabbed < CARRY) prey = null;
       if (h.crowdedWhen > lastCrowd) {
         lastCrowd = h.crowdedWhen;
         if (playing && played - hinted > CROWD_HINT) {
@@ -1615,7 +1623,7 @@ async function start(): Promise<void> {
     const diving = folding && (Math.sin(pitch) < -DIVE_FALLS || speed > DIVE_COASTS * flight().cruise);
     // It cries as it starts a dive, though not at every tap of Space.
     if (diving && !falcon.diving) {
-      sound.cry(0, DIVE_CRY_REST);
+      sound.cry(0, true);
       divedFrom = falcon.pos[1];
       nearest = missedAt = Infinity;
       striking = false;
@@ -1737,6 +1745,20 @@ async function start(): Promise<void> {
     const dir = heading();
     let pos: Vec3 = add([x, y, z], dir, speed * dt);
     pos[1] += lift * dt;
+    let leaning = 0;
+    if (target && target.distance < SWERVE_FROM) {
+      const to = target.at.map((v, i) => v - pos[i]);
+      const ahead = to[0] * dir[0] + to[1] * dir[1] + to[2] * dir[2];
+      const side = to.map((v, i) => v - dir[i] * ahead) as Vec3;
+      const off = Math.hypot(...side);
+      if (ahead > 0 && off > 1e-4) {
+        const most = SWERVE * Math.min(1.5 * hand, 1);
+        const pace = Math.min(most, off * 10);
+        pos = add(pos, side, (pace * dt) / off);
+        leaning = (-Math.sign(angleTo(yaw, target.yaw)) * SWERVE_LEAN * (pace / SWERVE) * Math.hypot(side[0], side[2])) / off;
+      }
+    }
+    swerving += (leaning - swerving) * Math.min(8 * dt, 1);
     // The gusts carry it downwind, now harder, now hardly at all.
     const gusts = current().gusts ?? 0;
     if (playing && gusts > 0 && flock) {
@@ -1761,7 +1783,7 @@ async function start(): Promise<void> {
     falcon.fold = (falcon.fold ?? 0) + ((falcon.stoop ? 1 : 0) - (falcon.fold ?? 0)) * Math.min(4 * dt, 1);
     const since = flown - grabbed;
     falcon.strike = smooth(since / STRIKE_OUT) * (1 - smooth((since - STRIKE_HOLDS) / STRIKE_IN));
-    falcon.bank = bank + STRIKE_LEAN * grabSide * falcon.strike;
+    falcon.bank = bank + swerving + STRIKE_LEAN * grabSide * falcon.strike;
     falcon.caught = lastCatch;
     falcon.ownEyes = !cinema && mode() === 'eye';
     if (onContact && since >= GRAB) {
