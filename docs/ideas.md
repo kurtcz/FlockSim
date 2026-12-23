@@ -3,6 +3,9 @@
 Notes from an outside review (Gemini, December 2026), checked against the code as
 of 738ef0c, plus ideas of our own. Nothing here is decided; it is a list to pick from.
 
+Landscapes, seasons, predators and the shape of the game are in
+[ideas-world-and-predators.md](ideas-world-and-predators.md).
+
 ## The review's main claim: "a screensaver, not a game"
 
 True as a description: there is no goal, no loss, no score. But being a
