@@ -462,8 +462,7 @@ see the soaring idea already set aside for Falcon 3D.
 11. Golden eagle, lakes, kestrel prototype, desert.
 
 The lake banks in Hills (section 4) are small and can be done at any time.
-So can the roost in Falcon 3D's starling levels (section 11). Do it before
-more levels are tuned, since it changes how the flock flies.
+The roost in Falcon 3D's starling levels (section 11) is done.
 
 Before the larger steps, the small ones in
 [competition.md](competition.md), section 6, are worth more: telling people the
@@ -561,7 +560,8 @@ rounds in ever new generated places, liked by 96 % of its reviewers (see
 
 Box and falcon's arena 1.5 times as wide and deep, as tall as before, with and
 without a roost. The roost was the same size in both skies, that of **Stays**
-in today's box. It was tried in a copy; nothing in the game has changed.
+in today's box. It was tried in a copy. The roost has since gone into the game
+(below); the larger sky has not.
 
 The flock: 1,600 starlings under the games' rules, 8 starting flocks, watched
 for 60 s after 30 s of settling, calm wind.
@@ -616,12 +616,45 @@ in `falcon3d.ts`, and `REACH` in `thermals.ts`, with more thermals and clouds
 for the area; make `LIE_HALF` and `LIE_SIDE` larger in both places; and set
 `roost_pull` in `flock.wgsl` by a fixed size, not by the width of the box.
 
+### Done: the roost in Falcon 3D (December 2026)
+
+Starlings gather over a roost in every level, the free flight and the tutorial;
+the other kinds do not. To see what it does to the levels, the bot flew the
+starling levels 47 times without it and 47 times with it, to the goal or the
+end of the clock:
+
+| | Birds caught in 100 s, without | With the roost |
+| --- | --- | --- |
+| Level 1 | 5.1 | 3.3 |
+| Level 2 | 4.2 | 4.7 |
+| Level 4, one rival | 4.5 | 3.2 |
+| Level 6, Hills | 6.2 | 5.9 |
+| Level 16, gusts | 4.4 | 3.2 |
+| Level 18, wind and a rival | 3.0 | 2.2 |
+
+Seven or so flights a level are few, so go by them all together: with the roost
+the bot catches 0.83 times as fast (90% range 0.74 to 0.94). The other levels
+had one or two flights each; levels 17 and 23 had none. Over the hills there
+was no difference to see.
+
+- **What was changed:** the 12 starling levels over the sea have a fifth more
+  time, on the clock and for the stars. Goals are as they were, and so are the
+  two starling levels in Hills.
+- **Flown again with the new times**, 5 flights each, birds caught before the
+  roost, with it, and with it and more time: level 1 3.6, 2.6, 3.6; level 4
+  4.0, 3.0, 3.4; level 18 4.0, 3.0, 2.6. So level 1 is back where it was,
+  level 4 nearly, and level 18 may still be harder than before.
+- **What did not help:** letting a bird with one more neighbour be caught
+  (`crowd`). So we don't know why it is slower; that the flock is denser and
+  birds harder to single out was only a guess.
+- **Still to do:** the bot is no player. Let people fly these levels, level 18
+  above all.
+
 ### Recommendation
 
 No open world, and no larger sky for the flock's sake:
 
-1. **Put the roost into Falcon 3D's starling levels**, in today's box (S). The
-   pull exists already. Then fly the levels and check their goals and stars.
+1. **The roost in Falcon 3D's starling levels**, in today's box: done (below).
 2. **Make the arena larger only for the player's sake**, if a real stoop or
    more land to fly over calls for it (M). The roost has to come first, the
    flock should start gathered, and the levels need tuning again.
