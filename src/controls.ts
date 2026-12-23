@@ -204,6 +204,7 @@ const WATCH: Record<Device, [string, string][]> = {
     ['B', 'Change the kind of bird'],
     ['T', 'Change the time of day'],
     ['W', 'Change the weather (3D)'],
+    ['Y', 'Change the season (3D)'],
     ['L', 'Change the landscape (3D)'],
     ['D', 'Change the detail of the ground close by (3D)'],
     ['G', 'Play Falcon 3D'],
@@ -265,6 +266,7 @@ const FALCON: Record<Device, [string, string][]> = {
     ['M', 'Sound on or off'],
     ['T', 'Change the time of day'],
     ['W', 'Change the weather'],
+    ['Y', 'Change the season, in free flight'],
   ],
   mouse: [
     ['Camera and cog buttons', 'Change the camera, settings'],

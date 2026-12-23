@@ -37,7 +37,8 @@ const HTML = `
     The game: be the bird of prey just off the coast at sunset. Fly a hawk,
     a falcon or a goshawk; the arrows or the mouse steer, and Space dives. A short
     tutorial teaches the rest. <kbd>Tab</kbd> changes the camera,
-    <kbd>T</kbd> the time of day and <kbd>W</kbd> the clouds; drag with the
+    <kbd>T</kbd> the time of day, <kbd>W</kbd> the clouds and, in free flight,
+    <kbd>Y</kbd> the season; drag with the
     right button, or swipe on a trackpad, to look around.
     A caught bird is carried off in the feet of yours.
     <a href="falcon3d.html">Play Falcon 3D</a> (or press <kbd>G</kbd>).
@@ -150,6 +151,7 @@ const HTML = `
     <dt><kbd>Tab</kbd></dt><dd>Change the camera (3D): the whole flock, or behind each bird of prey</dd>
     <dt><kbd>M</kbd></dt><dd>Sound on or off (mute)</dd>
     <dt><kbd>L</kbd></dt><dd>Change the landscape round the horizon (3D)</dd>
+    <dt><kbd>Y</kbd></dt><dd>Change the season (3D): summer, autumn, or today's date</dd>
     <dt><kbd>D</kbd></dt><dd>Change the detail of the ground close by (3D, following a bird of prey over hills or mountains): auto, low, medium or high</dd>
     <dt><kbd>W</kbd></dt><dd>Change the weather: a few clouds, many, overcast, rain, a windy storm, or clear (3D). The cloudier, the windier, unless the Wind menu says otherwise</dd>
     <dt><kbd>B</kbd></dt><dd>Change the bird: the plain one in the sky's colour, or a starling, rook, jackdaw, swift, sparrow, pigeon or gull, each in its own shape, plumage and size</dd>

@@ -16,6 +16,7 @@ import { RAPTOR_FLOATS, raptorMesh } from './raptor-mesh';
 import { RAPTORS, raptorNumber, raptorTable, type RaptorId } from './raptors';
 import { BIRD_COLOURS, SPECIES_LODS, speciesMeshes, speciesOf } from './species-mesh';
 import type { Light, SkyColours } from './sky';
+import { autumnIn } from './season';
 import { flatView, type View } from './camera';
 import { TREE_HIGH, TREE_LEVELS, TREE_WIDE, type TreeAtlas } from './trees';
 
@@ -135,6 +136,7 @@ export interface FlockSettings {
   fearRadius: number; // birds flee a hawk, or the hunting pointer, this close
   cameraSpin: number; // degrees per second the 3D camera circles the flock; 0 holds it still
   landscape: number; // what lies round the 3D horizon: an index into LANDSCAPES
+  season: number; // the season over the 3D land: an index into SEASONS (season.ts)
   clouds: number; // the 3D sky's clouds: an index into CLOUDS (sky.ts)
   wind: number; // how hard the 3D wind blows: an index into WINDS (sky.ts), 0 with the weather
   detail: number; // how much of the ground near a low eye stands in 3D: an index into DETAILS
@@ -173,6 +175,7 @@ export const defaultSettings: FlockSettings = {
   fearRadius: FEAR_RADIUS,
   cameraSpin: 3,
   landscape: 1, // Sea (LANDSCAPES)
+  season: 0, // Summer
   clouds: 1, // a few
   wind: 0, // with the weather
   detail: 0, // Auto
@@ -200,7 +203,7 @@ const defaults3d: Partial<FlockSettings> = {
 const NEAREST_REACH = 2;
 
 // The settings that each mode keeps for itself; the sky, clouds, bird colour, landscape and whom a starling follows are shared.
-const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'nearest', 'roost', 'sight', 'waver', 'arcs', 'copyTurns', 'loose', 'level', 'followClock', 'hour', 'birdColour', 'landscape', 'clouds', 'wind', 'detail'];
+const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'nearest', 'roost', 'sight', 'waver', 'arcs', 'copyTurns', 'loose', 'level', 'followClock', 'hour', 'birdColour', 'landscape', 'season', 'clouds', 'wind', 'detail'];
 
 // How much the 3D picture draws, each step costing clearly more than the one
 // before. Low: fewer pixels (LOW_SCALE), stretched over the screen; the sky
@@ -1600,7 +1603,7 @@ export class Flock {
       // height for its levels of detail, and where its shape begins.
       this.eased, this.kind + 1, this.gpu.canvas.height, this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].base : 0,
       ...this.cumulus,
-      ...this.rainLean(sky.wind), 0, 0,
+      ...this.rainLean(sky.wind), autumnIn(this.settings.season), 0,
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }

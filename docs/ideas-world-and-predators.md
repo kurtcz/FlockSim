@@ -209,8 +209,7 @@ what exists (M, done), then larch and dwarf pine (M).
 
 ## 3. Four seasons
 
-There is no season now, only a few crowns that have already turned. A season
-setting, with "Today's date" as one choice, would change the look of all lands.
+Summer and autumn are drawn so far. A season setting, with "Today's date" as one choice, would change the look of all lands.
 
 | | Look | Birds and hunters |
 | --- | --- | --- |
@@ -234,6 +233,44 @@ swifts, autumn a stream of migrants, winter weak lift but huge flocks.
 
 **Recommendation:** autumn first, as mostly colour (M). Then winter, with snow
 and bare trees (L). Spring and summer follow cheaply from these.
+
+**Autumn** (done). The Season menu in the Scene tab or the Y key, and a Season row in Falcon
+3D's free flight, offer summer, autumn and today's date. The menu also lists
+winter and spring, greyed out until they are drawn; till then today's date shows
+autumn from November to early March, and summer in spring. The levels stay in
+summer. `autumn()` in `src/shaders/birds.wgsl` says how far the leaves have
+turned, `src/season.ts` when.
+
+- Each kind of tree turns in its own colour and time, to yellow, brown or, as
+  every other maple does, red. Pine and spruce stay green. Hedges, scrub and
+  grass fade to yellow-brown, alder to a dull olive, and the flowers are gone.
+- The fields are harvested: green new crops, yellow stubble and brown soil, with
+  pasture fading. High pastures are russet.
+- The first snow lies further down, there is more mist, the noon sun stands
+  lower and thermals are weaker.
+- The colours are sampled from photographs, not made up, and then darkened for
+  the leaves. The exceptions are the reeds, which take the colour of old dry
+  grass, and the alder, whose olive is a guess: real alders drop their leaves green.
+
+At the highest detail a frame took about 2 to 4 ms longer than in summer, of 40
+to 70, on a Mac; it is not tried on a phone. Left out: larch, which waits for
+section 2, and shorter days, as sunrise and sunset keep their hours. No share of
+ploughed land was found, so how many fields are bare is a guess.
+
+Sources. Turning of the trees:
+[Nature's Calendar, 2019 records](https://naturescalendar.woodlandtrust.org.uk/blog/2020/recording-autumn-phenology-an-analysis-of-2019-records),
+[Earthwatch](https://earthwatch.org.uk/blog/autumn-trees-how-to-identify-them/),
+[Discover Wildlife](https://www.discoverwildlife.com/garden-advice/how-to/identify-wildlife/how-to-identify-autumn-leaves).
+The Alps:
+[alti-mag](https://www.alti-mag.com/en/travel-guide/french-alps-in-october),
+[Swiss National Park](https://nationalpark.ch/en/nature/habitats-seasons/autumn/).
+Fields:
+[Farmers Weekly](https://www.fwi.co.uk/arable/osr/breeders-tips-on-managing-later-drilled-osr-crops).
+Colours, from photographs on Wikimedia Commons, by page id: stubble (2833603,
+156961419, 42049707), red maples (110571874, 110571875, 110571881, 110571882), Nottuln from the
+air, 5 November 2025 (177922614, 177922661, 177922687, 177922713), Dülmen, 27
+September 2025 (175676265), Münster, 1 November 2014 (38122043), and Hochrindl
+in Austria, 21 October 2013 (29145602, 29144616).
 
 ## 4. More landscapes
 
@@ -454,7 +491,7 @@ see the soaring idea already set aside for Falcon 3D.
    pine are left.
 4. **Room for more predators in the code** (M), then **the goshawk** (M). Done,
    see section 6.
-5. **Autumn** (M).
+5. **Autumn** (M). Done, see section 3.
 6. **Hobby and the swift chapter** (M): the first unlocked bird.
 7. **Coast** (L).
 8. **Winter** (L), with the merlin.

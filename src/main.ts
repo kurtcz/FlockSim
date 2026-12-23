@@ -7,6 +7,7 @@ import { RaptorCameras } from './raptor-camera';
 import { BIRD_COLOURS, createPanel, loadSettings, saveSettings } from './panel';
 import { speciesOf } from './species-mesh';
 import { CLOUDS, PRESETS, clockHour, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
+import { SEASONS, autumnIn, nextSeason } from './season';
 import { createAbout } from './about';
 import { FlockSound } from './sound';
 
@@ -357,6 +358,11 @@ async function start(): Promise<void> {
       panel.refresh();
       saveSettings(settings, STORAGE_KEY);
       showToast(`Landscape: ${LANDSCAPES[settings.landscape]}`);
+    } else if (e.key === 'y' || e.key === 'Y') { // the time of year, as T is the time of day
+      settings.season = nextSeason(settings.season);
+      panel.refresh();
+      saveSettings(settings, STORAGE_KEY);
+      showToast(`Season: ${SEASONS[settings.season]}`);
     } else if (e.key === 'd' || e.key === 'D') {
       settings.detail = (settings.detail + 1) % DETAILS.length;
       panel.refresh();
@@ -407,7 +413,7 @@ async function start(): Promise<void> {
     camera.world = flock.worldScale;
     const view = flock.is3d ? cameras.view(paused ? 0 : dt, flock) : camera;
     // Clouds are drawn in 3D only; in 2D the sky stays clear.
-    const sky = underClouds(skyAt(hour), flock.is3d ? settings.clouds : 0, flock.is3d ? settings.wind : 0);
+    const sky = underClouds(skyAt(hour, flock.is3d ? autumnIn(settings.season) : 0), flock.is3d ? settings.clouds : 0, flock.is3d ? settings.wind : 0);
     // A real bird of the Kind menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
     if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
     sound.setWeather(sky.wind, sky.rain);

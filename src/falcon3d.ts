@@ -10,6 +10,7 @@ import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
 import { RAPTORS, raptor, type RaptorId } from './raptors';
 import { speciesOf } from './species-mesh';
 import { CLOUDS, CLOUD_ORDER, PRESETS, WINDS, clockHour, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
+import { SEASONS, SEASONS_DRAWN, autumnIn, nextSeason } from './season';
 import { FlockSound } from './sound';
 import { Thermals } from './thermals';
 
@@ -88,10 +89,11 @@ const freeChoice = (() => {
       size: FREE_SIZES[c.size] ? c.size : 1,
       hawks: FREE_RIVALS[c.hawks] ? c.hawks : 0,
       landscape: FREE_LANDSCAPES[c.landscape] ? c.landscape : 0,
+      season: SEASONS[c.season] && c.season < SEASONS_DRAWN ? c.season : 0,
       prey: typeof c.prey === 'string' ? c.prey as string : '',
     };
   } catch {
-    return { size: 1, hawks: 0, landscape: 0, prey: '' };
+    return { size: 1, hawks: 0, landscape: 0, season: 0, prey: '' };
   }
 })();
 // The bird chosen, if it lives over the land chosen; else the first that does.
@@ -593,7 +595,7 @@ async function start(): Promise<void> {
 
   const placeFalcon = () => {
     // In from the side away from the sun, toward the flock with the sun beyond it.
-    const sun = skyAt(hour).light.dir;
+    const sun = skyAt(hour, autumnIn(settings.season)).light.dir;
     const toSun = Math.atan2(sun[2], sun[0]);
     yaw = toSun + (Math.random() - 0.5) * 0.6;
     falcon.pos = [-Math.cos(yaw) * 2.3, 0.5, -Math.sin(yaw) * 2.3];
@@ -613,6 +615,7 @@ async function start(): Promise<void> {
     levelClouds = L.clouds ?? null;
     levelWind = L.wind ?? null;
     settings.landscape = LANDSCAPES.indexOf(land);
+    settings.season = free && !learning ? freeChoice.season : 0; // the levels are made for summer
     const { pace, together } = PREY[L.prey];
     const usual = defaultsFor(MODE_3D);
     settings.birdColour = BIRD_COLOURS.find(({ name }) => name === L.prey)!.colour;
@@ -712,7 +715,7 @@ async function start(): Promise<void> {
   // the side the light falls on.
   const startCinema = () => {
     const [x, , z] = heading();
-    const sun = skyAt(skyNow()).light.dir;
+    const sun = skyAt(skyNow(), autumnIn(settings.season)).light.dir;
     const lit = (sun[0] * z - sun[2] * x) / Math.hypot(x, z);
     cinema = { t: 0, side: Math.abs(lit) > 0.1 ? Math.sign(lit) : grabSide < 0 ? -1 : 1, dir: heading() };
     from = { ...pose };
@@ -1385,6 +1388,7 @@ async function start(): Promise<void> {
       choiceRow('Flock', FREE_SIZES.map((f) => f.name), freeChoice.size, (i) => { freeChoice.size = i; }),
       choiceRow('Rivals', FREE_RIVALS, freeChoice.hawks, (i) => { freeChoice.hawks = i; }),
       choiceRow('Over', FREE_LANDSCAPES, freeChoice.landscape, (i) => { freeChoice.landscape = i; }),
+      choiceRow('Season', SEASONS.slice(0, SEASONS_DRAWN), freeChoice.season, (i) => { freeChoice.season = i; }),
       choiceRow('Birds', here.map((name) => name + 's'), here.indexOf(freePrey()), (i) => { freeChoice.prey = here[i]; }),
     );
     show('Free flight', [
@@ -1601,6 +1605,12 @@ async function start(): Promise<void> {
     } else if (key === 'w') {
       setClouds(nextClouds(cloudsNow()));
       showToast(`Clouds: ${CLOUDS[settings.clouds]}`);
+    } else if (key === 'y' && free && !learning) { // the levels keep to summer
+      settings.season = freeChoice.season = nextSeason(freeChoice.season);
+      if (flock) flock.settings.season = settings.season;
+      store(FREE_KEY, JSON.stringify(freeChoice));
+      if (!playing && !inSettings && cardShown === freeBrief) freeBrief();
+      showToast(`Season: ${SEASONS[settings.season]}`);
     } else if (e.key === 'Escape' && inSettings) {
       inSettings();
     } else if (e.key === 'Escape' && playing) {
@@ -1969,8 +1979,8 @@ async function start(): Promise<void> {
       else if (left <= 0) lost();
     }
     // The flock flies on behind the cards, and the falcon glides about.
-    const sky = underClouds(skyAt(skyNow()), cloudsNow(), windNow());
-    thermals.weather(!free && L.land ? underClouds(skyAt(hour), L.clouds ?? 1, L.wind) : sky);
+    const sky = underClouds(skyAt(skyNow(), autumnIn(settings.season)), cloudsNow(), windNow());
+    thermals.weather(!free && L.land ? underClouds(skyAt(hour), L.clouds ?? 1, L.wind) : sky, autumnIn(settings.season));
     thermals.step(dt);
     fly(dt);
     moveCamera(dt, real);
