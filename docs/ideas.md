@@ -4,7 +4,9 @@ Notes from an outside review (Gemini, December 2026), checked against the code a
 of 738ef0c, plus ideas of our own. Nothing here is decided; it is a list to pick from.
 
 Landscapes, seasons, predators and the shape of the game are in
-[ideas-world-and-predators.md](ideas-world-and-predators.md).
+[ideas-world-and-predators.md](ideas-world-and-predators.md). Other bird games,
+how they were received, and a SWOT analysis of ours are in
+[competition.md](competition.md).
 
 ## The review's main claim: "a screensaver, not a game"
 
