@@ -34,7 +34,7 @@ const HTML = `
 
   <h3>Falcon 3D</h3>
   <p>
-    The game: be the bird of prey over the open sea at sunset. Fly a hawk or
+    The game: be the bird of prey just off the coast at sunset. Fly a hawk or
     a falcon; the arrows or the mouse steer, and Space dives. A short
     tutorial teaches the rest. <kbd>Tab</kbd> changes the camera,
     <kbd>T</kbd> the time of day and <kbd>W</kbd> the clouds; drag with the

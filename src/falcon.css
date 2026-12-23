@@ -316,6 +316,10 @@ body.falcon-touching #view { touch-action: none; }
   font: 600 0.85rem system-ui, sans-serif;
   cursor: pointer;
 }
+/* Four to choose from: closer together, and on a phone in two lines. */
+.falcon-choice:has(button:nth-of-type(4)) { flex-wrap: wrap; gap: 6px 5px; }
+.falcon-choice:has(button:nth-of-type(4)) span { width: auto; }
+.falcon-choice:has(button:nth-of-type(4)) button { min-width: 0; padding: 5px 7px; }
 .falcon-choice button:hover { background: rgba(255, 255, 255, 0.12); color: #e6e9f0; }
 .falcon-choice button.chosen { border-color: #e6e9f0; background: rgba(255, 255, 255, 0.18); color: #fff; }
 .herd-hud.free .herd-bar { display: none; }

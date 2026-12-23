@@ -13,7 +13,7 @@ import speciesCode from './shaders/species.wgsl?raw';
 import storedCode from './shaders/stored.wgsl?raw';
 import texturedCode from './shaders/textured.wgsl?raw';
 import { RAPTOR_FLOATS, falconMesh, hawkMesh } from './raptor-mesh';
-import { SPECIES_LODS, speciesMeshes, speciesOf } from './species-mesh';
+import { BIRD_COLOURS, SPECIES_LODS, speciesMeshes, speciesOf } from './species-mesh';
 import type { Light, SkyColours } from './sky';
 import { flatView, type View } from './camera';
 import { TREE_HIGH, TREE_LEVELS, TREE_WIDE, type TreeAtlas } from './trees';
@@ -261,6 +261,11 @@ export function kindDefaults(mode: number, name: string | undefined): KindRules 
   return Object.fromEntries(
     KIND_KEYS.map((k) => [k, Math.round(base[k] * (factors[k] ?? 1) * 1000) / 1000]),
   ) as KindRules;
+}
+
+// How big a kind is beside a starling: its speeds and spacing grow with it.
+export function kindSize(name: string): number {
+  return SPECIES_MESHES.kinds[BIRD_COLOURS.findIndex((b) => b.name === name)]?.size ?? 1;
 }
 
 // What the flock sounds like from where you are, from listen.wgsl, a frame or
@@ -877,10 +882,10 @@ export class Flock {
   // in its own shape; otherwise a hawk.
   playerFalcon = false;
 
-  // Makes every bird of prey but the player's a hawk (Falcon 3D's rivals);
-  // otherwise they are hawks and falcons by turns.
-  onlyHawks(): void {
-    const kind = new Uint32Array([0]);
+  // Makes every bird of prey but the player's a hawk, or a falcon (Falcon
+  // 3D's rivals); otherwise they are hawks and falcons by turns.
+  rivalsAre(kindOf: 'hawk' | 'falcon'): void {
+    const kind = new Uint32Array([kindOf === 'falcon' ? 1 : 0]); // FALCON_KIND or HAWK
     for (let k = 1; k < MAX_PREDATORS; k++) this.gpu.device.queue.writeBuffer(this.predatorBuffer, k * PREDATOR_BYTES + 18 * 4, kind);
   }
   // Falcon 3D: birds seen against the sea are drawn pale, to stand out from it.

@@ -1,7 +1,9 @@
 # Ideas: landscapes, seasons, predators and the game
 
 Written in December 2026. Nothing here is decided; it is a list to pick from,
-as [ideas.md](ideas.md) is. Each part ends with a recommendation.
+as [ideas.md](ideas.md) is. Each part ends with a recommendation. How rival
+games fare, and what that says about our chances, is in
+[competition.md](competition.md).
 
 **How far to trust the facts.** Those with a number like [1] come from the
 sources at the end, read as search summaries and abstracts, not whole papers.
@@ -137,12 +139,19 @@ Read these together with both tables above.
 - Hobby or merlin, rook, pigeon or gull: far too big for them
 - Golden eagle, starling, sparrow or swift, anywhere
 
-In Falcon 3D the prey is whichever bird was last chosen in the settings,
-whatever the landscape, so rooks at sea do turn up.
+**Done:** every level of Falcon 3D has its own bird: starlings at sea and in
+the storm, starlings, rooks, jackdaws and pigeons over the hills, swifts in
+the mountains. Free flight offers only the birds that fit the land. Before,
+the prey was whichever bird was last chosen in FlockSim's settings, so rooks
+at sea did turn up. FlockSim itself keeps allowing everything.
 
-**Recommendation:** give every level its own bird, and in free flight offer
-the birds that fit the land first. FlockSim itself should keep allowing
-everything; a "Realistic" mark in the picker is enough. (S)
+**Still to do:** a "Realistic" mark in FlockSim's picker. (S)
+
+**The first chapter stays at sea**, though it is the weakest landscape: it is
+now "just off the coast", where peregrines do hunt starlings, and rivals over
+the sea are falcons, not hawks. The player may still fly the hawk there; the
+briefing says that a falcon is more at home. The coast (step 7) can take the
+chapter over when it is built.
 
 ### What the game already has right
 
@@ -375,11 +384,18 @@ watching page, never take them away: a new predator met in the game becomes
 selectable there, or a finished chapter gives a scene, such as the night city.
 On itch.io, where people come to play, the game can open first.
 
+**What the competition adds** (see [competition.md](competition.md)): pages for
+watching a murmuration are now many, while no full game about hunting a living
+flock was found. That speaks for making **Play** more prominent, and still not
+for locking **Watch**.
+
 ## 9. Unlocking predators
 
 Yes: a new bird is a better reward than a star, because it changes how the
 game plays. Hawk and falcon are free today and players have them, so they
-stay free. Each new bird opens with a chapter made for it.
+stay free. Each new bird opens with a chapter made for it. Reviews of Ultimate
+Bird Simulator agree: players love unlocking birds, and complain when it takes
+long.
 
 | Order | Bird | Chapter | What it teaches |
 | --- | --- | --- | --- |
@@ -400,7 +416,7 @@ see the soaring idea already set aside for Falcon 3D.
 
 ## 10. Suggested order
 
-1. **Prey that fits each level** (S). Small, and mends the oddest pairings.
+1. **Prey that fits each level** (S). Done, see section 1.
 2. **Watch and Play on the first page** (S).
 3. **Mountain vegetation, first step** (M).
 4. **Room for more predators in the code** (M), then **the goshawk** (M).
@@ -411,6 +427,10 @@ see the soaring idea already set aside for Falcon 3D.
 9. **Landed flocks** (M to L), with the sparrowhawk.
 10. **New city plan** (L), then the night chapter.
 11. Golden eagle, lakes, kestrel prototype, desert.
+
+Before the larger steps, the small ones in
+[competition.md](competition.md), section 6, are worth more: telling people the
+game exists, and watching a few of them play its first two minutes.
 
 Steps 1 to 3 do not depend on each other. Step 4 must come before any new
 predator.
