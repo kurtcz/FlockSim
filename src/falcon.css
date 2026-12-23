@@ -380,3 +380,4 @@ body.falcon-touching #view { touch-action: none; }
 /* Five chapters of levels: close together, to fit a laptop's screen. */
 .herd-card.wide h2 { margin: 8px 0 4px; font-size: 0.85rem; }
 .herd-card.wide .herd-levels button { padding: 5px 0 4px; gap: 0; }
+.falcon-locked { font-weight: 400; opacity: 0.7; }

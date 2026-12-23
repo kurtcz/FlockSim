@@ -104,12 +104,12 @@ const LEVELS: Level[] = [
   { goal: 12, tip: 'The last hunt: from sunset into the night.', seconds: 240, birds: 4000, crowd: 4, stars: [165, 205], hour: 19, until: 22, clouds: 1, hawks: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
 ];
 
-// The levels come in chapters, each bringing in one thing. A chapter's first
-// level opens once the level `after` is won, or the one before it.
+// The levels come in chapters, each bringing in one thing. A chapter is
+// open from the start, or once the level `after` is won.
 const CHAPTERS: { name: string; where: string; first: number; after?: number }[] = [
   { name: 'Sunset at sea', where: 'over the sea', first: 0 },
-  { name: 'Warm air', where: 'over the hills', first: 5, after: 2 },
-  { name: 'The ridge', where: 'in the mountains', first: 10, after: 7 },
+  { name: 'Warm air', where: 'over the hills', first: 5 },
+  { name: 'The ridge', where: 'in the mountains', first: 10 },
   { name: 'The storm', where: 'over a rough sea', first: 15, after: 12 },
   { name: 'Last light', where: 'as night falls', first: 20, after: 17 },
 ];
@@ -273,13 +273,13 @@ const loadNumbers = (key: string): number[] => {
   }
 };
 const loadStars = () => loadNumbers(STARS_KEY);
-// Whether level i can be flown: the first, any won, the one after a level
-// won, and a chapter's first once its `after` is won.
+// Whether level i can be flown: any won, the one after a level won, and a
+// chapter's first, once its `after`, if any, is won.
 const isOpen = (i: number, stars = loadStars()) => {
   const best = Number(localStorage.getItem(BEST_KEY)) || 0; // kept by earlier versions, and the cheat
   const won = (n: number) => (stars[n] ?? 0) > 0 || n < best;
   const { first, after } = chapterOf(i);
-  return i === 0 || won(i) || won(i - 1) || (i === first && after !== undefined && won(after));
+  return won(i) || won(i - 1) || (i === first && (after === undefined || won(after)));
 };
 // The level to go on with: the first open one not won yet.
 const nextUp = () => {
@@ -797,11 +797,13 @@ async function start(): Promise<void> {
     let focus: HTMLButtonElement | null = null;
     LEVELS.forEach((_, i) => {
       const chapter = CHAPTERS.find((c) => c.first === i);
+      const open = unlocked || isOpen(i, stars);
       if (chapter) {
         grid = el('div', 'herd-levels');
-        card.append(el('h2', '', chapter.name), grid);
+        const name = el('h2', '', chapter.name);
+        if (!open) name.append(el('span', 'falcon-locked', ` · win level ${chapter.after! + 1} to open`));
+        card.append(name, grid);
       }
-      const open = unlocked || isOpen(i, stars);
       const b = el('button', '');
       b.append(el('span', 'herd-level-number', String(i + 1)), el('span', 'herd-level-stars', open ? starText(stars[i] ?? 0) : '🔒'));
       b.disabled = !open;
