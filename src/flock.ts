@@ -34,7 +34,7 @@ function bakedTrees(): Promise<TreeAtlas> {
 }
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
-const PARAMS_BYTES = 768; // see Params in common.wgsl
+const PARAMS_BYTES = 784; // see Params in common.wgsl
 export const MAX_OBSTACLES = 24; // as in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
 const WARM_STEP = 1 / 30; // seconds to each step of warmUp, as a frame at 30 fps
@@ -121,6 +121,7 @@ export interface FlockSettings {
   arcs: number; // 1: it turns no sharper than a real one could (in_an_arc)
   copyTurns: number; // 1: it turns as those it follows turn, besides lining up with them (TURN_COPIED); 2: its turns have momentum, instead of lining up (swing)
   loose: number; // 1: in 3D, a starling keeps more room on one side than the other, and that side drifts (own_side)
+  level: number; // 1: in 3D, a starling keeps to the height of those it follows, so the flock is a sheet (LEVEL_DRAW)
   separationRadius: number; // closer than this, it moves away
   separation: number;
   alignment: number;
@@ -158,6 +159,7 @@ export const defaultSettings: FlockSettings = {
   arcs: 0,
   copyTurns: 0,
   loose: 0,
+  level: 0,
   separationRadius: 0.025,
   separation: 2.5,
   alignment: 2.5,
@@ -198,7 +200,7 @@ const defaults3d: Partial<FlockSettings> = {
 const NEAREST_REACH = 2;
 
 // The settings that each mode keeps for itself; the sky, clouds, bird colour, landscape and whom a starling follows are shared.
-const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'nearest', 'roost', 'sight', 'waver', 'arcs', 'copyTurns', 'loose', 'followClock', 'hour', 'birdColour', 'landscape', 'clouds', 'wind', 'detail'];
+const SHARED_KEYS: (keyof FlockSettings)[] = ['mode', 'nearest', 'roost', 'sight', 'waver', 'arcs', 'copyTurns', 'loose', 'level', 'followClock', 'hour', 'birdColour', 'landscape', 'clouds', 'wind', 'detail'];
 
 // How much the 3D picture draws, each step costing clearly more than the one
 // before. Low: fewer pixels (LOW_SCALE), stretched over the screen; the sky
@@ -1870,6 +1872,7 @@ export class Flock {
     f(W + 25, starling && s.arcs > 0 ? 1 : 0);
     f(W + 26, starling ? s.copyTurns : 0);
     f(W + 27, loose ? 1 : 0);
+    f(W + 28, starling && this.is3d && s.level > 0 ? 1 : 0);
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }

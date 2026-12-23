@@ -43,7 +43,7 @@ const GROUPS: { tab: Tab; title: string; only3d?: boolean; first?: Extra[]; cont
   {
     tab: 'Flock',
     title: 'Rules',
-    first: ['nearest', 'copyTurns', 'loose', 'waver', 'arcs', 'roost', 'sight'],
+    first: ['nearest', 'copyTurns', 'loose', 'level', 'waver', 'arcs', 'roost', 'sight'],
     controls: [
       { key: 'separation', label: 'Separation', hint: 'How hard a bird moves away from birds too close', min: 0, max: 10, digits: 2 },
       { key: 'separationRadius', label: 'Personal space', hint: 'Closer than this, a bird moves away. It grows with the bird’s size', min: 0.002, max: 0.4, digits: 3 },
@@ -213,6 +213,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   const nearest = createStarlingControl('nearest', settings, handlers);
   const copyTurns = createStarlingControl('copyTurns', settings, handlers);
   const loose = createStarlingControl('loose', settings, handlers);
+  const level = createStarlingControl('level', settings, handlers);
   const waver = createStarlingControl('waver', settings, handlers);
   const arcs = createStarlingControl('arcs', settings, handlers);
   const roost = createStarlingControl('roost', settings, handlers);
@@ -233,7 +234,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
     const legend = el('legend');
     legend.textContent = group.title;
     fieldset.append(legend);
-    const extras = { mode: mode.row, landscape: landscape.row, clouds: clouds.row, wind: wind.row, detail: detail.row, colour: colour.row, nearest: nearest.row, copyTurns: copyTurns.row, loose: loose.row, waver: waver.row, arcs: arcs.row, roost: roost.row, sight: sight.row } as const;
+    const extras = { mode: mode.row, landscape: landscape.row, clouds: clouds.row, wind: wind.row, detail: detail.row, colour: colour.row, nearest: nearest.row, copyTurns: copyTurns.row, loose: loose.row, level: level.row, waver: waver.row, arcs: arcs.row, roost: roost.row, sight: sight.row } as const;
     for (const extra of group.first ?? []) {
       if (extra === 'sky') sky.mount(fieldset);
       else fieldset.append(extras[extra]);
@@ -316,6 +317,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
       nearest.refresh();
       copyTurns.refresh();
       loose.refresh();
+      level.refresh();
       waver.refresh();
       arcs.refresh();
       roost.refresh();
@@ -442,6 +444,13 @@ const STARLING_CHOICES = {
     options: ['Even', 'Loose'],
     only3d: true,
     title: 'How far starlings keep from each other: the same all round, so that they settle into rows; or more on one side, which changes as they fly, so that they are spread unevenly',
+  },
+  level: {
+    name: 'Height',
+    label: 'How starlings keep their height',
+    options: ['Any', 'Level with others'],
+    only3d: true,
+    title: 'Whether a starling keeps to the height of those it follows, as climbing and diving cost real ones more than turning aside. With turns that have momentum, the flock then spreads out into a wide, flat sheet',
   },
   roost: {
     name: 'Stays',

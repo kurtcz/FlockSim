@@ -213,6 +213,14 @@ fn waver(i: u32) -> f32 {
 const SPACE_MORE = 1.4;
 const SPACE_PERIOD = 3.0; // seconds
 const SLIP_MOST = 0.2; // times the top speed
+// Climbing and diving cost a bird more than turning aside, so with p.level
+// (in 3D only) it keeps to the height of those it follows: it is drawn
+// LEVEL_DRAW times harder up or down to them than sideways, and makes less of
+// its loose room by going up or down. No rule knows the flock's shape, but it
+// spreads out into a sheet, as real ones do. Alarmed, a bird heeds this less.
+// At 4 times, the sheet tips over on its side.
+const LEVEL_DRAW = 5.0;
+const LEVEL_ROOM = 0.3; // of the loose room sideways
 fn own_side(i: u32) -> vec3f {
   let t = p.time / SPACE_PERIOD + random01(hash(i + 0x2bd1e995u));
   let k = i * 6151u + u32(t);
@@ -952,7 +960,11 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
       along = ahead * dot(along, ahead); // only its speed: swing sees to its heading
     }
     accel += p.alignment * (1.0 + 2.0 * alarm) * along;
-    accel += p.cohesion * (1.0 - 0.7 * alarm) * (1.0 + WIND_HUDDLE * windy) * (sum_pos * inv - b.pos);
+    var toward = sum_pos * inv - b.pos;
+    if (p.level > 0.0) {
+      toward.y *= mix(LEVEL_DRAW, 1.0, alarm);
+    }
+    accel += p.cohesion * (1.0 - 0.7 * alarm) * (1.0 + WIND_HUDDLE * windy) * toward;
     if (p.copy_turns == 1.0) {
       accel += turn_push(b.vel, TURN_COPIED * sum_turn * inv);
     }
@@ -1078,6 +1090,9 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     step.y += LIFT * pulse;
   }
   if (loose) {
+    if (p.level > 0.0) {
+      apart.y *= mix(LEVEL_ROOM, 1.0, alarm);
+    }
     // Never toward one whose wings are near already.
     let clear_of = bump / max(length(bump), 1e-6);
     let slip = apart - min(dot(apart, clear_of), 0.0) * clear_of;

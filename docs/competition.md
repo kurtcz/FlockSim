@@ -137,7 +137,7 @@ Watched by Kurt, then the source read (MIT licence, one HTML file).
 | --- | --- | --- |
 | Neighbours | The nearest seven or so, however far off, as in real starlings | All within a set distance, up to 64 |
 | Turns | One at a time, crossing the flock as a wave at 27 m/s. This stretches, twists and folds it | None as such: turns come from neighbours, the edges and hunters |
-| Shape | Pulled into a thin sheet that rolls as it turns, now and then a ball | No rule for shape |
+| Shape | Pulled into a thin sheet that rolls as it turns, now and then a ball | No rule for shape. For starlings, a choice since: Height, below |
 | Strays | Flown back to the main body, arriving at its pace | Only drawn to neighbours they can see |
 
 Alarm passes from bird to bird as a dark band in both.
@@ -445,10 +445,65 @@ the groups of the plain nearest seven), no hawks:
   apart. Changing the personal space does nothing: it lies within the distance
   kept for the wings. Slipping faster, at 0.3 of top speed, gained little.
 
-**Next, for starlings only.** The thin sheet: nothing tried so far flattens the
-flock, and momentum and looser spacing make it thicker. Drawing together
-and keeping apart still push a bird's heading directly; letting them act through
-the momentum too may lose less of a turn on its way (judgement). Then look at momentum by eye at several sizes of flock before
+**Tried: the thin sheet (December 2026).** A choice named Height, *Any* or *Level
+with others*, for starlings in the 3D simulator, off by default and not in the
+games. No bird leads and no shape is set. Each bird is drawn toward the height of
+those it follows 5 times as hard as toward their place sideways, and takes only
+0.3 as much of the loose spacing's extra room up and down as sideways. Alarm
+switches both off.
+
+The reason comes from real birds. Their flocks are thin from top to bottom, on
+average about 1 : 3 : 6 whatever their size, and they fly nearly level (25). The
+same group suggests why: moving up and down costs a bird more effort than moving
+sideways (26). That is their guess, not proven, and the numbers 5 and 0.3 are
+ours, found by trying. We know 25 to 28 only from search summaries.
+
+With the nearest seven, momentum and loose spacing, 1,600 birds, 4 flocks:
+
+| | Any | Level | Real |
+| --- | --- | --- | --- |
+| Thickness to width, in our box | 0.85 | **0.57** | about 0.36 |
+| Thickness to width, open sky, after 30, 60 and 120 s | 0.50, 0.44, 0.68 | **0.31, 0.22, 0.19** | about 0.36 |
+| Height to width, open sky, after 120 s | 1.90 | **0.22** | |
+| Length to width, open sky | not noted | 1.2 to 1.3 | about 2 |
+| Groups, in the box; open sky after 120 s | 1.0; 1.75 | 1.0; 1.0 | |
+| In step, in the box | 0.92 | 0.91 | |
+
+- **It works, without a conductor.** Under an open sky the flock goes from a ball
+  to a level sheet and stays in one piece. Without it, it grows taller than wide.
+- **Our box gets in the way.** It is 3 wide and 2 high, and its edges keep
+  turning the flock, so the sheet stays thicker there. With 6,000 birds the box
+  is nearly full and little changes: 0.86 to 0.75, and less in step, 0.85 to 0.77
+  (3 flocks).
+- **Not long enough:** real flocks are about twice as long as wide.
+- **Wings touch no more:** fewer than 1 bird in 1,000 in both.
+- **Spacing a little more even:** spread 0.16 against 0.23, nearest over sixth
+  0.70 against 0.69 (2 flocks).
+- **Turns still travel, perhaps less far.** Degrees turned in fifths of the
+  flock, nearest the start first: after 2 s 110, 72, 33, 14, 6 (any height: 115,
+  70, 41, 24, 18), after 4 s 116, 85, 56, 43, 39 (121, 98, 83, 70, 67). The far
+  fifths vary by up to 17 from flock to flock (standard error), so 4 flocks can't
+  settle it.
+- **With two hawks it hardly flattens,** 0.77 to 0.74 (3 flocks), as alarm
+  switches it off.
+- **It needs momentum.** With the nearest seven alone the flock splits into flat
+  layers: 4.8 groups, 36% in the largest (2 flocks). With the roost it holds
+  (0.64), and with wavering too (0.61), though less in step (0.85) and with more
+  wings touching (2 flocks each).
+- **Cost:** none we could measure with 30,000 birds.
+- **What did not work:** at 4 times as hard the sheet tips over onto its side
+  after a minute or two; at 11 times it is flatter in the box (0.29) but splits in
+  two. Shifting birds to the right height without steering put them more out of
+  step (0.63 to 0.92). Damping their climbing and diving hardly helped.
+
+**Next, for starlings only.** Length: a real flock changes shape as it turns, and
+in a model a wide one becomes long and narrow after a quarter turn (28), so
+watch what our sheet does in a long turn. A model with banking and lift gets flat
+flocks too (27), which would give a cause in place of our number 5. A bigger box,
+or edges that turn a flock more gently, would let the sheet show (judgement).
+Drawing together and keeping apart still push a bird's heading directly; letting
+them act through the momentum too may lose less of a turn on its way (judgement).
+Then look at momentum by eye at several sizes of flock before
 making it, with the nearest seven, the default for starlings.
 
 **What it means for us (judgement):** as a murmuration to look at, it is ahead
@@ -539,8 +594,9 @@ All of this is judgement.
    hold flocks together without a pull, but gave no turn wave and no flatter
    flock. Turns with momentum gave both the wave and one flock, still not a
    flatter one. Looser spacing breaks up the lattice in 3D, with a thicker
-   flock. Next, the thin sheet; then a view riding along behind a bird
-   (S).
+   flock. Keeping level with others flattens it into a sheet, though in our box
+   not as thin as a real one. Next, room for the sheet: a bigger box or gentler
+   edges; then a view riding along behind a bird (S).
 9. **Count visits and levels finished**, without personal data (S), to learn
    whether any of this works.
 10. **Decide on Steam only after that.**
@@ -583,3 +639,7 @@ first two, and Aquila and Eagle Flight show how small and thorny the third is.
 22. Attanasi A. et al. (2014), [Information transfer and behavioural inertia in starling flocks](https://pmc.ncbi.nlm.nih.gov/articles/PMC4173114), Nature Physics 10
 23. Cavagna A. et al. (2015), [Flocking and turning: a new model for self-organized collective motion](https://arxiv.org/abs/1403.1202), J. Stat. Phys. 158
 24. Cavagna A. et al. (2008), [New statistical tools for analyzing the structure of animal groups](https://pubmed.ncbi.nlm.nih.gov/18586280/), Mathematical Biosciences
+25. Cavagna A. et al. (2008), [The STARFLAG handbook on collective animal behaviour, part II](https://arxiv.org/pdf/0802.1674), Animal Behaviour 76
+26. Ballerini M. et al. (2008), [Empirical investigation of starling flocks](https://arxiv.org/abs/0802.1667), Animal Behaviour 76
+27. Hildenbrandt H., Carere C., Hemelrijk C. K. (2010), [Self-organized aerial displays of thousands of starlings: a model](https://arxiv.org/pdf/0908.2677), Behavioral Ecology 21
+28. Hemelrijk C. K., Hildenbrandt H. (2011), [Some causes of the variable shape of flocks of birds](https://pmc.ncbi.nlm.nih.gov/articles/PMC3150374), PLoS ONE 6

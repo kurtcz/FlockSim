@@ -136,6 +136,8 @@ struct Params {
   copy_turns: f32,
   // And above 0 (in 3D only), each keeps more room on one side than the other (own_side).
   loose: f32,
+  // And above 0 (in 3D only), each keeps to the height of those it follows (LEVEL_DRAW).
+  level: f32,
 }
 
 // The air's own motion, world units a second, which carries birds and birds

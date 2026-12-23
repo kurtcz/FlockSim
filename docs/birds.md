@@ -111,7 +111,7 @@ a bird decides to join is not, so the second is our guess.
 
 Alarm weakens both, so fleeing comes first.
 
-**How a starling turns, and its spacing.** Four more choices under Rules for starlings, off by
+**How a starling turns, its spacing and its height.** Five more choices under Rules for starlings, off by
 default and not in the games. No bird leads: each goes only by itself and those
 it follows. What they do, measured, is in
 [competition.md](competition.md#a-closer-look-at-xltpwmurmuration).
@@ -136,6 +136,13 @@ it follows. What they do, measured, is in
   settle into something like a lattice, which real flocks are not (Cavagna et
   al. 2008). The side and the numbers are our invention, not something seen in
   starlings. It works best with *Turns, with momentum*.
+- **Height** (in 3D only): with *Level with others* a bird is drawn to the height
+  of those it follows 5 times as hard as toward them sideways, and wants less
+  extra room above and below than beside it. In alarm it does neither. The flock
+  then spreads into a flat sheet, as real ones do, perhaps because climbing and
+  diving cost them more than turning aside (Ballerini et al. 2008, on shape). The
+  numbers are ours. Use it with *Turns, with momentum*: without, the flock splits
+  into layers.
 
 - Starlings: Ballerini M. et al. (2008), *Interaction ruling animal collective
   behavior depends on topological rather than metric distance*, PNAS 105(4).
@@ -146,6 +153,9 @@ it follows. What they do, measured, is in
 - Starlings' spacing: Cavagna A. et al. (2008), *New statistical tools for
   analyzing the structure of animal groups*, Mathematical Biosciences (we
   read only its summary).
+- Starlings' flock shape: Ballerini M. et al. (2008), *Empirical investigation of
+  starling flocks: a benchmark study in collective animal behaviour*, Animal
+  Behaviour 76 (we read only a summary).
 - Pigeons: Nagy M. et al. (2010), *Hierarchical group dynamics in pigeon
   flocks*, Nature 464.
 - Jackdaws: Ling H. et al. (2019), *Collective turns in jackdaw flocks*, Proc.
