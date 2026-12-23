@@ -340,6 +340,8 @@ export interface Falcon {
   cooldown: number; // seconds between catches
   fold?: number; // Falcon 3D: how far its wings are folded back for a dive, 0 to 1
   bank?: number; // Falcon 3D: its roll into a turn, radians, positive dropping its left wing (see bank_into in flock.wgsl)
+  strike?: number; // Falcon 3D: how far it has thrown its feet forward to take a bird, 0 to 1
+  ownEyes?: boolean; // Falcon 3D: seen through its own eyes, so a bird it takes is held where they see it
   jink?: number; // Falcon 3D: how hard a lone bird it dives on breaks away (world units a second, a second)
   lock?: number[] | null; // Falcon 3D: where the bird it is diving on was last seen: it keeps its eye on that one
   aim?: number; // Falcon 3D: radians off its heading it looks for prey (Hearing.prey), at most PREY_CONE
@@ -1500,7 +1502,7 @@ export class Flock {
     const z = this.is3d ? fa.pos[2] ?? 0 : 0;
     f.set([fa.pos[0], fa.pos[1], z, fa.phase, fa.vel[0], fa.vel[1], this.is3d ? fa.vel[2] ?? 0 : 0, fa.aim ?? 0, ...(this.is3d ? fa.lock ?? [1e3, 1e3, 1e3] : [fa.pos[0], fa.pos[1], z])]);
     f[11] = fa.diving || fa.flapping ? 0 : 1; // ATTACKING (drawn flapping hard) or CRUISING (mostly gliding)
-    u[12] = 0;
+    f[12] = this.is3d ? (fa.strike ?? 0) + (fa.ownEyes ? 10 : 0) : 0; // (prey: as it never hunts by itself)
     f[13] = fa.range ?? PREY_RANGE; // how far it looks for prey (seed: as it never hunts by itself)
     u[14] = fa.stoop && this.is3d ? 1 : 0; // STOOP or CHASE
     f[15] = this.is3d ? fa.jink ?? 0 : 0; // Falcon 3D: how hard the bird it dives on jinks (crowd: the GPU's hunt skips predator 0)

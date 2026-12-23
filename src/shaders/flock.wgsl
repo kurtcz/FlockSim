@@ -78,7 +78,7 @@ fn count(@builtin(global_invocation_id) id: vec3u) {
   }
   // Migration: the dead and the waiting strays are no one's neighbours.
   let state = state_of(birds[i].phase);
-  if (running() && (state == DEAD || state == WAITING)) {
+  if ((running() && (state == DEAD || state == WAITING)) || is_taken(birds[i].phase)) {
     slots[i] = vec2u(NOT_IN_GRID, 0u);
     return;
   }
@@ -496,6 +496,46 @@ fn buffet(at: vec3f, strength: f32) -> vec3f {
 const ALARM_HALF_LIFE = vec2f(0.3, 1.0); // seconds, in 2D and 3D
 const ALARM_PASSED_ON = vec2f(0.85, 0.93);
 
+// Falcon 3D: a caught bird is snatched to the falcon's feet within GRAB
+// seconds, wherever within reach it was, and carried under its belly until
+// CARRY seconds after the catch; then it is put away, out of the world.
+const GRAB = 0.15; // as in falcon3d.ts
+const CARRY = 1.0; // less than the time between catches
+// Where the bird hangs from the falcon's feet, flung forward to strike, and
+// drawn in under it (ahead of and above its middle, in its sizes): a hawk's,
+// then a falcon's. Low enough to be seen past its body from behind.
+const FEET_OUT = array<vec2f, 2>(vec2f(0.44, -0.2), vec2f(0.25, -0.2));
+const FEET_IN = array<vec2f, 2>(vec2f(-0.1, -0.45), vec2f(-0.1, -0.38));
+// Seen through the falcon's own eyes, its feet are out of sight or too near:
+// the bird is held out before it instead (world units), and sinks out of view.
+const EYES_OUT = vec2f(0.12, -0.055);
+const EYES_IN = vec2f(0.1, -0.16);
+fn carry(i: u32, b: Bird) {
+  if (b.alarm <= 0.0) {
+    return; // gone
+  }
+  let left = b.alarm - p.dt / CARRY;
+  if (left <= 0.0) {
+    birds[i] = Bird(vec3f(0.0, -100.0, 0.0), b.phase, b.vel, 0.0);
+    return;
+  }
+  let falcon = predators[0];
+  let ahead = normalize(falcon.vel + vec3f(1e-6, 0.0, 0.0));
+  let right = normalize(cross(ahead, vec3f(0.0, 1.0, 0.0)) + vec3f(0.0, 0.0, 1e-6));
+  let up = cross(right, ahead);
+  let told = bitcast<f32>(falcon.prey);
+  let kind = min(falcon.kind, 1u);
+  var feet = mix(FEET_IN[kind], FEET_OUT[kind], clamp(told, 0.0, 1.0)) * p.predator_size;
+  if (told > 5.0) {
+    feet = mix(EYES_IN, EYES_OUT, told - 10.0);
+  }
+  let at = falcon.pos + ahead * feet.x + up * feet.y;
+  // The gap closes evenly, to nothing as GRAB is up, and stays closed.
+  let to_go = GRAB - (1.0 - b.alarm) * CARRY;
+  let part = clamp(p.dt / max(to_go, p.dt), 0.0, 1.0);
+  birds[i] = Bird(mix(b.pos, at, part), b.phase, falcon.vel, left);
+}
+
 @compute @workgroup_size(64)
 fn fly(@builtin(global_invocation_id) id: vec3u) {
   let i = id.x;
@@ -519,6 +559,12 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
       wait(i, b);
       return;
     }
+  }
+  if (is_taken(b.phase)) {
+    if (p.dt > 0.0) {
+      carry(i, b);
+    }
+    return;
   }
   let home = cell_of(b.pos);
   let view2 = p.view_radius * p.view_radius;
@@ -635,8 +681,8 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
 
   // Falcon: a bird within the diving falcon's reach is caught, unless it is in the
   // thick of the flock, where the falcon can't pick it out: it must be split
-  // off first. It is only marked, not killed, and flares off in alarm, which
-  // spreads through the flock. One catch at a time, a little apart.
+  // off first. In 2D it is only marked, and flares off in alarm, which spreads
+  // through the flock; in 3D the falcon carries it off (carry). One catch at a time, a little apart.
   var tagged = is_tagged(b.phase);
   let lock_off = select(1e3, distance(b.pos, predators[0].aim), p.player.x > 0.0 && p.extent.z > 0.0);
   let crowd_limit = p.player.z + select(0.0, PREY_LOCK_CROWD, lock_off < PREY_LOCK);
@@ -855,6 +901,9 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
   h.timer -= p.dt;
   h.seed = hash(h.seed);
   h.prey = h.prey % p.count;
+  if (is_taken(birds[h.prey].phase)) {
+    h.prey = hash(h.seed + 311u) % p.count; // the player's falcon got there first
+  }
   if (!is3d) {
     h.style = CHASE; // seen from below, there is no above to stoop from
   }

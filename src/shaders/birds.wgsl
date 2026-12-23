@@ -3626,11 +3626,13 @@ const TAIL_CLOSE = 0.6;
 @vertex
 fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
   let b = bird_at(i);
-  let w = wing_beat(b.vel, b.phase, i, p.time, p.extent.z > 0.0);
-  // A caught bird (Falcon) is drawn a little larger, to stand out in its gold.
+  var w = wing_beat(b.vel, b.phase, i, p.time, p.extent.z > 0.0);
+  if (is_taken(b.phase)) {
+    w.z = 0.0; // limp in the falcon's feet
+  }
   let state = state_of(b.phase);
   let leader = running() && p.run.x > 1.5 && p.run.x < 2.5 && i == 0u;
-  var size = p.size * select(1.0, 1.4, is_tagged(b.phase));
+  var size = p.size * tag_size(b.phase, b.alarm);
   if (leader) {
     size = p.size * LEADER_SIZE;
   }
@@ -3677,7 +3679,10 @@ fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -
   // its wings folded until a split second before it hits (as in flock.wgsl,
   // at 1.5 of its lengths), then flings them open and its feet forward.
   var strike = 0.0;
-  if (h.state == ATTACKING && p.count > 0u) {
+  if (k == 0u && p.player.x > 0.0) {
+    let told = bitcast<f32>(h.prey); // the player's, as falcon3d.ts has it
+    strike = clamp(select(told, told - 10.0, told > 5.0), 0.0, 1.0);
+  } else if (h.state == ATTACKING && p.count > 0u) {
     let gap = distance(bird_at(h.prey % p.count).pos, h.pos) - 1.5 * p.predator_size;
     let seconds = gap / max(length(h.vel), 1e-6); // till it hits
     strike = smoothstep(STRIKE_SECONDS, 0.05, seconds);

@@ -22,7 +22,10 @@ struct Predator {
   timer: f32, // attacking: seconds before it gives up; cruising: before it may attack again
   aim: vec3f, // where it is cruising to
   state: f32, // ATTACKING or CRUISING
-  prey: u32, // the bird it has its eye on, in the thick of the flock, or is attacking
+  // The bird it has its eye on, in the thick of the flock, or is attacking. The
+  // player's falcon: the bits of an f32, how far it has thrown its feet forward
+  // to strike, 0 to 1, and 10 more when seen through its own eyes.
+  prey: u32,
   seed: u32, // for its random choices
   style: u32, // CHASE or STOOP: how it will attack next, or is attacking
   crowd: f32, // the share of the flock about its prey, as near as it can tell
@@ -146,7 +149,21 @@ fn state_of(phase: f32) -> u32 {
 fn is_tagged(phase: f32) -> bool {
   return state_of(phase) == TAGGED_STATE;
 }
-// The grid slot of a bird left out of the grid: Migration's dead and waiting.
+// Falcon 3D: a caught bird is taken: snatched to the falcon's feet, carried a
+// moment, then gone. Its alarm is then how much of that is left, 1 down to 0.
+fn is_taken(phase: f32) -> bool {
+  return p.extent.z > 0.0 && is_tagged(phase);
+}
+// A caught bird is drawn a little larger, to stand out in its gold; one taken
+// shrinks away at the last.
+fn tag_size(phase: f32, alarm: f32) -> f32 {
+  if (is_taken(phase)) {
+    return 1.2 * smoothstep(0.0, 0.2, alarm);
+  }
+  return select(1.0, 1.4, is_tagged(phase));
+}
+// The grid slot of a bird left out of the grid: Migration's dead and waiting,
+// and Falcon 3D's taken.
 const NOT_IN_GRID: u32 = 0xffffffffu;
 // Where a gone bird is put, out of the way below the world; and whether it is there.
 fn is_gone(pos: vec3f) -> bool {

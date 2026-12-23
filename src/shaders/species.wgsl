@@ -91,9 +91,9 @@ fn kind_base() -> u32 {
 }
 
 // A bird's size as drawn: larger caught (Falcon) or leading (Migration).
-fn drawn_size(i: u32, phase: f32) -> f32 {
+fn drawn_size(i: u32, phase: f32, alarm: f32) -> f32 {
   let leader = running() && p.run.x > 1.5 && p.run.x < 2.5 && i == 0u;
-  return p.size * select(select(1.0, 1.4, is_tagged(phase)), LEADER_SIZE, leader);
+  return p.size * select(tag_size(phase, alarm), LEADER_SIZE, leader);
 }
 
 // Past this many pixels long a bird is drawn finer, and past the next finer
@@ -111,7 +111,10 @@ fn cull(@builtin(global_invocation_id) id: vec3u) {
     return;
   }
   let b = birds[i];
-  let size = drawn_size(i, b.phase);
+  let size = drawn_size(i, b.phase, b.alarm);
+  if (size <= 0.0) {
+    return; // carried off by the falcon
+  }
   let r = size * 1.6; // round it, wings and all
   let c = p.view_proj * vec4f(b.pos, 1.0);
   let m = p.view_proj;
@@ -139,9 +142,12 @@ fn vs_species(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) ->
   let lod = select(select(0u, 1u, v >= kind.near), 2u, v >= kind.close);
   let i = drawn_at(lod * p.count + k);
   let b = bird_at(i);
-  let w = wing_beat(b.vel, b.phase, i, p.time, p.extent.z > 0.0);
+  var w = wing_beat(b.vel, b.phase, i, p.time, p.extent.z > 0.0);
+  if (is_taken(b.phase)) {
+    w.z = 0.0; // as vs
+  }
   let state = state_of(b.phase);
-  var out = species_vertex(species_at(v), kind, b.pos, b.vel, w, drawn_size(i, b.phase));
+  var out = species_vertex(species_at(v), kind, b.pos, b.vel, w, drawn_size(i, b.phase, b.alarm));
   out.alarm = select(b.alarm, -1.0, is_tagged(b.phase) || state == WAITING); // as vs
   if (running() && p.run.x > 1.5 && p.run.x < 2.5 && i == 0u) {
     out.alarm = -2.0;

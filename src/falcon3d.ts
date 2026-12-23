@@ -192,6 +192,15 @@ const PITCH_RATE = 1.4; // radians a second it can tip up or down
 const EASE = 2; // how quickly it picks up or loses speed (a second)
 const REACH = 0.11; // how close it catches a bird
 const COOLDOWN = 1.2;
+// A caught bird is snatched to its feet in GRAB seconds (as in flock.wgsl). It
+// flings them forward, holds them out and tucks them up again, the bird with
+// them, leaning over to the side the bird was on.
+const GRAB = 0.15;
+const STRIKE_OUT = 0.12;
+const STRIKE_HOLDS = 0.4; // seconds from the catch
+const STRIKE_IN = 0.35; // and to tuck them up from then
+const STRIKE_LEAN = 0.45; // radians
+const GRAB_SHOWS = 0.7; // seconds the last catch of a level is seen before its card
 const DIVE_CRY_REST = 4; // seconds at least between its cries as it dives
 // A dive is paid for in height, not time: only falling gives it speed.
 // Levelled out, or down over the water, it coasts on the speed it has, and is
@@ -469,6 +478,9 @@ async function start(): Promise<void> {
   let left = 0;
   let caught = 0;
   let lastCatch = 0;
+  let grabbed = -Infinity; // when it last caught a bird (`flown`)
+  let grabSide = 0; // and to which side of it the bird was: 1 its left, -1 its right
+  let onContact: (() => void) | null = null; // what shows once that bird is in its feet
   let lastCrowd = 0;
   let score = 0;
   let combo = 0; // catches in a row, each soon after the last
@@ -609,6 +621,7 @@ async function start(): Promise<void> {
     flock.onHear = (h) => {
       if (sound.on) sound.hear(h);
       // A bird missed in a dive: a moment passes before the ring marks another.
+      const hunted = prey;
       const other = h.prey && prey && diveHeld() && flown - prey.seen < NEXT_BIRD && Math.hypot(...add(h.prey.at, prey.at, -1)) > 0.15;
       prey = h.prey && !other && h.prey.distance < current().aim.range ? { at: h.prey.at, seen: flown } : prey;
       if (h.caught > caught) {
@@ -616,6 +629,14 @@ async function start(): Promise<void> {
         caught = h.caught;
         if (h.caughtWhen > lastCatch) {
           lastCatch = h.caughtWhen;
+          grabbed = flown - Math.max(0, Math.min((flock?.flown ?? 0) - h.caughtWhen, GRAB)); // the word comes a little late
+          grabSide = 0;
+          if (hunted) {
+            const d = add(hunted.at, falcon.pos as Vec3, -1);
+            const [x, , z] = heading();
+            if (Math.hypot(...d) < 0.4) grabSide = Math.max(-1, Math.min(1, (d[0] * z - d[2] * x) / 0.05));
+          }
+          onContact = null;
           if (playing) for (let i = 0; i < more; i++) scoreCatch();
         }
       }
@@ -631,6 +652,9 @@ async function start(): Promise<void> {
     played = 0;
     caught = 0;
     lastCatch = 0;
+    grabbed = -Infinity;
+    onContact = null;
+    plumes.length = 0;
     lastCrowd = 0;
     score = combo = comboLeft = bestCombo = 0;
     nearest = missedAt = emptyAt = Infinity;
@@ -666,8 +690,10 @@ async function start(): Promise<void> {
     document.querySelector('.falcon-burst')?.remove(); // the one before, still showing
     const b = el('div', 'falcon-burst', text);
     if (more) b.append(el('small', '', more));
-    b.style.left = `${at ? at[0] : r.left + r.width / 2}px`;
-    b.style.top = `${at ? at[1] - 30 : r.top + r.height * 0.4}px`;
+    // Whole on the page, and clear of what is along its top, also once it has risen.
+    const top = Math.max(hud.getBoundingClientRect().bottom, airBox.getBoundingClientRect().bottom) + 70;
+    b.style.left = `${at ? Math.min(Math.max(at[0], r.left + 100), r.right - 100) : r.left + r.width / 2}px`;
+    b.style.top = `${Math.max(at ? at[1] - 90 : r.top + r.height * 0.4, top)}px`;
     card.before(b); // under a card that comes up
     b.addEventListener('animationend', () => b.remove());
   };
@@ -675,7 +701,7 @@ async function start(): Promise<void> {
     nearest = missedAt = emptyAt = Infinity;
     striking = false;
     if (learning) {
-      burst('Caught!');
+      onContact = () => burst('Caught!');
       return;
     }
     combo = Math.min(combo + 1, COMBO_MOST);
@@ -685,7 +711,8 @@ async function start(): Promise<void> {
     if (fromHigh) high++;
     const points = (POINTS + (fromHigh ? HIGH_POINTS : 0)) * combo;
     score += points;
-    burst('Caught!', [`+${points}`, combo > 1 ? `Combo ×${combo}` : '', fromHigh ? 'High dive' : current().rule === 'high' ? 'Too low to count' : ''].filter(Boolean).join(' · '));
+    const earned = [`+${points}`, combo > 1 ? `Combo ×${combo}` : '', fromHigh ? 'High dive' : current().rule === 'high' ? 'Too low to count' : ''].filter(Boolean).join(' · ');
+    onContact = () => burst('Caught!', earned);
   };
   // The combo runs down; and a dive that came close, and caught nothing, counts a little.
   const stepScore = (dt: number) => {
@@ -1633,7 +1660,56 @@ async function start(): Promise<void> {
     falcon.stoop = diving && pitch < -0.15;
     // Stooping, its wings fold back (as the hawks' do; see fold in flock.wgsl).
     falcon.fold = (falcon.fold ?? 0) + ((falcon.stoop ? 1 : 0) - (falcon.fold ?? 0)) * Math.min(4 * dt, 1);
+    const since = flown - grabbed;
+    falcon.strike = smooth(since / STRIKE_OUT) * (1 - smooth((since - STRIKE_HOLDS) / STRIKE_IN));
+    falcon.bank = bank + STRIKE_LEAN * grabSide * falcon.strike;
+    falcon.ownEyes = mode() === 'eye';
+    if (onContact && since >= GRAB) {
+      onContact();
+      onContact = null;
+      shedPlumes();
+    }
+    for (const f of plumes) {
+      f.age += dt;
+      const slow = Math.exp(-3 * dt);
+      f.vel = [f.vel[0] * slow, (f.vel[1] + 0.06) * slow - 0.06, f.vel[2] * slow]; // they sink slowly
+      f.at = add(f.at, f.vel, dt);
+    }
+    while (plumes.length && plumes[0].age > PLUME_LASTS) plumes.shift();
     falcon.phase = (falcon.phase + Math.PI * 2 * (diving ? 3.2 : 2.2) * dt) % (Math.PI * 2);
+  };
+
+  // A few feathers, knocked out of a bird as it is taken, left in the air.
+  const PLUME_LASTS = 1.6;
+  const plumes: { at: Vec3; vel: Vec3; age: number; turn: number; spin: number; size: number }[] = [];
+  const shedPlumes = () => {
+    const any = () => Math.random() * 2 - 1;
+    const at = add(falcon.pos as Vec3, heading(), mode() === 'eye' ? 0.12 : 0.03);
+    for (let i = 0; i < 9; i++) {
+      const vel = add(falcon.vel.map((v) => v * (0.75 + 0.3 * Math.random())) as Vec3, [any(), any(), any()], 0.22);
+      plumes.push({ at, vel, age: 0, turn: Math.random() * 6.3, spin: any() * 5, size: 0.008 + 0.007 * Math.random() });
+    }
+  };
+  const drawPlumes = (pen: CanvasRenderingContext2D, height: number) => {
+    for (const f of plumes) {
+      const p = onPage(f.at);
+      const d = add(f.at, pose.eye, -1);
+      const along = d[0] * pose.ahead[0] + d[1] * pose.ahead[1] + d[2] * pose.ahead[2];
+      if (!p || along < 0.04) continue;
+      const long = Math.min(f.size * height / 2 / Math.tan(pose.fov / 2) / along, 40);
+      pen.save();
+      pen.translate(p[0], p[1]);
+      pen.rotate(f.turn + f.spin * f.age);
+      pen.scale(1, 0.55 + 0.45 * Math.sin(f.age * 7 + f.turn)); // it flutters
+      pen.globalAlpha = 0.9 * (1 - smooth((f.age - 0.8) / (PLUME_LASTS - 0.8)));
+      pen.fillStyle = '#e9dcc3';
+      pen.beginPath();
+      pen.moveTo(-long / 2, 0);
+      pen.quadraticCurveTo(0, -long * 0.32, long / 2, 0);
+      pen.quadraticCurveTo(0, long * 0.16, -long / 2, 0);
+      pen.fill();
+      pen.restore();
+    }
   };
 
   // Each camera's pose this frame.
@@ -1724,12 +1800,18 @@ async function start(): Promise<void> {
   const step = (dt: number) => {
     const L = current();
     if (playing) {
-      left -= dt;
-      played += dt;
+      // Its goal reached, the clock stops, and the last catch is seen before the card.
+      const done = !learning && !free && reached(L) >= L.goal;
+      if (!done) {
+        left -= dt;
+        played += dt;
+      }
       if (L.until !== undefined) hour = mix(L.hour, L.until, Math.min(played / L.seconds, 1));
       stepScore(dt);
       if (learning) teach(dt);
-      else if (free) { /* no end */ } else if (reached(L) >= L.goal) won();
+      else if (free) { /* no end */ } else if (done) {
+        if (flown - grabbed > GRAB_SHOWS) won();
+      }
       else if (L.misses !== undefined && missed > L.misses) lost();
       else if (left <= 0) lost();
     }
@@ -1774,6 +1856,7 @@ async function start(): Promise<void> {
         rushPen.fillRect(p[0] - size / 2, p[1] - size / 2, size, size);
       }
     }
+    drawPlumes(rushPen, h);
     const strength = mode() === 'overview' || !playing ? 0 : dived * Math.min(speed / DIVE, 1.3);
     rush.style.setProperty('--rush', strength.toFixed(3));
     sound.rush(strength);
