@@ -55,10 +55,9 @@ const HAWK_CRIES = [0, 1.4, 2.75, 4.75, 6.15, 7.4, 8.8, 10.2, 11.6, 13.65, 15.15
 const HAWK_CRY = 0.9; // seconds of each played, fading at the end
 const HAWK_PEAK = 0.12; // each cry is levelled to this peak (the recording's loudest is 0.16)
 const HAWK_REST = 5;
-// The player's own cry as it dives (Falcon 3D) is this much louder, to be heard
-// over the rush of the dive, and comes at most every DIVE_CRY_REST seconds.
-const DIVE_CRY = 5;
-const DIVE_CRY_REST = 4;
+// The player's own cry at a catch (Falcon 3D) is this much louder, to be heard
+// over the rush of the dive.
+const CATCH_CRY = 5;
 
 // What plays for each bird of the Kind menu (by its name there): a loop, or
 // a take-off. Any other colour has the starlings: every sparrow recording
@@ -89,7 +88,9 @@ export class FlockSound {
   private hawk: AudioBuffer | null = null;
   private hawkLevels: number[] = []; // the gain that levels each of HAWK_CRIES
   private lastCry = -Infinity;
-  private lastDiveCry = -Infinity;
+  // Whether the hawk keeps quiet as the flock takes fright: in Falcon 3D it
+  // hunts by stealth, and cries only once it has caught a bird.
+  stealthy = false;
   private birdVolume = 0; // gains, from the volume settings
   private windVolume = 0;
   private weather = 0;
@@ -282,7 +283,7 @@ export class FlockSound {
     const fright = h.alarm > TAKE_OFF_FRIGHT;
     const startle = fright && !this.frightened;
     this.frightened = fright;
-    if (startle) this.cry(h.pan);
+    if (startle && !this.stealthy) this.cry(h.pan);
     if (!this.takeOff || !this.nodes) return;
     if (this.nextTakeOff === 0) this.nextTakeOff = t + 10 + 20 * Math.random();
     if (!(startle || t > this.nextTakeOff) || t < this.lastTakeOff + 4) return;
@@ -294,18 +295,17 @@ export class FlockSound {
   }
 
   // One of the hawk's cries: from the flock's side (pan, -1 to 1) when it takes
-  // fright, or (Falcon 3D) the player's own as it starts a dive.
-  cry(pan = 0, diving = false): void {
+  // fright, or (Falcon 3D) the player's own as it has caught a bird.
+  cry(pan = 0, caught = false): void {
     if (!this.ctx || !this.hawk || !this.nodes || !this.wanted || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
-    if (t < (diving ? this.lastDiveCry + DIVE_CRY_REST : this.lastCry + HAWK_REST)) return;
+    if (!caught && t < this.lastCry + HAWK_REST) return;
     this.lastCry = t;
-    if (diving) this.lastDiveCry = t;
     const ctx = this.ctx!;
     const i = Math.floor(Math.random() * HAWK_CRIES.length);
     const from = HAWK_CRIES[i];
     const source = new AudioBufferSourceNode(ctx, { buffer: this.hawk, playbackRate: 0.95 + 0.1 * Math.random() });
-    const gain = new GainNode(ctx, { gain: this.hawkLevels[i] * this.birdVolume * (diving ? DIVE_CRY : 1) });
+    const gain = new GainNode(ctx, { gain: this.hawkLevels[i] * this.birdVolume * (caught ? CATCH_CRY : 1) });
     gain.gain.setTargetAtTime(0, t + HAWK_CRY * 0.75, HAWK_CRY * 0.08);
     source.connect(gain).connect(new StereoPannerNode(ctx, { pan: pan * 0.6 })).connect(this.nodes.master);
     source.start(t, from, HAWK_CRY);

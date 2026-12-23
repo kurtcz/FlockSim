@@ -400,6 +400,7 @@ async function start(): Promise<void> {
     overLand ? (flock?.updraught?.liftAt(x, y, z, LANDSCAPES[settings.landscape] === 'Hills', flock.wind, eyeHeight, SEA, CEILING) ?? 0) : 0;
   const rig = new Rig();
   const sound = new FlockSound();
+  sound.stealthy = true;
   sound.setBird(BIRD_COLOURS.find(({ colour }) => colour === settings.birdColour)?.name);
   sound.setVolumes(settings.birdVolume, settings.windVolume);
 
@@ -1621,9 +1622,7 @@ async function start(): Promise<void> {
     const flying = playing && !cinema; // by the player's hand
     const folding = flying && diveHeld(); // it means to dive, and tips down to
     const diving = folding && (Math.sin(pitch) < -DIVE_FALLS || speed > DIVE_COASTS * flight().cruise);
-    // It cries as it starts a dive, though not at every tap of Space.
     if (diving && !falcon.diving) {
-      sound.cry(0, true);
       divedFrom = falcon.pos[1];
       nearest = missedAt = Infinity;
       striking = false;
@@ -1789,6 +1788,7 @@ async function start(): Promise<void> {
     if (onContact && since >= GRAB) {
       onContact();
       onContact = null;
+      sound.cry(0, true); // not before: it dives in silence
       shedPlumes();
     }
     // A rival's catch leaves a few feathers too, once the bird is in its feet.
