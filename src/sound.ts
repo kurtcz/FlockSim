@@ -7,11 +7,12 @@
 // clearer the more of the flock is near, and lean to its side; the wind blows
 // while the flock flies. Both die down when it is paused. When the flock takes
 // fright, the hawk cries (a recording of a red-tailed hawk, one of its cries
-// at random). Wings, calls and a hawk made from noise were tried and set
+// at random); a player who flies a goshawk has a goshawk's call. Wings, calls and a hawk made from noise were tried and set
 // aside: they crackled or sounded like a gale. An early version is in the git
 // history (644cdd4).
 
 import type { Hearing } from './flock';
+import type { RaptorId } from './raptors';
 
 // The two volumes are settings, 0 to 100 (see setVolumes); at 100 they are
 // these gains.
@@ -49,12 +50,28 @@ const SWITCH = 0.6; // seconds (time constant) one bird's sound fades into anoth
 const TAKE_OFF_GAIN = 1.5; // a take-off over the loops' level
 const TAKE_OFF_FRIGHT = 0.25; // Hearing.alarm above which the flock takes fright
 
-// The hawk's cries: where each begins in sounds/hawk.mp3, in seconds. One is
-// played, at random, when the flock takes fright, at most every HAWK_REST seconds.
-const HAWK_CRIES = [0, 1.4, 2.75, 4.75, 6.15, 7.4, 8.8, 10.2, 11.6, 13.65, 15.15, 16.6, 18.05, 19.6, 21.15, 22.55];
-const HAWK_CRY = 0.9; // seconds of each played, fading at the end
-const HAWK_PEAK = 0.12; // each cry is levelled to this peak (the recording's loudest is 0.16)
-const HAWK_REST = 5;
+// The cries of the birds of prey: where each begins in its recording, in
+// seconds, how much of it is played, and when in that it begins to fade. A
+// hawk screams once; a goshawk chatters, so three of its calls are played in a
+// row, from any of the first four. One is played, at random, when the flock
+// takes fright, at most every CRY_REST seconds.
+interface Cries {
+  recording: string;
+  starts: number[];
+  length: number;
+  fade: number;
+}
+const HAWK_CRIES: Cries = {
+  recording: 'hawk',
+  starts: [0, 1.4, 2.75, 4.75, 6.15, 7.4, 8.8, 10.2, 11.6, 13.65, 15.15, 16.6, 18.05, 19.6, 21.15, 22.55],
+  length: 0.9,
+  fade: 0.675,
+};
+const GOSHAWK_CRIES: Cries = { recording: 'goshawk', starts: [0.28, 0.92, 1.45, 2.05], length: 1.75, fade: 1.6 };
+// The falcon has the hawk's until there is a recording of its own.
+const CRIES: Record<RaptorId, Cries> = { hawk: HAWK_CRIES, falcon: HAWK_CRIES, goshawk: GOSHAWK_CRIES };
+const CRY_PEAK = 0.12; // each cry is levelled to this peak
+const CRY_REST = 5;
 // The player's own cry at a catch (Falcon 3D) is this much louder, to be heard
 // over the rush of the dive.
 const CATCH_CRY = 5;
@@ -85,12 +102,12 @@ export class FlockSound {
   private nextTakeOff = 0; // audio time of the next take-off, unless the flock takes fright first
   private lastTakeOff = -Infinity;
   private frightened = false;
-  private hawk: AudioBuffer | null = null;
-  private hawkLevels: number[] = []; // the gain that levels each of HAWK_CRIES
   private lastCry = -Infinity;
   // Whether the hawk keeps quiet as the flock takes fright: in Falcon 3D it
   // hunts by stealth, and cries only once it has caught a bird.
   stealthy = false;
+  // Whose cry it is: the player's bird in Falcon 3D, or a hawk.
+  private raptor: RaptorId = 'hawk';
   private birdVolume = 0; // gains, from the volume settings
   private windVolume = 0;
   private weather = 0;
@@ -198,10 +215,7 @@ export class FlockSound {
       this.nodes.windVolume.gain.value = this.windVolume;
       this.nodes.rainVolume.gain.value = this.windVolume / WIND_FULL;
       void this.playBird();
-      void this.recording('hawk', false).then((buffer) => {
-        this.hawk = buffer;
-        if (buffer) this.hawkLevels = HAWK_CRIES.map((from) => HAWK_PEAK / Math.max(0.01, peak(buffer, from, HAWK_CRY)));
-      });
+      void this.recording(CRIES[this.raptor].recording, false);
     }
     void this.ctx.resume();
     this.nodes!.master.gain.setTargetAtTime(MASTER, this.ctx.currentTime, 0.3);
@@ -283,7 +297,7 @@ export class FlockSound {
     const fright = h.alarm > TAKE_OFF_FRIGHT;
     const startle = fright && !this.frightened;
     this.frightened = fright;
-    if (startle && !this.stealthy) this.cry(h.pan);
+    if (startle && !this.stealthy) void this.cry(h.pan, false);
     if (!this.takeOff || !this.nodes) return;
     if (this.nextTakeOff === 0) this.nextTakeOff = t + 10 + 20 * Math.random();
     if (!(startle || t > this.nextTakeOff) || t < this.lastTakeOff + 4) return;
@@ -294,21 +308,31 @@ export class FlockSound {
     source.start(t);
   }
 
-  // One of the hawk's cries: from the flock's side (pan, -1 to 1) when it takes
-  // fright, or (Falcon 3D) the player's own as it has caught a bird.
-  cry(pan = 0, caught = false): void {
-    if (!this.ctx || !this.hawk || !this.nodes || !this.wanted || this.ctx.state !== 'running') return;
+  // Sets whose cry it is, and has it loaded by the time it is wanted.
+  setRaptor(id: RaptorId): void {
+    this.raptor = id;
+    if (this.ctx) void this.recording(CRIES[id].recording, false);
+  }
+
+  // One of the bird of prey's cries: from the flock's side (pan, -1 to 1) when
+  // it takes fright, or (Falcon 3D) the player's own as it has caught a bird.
+  async cry(pan: number, caught: boolean): Promise<void> {
+    if (!this.ctx || !this.nodes || !this.wanted || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
-    if (!caught && t < this.lastCry + HAWK_REST) return;
+    if (!caught && t < this.lastCry + CRY_REST) return;
     this.lastCry = t;
     const ctx = this.ctx!;
-    const i = Math.floor(Math.random() * HAWK_CRIES.length);
-    const from = HAWK_CRIES[i];
-    const source = new AudioBufferSourceNode(ctx, { buffer: this.hawk, playbackRate: 0.95 + 0.1 * Math.random() });
-    const gain = new GainNode(ctx, { gain: this.hawkLevels[i] * this.birdVolume * (caught ? CATCH_CRY : 1) });
-    gain.gain.setTargetAtTime(0, t + HAWK_CRY * 0.75, HAWK_CRY * 0.08);
+    const { recording, starts, length, fade } = CRIES[this.raptor];
+    const buffer = await this.recording(recording, false);
+    const now = ctx.currentTime;
+    if (!buffer || now > t + 0.5) return; // it came too late to be for this
+    const from = starts[Math.floor(Math.random() * starts.length)];
+    const level = CRY_PEAK / Math.max(0.01, peak(buffer, from, length));
+    const source = new AudioBufferSourceNode(ctx, { buffer, playbackRate: 0.95 + 0.1 * Math.random() });
+    const gain = new GainNode(ctx, { gain: level * this.birdVolume * (caught ? CATCH_CRY : 1) });
+    gain.gain.setTargetAtTime(0, now + fade, 0.07);
     source.connect(gain).connect(new StereoPannerNode(ctx, { pan: pan * 0.6 })).connect(this.nodes.master);
-    source.start(t, from, HAWK_CRY);
+    source.start(now, from, length);
   }
 
   // Fade out the last bird's loop, and in this one's once it has loaded.

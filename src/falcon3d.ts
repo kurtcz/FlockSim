@@ -636,6 +636,7 @@ async function start(): Promise<void> {
     flock.falcon = falcon;
     flock.paleOverSea = true;
     flock.playerKind = bird;
+    sound.setRaptor(bird);
     flock.rivalsAre(rivalOver(land)); // as the briefing says
     flock.watchPredators = (L.rivals ?? 0) > 0;
     rivalCaught.fill(0);
@@ -1786,7 +1787,7 @@ async function start(): Promise<void> {
     if (onContact && since >= GRAB) {
       onContact();
       onContact = null;
-      sound.cry(0, true); // not before: it dives in silence
+      void sound.cry(0, true); // not before: it dives in silence
       shedPlumes();
     }
     // A rival's catch leaves a few feathers too, once the bird is in its feet.

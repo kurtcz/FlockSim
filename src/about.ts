@@ -34,8 +34,8 @@ const HTML = `
 
   <h3>Falcon 3D</h3>
   <p>
-    The game: be the bird of prey just off the coast at sunset. Fly a hawk or
-    a falcon; the arrows or the mouse steer, and Space dives. A short
+    The game: be the bird of prey just off the coast at sunset. Fly a hawk,
+    a falcon or a goshawk; the arrows or the mouse steer, and Space dives. A short
     tutorial teaches the rest. <kbd>Tab</kbd> changes the camera,
     <kbd>T</kbd> the time of day and <kbd>W</kbd> the clouds; drag with the
     right button, or swipe on a trackpad, to look around.
@@ -60,8 +60,8 @@ const HTML = `
 
   <h3>Birds of prey</h3>
   <p>
-    Add up to five hawks in the settings, the dark brown birds. A hawk does
-    not bother with a straggler or a small party: it circles high over the
+    Add up to five in the settings: brown hawks, falcons and grey goshawks,
+    by turns. A hawk, as we call them all here, does not bother with a straggler or a small party: it circles high over the
     flock, gliding, and waits for the birds to crowd together. Then it goes
     for one in the thick of them, flapping hard, or in 3D, more often, climbs
     over it, folds its wings and stoops on it from above, and swings back up.
@@ -122,6 +122,7 @@ const HTML = `
     ${credit('554806', 'Tom Corax', 'Colony Blackheaded Gulls Zwillbrock', 'gulls')}
     ${credit('616623', 'TRP', 'Pigeon flock fly away, wing flaps', 'pigeons')}
     ${credit('875513', 'loganzsound', 'Red Tailed Hawk Cries', 'hawk')}
+    ${credit('866204', 'MichiJung', 'Birds of Prey: Eurasian Goshawk, medium loud alert calls', 'goshawk', 'CC BY 4.0')}
     ${credit('454146', 'kyles', 'rain porch light medium heavy', 'rain')}
   </ul>
 

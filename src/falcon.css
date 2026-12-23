@@ -133,7 +133,8 @@ body.falcon-touching .falcon-key { display: none; }
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  width: 112px;
+  flex: 0 1 112px; /* three abreast, narrower on a phone */
+  min-width: 0;
   padding: 8px 8px 7px;
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 8px;
@@ -142,7 +143,7 @@ body.falcon-touching .falcon-key { display: none; }
   font: 600 0.9rem system-ui, sans-serif;
   cursor: pointer;
 }
-.falcon-birds button svg { width: 84px; height: 64px; fill: currentColor; }
+.falcon-birds button svg { width: 84px; max-width: 100%; height: 64px; fill: currentColor; }
 .falcon-birds button:hover { background: rgba(255, 255, 255, 0.12); color: #e6e9f0; }
 .falcon-birds button.chosen {
   border-color: #e6e9f0;

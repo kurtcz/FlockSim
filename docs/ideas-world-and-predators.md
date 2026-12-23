@@ -46,10 +46,10 @@ point of view.
   from cover in a short burst. The goshawk also lives in cities: Berlin has
   an estimated 70 to 90 pairs [3].
 
-**Recommendation:** turn the hawk into a goshawk: grey above, finely barred
-below, shorter rounded wings, a longer tail, and its own call. It keeps its
-tight turns and its place in the game. If the present shape is to stay, call
-it a buzzard and let it soar, not hunt. (M)
+**Done:** the goshawk is in, as a third bird beside the hawk and the falcon:
+grey above, finely barred below, with rounded wings and a longer tail, and a
+call of its own. The hawk stays as it was. The advice had been to turn it
+into the goshawk; it could still be called a buzzard and left to soar, not hunt.
 
 ### Do predators hunt birds in cities?
 
@@ -296,7 +296,7 @@ A new predator is worth it only if it **flies differently**.
 | Predator | Czech | What is different in play | Verdict |
 | --- | --- | --- | --- |
 | Peregrine | sokol stěhovavý | highest, fastest dive; wide turns | have it |
-| Eurasian goshawk | jestřáb lesní | ambush and short burst, strong, tires soon | **replace the hawk** |
+| Eurasian goshawk | jestřáb lesní | ambush and short burst, strong, tires soon | **done**, beside the hawk |
 | Eurasian hobby | ostříž lesní | light and agile; chases swifts, swallows and dragonflies [12] | **yes, first new one** |
 | Eurasian sparrowhawk | krahujec obecný | small, low, hedge-hopping, surprise | **yes** |
 | Merlin | dřemlík tundrový | long low chase, follows every turn | **yes** |
@@ -342,6 +342,15 @@ be cheap.
 eagles and buzzard an honest job. **Against:** FlockSim is about flocks. Ground
 hunting needs animals, their movement, places to hide, and close ground that
 holds up to a look from two metres. It is nearly a second game.
+The goshawk (done) is the first kind added this way. It hunts in FlockSim by
+turns with the other two, and can be chosen in Falcon 3D. Its outline, wing,
+tail, beak and legs were measured from photographs on Wikimedia Commons and
+checked against published sizes, and its colours and barring were painted beside
+the same photographs. No bird is to be made from memory. How it flies is our
+judgement of what is written about it: the tightest turns, the slowest dive, and
+soon tired. Its call is a recording of a real one. Left: goshawks among the
+rivals.
+
 
 **What makes it realistic**
 
@@ -411,7 +420,7 @@ long.
 | Order | Bird | Chapter | What it teaches |
 | --- | --- | --- | --- |
 | open | Peregrine | Sunset at sea, later the coast | height, dive, choosing one bird |
-| open | Goshawk, today's hawk | Warm air, Hills | tight turns, surprise |
+| open | Goshawk, and today's hawk | Warm air, Hills | tight turns, surprise |
 | 1 | Hobby | Summer evening, swifts | following a fast, agile bird |
 | 2 | Sparrowhawk | Hedges and gardens, autumn | cover and ambush |
 | 3 | Merlin | Winter fields, starlings | long low chase, stamina |
@@ -431,8 +440,8 @@ see the soaring idea already set aside for Falcon 3D.
 2. **Watch and Play on the first page** (S).
 3. **Mountain vegetation, first step** (M). Done, see section 2; larch and dwarf
    pine are left.
-4. **Room for more predators in the code** (M). Done, see section 6. Then **the
-   goshawk** (M).
+4. **Room for more predators in the code** (M), then **the goshawk** (M). Done,
+   see section 6.
 5. **Autumn** (M).
 6. **Hobby and the swift chapter** (M): the first unlocked bird.
 7. **Coast** (L).

@@ -8,9 +8,9 @@
 // are then of that kind too, by turns with the others, and Falcon 3D offers it
 // to the player.
 
-import { FALCON, HAWK, type Shape } from './raptor-mesh';
+import { FALCON, GOSHAWK, HAWK, type Shape } from './raptor-mesh';
 
-export type RaptorId = 'hawk' | 'falcon';
+export type RaptorId = 'hawk' | 'falcon' | 'goshawk';
 export type Land = 'Hills' | 'Sea' | 'Mountains' | 'City';
 export type Quarry = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Sparrow' | 'Pigeon' | 'Gull';
 // How usual something is of the real bird: left out, it does not happen.
@@ -64,6 +64,9 @@ export interface Raptor {
 // A hawk's broad wings turn it tightly and lift it well, but its dive is
 // slower; a falcon's pointed ones make it fast, and fastest in a long, steep
 // dive, and it stoops more often, but it turns wide and climbing slows it more.
+// A goshawk's short wings and long tail turn it tightest of all, and it goes
+// straight at its prey in a short burst, seldom stooping; but it soon tires,
+// and its dive is the weakest.
 export const RAPTORS: Raptor[] = [
   {
     id: 'hawk',
@@ -100,6 +103,24 @@ export const RAPTORS: Raptor[] = [
     flight: { cruise: 0.44, dive: 0.9, drop: 0.65, turn: 1.7, diveTurn: 1.1, climb: 0.55, climbLoss: 0.35, climbTime: 6, levelRest: 12, glideRest: 5 },
     lands: { Hills: 'real', Sea: 'real', Mountains: 'real', City: 'real' },
     prey: { Starling: 'real', Rook: 'rare', Jackdaw: 'real', Swift: 'real', Sparrow: 'rare', Pigeon: 'real', Gull: 'rare' },
+  },
+  {
+    id: 'goshawk',
+    name: 'goshawk',
+    many: 'goshawks',
+    way: 'Turns the tightest, but tires soon and dives the slowest.',
+    // Banking, from beneath: the outline of its Shape, so as measured.
+    picture: {
+      box: '0 -2 100 92',
+      tip: 'rotate(-28 50 46)',
+      path: 'M50.0 25.2L50.3 25.7L50.7 26.3L51.3 27.0L52.1 28.3L52.6 30.1L52.8 32.0L52.6 32.3L55.0 32.1L59.9 32.0L63.9 31.7L67.5 31.2L71.1 30.8L74.8 30.9L78.7 31.4L83.0 32.0L86.3 32.6L86.3 32.4L89.6 32.2L91.3 33.0L90.0 33.8L86.3 35.0L86.3 34.4L94.3 34.3L96.1 35.1L94.4 35.8L86.3 37.1L86.3 36.4L96.5 37.3L98.2 38.4L96.5 38.8L86.3 39.1L86.3 38.4L96.4 39.7L98.0 40.8L96.2 41.2L86.3 41.1L86.3 40.5L95.4 42.0L97.0 43.2L95.2 43.6L86.3 43.1L86.3 42.5L92.4 43.3L94.1 44.4L92.3 44.9L86.3 45.1L86.3 45.0L83.0 45.6L79.7 46.4L76.4 47.4L73.1 48.1L69.8 48.5L64.8 48.8L61.5 48.9L58.3 48.7L55.0 48.3L52.6 47.9L53.6 51.2L54.0 53.2L55.0 67.7L55.0 67.7L54.1 69.0L53.4 69.9L52.6 69.9L51.8 70.5L50.9 70.4L50.0 70.7L49.1 70.4L48.2 70.5L47.4 69.9L46.6 69.9L45.9 69.0L45.0 67.7L45.0 67.7L46.0 53.2L46.4 51.2L47.4 47.9L45.0 48.3L41.8 48.7L38.5 48.9L35.1 48.8L30.2 48.5L26.9 48.1L23.6 47.4L20.3 46.4L17.0 45.6L13.7 45.0L13.7 45.1L7.7 44.9L5.9 44.4L7.6 43.3L13.7 42.5L13.7 43.1L4.8 43.6L3.0 43.2L4.6 42.0L13.7 40.5L13.7 41.1L3.8 41.2L2.0 40.8L3.6 39.7L13.7 38.4L13.7 39.1L3.5 38.8L1.8 38.4L3.5 37.3L13.7 36.4L13.7 37.1L5.6 35.8L3.9 35.1L5.7 34.3L13.7 34.4L13.7 35.0L10.0 33.8L8.7 33.0L10.4 32.2L13.7 32.4L13.7 32.6L17.0 32.0L21.3 31.4L25.3 30.9L28.9 30.8L32.5 31.2L36.1 31.7L40.1 32.0L45.0 32.1L47.4 32.3L47.2 32.0L47.4 30.1L47.9 28.3L48.7 27.0L49.3 26.3L49.7 25.7L50.0 25.2z',
+    },
+    shape: GOSHAWK,
+    size: 1,
+    hunt: { cruiseSpeed: 0.31, cruiseTurn: 1.5, attackTurn: 3.9, stoopSpeed: 1.7, stoopTurn: 2.4, stoopChance: 0.3 },
+    flight: { cruise: 0.4, dive: 0.72, drop: 0.3, turn: 2.6, diveTurn: 1.9, climb: 0.7, climbLoss: 0.24, climbTime: 4.5, levelRest: 14, glideRest: 6 },
+    lands: { Hills: 'real', Mountains: 'real', City: 'real' },
+    prey: { Starling: 'real', Rook: 'real', Jackdaw: 'real', Sparrow: 'rare', Pigeon: 'real', Gull: 'rare' },
   },
 ];
 
