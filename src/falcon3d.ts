@@ -7,6 +7,7 @@ import { WheelKind, allowTilt, canTilt, createControlsPage, dragSign, falconOpti
 import { OrbitCamera, Rig, type Vec3 } from './camera';
 import { Head } from './raptor-camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
+import { RAPTORS, raptor, type RaptorId } from './raptors';
 import { speciesOf } from './species-mesh';
 import { CLOUDS, CLOUD_ORDER, PRESETS, WINDS, clockHour, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
 import { FlockSound } from './sound';
@@ -50,6 +51,9 @@ interface Level {
   tip?: string; // said on its briefing: what is new
   misses?: number; // how many dives at a ringed bird may catch nothing: one more loses
 }
+
+// The kind of bird of prey that hunts against the player over a land.
+const rivalOver = (land: string): RaptorId => (land === 'Sea' ? 'falcon' : 'hawk');
 
 // The birds to hunt. Bigger birds fly faster and further apart in the flock's
 // rules, by their size; here their speed is `pace` times a starling's instead,
@@ -170,50 +174,7 @@ const PRAISE = 1.2; // seconds each lesson's tick shows before the next
 
 // The flight, in world units (the flock's box is 3 wide and 2 tall) and
 // seconds. The flock flies at 0.14 to 0.3, fleeing up to about 0.55.
-// The player flies a hawk or a falcon, each in its own way. A hawk's broad
-// wings turn it tightly and lift it well, but its dive is slower;
-// a falcon's pointed ones make it fast, and fastest in a long, steep dive,
-// but it turns wide and climbing slows it more.
-type BirdKind = 'hawk' | 'falcon';
-interface Flight {
-  cruise: number; // speed, gliding level
-  dive: number; // diving, before `drop`: reached from DIVE_SLOPE down
-  drop: number; // how much faster a dive straight down would be
-  turn: number; // radians a second, gliding
-  diveTurn: number; // diving
-  climb: number; // radians up or down the arrows tip it
-  climbLoss: number; // how much of its speed climbing straight up would cost it
-  // Its wings' strength: flapping to climb tires them, as it does a real
-  // bird; flying level rests them slowly, gliding down or diving faster.
-  climbTime: number; // seconds of its steepest climb that tire them out
-  levelRest: number; // seconds flying level that rest them fully
-  glideRest: number; // and gliding down or diving
-}
-const FLIGHTS: Record<BirdKind, Flight> = {
-  hawk: { cruise: 0.38, dive: 0.78, drop: 0.4, turn: 2.2, diveTurn: 1.6, climb: 0.7, climbLoss: 0.22, climbTime: 7, levelRest: 14, glideRest: 6 },
-  falcon: { cruise: 0.44, dive: 0.9, drop: 0.65, turn: 1.7, diveTurn: 1.1, climb: 0.55, climbLoss: 0.35, climbTime: 6, levelRest: 12, glideRest: 5 },
-};
-const BIRD_NAMES: Record<BirdKind, string> = { hawk: 'Hawk', falcon: 'Falcon' };
-// What the briefing says of each.
-const BIRD_WAYS: Record<BirdKind, string> = {
-  hawk: 'Turns tightly and climbs well, but dives slower.',
-  falcon: 'Dives the fastest, but turns wide and climbs slowly.',
-};
-// Each on the hunt, for its button: the hawk charging, its broad wings
-// thrown up and its talons reaching ahead; the falcon in a dive, its pointed
-// wings folded back. The falcon is drawn level, and tipped down to dive.
-const BIRD_PICTURES: Record<BirdKind, { box: string; tip: string; path: string }> = {
-  hawk: {
-    box: '0 2 100 86',
-    tip: '',
-    path: 'M50 62C34 56 22 46 16 34L26 22C40 28 54 36 64 46zM23.3 27.2C18.8 19.6 15.4 11.5 17 6C19.6 8.4 24.2 17.2 28.7 24.8zM21.6 29.9C14.9 22.9 9.1 15.1 9 9C12.3 11 19.6 19.2 26.4 26.1zM20 32.2C12.1 26.6 5.1 20 4 14C7.6 15.4 16.1 22.1 24 27.8zM18.5 34.6C10.4 31.1 2.9 26.4 1 21C4.6 21.4 13.4 25.9 21.5 29.4zM19 37.8C11 36 3.5 32.9 1 28C4.3 27.7 13.1 30.3 21 32.2zM22.5 41.7C15.3 40.9 8.1 39.6 5 35C8.1 31.5 16.3 31.5 23.5 32.3zM27.3 45.7C20.5 46.1 13.7 46.1 10 42C12.3 38.1 19.9 36.7 26.7 36.3zM32.2 49.6C26.2 51.2 20.1 52.3 16 49C17.3 44.7 23.8 42 29.8 40.4zM37.7 54.4C32.5 56.4 27.1 58 23 55C23.6 50.7 29.1 47.6 34.3 45.6zM44 59.3C39.6 61.3 35 62.9 31 60C31.1 55.8 35.6 52.7 40 50.7zM56 46C55 34 60 26 66 19L76 26C77 34 75 41 71 47zM65 24.3C65 16.2 64.5 8.2 66 4C69.5 6.7 71 15.6 71 23.7zM67.1 23.4C69.4 15.6 71.3 7.6 74 4C76.5 7.6 75.3 16.7 72.9 24.6zM69.3 23.7C73.6 16.8 77.5 9.8 81 7C82.5 11.1 79 19.5 74.7 26.3zM70.8 25C76.6 19.9 82 14.5 86 13C86.4 17.3 81 24 75.2 29zM68.7 27.7C74.3 23.7 80.1 20.1 85 21C84.8 25.1 78.9 30.3 73.3 34.3zM68.2 32.4C73 30 78 28 82 30C81.6 33.8 76.6 37.2 71.8 39.6zM40 68C46 54 58 44 68 44C76 45 80 50 78 58C74 66 64 72 54 73C46 73 42 71 40 68zM64 46C70 41 78 40 82.5 42.5C85.5 44.2 87 46.5 87 49C89.5 51 90 54 88.2 57.5C87.4 55.6 86 55 84.3 55.4C82 58.5 78 61 72 62zM48.5 69.7C36.5 71.3 24.4 72.5 18 70C22.1 66.4 35.5 63.9 47.5 62.3zM49 70.6C36.2 74.2 23.3 77.4 16 76C20 71.8 34.2 67 47 63.4zM50.5 71.4C38.9 76.6 27.2 81.5 20 81C23.1 76.3 35.9 69.8 47.5 64.6zM52.2 71C43 77.8 33.6 84.3 27 85C28.7 80 38.6 71.8 47.8 65zM54.5 71.8C47.7 77.8 40.6 83.5 35 84C35.6 79.5 42.7 72.2 49.5 66.2zM62.2 60.5C70.2 64.5 78 69 80 75C75.2 77.1 65.8 73.5 57.8 69.5zM69.6 54.1C77.6 57.3 85.4 60.8 88 66C83.7 68 74.4 65.1 66.4 61.9zM76.7 72C82.2 70.2 87.8 69.4 91 71C89 71.8 82.7 73.2 77.3 75zM77.4 72C83.2 72.7 88.7 74.2 91 77C88.8 76.9 82.4 75.6 76.6 75zM78.1 72.5C81.9 75.3 85 78.8 85 82C83.5 81 79.7 77.4 75.9 74.5zM84.7 63C89.8 61.2 95 60.4 98 62C96.1 62.8 90.3 64.2 85.3 66zM85.4 63C91.2 63.7 96.7 65.2 99 68C96.8 67.9 90.4 66.6 84.6 66zM86.1 63.5C89.9 66.3 93 69.8 93 73C91.5 72 87.7 68.4 83.9 65.5z',
-  },
-  falcon: {
-    box: '8 -24 84 96',
-    tip: 'rotate(44 52 32)',
-    path: 'M99 35C98.5 32.5 97.3 31 95.5 30C94 25.5 90 22.8 85 22.5C78 20 70 19.5 62 21C52 22.5 44 24.5 37 26L18 25.5C16.5 28.5 16.5 32 18 35L37 36C45 39 54 41.5 63 41.5C73 41.5 81 40 87.5 37.5C90.5 37 93 36.3 95.3 36C96.6 36.2 97.3 37 97.5 38.2C98.8 37.5 99.3 36.3 99 35zM83 26C82 16 77 10.5 69 9.5C50 8.5 28 9 6 8.5C20 14 34 18 47 22L60 29zM60 32L48 40C35 44.5 22 50 9 58C30 55 50 54.5 69 53.5C78 52.5 83 45 83 34z',
-  },
-};
+// How each kind of bird of prey flies in the player's hands is in raptors.ts.
 const DIVE = 0.85; // a dive's speed, for how strongly it looks and feels fast
 const STOOP = 0.45; // radians down a dive with no bird ringed tips it, unless ↑ or ↓ is held
 const DIVE_TIPS = 0.15; // and at least this far for a ringed bird, until it has its speed; else straight at it
@@ -401,8 +362,8 @@ async function start(): Promise<void> {
     predators: 1, // the falcon, and any rivals
   };
 
-  let bird: BirdKind = localStorage.getItem(BIRD_KEY) === 'hawk' ? 'hawk' : 'falcon';
-  const flight = () => FLIGHTS[bird];
+  let bird: RaptorId = RAPTORS.find(({ id }) => id === localStorage.getItem(BIRD_KEY))?.id ?? 'falcon';
+  const flight = () => raptor(bird).flight;
   let cameraIndex = Math.max(0, CAMERAS.findIndex(({ mode }) => mode === localStorage.getItem(CAMERA_KEY)));
   const mode = () => CAMERAS[cameraIndex].mode;
   const orbit = new OrbitCamera(canvas, () => mode() === 'overview', () => {});
@@ -582,7 +543,7 @@ async function start(): Promise<void> {
   const falcon: Falcon = { pos: [0, 0, 0], vel: [0, 0, 0], phase: 0, diving: false, stoop: true, reach: REACH, crowd: 0, cooldown: COOLDOWN };
   let yaw = 0;
   let pitch = 0;
-  let speed = FLIGHTS.hawk.cruise;
+  let speed = raptor('hawk').flight.cruise;
   let turning = 0;
   let bank = 0;
   let dived = 0; // 0 to 1, eased, for the cameras
@@ -674,8 +635,8 @@ async function start(): Promise<void> {
     flock = new Flock(gpu, { ...settings, count: L.birds, predators: 1 + (L.rivals ?? 0), hour });
     flock.falcon = falcon;
     flock.paleOverSea = true;
-    flock.playerFalcon = bird === 'falcon';
-    flock.rivalsAre(land === 'Sea' ? 'falcon' : 'hawk'); // as the briefing says
+    flock.playerKind = bird;
+    flock.rivalsAre(rivalOver(land)); // as the briefing says
     flock.watchPredators = (L.rivals ?? 0) > 0;
     rivalCaught.fill(0);
     falcon.crowd = L.crowd;
@@ -1374,12 +1335,12 @@ async function start(): Promise<void> {
   // The choice of bird, each with its picture; choosing one briefs again.
   const birdChoice = () => {
     const row = el('div', 'falcon-birds');
-    for (const kind of ['hawk', 'falcon'] as BirdKind[]) {
+    for (const { id: kind, name, picture } of RAPTORS) {
       const b = el('button', kind === bird ? 'chosen' : '');
       b.setAttribute('aria-pressed', String(kind === bird));
-      const { box: viewBox, tip, path } = BIRD_PICTURES[kind];
+      const { box: viewBox, tip, path } = picture;
       b.innerHTML = `<svg viewBox="${viewBox}" aria-hidden="true"><path transform="${tip}" d="${path}"/></svg>`;
-      b.append(el('span', '', BIRD_NAMES[kind]));
+      b.append(el('span', '', name[0].toUpperCase() + name.slice(1)));
       b.addEventListener('click', () => {
         if (kind === bird) return;
         bird = kind;
@@ -1390,7 +1351,7 @@ async function start(): Promise<void> {
       row.append(b);
     }
     const box = el('div', '');
-    box.append(row, el('p', 'falcon-ways', BIRD_WAYS[bird] + (bird === 'hawk' && !overLand ? ' Over the sea, a falcon is more at home.' : '')));
+    box.append(row, el('p', 'falcon-ways', raptor(bird).way + (!overLand && !raptor(bird).lands.Sea ? ' Over the sea, a falcon is more at home.' : '')));
     return box;
   };
   // A row of choices, one of them chosen, for the free flight's briefing.
@@ -1456,7 +1417,7 @@ async function start(): Promise<void> {
     show(`Level ${level + 1}`, [
       goalText(L),
       ...(L.tip ? [L.tip] : []),
-      ...(L.rivals ? [`${L.rivals === 1 ? `A ${L.land ? 'hawk' : 'falcon'} hunts` : `Two ${L.land ? 'hawks' : 'falcons'} hunt`} the same flock.`] : []),
+      ...(L.rivals ? [`${L.rivals === 1 ? `A ${raptor(rivalOver(L.land ?? 'Sea')).name} hunts` : `Two ${raptor(rivalOver(L.land ?? 'Sea')).many} hunt`} the same flock.`] : []),
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}${bestScore ? `, ${pointsText(bestScore)} points` : ''}` : ''),
     ], [
       ['Start', play],

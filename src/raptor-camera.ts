@@ -4,6 +4,7 @@
 // bird, a drag or the arrows turn the head to look about from where it is;
 // let go, and the view eases back to looking ahead.
 
+import { raptor } from './raptors';
 import { Rig, type OrbitCamera, type Vec3, type View } from './camera';
 import type { Flock } from './flock';
 
@@ -122,7 +123,7 @@ export class RaptorCameras {
   name(flock: Flock): string {
     if (!this.following) return 'The whole flock';
     const count = flock.predatorCount;
-    const kind = flock.predatorAt(this.index - 1)?.falcon ? 'falcon' : 'hawk';
+    const kind = raptor(flock.predatorAt(this.index - 1)?.kind ?? 'hawk').name;
     return count > 1 ? `Behind the ${kind} (${this.index} of ${count})` : `Behind the ${kind}`;
   }
 

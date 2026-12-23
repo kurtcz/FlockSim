@@ -5,14 +5,15 @@
 import { BIRD_SHAPE } from './bird-shape';
 import { LIE_LANDS, LIE_SIDE, Updraught } from './updraught';
 import { setRenderScale, type Gpu } from './gpu';
-import common from './shaders/common.wgsl?raw';
+import commonCode from './shaders/common.wgsl?raw';
 import flockCode from './shaders/flock.wgsl?raw';
 import birdsCode from './shaders/birds.wgsl?raw';
 import listenCode from './shaders/listen.wgsl?raw';
 import speciesCode from './shaders/species.wgsl?raw';
 import storedCode from './shaders/stored.wgsl?raw';
 import texturedCode from './shaders/textured.wgsl?raw';
-import { RAPTOR_FLOATS, falconMesh, hawkMesh } from './raptor-mesh';
+import { RAPTOR_FLOATS, raptorMesh } from './raptor-mesh';
+import { RAPTORS, raptorNumber, raptorTable, type RaptorId } from './raptors';
 import { BIRD_COLOURS, SPECIES_LODS, speciesMeshes, speciesOf } from './species-mesh';
 import type { Light, SkyColours } from './sky';
 import { flatView, type View } from './camera';
@@ -77,9 +78,11 @@ const WING_BEAT = 1.15;
 const WING_BEAT_2D = 1.6;
 
 const BIRD_VERTICES = BIRD_SHAPE.length / 4; // as in birds.wgsl
-// The birds of prey as solids, as HawkVertex in birds.wgsl: the hawks, and
-// after them the player's falcon (Falcon, Falcon 3D).
-const HAWK_MESH = hawkMesh();
+// The birds of prey as solids, as HawkVertex in birds.wgsl: one of each kind,
+// one after another.
+const RAPTOR_MESHES = RAPTORS.map(({ shape }, kind) => raptorMesh(shape, kind));
+const RAPTOR_VERTICES = RAPTOR_MESHES.map((mesh) => mesh.length / RAPTOR_FLOATS);
+const common = raptorTable(RAPTOR_VERTICES) + commonCode;
 // No bird comes closer than this many of its lengths to another (the widest of
 // the real birds, a swift or a gull, spans about 2.7), but in the 2D games
 // (see Flock.packs).
@@ -88,14 +91,11 @@ const WING_CLEAR = 3.0;
 // The Kind menu's real birds, each in its own shape (species-mesh.ts).
 const SPECIES_MESHES = speciesMeshes();
 const INDIRECT_WORDS = 5; // a drawIndexedIndirect's arguments
-const FALCON_MESH = falconMesh();
-const HAWK_VERTICES = HAWK_MESH.length / RAPTOR_FLOATS;
-const FALCON_VERTICES = FALCON_MESH.length / RAPTOR_FLOATS;
 
 // Birds of prey, relative to the flock: the scale of a hawk's hunt (the crowd
 // it looks for, how close it strikes from; in each mode's world units; birds
 // flee it as far as the fearRadius setting), how hard birds flee, how fast it chases (times the birds' top
-// speed) and how big it is (times a bird). Birds flee at least FLEE_OVER_SEPARATION
+// speed) and how big it is (times a bird, and its kind's own size). Birds flee at least FLEE_OVER_SEPARATION
 // times as hard as they keep apart, so fear wins over crowding.
 const FEAR_RADIUS = 0.22;
 const FEAR_RADIUS_3D = 0.7;
@@ -372,7 +372,7 @@ export interface RaptorSighting {
   vel: [number, number, number];
   bank: number; // its roll into a turn, radians, positive dropping its left wing
   fold: number; // how far its wings are folded back for a dive, 0 to 1
-  falcon: boolean; // a falcon, or else a hawk
+  kind: RaptorId;
   caught: number; // when it last caught a bird (Falcon 3D's rivals), on Flock.flown's clock; 0 if never
 }
 
@@ -551,7 +551,7 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
       },
       predator: {
         layout: layouts.predator,
-        vertex: { module: draw, entryPoint: 'vs_predator', constants: { HAWK_VERTICES, FALCON_VERTICES } },
+        vertex: { module: draw, entryPoint: 'vs_predator' },
         fragment: { module: draw, entryPoint: 'fs_predator', constants: FAR_ONLY, targets: [{ format }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
@@ -890,14 +890,13 @@ export class Flock {
   falcon: Falcon | null = null;
   // Falcon 3D: seen through its own eyes, so predator 0 is not drawn.
   hideFalcon = false;
-  // The player's bird (predator 0, when `falcon` is set) is a falcon, drawn
-  // in its own shape; otherwise a hawk.
-  playerFalcon = false;
+  // The kind of the player's bird (predator 0, when `falcon` is set).
+  playerKind: RaptorId = 'hawk';
 
-  // Makes every bird of prey but the player's a hawk, or a falcon (Falcon
-  // 3D's rivals); otherwise they are hawks and falcons by turns.
-  rivalsAre(kindOf: 'hawk' | 'falcon'): void {
-    const kind = new Uint32Array([kindOf === 'falcon' ? 1 : 0]); // FALCON_KIND or HAWK
+  // Makes every bird of prey but the player's one kind (Falcon 3D's rivals);
+  // otherwise they are of each kind by turns.
+  rivalsAre(id: RaptorId): void {
+    const kind = new Uint32Array([raptorNumber(id)]);
     for (let k = 1; k < MAX_PREDATORS; k++) this.gpu.device.queue.writeBuffer(this.predatorBuffer, k * PREDATOR_BYTES + 18 * 4, kind);
   }
   // Falcon 3D: birds seen against the sea are drawn pale, to stand out from it.
@@ -954,7 +953,7 @@ export class Flock {
       vel,
       bank: f[o + 16],
       fold: f[o + 17],
-      falcon: u[o + 18] === 1,
+      kind: (RAPTORS[u[o + 18]] ?? RAPTORS[0]).id,
       caught: f[o + 19],
     };
   }
@@ -1156,11 +1155,14 @@ export class Flock {
       ],
     });
     const hawk = device.createBuffer({
-      size: HAWK_MESH.byteLength + FALCON_MESH.byteLength,
+      size: RAPTOR_MESHES.reduce((sum, mesh) => sum + mesh.byteLength, 0),
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
     });
-    device.queue.writeBuffer(hawk, 0, HAWK_MESH);
-    device.queue.writeBuffer(hawk, HAWK_MESH.byteLength, FALCON_MESH);
+    let meshAt = 0;
+    for (const mesh of RAPTOR_MESHES) {
+      device.queue.writeBuffer(hawk, meshAt, mesh);
+      meshAt += mesh.byteLength;
+    }
     this.buffers.push(shape, hawk);
     this.predatorPipeline = pipelines.render.predator;
     this.predatorGroup = device.createBindGroup({
@@ -1412,7 +1414,7 @@ export class Flock {
       render.setPipeline(this.predatorPipeline);
       render.setBindGroup(0, this.predatorGroup);
       // Each drawn as the kind it is, hawk or falcon: enough vertices for either shape.
-      render.draw(Math.max(HAWK_VERTICES, FALCON_VERTICES), MAX_PREDATORS);
+      render.draw(Math.max(...RAPTOR_VERTICES), MAX_PREDATORS);
     }
     if (this.showBox) {
       render.setPipeline(this.boxPipeline);
@@ -1542,7 +1544,7 @@ export class Flock {
     f[15] = this.is3d ? fa.jink ?? 0 : 0; // Falcon 3D: how hard the bird it dives on jinks (crowd: the GPU's hunt skips predator 0)
     f[16] = this.is3d ? fa.bank ?? 0 : 0;
     f[17] = this.is3d ? fa.fold ?? 0 : 0;
-    u[18] = this.playerFalcon ? 1 : 0; // FALCON_KIND or HAWK
+    u[18] = raptorNumber(this.playerKind);
     f[19] = this.is3d ? fa.caught ?? 0 : 0;
     this.gpu.device.queue.writeBuffer(this.predatorBuffer, 0, this.falconData);
   }
@@ -1917,7 +1919,7 @@ function randomPredators(extent: [number, number, number]): Uint32Array {
   const f = new Float32Array(data);
   const u = new Uint32Array(data);
   const flat = extent[2] === 0;
-  const first = Math.random() < 0.5 ? 0 : 1; // a lone hunter is either
+  const first = Math.floor(Math.random() * RAPTORS.length); // a lone hunter is any of them
   for (let k = 0; k < MAX_PREDATORS; k++) {
     const o = (k * PREDATOR_BYTES) / 4;
     const side = Math.random() * Math.PI * 2;
@@ -1931,7 +1933,7 @@ function randomPredators(extent: [number, number, number]): Uint32Array {
     f[o + 11] = 1; // CRUISING
     u[o + 13] = (Math.random() * 0xffffffff) >>> 0; // seed
     u[o + 14] = !flat && Math.random() < 0.75 ? 1 : 0; // STOOP (its usual way, in 3D) or CHASE
-    u[o + 18] = (k + first) % 2; // hawks and falcons by turns (HAWK, FALCON_KIND)
+    u[o + 18] = (k + first) % RAPTORS.length; // each kind by turns
   }
   return u;
 }

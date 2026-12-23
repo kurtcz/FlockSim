@@ -320,18 +320,18 @@ The list gave *raroh obecný* for the gyrfalcon; the usual Czech name should be
 
 ### What it costs in the code
 
-The code assumes two kinds. Each pair of figures in `flock.wgsl` is a
-`vec2f` chosen by `of_kind`, and one `predator_size` serves all of them. A
-sparrowhawk beside an eagle cannot work so.
+The room for more kinds is made (M, done): each has one record in `raptors.ts`,
+with its shape, size, flight, hunting figures, name and picture, and the shaders
+get the figures as a table. A kind's size counts in how it is drawn, how it
+hunts and how it carries its prey. The hawk and the falcon are as they were.
 
-Do this once, **before** the third kind (M):
+Each record also lists the prey and the lands of the real bird, after the tables
+above. The prey is not used yet: every kind still hunts whatever flies. The
+lands give only the briefing's word that a falcon is more at home over the sea.
+Rivals in Falcon 3D are still falcons over the sea and hawks elsewhere, so hawks
+hunt swifts in the mountains, which real ones don't.
 
-- a table of figures per kind (speeds, turns, stoop chance, size) in place of
-  the pairs;
-- one record per kind in TypeScript with its shape, flight, name and picture;
-- the prey each kind will chase, following the tables above.
-
-After that each kind needs a `Shape` in `raptor-mesh.ts`, plumage in
+Each new kind needs its record, a `Shape` in `raptor-mesh.ts`, plumage in
 `birds.wgsl`, a call that we may legally use, and tuning (M each). The falcon's
 outline was measured from a lanner photo, so a saker, lanner or gyrfalcon would
 be cheap.
@@ -431,7 +431,8 @@ see the soaring idea already set aside for Falcon 3D.
 2. **Watch and Play on the first page** (S).
 3. **Mountain vegetation, first step** (M). Done, see section 2; larch and dwarf
    pine are left.
-4. **Room for more predators in the code** (M), then **the goshawk** (M).
+4. **Room for more predators in the code** (M). Done, see section 6. Then **the
+   goshawk** (M).
 5. **Autumn** (M).
 6. **Hobby and the swift chapter** (M): the first unlocked bird.
 7. **Coast** (L).

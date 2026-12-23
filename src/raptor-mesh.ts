@@ -16,8 +16,8 @@
 // it lies on its part, for its feathers (across a wing from its leading edge,
 // 0, to its trailing edge, 1; along a finger from its root to its tip; along
 // the tail to its end), then the outward normal and which part it is (PART),
-// plus 5 for a falcon (FALCON). Wings and fingers beat (past HAWK_ROOT or
-// FALCON_ROOT from its middle); the body and tail do not. Its legs are built
+// plus RAPTOR_PARTS times its kind's number (see raptors.ts). Wings and fingers
+// beat (past wingRoot from its middle); the body and tail do not. Its legs are built
 // reaching straight down from the hip, which is at x = z = 0 (see legs); the
 // vertex shader tucks them away, or swings them forward to strike. A hawk's
 // feet as they lie tucked up are parts of the leg too, built in place, where
@@ -26,7 +26,7 @@
 export const RAPTOR_FLOATS = 8;
 
 const PART = { body: 0, wing: 1, finger: 2, tail: 3, leg: 4 }; // as in birds.wgsl
-const FALCON = 5; // added to a falcon's parts, as in birds.wgsl (RAPTOR_KINDS)
+const RAPTOR_PARTS = 5; // parts to a kind of bird, as in birds.wgsl
 
 type Vec3 = [number, number, number];
 type Point = [number, number];
@@ -185,7 +185,7 @@ interface Face {
 }
 
 // A kind of bird of prey's measurements.
-interface Shape {
+export interface Shape {
   // The body, beak to tail, as rings round it: [x, half width, height above
   // its line, depth below it, its line's height].
   body: [number, number, number, number, number][];
@@ -220,16 +220,21 @@ interface Shape {
   // goes round from there, so its bands curve across it.
   tailFan?: number;
   face: Face;
-  // Its legs: how far out from its middle each hip is (its x and z are in
-  // birds.wgsl, HAWK_HIP and FALCON_HIP), the bare leg's length, the middle
+  // Where the vertex shader bends it: how far from its middle its wings turn;
+  // how high they arch at the wrist as they bear it, rising from the shoulder
+  // (0: level); and how much narrower its tail closes in a dive, at its end.
+  wingRoot: number;
+  wingArch: number;
+  tailClose: number;
+  // Its legs: its hips' x and z, inside its belly, and how far out from its
+  // middle each is; how far below the hip it holds a bird; the bare leg's length, the middle
   // toe's, a claw's, and how thick the leg is.
-  leg: { hipY: number; length: number; toe: number; claw: number; thick: number };
+  leg: { hip: [number, number]; hipY: number; holds: number; length: number; toe: number; claw: number; thick: number };
   tuckedFeet: boolean; // whether its feet show in flight, tucked up under its tail
-  kind: number; // 0, or FALCON
 }
 
 // The hawk: a deep chest over the keel of its breastbone, tapering to its tail.
-const HAWK: Shape = {
+export const HAWK: Shape = {
   body: [
     // (its head is `face`)
     [0.4, 0.148, 0.132, 0.155, -0.005], // its neck
@@ -335,9 +340,11 @@ const HAWK: Shape = {
   // A red-shouldered hawk is 48 cm long; reaching out to strike, its leg below
   // its belly feathers is about a third of that: long legs,
   // and short, stout toes.
-  leg: { hipY: 0.085, length: 0.4, toe: 0.15, claw: 0.065, thick: 0.022 },
+  wingRoot: 0.22, // at the sides of its broad body
+  wingArch: 0.06,
+  tailClose: 0.75,
+  leg: { hip: [-0.04, -0.11], hipY: 0.085, holds: 0.44, length: 0.4, toe: 0.15, claw: 0.065, thick: 0.022 },
   tuckedFeet: true,
-  kind: 0,
 };
 
 // The falcon, as a lanner, its outline measured from a photo of one seen from
@@ -345,7 +352,7 @@ const HAWK: Shape = {
 // straight out, broad at the arm, the leading edge bowed forward, narrowing
 // over the hand to a rounded point; the tips of its flight feathers saw the
 // trailing edge.
-const FALCON_SHAPE: Shape = {
+export const FALCON: Shape = {
   body: [
     // (its head is `face`)
     [0.2, 0.112, 0.082, 0.112, -0.005], // its short neck
@@ -435,9 +442,11 @@ const FALCON_SHAPE: Shape = {
     lowerBottom: [[0.3, -0.36], [0.42, -0.335], [0.52, -0.315], [0.61, -0.295], [0.67, -0.255]],
   },
   // A falcon's legs are shorter for its size, its toes long and slender.
-  leg: { hipY: 0.045, length: 0.26, toe: 0.13, claw: 0.05, thick: 0.015 },
+  wingRoot: 0.15, // at its slim one's
+  wingArch: 0,
+  tailClose: 0.8,
+  leg: { hip: [-0.07, -0.06], hipY: 0.045, holds: 0.3, length: 0.26, toe: 0.13, claw: 0.05, thick: 0.015 },
   tuckedFeet: false,
-  kind: FALCON,
 };
 
 // Where the finely drawn head gives way to the body, in the face's units.
@@ -482,9 +491,9 @@ function body(shape: Shape, out: number[]): void {
   tube(steps(rows[0][0], join, 56, head.map((r) => r[0])), 40, (x, v) => {
     const a = v * 2 * Math.PI;
     return point(x, a - 0.33 * Math.sin(2 * a));
-  }, PART.body + shape.kind, out);
+  }, PART.body, out);
   tube(steps(join + 0.004, rows[rows.length - 1][0], 40, shape.body.map((r) => r[0])), 20, (x, v) =>
-    point(x, v * 2 * Math.PI), PART.body + shape.kind, out);
+    point(x, v * 2 * Math.PI), PART.body, out);
   for (const side of [1, -1]) eye(shape, side, (X, Z) => {
     const x = face.x + X * s;
     const up = face.z + Z * s - line(-x);
@@ -510,7 +519,7 @@ function eye(shape: Shape, side: number, skin: (X: number, Z: number) => number,
     const p = [0, 1, 2].map((k) => (facing[k] * lift + e1[k] * a + e2[k] * b) * s);
     return [x + p[0], side * (y + p[1]), z + p[2]];
   };
-  const part = PART.body + shape.kind;
+  const part = PART.body;
   tube(steps(0, 1.1, 7), 24, (t, v) => [...place(t * r, v * 2 * Math.PI, 0.45 * r * (1 - t * t) + 0.012), 3 + Math.min(t, 1)], part, out);
   const thick = 0.1 * r;
   tube(steps(0, 1, 28), 7, (t, v) => {
@@ -566,7 +575,7 @@ function wing(shape: Shape, side: number, out: number[]): void {
     const back = edge(y) - 0.5 * depth(y);
     const c = (lead(y) - x) / Math.max(lead(y) - back, 1e-4);
     return [x, side * y, z + relief(y, c0, v < 0.5), c];
-  }, PART.wing + shape.kind, out);
+  }, PART.wing, out);
 
   // Each finger, a long feather from inside the hand to its tip.
   for (const [k, [baseFront, baseBack, tipFront, tipBack, tip]] of shape.fingers.entries()) {
@@ -594,7 +603,7 @@ function wing(shape: Shape, side: number, out: number[]): void {
       // Each bows forward on its way out, curving back to its tip.
       const bow = 0.05 * t * (1 - t);
       return [p[0] + bow, side * p[1], z + 0.01 + lift * t * t, t];
-    }, PART.finger + shape.kind, out);
+    }, PART.finger, out);
   }
 }
 
@@ -611,7 +620,7 @@ function tail(shape: Shape, out: number[]): void {
     const fan = shape.tailFan;
     const back = fan === undefined ? x : fan - Math.hypot(x - fan, y);
     return [x, y, z + 0.012, Math.min(Math.max((shape.tailRoot - back) / shape.tailLength, 0), 1)];
-  }, PART.tail + shape.kind, out);
+  }, PART.tail, out);
 }
 
 // The hooked beak, deep and narrow: its upper half between its ridge and its
@@ -629,7 +638,7 @@ function beak(shape: Shape, out: number[]): void {
       // Narrowest at its ridge.
       const y = Math.max(w(t), 0) * Math.cos(a) * (1 - 0.3 * Math.max(Math.sin(a), 0));
       return [x + (bx(t) + (ax(t) - bx(t)) * up) * s, y * s, z + (bz(t) + (az(t) - bz(t)) * up) * s, 1 + t];
-    }, PART.body + shape.kind, out);
+    }, PART.body, out);
   };
   half(culmen, edge, wide, 28, 20);
   half(lowerTop, lowerBottom, [0.9, 0.88, 0.75, 0.5, 0.0].map((k) => k * wide[0]), 10, 12);
@@ -674,7 +683,7 @@ function legs(shape: Shape, out: number[]): void {
     const ankle: Vec3 = [0.01, side * (hipY + 0.012), -length];
     const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
     // Its trousers end a third of the way down, and the bare leg narrows a little to the ankle.
-    limb((t) => lerp3(hip, ankle, t), (t) => thick * (t < 0.35 ? 2.1 - 1.1 * (t / 0.35) : 1 - 0.15 * (t - 0.35)), (t) => t, 10, out, PART.leg + shape.kind);
+    limb((t) => lerp3(hip, ankle, t), (t) => thick * (t < 0.35 ? 2.1 - 1.1 * (t / 0.35) : 1 - 0.15 * (t - 0.35)), (t) => t, 10, out, PART.leg);
     // Toes: [direction (x forward, outward, down), length, claw]. No two alike.
     const toes: [Vec3, number, number][] = [
       [[0.62, -0.42, -0.66], 0.78, 0.9], // inner
@@ -686,14 +695,14 @@ function legs(shape: Shape, out: number[]): void {
     for (const [d, len, clawLen] of toes) {
       const dir = norm([d[0], side * d[1], d[2]]);
       const tip: Vec3 = [ankle[0] + dir[0] * toe * len, ankle[1] + dir[1] * toe * len, ankle[2] + dir[2] * toe * len];
-      limb((t) => lerp3(ankle, tip, t), (t) => thick * (0.85 - 0.25 * t), (t) => 1 + t, 5, out, PART.leg + shape.kind);
+      limb((t) => lerp3(ankle, tip, t), (t) => thick * (0.85 - 0.25 * t), (t) => 1 + t, 5, out, PART.leg);
       // The claw: on along the toe, then curling in toward the grip.
       const c = claw * clawLen;
       const p1: Vec3 = [tip[0] + dir[0] * c * 0.7, tip[1] + dir[1] * c * 0.7, tip[2] + dir[2] * c * 0.7];
       const curl = norm(sub(grip, p1));
       const p2: Vec3 = [p1[0] + curl[0] * c * 0.75, p1[1] + curl[1] * c * 0.75, p1[2] + curl[2] * c * 0.75];
       const bez = (t: number): Vec3 => lerp3(lerp3(tip, p1, t), lerp3(p1, p2, t), t);
-      limb(bez, (t) => thick * 0.6 * Math.pow(1 - t, 0.8) + 0.0008, (t) => 2 + t, 6, out, PART.leg + shape.kind);
+      limb(bez, (t) => thick * 0.6 * Math.pow(1 - t, 0.8) + 0.0008, (t) => 2 + t, 6, out, PART.leg);
     }
   }
 }
@@ -703,8 +712,8 @@ function legs(shape: Shape, out: number[]): void {
 // their claws at the end. Where on them a point is: -0.5 on the shin, -1 at
 // the ankle to -2 at the claws. The vertex shader draws them in as the legs
 // come out.
-function tuckedFeet(shape: Shape, out: number[]): void {
-  const part = PART.leg + shape.kind;
+function tuckedFeet(out: number[]): void {
+  const part = PART.leg;
   for (const side of [1, -1]) {
     const line = (a: Vec3, b: Vec3) => (t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, side * (a[1] + (b[1] - a[1]) * t), a[2] + (b[2] - a[2]) * t];
     const bulge = (t: number) => Math.pow(Math.max(Math.sin(Math.PI * Math.min(Math.max(t, 0), 1)), 0), 0.6);
@@ -717,17 +726,16 @@ function tuckedFeet(shape: Shape, out: number[]): void {
   }
 }
 
-function mesh(shape: Shape): Float32Array {
+// The solid of a kind of bird of prey, `kind` its number.
+export function raptorMesh(shape: Shape, kind: number): Float32Array {
   const out: number[] = [];
   body(shape, out);
   legs(shape, out);
-  if (shape.tuckedFeet) tuckedFeet(shape, out);
+  if (shape.tuckedFeet) tuckedFeet(out);
   beak(shape, out);
   wing(shape, 1, out);
   wing(shape, -1, out);
   tail(shape, out);
+  for (let i = RAPTOR_FLOATS - 1; i < out.length; i += RAPTOR_FLOATS) out[i] += kind * RAPTOR_PARTS;
   return new Float32Array(out);
 }
-
-export const hawkMesh = (): Float32Array => mesh(HAWK);
-export const falconMesh = (): Float32Array => mesh(FALCON_SHAPE);

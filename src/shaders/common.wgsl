@@ -15,6 +15,7 @@ const ATTACKING = 0.0;
 const CRUISING = 1.0;
 const CHASE = 0u; // how it attacks: level and flapping, straight at its prey
 const STOOP = 1u; // or (in 3D) from above, its wings folded, in a steep dive
+// A field added here is to be read in predator_at of textured.wgsl too.
 struct Predator {
   pos: vec3f,
   phase: f32, // wing beat, as for a bird
@@ -31,11 +32,13 @@ struct Predator {
   crowd: f32, // the share of the flock about its prey, as near as it can tell
   bank: f32, // its roll into a turn (3D), radians: positive drops its left wing
   fold: f32, // how far its wings are folded back for an attack dive (3D), 0 to 1
-  kind: u32, // HAWK or FALCON_KIND: how it is drawn and how it flies
+  kind: u32, // its place in RAPTORS: how it is drawn and how it flies
   caught: f32, // when it last caught a bird (Falcon 3D), on p.time's clock; 0 if never
 }
-const HAWK = 0u;
-const FALCON_KIND = 1u;
+// What tells one kind from another: RAPTORS, written by raptors.ts.
+fn raptor_of(kind: u32) -> Raptor {
+  return RAPTORS[min(kind, RAPTOR_COUNT - 1u)];
+}
 
 // Mirrors writeParams() in flock.ts, field for field.
 struct Params {
@@ -77,7 +80,7 @@ struct Params {
   fear_radius: f32, // the scale of a hunt: the crowd a hawk looks for, how close it strikes from
   flee: f32, // how hard they steer away
   hunt_speed: f32, // a predator's top speed in a chase
-  predator_size: f32,
+  predator_size: f32, // times its kind's own size
   cursor_ray: vec3f, // in 3D, the way from the eye through the pointer; 0 in 2D
   flee_radius: f32, // birds flee a predator, or the pointer, this close
   sun: vec3f, // the way to the sun
@@ -183,18 +186,16 @@ fn grips(since: f32) -> f32 {
   return smoothstep(0.0, 0.1, since) * (1.0 - smoothstep(CARRY * (1.0 - TAKEN_SHRINKS), CARRY, since));
 }
 
-// A bird of prey's hips (x, z), inside its belly, in its lengths. In flight its
-// legs are tucked up into its belly feathers, out of sight but for a hawk's
+// A bird of prey's legs swing from its hips (Raptor.hip: x, z, inside its belly,
+// in its lengths). In flight they are tucked up into its belly feathers, out of sight but for a hawk's
 // feet, under its tail; in the last moment
 // before it strikes they swing forward and down from the hip, LEG_BACK radians
 // behind straight down to LEG_FORWARD before it, toes spread. Carrying a bird
-// they hang LEG_CARRIES behind. FOOT is how far below the hip it holds the bird.
-const HAWK_HIP = vec2f(-0.04, -0.11);
-const FALCON_HIP = vec2f(-0.07, -0.06);
+// they hang LEG_CARRIES behind. Raptor.holds is how far below the hip it
+// holds the bird.
 const LEG_BACK = 1.4;
 const LEG_FORWARD = 1.05;
 const LEG_CARRIES = 0.35;
-const FOOT = array<f32, 2>(0.44, 0.3);
 const STRIKE_PITCH = 0.8; // radians its body pitches up, striking
 fn leg_angle(strike: f32, grip: f32) -> f32 {
   return max(mix(-LEG_BACK, LEG_FORWARD, smoothstep(0.0, 1.0, strike)), mix(-LEG_BACK, -LEG_CARRIES, grip));
@@ -204,9 +205,10 @@ fn leg_out(strike: f32, grip: f32) -> f32 {
 }
 // Where its feet hold a bird: ahead of and above its middle, in its lengths (as hawk_vertex draws them).
 fn feet_at(kind: u32, strike: f32, grip: f32) -> vec2f {
+  let bird = raptor_of(kind);
   let a = leg_angle(strike, grip);
-  let long = FOOT[min(kind, 1u)] * leg_out(strike, grip);
-  let foot = select(HAWK_HIP, FALCON_HIP, kind == FALCON_KIND) + long * vec2f(sin(a), -cos(a));
+  let long = bird.holds * leg_out(strike, grip);
+  let foot = bird.hip + long * vec2f(sin(a), -cos(a));
   let pitch = STRIKE_PITCH * smoothstep(0.0, 0.6, strike);
   return vec2f(foot.x * cos(pitch) - foot.y * sin(pitch), foot.x * sin(pitch) + foot.y * cos(pitch));
 }

@@ -30,7 +30,7 @@ fn predator_at(k: u32) -> Predator {
   return Predator(
     a.xyz, a.w, b.xyz, b.w, c.xyz, c.w,
     d.x, d.y, d.z, bitcast<f32>(d.w),
-    bitcast<f32>(e.x), bitcast<f32>(e.y), e.z,
+    bitcast<f32>(e.x), bitcast<f32>(e.y), e.z, bitcast<f32>(e.w),
   );
 }
 fn hawk_at(v: u32) -> HawkVertex {

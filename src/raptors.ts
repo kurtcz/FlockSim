@@ -1,0 +1,145 @@
+// The kinds of bird of prey: one record each, with all that tells one from
+// another but its plumage, which is painted in birds.wgsl (see fs_predator).
+// Everything else goes by a kind's number, its place in RAPTORS: the shaders
+// have the figures they need of each as a table (see raptorTable).
+//
+// To add a kind: its id in RaptorId, its record in RAPTORS, its Shape in
+// raptor-mesh.ts and its plumage in birds.wgsl. FlockSim's own birds of prey
+// are then of that kind too, by turns with the others, and Falcon 3D offers it
+// to the player.
+
+import { FALCON, HAWK, type Shape } from './raptor-mesh';
+
+export type RaptorId = 'hawk' | 'falcon';
+export type Land = 'Hills' | 'Sea' | 'Mountains' | 'City';
+export type Quarry = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Sparrow' | 'Pigeon' | 'Gull';
+// How usual something is of the real bird: left out, it does not happen.
+type Usual = 'real' | 'rare';
+
+// How it flies in the player's hands (Falcon 3D), in world units and seconds.
+export interface Flight {
+  cruise: number; // speed, gliding level
+  dive: number; // diving, before `drop`: reached from DIVE_SLOPE down
+  drop: number; // how much faster a dive straight down would be
+  turn: number; // radians a second, gliding
+  diveTurn: number; // diving
+  climb: number; // radians up or down the arrows tip it
+  climbLoss: number; // how much of its speed climbing straight up would cost it
+  // Its wings' strength: flapping to climb tires them, as it does a real
+  // bird; flying level rests them slowly, gliding down or diving faster.
+  climbTime: number; // seconds of its steepest climb that tire them out
+  levelRest: number; // seconds flying level that rest them fully
+  glideRest: number; // and gliding down or diving
+}
+
+// How it hunts by itself (see hunt in flock.wgsl): speeds of hunt_speed, turns
+// how quickly it comes round (per second).
+interface Hunt {
+  cruiseSpeed: number; // a slow glide, slower than the flock
+  cruiseTurn: number;
+  attackTurn: number; // toward its prey
+  stoopSpeed: number; // at the steepest of a dive
+  stoopTurn: number; // diving, it turns less sharply
+  stoopChance: number; // in 3D, the share of its attacks that are stoops
+}
+
+export interface Raptor {
+  id: RaptorId; // as the player's choice is stored
+  name: string;
+  many: string;
+  way: string; // what Falcon 3D's briefing says of it
+  // On the hunt, for its button. Drawn level, `tip` turns it.
+  picture: { box: string; tip: string; path: string };
+  shape: Shape;
+  size: number; // its length, of a bird of prey's as each mode has it (PREDATOR_SIZE in flock.ts)
+  hunt: Hunt;
+  flight: Flight;
+  // Where the real bird hunts flying birds, and which: from the tables in
+  // docs/ideas-world-and-predators.md. Nothing goes by `prey` yet: every kind
+  // hunts whatever flies.
+  lands: Partial<Record<Land, Usual>>;
+  prey: Partial<Record<Quarry, Usual>>;
+}
+
+// A hawk's broad wings turn it tightly and lift it well, but its dive is
+// slower; a falcon's pointed ones make it fast, and fastest in a long, steep
+// dive, and it stoops more often, but it turns wide and climbing slows it more.
+export const RAPTORS: Raptor[] = [
+  {
+    id: 'hawk',
+    name: 'hawk',
+    many: 'hawks',
+    way: 'Turns tightly and climbs well, but dives slower.',
+    // Charging, its broad wings thrown up and its talons reaching ahead.
+    picture: {
+      box: '0 2 100 86',
+      tip: '',
+      path: 'M50 62C34 56 22 46 16 34L26 22C40 28 54 36 64 46zM23.3 27.2C18.8 19.6 15.4 11.5 17 6C19.6 8.4 24.2 17.2 28.7 24.8zM21.6 29.9C14.9 22.9 9.1 15.1 9 9C12.3 11 19.6 19.2 26.4 26.1zM20 32.2C12.1 26.6 5.1 20 4 14C7.6 15.4 16.1 22.1 24 27.8zM18.5 34.6C10.4 31.1 2.9 26.4 1 21C4.6 21.4 13.4 25.9 21.5 29.4zM19 37.8C11 36 3.5 32.9 1 28C4.3 27.7 13.1 30.3 21 32.2zM22.5 41.7C15.3 40.9 8.1 39.6 5 35C8.1 31.5 16.3 31.5 23.5 32.3zM27.3 45.7C20.5 46.1 13.7 46.1 10 42C12.3 38.1 19.9 36.7 26.7 36.3zM32.2 49.6C26.2 51.2 20.1 52.3 16 49C17.3 44.7 23.8 42 29.8 40.4zM37.7 54.4C32.5 56.4 27.1 58 23 55C23.6 50.7 29.1 47.6 34.3 45.6zM44 59.3C39.6 61.3 35 62.9 31 60C31.1 55.8 35.6 52.7 40 50.7zM56 46C55 34 60 26 66 19L76 26C77 34 75 41 71 47zM65 24.3C65 16.2 64.5 8.2 66 4C69.5 6.7 71 15.6 71 23.7zM67.1 23.4C69.4 15.6 71.3 7.6 74 4C76.5 7.6 75.3 16.7 72.9 24.6zM69.3 23.7C73.6 16.8 77.5 9.8 81 7C82.5 11.1 79 19.5 74.7 26.3zM70.8 25C76.6 19.9 82 14.5 86 13C86.4 17.3 81 24 75.2 29zM68.7 27.7C74.3 23.7 80.1 20.1 85 21C84.8 25.1 78.9 30.3 73.3 34.3zM68.2 32.4C73 30 78 28 82 30C81.6 33.8 76.6 37.2 71.8 39.6zM40 68C46 54 58 44 68 44C76 45 80 50 78 58C74 66 64 72 54 73C46 73 42 71 40 68zM64 46C70 41 78 40 82.5 42.5C85.5 44.2 87 46.5 87 49C89.5 51 90 54 88.2 57.5C87.4 55.6 86 55 84.3 55.4C82 58.5 78 61 72 62zM48.5 69.7C36.5 71.3 24.4 72.5 18 70C22.1 66.4 35.5 63.9 47.5 62.3zM49 70.6C36.2 74.2 23.3 77.4 16 76C20 71.8 34.2 67 47 63.4zM50.5 71.4C38.9 76.6 27.2 81.5 20 81C23.1 76.3 35.9 69.8 47.5 64.6zM52.2 71C43 77.8 33.6 84.3 27 85C28.7 80 38.6 71.8 47.8 65zM54.5 71.8C47.7 77.8 40.6 83.5 35 84C35.6 79.5 42.7 72.2 49.5 66.2zM62.2 60.5C70.2 64.5 78 69 80 75C75.2 77.1 65.8 73.5 57.8 69.5zM69.6 54.1C77.6 57.3 85.4 60.8 88 66C83.7 68 74.4 65.1 66.4 61.9zM76.7 72C82.2 70.2 87.8 69.4 91 71C89 71.8 82.7 73.2 77.3 75zM77.4 72C83.2 72.7 88.7 74.2 91 77C88.8 76.9 82.4 75.6 76.6 75zM78.1 72.5C81.9 75.3 85 78.8 85 82C83.5 81 79.7 77.4 75.9 74.5zM84.7 63C89.8 61.2 95 60.4 98 62C96.1 62.8 90.3 64.2 85.3 66zM85.4 63C91.2 63.7 96.7 65.2 99 68C96.8 67.9 90.4 66.6 84.6 66zM86.1 63.5C89.9 66.3 93 69.8 93 73C91.5 72 87.7 68.4 83.9 65.5z',
+    },
+    shape: HAWK,
+    size: 1,
+    hunt: { cruiseSpeed: 0.3, cruiseTurn: 1.3, attackTurn: 3.2, stoopSpeed: 1.9, stoopTurn: 2.0, stoopChance: 0.55 },
+    flight: { cruise: 0.38, dive: 0.78, drop: 0.4, turn: 2.2, diveTurn: 1.6, climb: 0.7, climbLoss: 0.22, climbTime: 7, levelRest: 14, glideRest: 6 },
+    lands: { Hills: 'rare', Mountains: 'rare', City: 'rare' },
+    prey: { Starling: 'rare', Rook: 'rare', Jackdaw: 'rare', Sparrow: 'rare', Pigeon: 'rare' },
+  },
+  {
+    id: 'falcon',
+    name: 'falcon',
+    many: 'falcons',
+    way: 'Dives the fastest, but turns wide and climbs slowly.',
+    // In a dive, its pointed wings folded back: drawn level, and tipped down.
+    picture: {
+      box: '8 -24 84 96',
+      tip: 'rotate(44 52 32)',
+      path: 'M99 35C98.5 32.5 97.3 31 95.5 30C94 25.5 90 22.8 85 22.5C78 20 70 19.5 62 21C52 22.5 44 24.5 37 26L18 25.5C16.5 28.5 16.5 32 18 35L37 36C45 39 54 41.5 63 41.5C73 41.5 81 40 87.5 37.5C90.5 37 93 36.3 95.3 36C96.6 36.2 97.3 37 97.5 38.2C98.8 37.5 99.3 36.3 99 35zM83 26C82 16 77 10.5 69 9.5C50 8.5 28 9 6 8.5C20 14 34 18 47 22L60 29zM60 32L48 40C35 44.5 22 50 9 58C30 55 50 54.5 69 53.5C78 52.5 83 45 83 34z',
+    },
+    shape: FALCON,
+    size: 1,
+    hunt: { cruiseSpeed: 0.37, cruiseTurn: 1.0, attackTurn: 2.4, stoopSpeed: 2.6, stoopTurn: 1.5, stoopChance: 0.9 },
+    flight: { cruise: 0.44, dive: 0.9, drop: 0.65, turn: 1.7, diveTurn: 1.1, climb: 0.55, climbLoss: 0.35, climbTime: 6, levelRest: 12, glideRest: 5 },
+    lands: { Hills: 'real', Sea: 'real', Mountains: 'real', City: 'real' },
+    prey: { Starling: 'real', Rook: 'rare', Jackdaw: 'real', Swift: 'real', Sparrow: 'rare', Pigeon: 'real', Gull: 'rare' },
+  },
+];
+
+// A kind's number, as Predator.kind in common.wgsl, and its record.
+export const raptorNumber = (id: RaptorId): number => RAPTORS.findIndex((r) => r.id === id);
+export const raptor = (id: RaptorId): Raptor => RAPTORS[raptorNumber(id)];
+
+// The kinds as the shaders have them: each one's number, as HAWK_KIND, and
+// RAPTORS, the figures of each. `vertices` is how many each one's solid has;
+// they lie one after another in the buffer.
+export function raptorTable(vertices: number[]): string {
+  let first = 0;
+  const rows = RAPTORS.map(({ shape, size, hunt }, k) => {
+    const row = [
+      first, vertices[k], size,
+      hunt.cruiseSpeed, hunt.cruiseTurn, hunt.attackTurn, hunt.stoopSpeed, hunt.stoopTurn, hunt.stoopChance,
+      shape.wingRoot, shape.wingArch, shape.tailClose, `vec2f(${shape.leg.hip.join(', ')})`, shape.leg.holds,
+    ];
+    first += vertices[k];
+    return `  Raptor(${row.join(', ')}),\n`;
+  });
+  return `${RAPTORS.map(({ id }, k) => `const ${id.toUpperCase()}_KIND = ${k}u;\n`).join('')}
+struct Raptor {
+  first: u32, // where its solid begins in the buffer of them, and how many vertices it has
+  vertices: u32,
+  size: f32, // times predator_size
+  cruise_speed: f32, // these as Hunt in raptors.ts
+  cruise_turn: f32,
+  attack_turn: f32,
+  stoop_speed: f32,
+  stoop_turn: f32,
+  stoop_chance: f32,
+  wing_root: f32, // and these as Shape in raptor-mesh.ts
+  wing_arch: f32,
+  tail_close: f32,
+  hip: vec2f,
+  holds: f32,
+}
+const RAPTOR_COUNT = ${RAPTORS.length}u;
+const RAPTORS = array<Raptor, RAPTOR_COUNT>(
+${rows.join('')});
+`;
+}
