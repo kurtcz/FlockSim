@@ -255,14 +255,15 @@ the updraught code, as Hills and Mountains have.
 
 **Recommendation:** coast first, then a lake with reeds and a river in Hills.
 
-**Lake banks in Hills.** Fields should not run all the way to the water. Real
-lakes usually have a strip of grass, shrubs or trees around them, and the crops
-stop short of it. So: reeds at the water's edge in places, then rough grass,
-then bushes and trees such as willow and alder, in a strip of uneven width with
-gaps where the water shows. It needs no new land, only the ones we have:
-`basin` in `src/shaders/birds.wgsl` already tells how near a lake is, so it can
-end the fields and thicken the bushes and trees there (S to M, judgement).
-Streams and the river, when they come, want the same strip.
+**Lake banks in Hills** (done). The crops stop short of the water, at a strip of
+rough grass of uneven width, with beds of reeds at the edge in places, and
+thickets of willow and alder with a few trees, leaving gaps where the water
+shows. `lake_bank` in `src/shaders/birds.wgsl` says what grows where, for the
+painting and the relief alike. The small bushes elsewhere among the fields went
+the same way: they grow in closed thickets along the borders and round the
+woods, on grass, and a bush alone stands only in a field of grass. Near a lake a
+frame takes about 1.5 to 5 ms longer (from 11 to 13 ms, at the highest detail).
+Left: streams and the river, when they come, want the same strip.
 
 ## 5. The city
 
@@ -461,7 +462,7 @@ see the soaring idea already set aside for Falcon 3D.
 10. **New city plan** (L), then the night chapter.
 11. Golden eagle, lakes, kestrel prototype, desert.
 
-The lake banks in Hills (section 4) are small and can be done at any time.
+The lake banks in Hills (section 4) are done.
 The roost in Falcon 3D's starling levels (section 11) is done.
 
 Before the larger steps, the small ones in
