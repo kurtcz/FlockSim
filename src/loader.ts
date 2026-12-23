@@ -4,7 +4,7 @@
 // seconds; later the browser has them cached and it is all but instant.
 
 import { initGpu, type Gpu } from './gpu';
-import { preparePipelines } from './flock';
+import { preparePipelines, preparePlainly } from './flock';
 
 const SLOW = 2500; // ms of compiling after which the screen says a first visit is slow
 const HOLD = 400; // ms the full bar is held before fading, after a wait long enough to notice one
@@ -79,14 +79,25 @@ function keepCompileTime(seconds: number): void {
 // Sets up WebGPU and compiles the flock's shaders, showing how far it has got.
 export async function prepareGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
   step(0.05, 0.15, 'Gathering the flock…');
-  const gpu = await initGpu(canvas);
+  let gpu = await initGpu(canvas);
   // Compiling the shaders: the long part, on a first visit. The long ones
   // finish together, at the end, so how many are ready says nothing of how
   // far it has got: the bar goes by the time it took before.
   step(0.15, 0.92, 'Catching the updraft…', compileTime());
   const began = performance.now();
   const slow = window.setTimeout(() => say('Catching the updraft… a first visit takes a moment'), SLOW);
-  await preparePipelines(gpu);
+  try {
+    await preparePipelines(gpu);
+  } catch (e) {
+    // What failed may have left the driver in a bad way: from the start, then,
+    // on a new device, asking as little of it as can be.
+    console.warn('Starting again with the lightest shaders:', e);
+    gpu.device.destroy();
+    gpu = await initGpu(canvas).catch(() => {
+      throw e;
+    });
+    await preparePlainly(gpu);
+  }
   clearTimeout(slow);
   const took = (performance.now() - began) / 1000;
   if (took * 1000 > NOTICED) keepCompileTime(took);

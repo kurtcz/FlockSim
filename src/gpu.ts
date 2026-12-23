@@ -8,6 +8,7 @@ export interface Gpu {
   // Whether WebGPU is only at its compatibility level here, as on many phones:
   // its vertex shaders can't read storage buffers (see textured.wgsl).
   compat: boolean;
+  chip: string; // the graphics chip, as far as the browser tells
 }
 
 // Why there is no WebGPU here, and what may help.
@@ -34,7 +35,9 @@ export async function initGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
   context.configure({ device, format, alphaMode: 'opaque' });
 
   trackSize(canvas, device.limits.maxTextureDimension2D);
-  return { device, context, format, canvas, compat };
+  const { vendor, architecture, device: model, description } = adapter.info;
+  const chip = [vendor, architecture, model, description].filter(Boolean).join(' ') || 'unknown';
+  return { device, context, format, canvas, compat, chip };
 }
 
 // Keeps the canvas's backing store at its on-screen size in device pixels,
@@ -58,6 +61,7 @@ export function setRenderScale(canvas: HTMLCanvasElement, scale: number): void {
 }
 
 function trackSize(canvas: HTMLCanvasElement, max: number): void {
+  if (sized.has(canvas)) return; // set up a second time (see prepareGpu)
   sized.set(canvas, { width: canvas.width, height: canvas.height, scale: 1, max });
   const observer = new ResizeObserver(([entry]) => {
     const box = entry.devicePixelContentBoxSize?.[0];

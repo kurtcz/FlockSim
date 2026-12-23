@@ -2,6 +2,7 @@
 // sort it into a grid and step it, and a render pass that draws it straight
 // from the same buffer.
 
+import { BIRD_SHAPE } from './bird-shape';
 import { LIE_LANDS, LIE_SIDE, Updraught } from './updraught';
 import { setRenderScale, type Gpu } from './gpu';
 import common from './shaders/common.wgsl?raw';
@@ -74,7 +75,7 @@ const EXTENT_3D: [number, number, number] = [1.5, 1, 1.5];
 const WING_BEAT = 1.15;
 const WING_BEAT_2D = 1.6;
 
-const BIRD_VERTICES = 150 + 51; // as in birds.wgsl
+const BIRD_VERTICES = BIRD_SHAPE.length / 4; // as in birds.wgsl
 // The birds of prey as solids, as HawkVertex in birds.wgsl: the hawks, and
 // after them the player's falcon (Falcon, Falcon 3D).
 const HAWK_MESH = hawkMesh();
@@ -426,7 +427,7 @@ function drawLayouts(device: GPUDevice, compat: boolean) {
     device.createPipelineLayout({ bindGroupLayouts: [device.createBindGroupLayout({ entries })] });
   const sky = layout(uniform(2), ...ground());
   return {
-    draw: layout(uniform(0), data(1), uniform(2), ...ground()),
+    draw: layout(uniform(0), data(1), uniform(2), uniform(40), ...ground()),
     species: layout(uniform(0), data(1), uniform(2), data(13), data(14, V | F), ...ground()),
     predator: layout(uniform(0), data(1), uniform(2), data(3), data(6), ...ground()),
     sky,
@@ -646,6 +647,37 @@ export function preparePipelines(gpu: Gpu): Promise<void> {
     preparing.set(device, promise);
   }
   return promise.then(() => undefined);
+}
+
+// As preparePipelines, for a driver that failed at that: only the lightest
+// shaders, one at a time. Should some fail still, the error says which.
+export async function preparePlainly(gpu: Gpu): Promise<void> {
+  const { device } = gpu;
+  const d = pipelineDescriptors(gpu, LIGHTER[LIGHTER.length - 1]);
+  const failed: string[] = [];
+  let why = '';
+  const each = async <D, T>(descriptors: Record<string, D>, make: (descriptor: D) => Promise<T>) => {
+    const made: Record<string, T> = {};
+    for (const [name, descriptor] of Object.entries(descriptors)) {
+      try {
+        made[name] = await make(descriptor);
+      } catch (e) {
+        failed.push(name);
+        why ||= e instanceof Error ? e.message : String(e);
+      }
+    }
+    return made;
+  };
+  const compute = await each(d.compute, (c) => device.createComputePipelineAsync(c));
+  const render = await each(d.render, (r) => device.createRenderPipelineAsync(r));
+  if (failed.length) {
+    const worked = [...Object.keys(compute), ...Object.keys(render)];
+    throw new Error(
+      `The graphics driver of this device could not compile these shaders: ${failed.join(', ')}. ` +
+        `It could compile: ${worked.join(', ') || 'none'}. Graphics chip: ${gpu.chip}${gpu.compat ? ' (compatibility level)' : ''}. ${why}`,
+    );
+  }
+  prepared.set(device, { computeLayout: d.computeLayout, compute, render } as Pipelines);
 }
 
 // The pipelines for `gpu`: as prepared, or compiled now if they were not.
@@ -1059,12 +1091,15 @@ export class Flock {
       });
     });
     this.drawPipeline = pipelines.render.draw;
+    const shape = device.createBuffer({ size: BIRD_SHAPE.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(shape, 0, BIRD_SHAPE);
     this.drawGroup = device.createBindGroup({
       layout: this.drawPipeline.getBindGroupLayout(0),
       entries: [
         { binding: 0, resource: { buffer: this.params } },
         seen(1, birds),
         { binding: 2, resource: { buffer: this.look } },
+        { binding: 40, resource: { buffer: shape } },
         ...trees,
       ],
     });
@@ -1074,7 +1109,7 @@ export class Flock {
     });
     device.queue.writeBuffer(hawk, 0, HAWK_MESH);
     device.queue.writeBuffer(hawk, HAWK_MESH.byteLength, FALCON_MESH);
-    this.buffers.push(hawk);
+    this.buffers.push(shape, hawk);
     this.predatorPipeline = pipelines.render.predator;
     this.predatorGroup = device.createBindGroup({
       layout: this.predatorPipeline.getBindGroupLayout(0),

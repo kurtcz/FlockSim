@@ -378,7 +378,7 @@ const GULL: Species = {
 
 export const SPECIES: Species[] = [STARLING, ROOK, JACKDAW, SWIFT, SPARROW, PIGEON, GULL];
 
-// The plain bird (SHAPE in birds.wgsl): its length and span, in its units.
+// The plain bird (bird-shape.ts): its length and span, in its units.
 const PLAIN_LENGTH = 1.32;
 const PLAIN_SPAN = 2.24;
 
