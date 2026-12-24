@@ -440,11 +440,14 @@ const FAR_ONLY = { RELIEF: 0 };
 // The drawing shaders are very large, and the drivers of some phones fail to
 // compile them. Such a pipeline is then made from a lighter shader, leaving
 // out the parts marked //<name> to //</name> in birds.wgsl: the ground in
-// relief, then the land but for its colour, then the clouds and the rain.
-const LIGHTER = [[], ['relief'], ['relief', 'land'], ['relief', 'land', 'clouds']];
+// relief, then the winter mountains' standing trees, then the land but for its
+// colour, then the clouds and the rain. What is marked //<painted> colours those
+// trees where the relief, which otherwise does, is left out.
+const LIGHTER = [[], ['relief'], ['relief', 'trees'], ['relief', 'trees', 'land'], ['relief', 'trees', 'land', 'clouds']];
 function drawCode(compat: boolean, without: string[]): string {
   let code = common + birdsCode + speciesCode + (compat ? texturedCode : storedCode);
-  for (const part of without) {
+  const painted = without.includes('relief') && !without.includes('trees');
+  for (const part of painted ? without : ['painted', ...without]) {
     code = code.replace(new RegExp(`//<${part}>[^]*?//</${part}>`, 'g'), part === 'land' ? 'return plain_land(c, d);' : '');
   }
   // The compatibility level doesn't say which corner of a triangle a flat value is from.

@@ -276,7 +276,10 @@ goes in the first half of March. `winter()` in the shader says how far it has co
 - The broad-leaved trees are bare, from a second set of tree pictures baked
   when winter is first shown. Many of the oaks keep ragged clumps of dead,
   russet leaves, low and inside the crown, as in a photograph of one; the old
-  oaks and some in the woods are bare. Pine and spruce stay green.
+  oaks and some in the woods are bare. Pine and spruce stay green, but nearly black.
+- Round the lakes the willows are a greyish ochre, the birches' twigs a dull
+  purplish brown over white trunks, and the reeds stand in dry, grey-tan tufts with snow
+  between them.
 - Snow lies smooth over fields, meadows, forests and mountains, with fine plough
   lines and only the steepest rock bare, and the roads are cleared. Conifers carry it in
   clumps from top to foot. The lakes are frozen under a sheet of snow, thin and grey
@@ -284,7 +287,8 @@ goes in the first half of March. `winter()` in the shader says how far it has co
   were compared with photographs of winter mountains, farmland and frozen lakes.
 - In the sun the snow dazzles, the most toward the sun, and close by single
   crystals flash. In shadow, under cloud and while it snows it is matt. It throws
-  light up at the trees, so their shaded sides are not black.
+  light up at the trees, so their shaded sides are not black. The mountains and
+  hills on the horizon shine as well where the sun is behind the viewer.
 - After a clear night there is hoarfrost on the trees, which melts through the morning.
 - It snows instead of raining, with Rain (called Snow in winter) and in storms, and
   no rain is heard. While it snows the trees are laden white; under other skies they
@@ -300,8 +304,32 @@ Mountains, and the same in the City. Summer costs what it did before, or nearly.
 A later round, with the glare, the light from the snow and the hoarfrost, was timed in
 Firefox against the winter before it: no difference beyond the noise.
 
+The far woods of the Mountains then got a grain, ragged edges and a colder, darker
+green, as they had blurred to flat grey patches. That too made no difference to the
+time beyond the noise.
+
+Then the round trees: at Medium and High the winter Mountains' trees now stand as trees
+far out, with snow on the spruces and gaps in the bare crowns, where they were flattened
+balls. In Firefox that costs up to 6 ms a frame at High (25 to 31 in the worst view) and
+up to 4 at Medium. At Low the trees stand as far out as at Medium, for up to 3 ms more
+(about 8 to 11 in the worst view). In the simpler shader, for phones that cannot
+compile the whole one, they stand too, for up to 4 ms more on a Mac (about 6 to 10 in the
+worst view). A phone that cannot compile that either gets one with painted discs, as before.
+
+Last came the colours: bright green conifers in the Hills, and yellow willows, olive
+reeds and pink birches at the lakes, are toned down. That made no difference to the time
+beyond the noise.
+
 The twigs' colours, the dates and how much snow lies where are guesses. Left out:
-the merlin and shorter days. Close by, the bare trees' twigs are still thicker than real ones.
+the merlin and shorter days. Still to mend, none of it begun:
+
+- Close by, the bare trees' twigs are thicker than real ones, and near crowns are ragged.
+- Pine trunks are bright orange in the sun.
+- The valley floor at the foot of the mountains is streaky.
+- Seen from close to the shore, the reeds are still one thick band.
+- In the other seasons the Mountains' trees at Low, and in the simpler shader for phones,
+  still look like balls; the standing trees are for winter only.
+- Winter has not been tried on a real phone, nor judged in motion.
 
 **Spring** (done). It shows about the first of May. By today's date it comes in the
 first half of March, as autumn goes, and turns to summer from 20 May to the
@@ -680,7 +708,7 @@ see the soaring idea already set aside for Falcon 3D.
 5. **Autumn** (M). Done, see section 3, and spring after it.
 6. **Hobby and the swift chapter** (M): the first unlocked bird.
 7. **Coast** (L).
-8. **Winter** (L), done; the merlin is not.
+8. **Winter** (L), done; the merlin is not. Section 3 lists what is still to mend.
 9. **Landed flocks** (M to L), with the sparrowhawk.
 10. **New city plan** (L), then the night chapter.
 11. Golden eagle, lakes, kestrel prototype, desert.

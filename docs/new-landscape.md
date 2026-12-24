@@ -109,9 +109,32 @@ is in `src/shaders/birds.wgsl`.
 - **Snow lights everything on it.** Without the light it throws up (`snow_light()`), trees
   and trunks turned from the sun are black against it. Its glare (`snow_glare()`) needs
   direct sun: none in shadow or under cloud. Snow in shade is about as pale as the sky.
+  The ranges on the horizon shine too, through their haze (`far_glare()`), but only
+  across from the sun, where they are fully lit; those toward it are in shade and matt.
+- **Conifers are nearly black in winter**, in every land and in the flat painting too
+  (`winter_needles()`). What makes bare twigs paler must leave them out, or they glow green.
+- **Judge a colour in low sun as well as at noon.** Afternoon light is warm and snow
+  shows up every tint: twigs that were a fair ochre at noon turned gold at 15 h, birches
+  salmon pink and reeds olive. Choose winter colours greyer than seems right by themselves,
+  and look at them among their neighbours, at noon, 15 h and 16 h.
 - **A bare tree does not cast a solid crown's shadow.** Orchards once left hard-edged
   dark patches on the snow. Twigs, clumps of snow and other patterns are fixed to the
   land or the tree, not to the eye, or they swim as it moves.
+- **A far wood must not blur to one grey.** Dark trees and white ground average to a
+  flat patch that nobody takes for a forest. Keep a grain a few pixels wide that grows
+  with the distance but is fixed to the land (`wood_grain()`), let it make the edges
+  ragged, and colour far conifers a cold, dark blue-green (`FAR_NEEDLES`).
+- **Trees on snow must stay trees far out.** Crowns pressed flat with distance look like
+  pebbles on white ground, so in winter the tree pictures stand to 2.5 times the relief's
+  reach (`trees_reach()`), with their shadows on the snow (`stand_shade()`). Bare crowns
+  need gaps between their limbs (`tree_seen`) and a grey, not only a paler brown, or they
+  are caps. Low has no relief, but these trees stand there too (`LOW_TREES`), and so they do
+  in the shader without the relief (`plain_tree()`). Only a device that cannot compile that
+  one either paints discs.
+- **What a lighter shader gains can cost a phone the land.** If it no longer compiles there,
+  the next lighter one is used, so give anything large a step of its own (`LIGHTER`).
+- **A frozen picture never reaches another detail.** The detail eases in over 2 seconds
+  of the flock's time, so let time run after changing it, and check `detailLevel`.
 - **Compare a new look with photographs**, side by side, before calling it done.
 
 ## Near and far, horizon and light
@@ -215,7 +238,10 @@ is in `src/shaders/birds.wgsl`.
   before you believe a time, and time again after every mend.
 - **Wait until everything has loaded** before you compare. The baked trees come in some
   seconds after the land, and a picture taken early shows other woods than one taken
-  late, from the same shader.
+  late, from the same shader. Start with a few views to throw away, and do not take
+  pictures in several browsers at once: one then compared a shore with trees to one without.
+- **Compare the old shader with itself too.** Two runs of one shader differ a little, so only
+  a larger difference than that is a change.
 - **When two pictures differ, neither need be right.** Draw the view once with very fine
   steps and compare both with that: the old picture was the wrong one, once.
 - **Near 16.7 ms the numbers jump**: once a frame is missed the rate halves and the
@@ -229,7 +255,7 @@ is in `src/shaders/birds.wgsl`.
 
 ## Before calling it done
 
-- [ ] `npm run build` passes, and all eight versions of the shader compile
+- [ ] `npm run build` passes, and all ten versions of the shader compile
 - [ ] Looked at in Firefox too, which reads shaders with other rules than Chrome. If there is
   only a plain grey ground, the browser fell back to the lightest shader: its console says why
 - [ ] Pictures looked at: every land touched, every season, shores close up
