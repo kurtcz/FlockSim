@@ -2366,7 +2366,12 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32, away: f32) -> vec4f 
   }
 
   var trees = grown_over.x * flat_trees;
-  let lone = lone_trees(p, fp, 0.04 + 0.06 * woods, away, bank.y);
+  var lone = lone_trees(p, fp, 0.04 + 0.06 * woods, away, bank.y);
+  if (winter() > 0.0) {
+    // Not where they still stand (see lone_tree_hit); beyond, faint and ragged:
+    // the snow shows through bare twigs, and a dark disc on it is no tree.
+    lone.x *= mix(1.0, (1.0 - tree_stands(length(p - look.eye_sea.xy))) * (0.3 + 0.5 * fine(noise(p * 60.0), 0.017, fp)), winter());
+  }
   var cano = vec4f(0.0);
   if (max(trees, lone.x * flat_trees) > 0.0) {
     cano = canopy(p, fp);
@@ -2892,7 +2897,7 @@ fn picture_reach() -> f32 {
   // (In winter all the way: cones and painted crowns look like pebbles on the snow.)
   return mix(near, relief_reach(), winter());
 }
-// How far the mountains' trees stand up from the pictures: in winter on
+// How far the mountains' trees, and the hills' lone ones, stand up from the pictures: in winter on
 // beyond the relief (see far_trees_hit), to where they are a few pixels high,
 // and at Low, which has no relief, and in a shader made without it, too.
 // (Nowhere in a shader made without these trees: there they are all painted.)
@@ -2904,6 +2909,11 @@ fn trees_reach() -> f32 {
   return reach;
 }
 const LOW_TREES = 17.5; // (as at Medium)
+// Whether what a ray met is one of the trees that stand on so in winter: in
+// the hills the lone ones, not the orchards'.
+fn stands_on(g: Ground, farm: bool) -> bool {
+  return winter() > 0.5 && (g.mat == M_CROWN || g.mat == M_TRUNK) && !(farm && g.kind == TREE_FRUIT);
+}
 // How tall a tree `dist` away still stands, sinking into the painting at the last.
 fn tree_stands(dist: f32) -> f32 {
   let reach = trees_reach();
@@ -2956,7 +2966,11 @@ fn wood_stands(p: vec2f) -> f32 {
 }
 
 // A bush standing alone, maybe, at `p`: only out in a field of grass, no crop.
+// (None in winter: the snow lies over them, and what looked out were dark pebbles.)
 fn take_bush(g: ptr<function, Ground>, p: vec2f, ground: f32, lumps: f32) {
+  if (winter() > 0.5) {
+    return;
+  }
   let spacing = 0.15;
   let q = p / spacing;
   let c = floor(q);
@@ -3641,13 +3655,13 @@ fn lone_tree_hit(o: vec3f, d: vec3f, t0: f32, t1: f32, density: f32) -> ReliefHi
   let delta = 1.0 / max(abs(d.xz), vec2f(1e-6)) / scale;
   let to_edge = select(fract(start), 1.0 - fract(start), way > vec2f(0.0));
   var next = t0 + to_edge * delta;
-  for (var k = 0; k < 38; k++) {
+  for (var k = 0; k < select(38, 100, winter() > 0.5); k++) {
     let pick = hash2(cell + 41.0);
     let by_lake = pick >= density;
     if (pick < max(density, BANK_TREES)) {
       let size = (0.13 + 0.1 * hash2(cell + 5.0)) / scale;
       let at = (cell + 0.5 + (vec2f(hash2(cell), hash2(cell + 17.0)) - 0.5) * 0.5) / scale;
-      let fade = relief_fade(at);
+      let fade = mix(relief_fade(at), tree_stands(length(at - o.xz)), winter());
       // (But for those the ray passes by.)
       var there = fade > 0.02 && abs(dot(at - o.xz, side)) < 0.31;
       if (there && by_lake) {
@@ -3786,8 +3800,8 @@ fn land_ray(d: vec3f, farm: bool, detailed: bool) -> LandRay {
   ray.t = land_hit(o, d, farm, t0);
   ray.found = ray.t >= 0.0;
   //<trees>
-  if (!farm && winter() > 0.5) {
-    let tree = far_trees_hit(o, d, t0, select(1e6, ray.t, ray.found));
+  if (winter() > 0.5) {
+    let tree = far_trees_hit(o, d, t0, select(1e6, ray.t, ray.found), farm);
     if (tree.found) {
       ray.hit = tree;
       ray.t = tree.t;
@@ -3798,14 +3812,17 @@ fn land_ray(d: vec3f, farm: bool, detailed: bool) -> LandRay {
   return ray;
 }
 
-// The mountains' trees beyond the ground in relief, between `t0` and `t1`,
+// The mountains' trees, or the hills' lone ones, beyond the ground in relief, between `t0` and `t1`,
 // where the ray meets the land.
-fn far_trees_hit(o: vec3f, d: vec3f, t0: f32, t1: f32) -> ReliefHit {
-  let span = between_heights(o, d, land_top(false) + TREES_TALL);
+fn far_trees_hit(o: vec3f, d: vec3f, t0: f32, t1: f32, farm: bool) -> ReliefHit {
+  let span = between_heights(o, d, land_top(farm) + TREES_TALL);
   let start = max(t0, span.x);
   let end = min(t1, trees_reach() / max(length(d.xz), 1e-4));
   if (start >= end) {
     return ReliefHit(false, end, Ground(0.0, M_GROUND, vec2f(0.0), 0.0, 0), vec3f(0.0));
+  }
+  if (farm) {
+    return lone_tree_hit(o, d, start, end, 0.049);
   }
   return stand_hit(o, d, start, trees_reach(), lone_fir_hit(o, d, start, end));
 }
@@ -4285,7 +4302,7 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
   let g = h.g;
   let p = at.xz;
   var fade = relief_fade(p);
-  if (!farm && winter() > 0.5 && (g.mat == M_CROWN || g.mat == M_TRUNK)) {
+  if (stands_on(g, farm)) {
     fade = 1.0; // (see tree_stands)
   } else if (farm && (g.mat == M_CROWN || g.mat == M_TRUNK)) {
     fade = smoothstep(0.0, 0.3, fade); // (it keeps its colour as long as its height: see lone_tree_hit)
@@ -4297,6 +4314,9 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
   pictured = false; // the trees cast their shadows
   orchard_pictured = false;
   // Leaves in clumps, and tufts of grass: the surface's own small bumps.
+  // How much of it is an orchard's blossom: thin white petals, which pass the
+  // light on to one another, so that a crown of them is hardly darker within.
+  let petals = select(0.0, 0.6 * spring(), g.mat == M_CROWN && g.kind == TREE_FRUIT);
   let leafy = g.mat == M_WOOD || g.mat == M_HEDGE || g.mat == M_BUSH || g.mat == M_CROWN || g.mat == M_VINE || g.mat == M_FIR || g.mat == M_REED;
   let bump_scale = select(40.0, 22.0, leafy);
   let bump = vec2f(noise(p * bump_scale + g.id * 3.7), noise(p * bump_scale + g.id * 3.7 + vec2f(5.2, 1.3))) - 0.5;
@@ -4419,7 +4439,7 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
       if (!farm && winter() > 0.5 && g.kind != TREE_SPRUCE && g.kind != TREE_PINE) {
         albedo = far_twigs(albedo, fp);
       }
-      ao = mix(g.up, 1.0, 0.5 * winter());
+      ao = mix(g.up, 1.0, max(0.5 * winter(), petals));
     }
     case M_TRUNK: {
       // `fract(g.id.y)`, how far up the tree.
@@ -4550,7 +4570,7 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
   let facing = mix(ground_facing(lie), slant, fade);
   // Leaves let some light through, so a crown's shaded side is not black.
   // (More through bare twigs.)
-  let through = select(0.0, mix(0.25, 0.5, winter()) * max(look.sun.y, 0.0), leafy);
+  let through = select(0.0, mix(0.25, 0.5, max(winter(), petals)) * max(look.sun.y, 0.0), leafy);
   let sun_here = sun_through(p, fp);
   var lit = land_light(day) * 1.1 * (facing + through * fade) * sun_in * sun_here + ambient * mix(1.0, ao, fade);
   if (g.mat != M_GROUND && g.mat != M_LITTER) {
@@ -4567,19 +4587,25 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
 }
 
 //<painted>
-// The colour of a tree of the winter mountains where a line of sight along `d`
+// The colour of a tree of the winter mountains, or a lone one of the hills, where a line of sight along `d`
 // meets it at `at`, for a shader made without the relief: what relief_colour
 // gives, but for the shadows the trees cast on one another.
-fn plain_tree(h: ReliefHit, at: vec3f, d: vec3f, fp: f32) -> vec3f {
+fn plain_tree(h: ReliefHit, at: vec3f, d: vec3f, fp: f32, farm: bool) -> vec3f {
   let kind = h.g.kind % BY_LAKE;
   let conifer = kind == TREE_SPRUCE || kind == TREE_PINE;
   let up = fract(h.g.id.y);
   var albedo = alpine_leaves(floor(h.g.id), kind);
+  if (farm) {
+    albedo = turned_leaves(TREES * 1.35 * TREE_LEAVES[kind], kind, ihash(floor(h.g.id), 83u)) * winter_needles(kind);
+    if (h.g.kind >= BY_LAKE) {
+      albedo = select(alder(), willow() * 1.1, h.g.kind == BY_LAKE + 2);
+    }
+  }
   let faces = smoothstep(mix(0.35, -0.35, laden()), mix(0.8, 0.35, laden()), h.n.y);
   var snow = select(1.7 * snow_on_crown(kind), 0.45, h.g.mat == M_TRUNK) * faces;
   if (h.g.mat == M_TRUNK) {
     let bark = select(vec3f(0.22, 0.16, 0.12), select(vec3f(0.42, 0.42, 0.4), vec3f(0.7, 0.68, 0.62), kind == TREE_BIRCH), !conifer);
-    albedo = select(mix(bark, far_twigs(albedo, fp), smoothstep(0.35, 0.7, up)), bark, conifer);
+    albedo = select(mix(bark, select(far_twigs(albedo, fp), albedo, farm), smoothstep(0.35, 0.7, up)), bark, conifer);
   } else if (conifer) {
     // In clumps on the boughs, with dark needles between.
     let q = upright_at(at, h.n);
@@ -4587,7 +4613,7 @@ fn plain_tree(h: ReliefHit, at: vec3f, d: vec3f, fp: f32) -> vec3f {
     let clumps = 0.6 * noise(q * vec2f(38.0, 75.0) * coarse + h.g.id * 2.3) + 0.4 * noise(q * vec2f(75.0, 150.0) * coarse + h.g.id * 3.1);
     let on_top = mix(smoothstep(0.42, 0.62, clumps + 0.1 * laden()), mix(0.36, 0.55, laden()), smoothstep(0.014, 0.035, fp));
     snow = min(0.25 * faces + (0.5 * faces + 0.7) * on_top, 0.95);
-  } else {
+  } else if (!farm) {
     albedo = far_twigs(albedo, fp);
   }
   albedo = mix(albedo, LYING_SNOW, min(snow, 0.95));
@@ -4659,7 +4685,7 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
   var lake = smoothstep(level + soft, level - soft, lake_n);
 
   var fade = select(0.0, relief_fade(p), hit.found);
-  if (!farm && winter() > 0.5 && hit.found && (hit.g.mat == M_CROWN || hit.g.mat == M_TRUNK)) {
+  if (hit.found && stands_on(hit.g, farm)) {
     fade = 1.0;
     fp = PIXEL_ANGLE * hit.t; // (it stands up: no slant spreads the pixel over it)
   }
@@ -4692,7 +4718,7 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
     //<painted>
     if (stands_up) {
       lake *= 1.0 - fade;
-      daylit = plain_tree(hit, o + d * hit.t, d, fp);
+      daylit = plain_tree(hit, o + d * hit.t, d, fp, farm);
     }
     //</painted>
   } else {

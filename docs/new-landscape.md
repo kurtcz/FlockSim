@@ -133,10 +133,14 @@ is in `src/shaders/birds.wgsl`.
   reach (`trees_reach()`), with their shadows on the snow (`stand_shade()`). Far off, bare
   crowns need a grey, not only a paler brown, or they are caps. Low has no relief, but these trees stand there too (`LOW_TREES`), and so they do
   in the shader without the relief (`plain_tree()`). Only a device that cannot compile that
-  one either paints discs.
+  one either paints discs. The Hills had the same pebbles until their lone trees stood on
+  too (`stands_on()`). Bushes also look like stones on snow: leave them under it.
 - **Let the twigs make the gaps in a bare crown.** Gaps cut by a pattern looked ragged close
   by. Bake thin twigs instead (`FINER_BARE`), and take nearly all of the picture from the
   nearest view (`tree_seen`): mixed, the views of bare twigs blur into a clump.
+- **Fuller crowns are darker.** More clumps of leaves shade one another, which turned white
+  blossom grey. Petals pass the light on: brighten the light inside the crown (`petals` in
+  `relief_colour()`), not the colour, which is already near white.
 - **Limbs leave the trunk at different heights**, thinner upward, and the trunk goes on
   through the crown; all from one fork, a tree looks like a broom. Both the bare and the
   leafy pictures come from the same growth (`src/trees.ts`), so look at summer too. The tree

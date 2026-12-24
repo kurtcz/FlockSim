@@ -334,6 +334,14 @@ trees of the other seasons come from the same growth, so their shapes changed to
 views timed in turn against the trees before, in winter and summer, no difference stood out
 from the noise, which was large, as other programs were running.
 
+Last went the dark ovals on the Hills' snow. They were three things: bushes, which are now
+under the snow; trees pressed flat where the relief ends, which now stand on as in the
+Mountains, at every detail and in the simpler shader; and discs painted beyond, now faint
+and ragged. In spring the orchards' blossom, which the fuller crowns had turned grey, is
+light again. In seven views timed against the shader before
+no slowdown stood out, but the noise was very large (the same view took 48 to 75 ms with the
+same shader), so a cost of some milliseconds for the trees further out is not excluded.
+
 The alder's and the field trees' twigs, the dates and how much snow lies where are guesses. Left out:
 the merlin and shorter days. Still to mend, none of it begun:
 
@@ -341,7 +349,9 @@ the merlin and shorter days. Still to mend, none of it begun:
 - Seen from close to the shore, the reeds are still one thick band.
 - In the other seasons the Mountains' trees at Low, and in the simpler shader for phones,
   still look like balls; the standing trees are for winter only.
-- The new crowns are fuller, so the orchards' white blossom in spring is greyer than it was.
+- On a frosty morning the oaks with dry leaves turn white, faintly pink, but the bare trees
+  beside them stay brown: their twigs, drawn as bark, seem to get no hoarfrost.
+- In the Hills' distance the orchards and groves are still painted flat; only the lone trees stand there.
 - Winter has not been tried on a real phone, nor judged in motion.
 
 **Spring** (done). It shows about the first of May. By today's date it comes in the
