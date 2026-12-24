@@ -44,6 +44,7 @@ const WARM_TIME = 2; // seconds it may take at most, on a slow GPU
 const PREDATOR_BYTES = 80; // see Predator in common.wgsl
 const LOOK_BYTES = 272; // 17 vec4f, see Look in birds.wgsl
 const NOISE_SIDE = 512; // the ground's noise table's, as in birds.wgsl; the land's rough heights, as many again for each landscape, lie below it
+const TREE_ROWS = NOISE_SIDE * 4 + 256; // and below those the places of its trees (see bake_trees)
 const CREST_BYTES = 5 * 32768 * 4;
 const TREE_BAND_BYTES = 1 << 21; // of the trees' atlas, sent up to the GPU each frame // five ranges, CREST_SAMPLES each (see range_height in birds.wgsl)
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
@@ -222,6 +223,12 @@ const LOW_SCALE = 0.7; // Low draws the 3D picture at this share of the screen's
 // half is of its smaller picture, LOW_SCALE: smaller again than Medium's.)
 const SKY_SCALES = [0.4, 0.5, 0.4, 0.7];
 const SKY_PIXELS = 650_000; // and of no more pixels than this, so a large window isn't slower than one of 1500 by 900
+// The landing page's own camera, over Hills or Mountains: the land there is
+// mostly far ranges, dearer to paint than the sky, so on a large or sharp
+// screen it too is drawn smaller than the picture, though less so. Each: the
+// share of the picture's size, across and down, and the most pixels.
+const HOME_SCALES = [0.7, 0.7, 0.7, 1];
+const HOME_PIXELS = [1_000_000, 650_000, 1_000_000, 1_300_000];
 export const MODE_KEYS = (Object.keys(defaultSettings) as (keyof FlockSettings)[]).filter(
   (k) => !SHARED_KEYS.includes(k),
 );
@@ -415,7 +422,7 @@ const COMPUTE_PASSES = [
 const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyLow', 'skyBlit', 'glare', 'rain', 'box', 'land'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
-  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie' | 'bakeNear', GPUComputePipeline>;
+  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie' | 'bakeNear' | 'bakeTrees', GPUComputePipeline>;
   render: Record<(typeof RENDER_PIPELINES)[number], GPURenderPipeline>;
 }
 interface PipelineDescriptors {
@@ -548,6 +555,8 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
       bakeLie: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_lie' } },
       // Its height over all of its hills, roughly (see land_near).
       bakeNear: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_near' } },
+      // And where its trees stand (see bake_trees).
+      bakeTrees: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_trees' } },
     },
     render: {
       draw: {
@@ -813,8 +822,7 @@ export class Flock {
       return;
     }
     this.level = this.autoLevel;
-    const relief = LANDSCAPES[this.settings.landscape] === 'Hills' || LANDSCAPES[this.settings.landscape] === 'Mountains';
-    if (!lowEye || !relief || this.groundShare < 0.5) {
+    if (!lowEye || !this.hilly || this.groundShare < 0.5) {
       this.judgedAt = 0;
       return;
     }
@@ -1074,7 +1082,7 @@ export class Flock {
     // The ground's noise (see noise) and the mountain ranges' crests (see
     // range_height), baked now.
     const noise = device.createTexture({
-      size: [NOISE_SIDE, NOISE_SIDE * 3],
+      size: [NOISE_SIDE, NOISE_SIDE * 3 + TREE_ROWS],
       format: 'rgba16float',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
@@ -1106,11 +1114,19 @@ export class Flock {
     pass.setPipeline(bakeNear);
     pass.setBindGroup(0, device.createBindGroup({ layout: bakeNear.getBindGroupLayout(0), entries: [{ binding: 24, resource: { buffer: near } }, { binding: 20, resource: noise.createView() }] }));
     pass.dispatchWorkgroups(texels / 64);
+    // And where its trees stand, below that.
+    const placed = device.createBuffer({ size: NOISE_SIDE * TREE_ROWS * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const bakeTrees = pipelines.compute.bakeTrees;
+    pass.setPipeline(bakeTrees);
+    pass.setBindGroup(0, device.createBindGroup({ layout: bakeTrees.getBindGroupLayout(0), entries: [{ binding: 24, resource: { buffer: placed } }, { binding: 20, resource: noise.createView() }] }));
+    pass.dispatchWorkgroups((NOISE_SIDE * TREE_ROWS) / 64);
     pass.end();
     encoder.copyBufferToBuffer(lie, 0, lieRead, 0, lieBytes);
     encoder.copyBufferToTexture({ buffer: near, bytesPerRow: NOISE_SIDE * 8 }, { texture: noise, origin: [0, NOISE_SIDE] }, [NOISE_SIDE, NOISE_SIDE * 2]);
+    encoder.copyBufferToTexture({ buffer: placed, bytesPerRow: NOISE_SIDE * 8 }, { texture: noise, origin: [0, NOISE_SIDE * 3] }, [NOISE_SIDE, TREE_ROWS]);
     device.queue.submit([encoder.finish()]);
     near.destroy();
+    placed.destroy();
     lieRead.mapAsync(GPUMapMode.READ).then(
       () => {
         this.updraught = new Updraught(new Float32Array(lieRead.getMappedRange().slice(0)));
@@ -1376,13 +1392,13 @@ export class Flock {
     }
     if (watch) encoder.copyBufferToBuffer(this.predatorBuffer, 0, watch, 0, MAX_PREDATORS * PREDATOR_BYTES);
 
-    // The eye low over the ground (see fs_sky_low): the sky first, smaller
-    // (SKY_SCALES). On Low, the whole picture drawn at LOW_SCALE.
+    // The eye low over the ground, or hills round it (see fs_sky_low): the sky
+    // first, smaller (SKY_SCALES, HOME_SCALES). On Low, the whole picture drawn at LOW_SCALE.
     const lowEye = this.is3d && (this.sea[0] !== 0 || this.sea[1] !== 0 || this.sea[2] !== 1);
     this.judgeDetail(lowEye);
     this.eased += Math.max(-dt / DETAIL_EASE, Math.min(dt / DETAIL_EASE, this.level - this.eased));
     setRenderScale(this.gpu.canvas, this.is3d && this.level === 1 ? LOW_SCALE : 1);
-    const low = lowEye ? this.skyLowTarget(SKY_SCALES[this.level]) : null;
+    const low = this.skySmaller(lowEye);
     // Timed while Auto judges (see judgeDetail): from the start of the first pass to the end of the last.
     const timer = this.judgedAt && this.timer && this.timer.free.length ? this.timer : undefined;
     if (low) {
@@ -1650,9 +1666,26 @@ export class Flock {
     return this.depth.createView();
   }
 
-  private skyLowTarget(scale: number): { texture: GPUTexture; group: GPUBindGroup } {
+  // What the 3D sky and land are drawn into first where they are drawn
+  // smaller than the picture (see SKY_SCALES and HOME_SCALES); null, straight
+  // into the picture.
+  private skySmaller(lowEye: boolean): { texture: GPUTexture; group: GPUBindGroup } | null {
+    if (lowEye) return this.skyLowTarget(SKY_SCALES[this.level], SKY_PIXELS);
+    if (!this.is3d || !this.hilly) return null;
+    const { width, height } = this.gpu.canvas;
+    const [scale, most] = [HOME_SCALES[this.level], HOME_PIXELS[this.level]];
+    return scale < 1 || width * height > most ? this.skyLowTarget(scale, most) : null;
+  }
+
+  // Whether the land has hills and valleys near the eye.
+  private get hilly(): boolean {
+    const land = LANDSCAPES[this.settings.landscape];
+    return land === 'Hills' || land === 'Mountains';
+  }
+
+  private skyLowTarget(scale: number, most: number): { texture: GPUTexture; group: GPUBindGroup } {
     const { device, canvas, format } = this.gpu;
-    scale = Math.min(scale, Math.sqrt(SKY_PIXELS / (canvas.width * canvas.height)));
+    scale = Math.min(scale, Math.sqrt(most / (canvas.width * canvas.height)));
     const width = Math.max(1, Math.ceil(canvas.width * scale));
     const height = Math.max(1, Math.ceil(canvas.height * scale));
     if (!this.skyLow || this.skyLow.texture.width !== width || this.skyLow.texture.height !== height) {

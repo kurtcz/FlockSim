@@ -1248,6 +1248,80 @@ fn land_near(p: vec2f, farm: bool) -> f32 {
   return mix(across.x, across.y, f.y);
 }
 
+// The trees, worked out once at the start and looked up: whether one stands in
+// a place depends on the water, the height and the woods about it, too much
+// to work out for every ray that passes. Each texel is one place, two numbers
+// or four (see below), under the rough heights in the noise's texture: first
+// the places of the mountains' stands (STAND_GRID), in four squares of
+// NOISE_SIDE; then the plots of the lone trees, 0.4 eye heights across, of the
+// mountains and of the hills. No tree stands further out than they reach, some
+// 51 eye heights from the middle.
+const PLOTS = 128; // of lone trees, from the middle to the edge
+
+@compute @workgroup_size(64)
+fn bake_trees(@builtin(global_invocation_id) id: vec3u) {
+  let side = u32(NOISE_SIDE);
+  let at = vec2i(i32(id.x % side), i32(id.x / side));
+  var tree: vec4f;
+  if (at.y < 4 * NOISE_SIDE) {
+    let square = at.y / NOISE_SIDE;
+    tree = stand_made(vec2f(vec2i(at.x, at.y % NOISE_SIDE) - NOISE_SIDE * vec2i(1 - (square & 1), 1 - (square >> 1u))));
+  } else {
+    let farm = at.x >= 2 * PLOTS;
+    let cell = vec2f(vec2i(at.x % (2 * PLOTS), at.y - 4 * NOISE_SIDE) - PLOTS);
+    if (farm) {
+      tree = lone_tree_made(cell);
+    } else {
+      let f = lone_fir_made(cell);
+      tree = vec4f(land_height(f.at, false), f.tall, f32(f.kind), f.lean);
+    }
+  }
+  near_baked[id.x] = vec2u(pack2x16float(tree.xy), pack2x16float(tree.zw));
+}
+
+// The tree at the place `c` of the mountains' stands: how high the ground
+// lies, how tall it is (0, no tree), its kind and its lean.
+fn stand_made(c: vec2f) -> vec4f {
+  let place = ihash(c, 71u);
+  let at = stand_place(c) * STAND_GRID;
+  let b = basin(at);
+  let level = lake_level(false);
+  if (place >= 0.9 || b < level + 0.006) {
+    return vec4f(0.0); // or in the lake
+  }
+  let h = basin_height(at, false, b);
+  let a = alp(at, h);
+  let wooded = sqrt(smoothstep(0.48, 0.545, fir_stands_about(at, a, b - level)));
+  if (place >= stand_density(a) || wooded < 0.25) {
+    return vec4f(0.0);
+  }
+  let kind = alpine_kind(c, a);
+  return vec4f(h, stand_tall(ihash(c, 29u), kind, a) * wooded, f32(kind), alpine_lean(c, a));
+}
+fn stand_tree(c: vec2f) -> vec4f {
+  let i = vec2i(c) + NOISE_SIDE;
+  if (any(i < vec2i(0)) || any(i >= vec2i(2 * NOISE_SIDE))) {
+    return vec4f(0.0);
+  }
+  let square = i / NOISE_SIDE;
+  return textureLoad(noise_table, i % NOISE_SIDE + vec2i(0, (3 + square.x + 2 * square.y) * NOISE_SIDE), 0);
+}
+
+// The plot `cell` of the hills' lone trees: how high the ground lies where the
+// tree would stand; whether it is dry there (1) or not (0), off the lanes, and
+// on the bank of a lake where one of the trees of the banks stands.
+fn lone_tree_made(cell: vec2f) -> vec4f {
+  let at = lone_fir_place(cell);
+  return vec4f(land_height(at, true), select(0.0, 1.0, basin(at) > lake_level(true) + 0.03), select(0.0, 1.0, off_lane(lane_at(at)) > 0.9), select(0.0, 1.0, bank_tree(hash2(cell + 41.0), at)));
+}
+fn lone_plot(cell: vec2f, farm: bool) -> vec4f {
+  let i = vec2i(cell) + PLOTS;
+  if (any(i < vec2i(0)) || any(i >= vec2i(2 * PLOTS))) {
+    return vec4f(0.0);
+  }
+  return textureLoad(noise_table, i + vec2i(select(0, 2 * PLOTS, farm), 7 * NOISE_SIDE), 0);
+}
+
 // The gullies on a face, 0 in a gully's bed to 1 on the rib between two:
 // ridged noise, longer than wide, detail finer than a pixel left out.
 fn gullies(q: vec2f, period: f32, scale: f32) -> f32 {
@@ -1591,10 +1665,10 @@ fn tree_dot(p: vec2f, density: f32, away: f32) -> vec3f {
   let pick = hash2(cell + 41.0);
   var there = pick <= density;
   if (!there && away < BANK_WIDEST + 0.1 && pick < BANK_TREES) {
-    there = bank_tree(pick, p - spot / 2.5);
+    there = lone_plot(cell, true).w > 0.5;
   }
   if (there) {
-    there = off_lane(lane_at(p - spot / 2.5)) > 0.9;
+    there = lone_plot(cell, true).z > 0.5;
   }
   let cover = select(0.0, smoothstep(size, size * 0.7, length(spot)), there);
   return vec3f(cover, spot / size);
@@ -2527,6 +2601,14 @@ fn lone_fir_place(cell: vec2f) -> vec2f {
 }
 const LONE_FIR_WIDEST = 0.0811; // the most that half its width can be
 fn lone_fir(cell: vec2f) -> AlpineTree {
+  let t = lone_plot(cell, false);
+  let kind = i32(t.z);
+  return AlpineTree(lone_fir_place(cell), t.y * lone_fir_wide(kind), t.y, kind, t.w);
+}
+fn lone_fir_wide(kind: i32) -> f32 {
+  return select(0.32, 0.45, kind >= TREE_BIRCH);
+}
+fn lone_fir_made(cell: vec2f) -> AlpineTree {
   var tree = AlpineTree(vec2f(0.0), 0.0, 0.0, TREE_SPRUCE, 0.0);
   let pick = hash2(cell + 41.0);
   if (pick >= BANK_TREES) {
@@ -2552,7 +2634,7 @@ fn lone_fir(cell: vec2f) -> AlpineTree {
     tree.kind = select(TREE_BIRCH, TREE_SPRUCE, ihash(cell, 77u) < 0.35);
   }
   tree.tall = (0.11 + 0.07 * ihash(cell, 7u)) * alpine_size(a);
-  tree.rad = tree.tall * select(0.32, 0.45, tree.kind >= TREE_BIRCH);
+  tree.rad = tree.tall * lone_fir_wide(tree.kind);
   tree.lean = alpine_lean(cell, a);
   return tree;
 }
@@ -2635,7 +2717,7 @@ const BUSHES_TALL = 0.075;
 const LOW_TALL = 0.048;
 // And among the fields: the woods, and all else (but the lone trees, which
 // are pictures).
-const WOODS_TALL = 0.165;
+const WOODS_TALL = 0.19;
 const HEDGES_TALL = 0.08;
 // The groves by the lakes (pictures too, but looked for from the ground: see relief_hit).
 const GROVES_TALL = 0.22;
@@ -2771,20 +2853,25 @@ fn ground_at(p: vec2f, farm: bool, lod: f32, full: bool) -> Ground {
       var top = 0.0;
       var id = c0;
       var up = 0.0;
+      // Its boughs, each a bunch of leaves of its own, with shade between them,
+      // and which make the crowns' outlines uneven.
+      let boughs = noise(p * 27.0 + vec2f(3.1, 7.7));
+      let bunches = 0.62 * boughs + 0.38 * fine(noise(p * 61.0), 0.016, lod);
+      let ragged = vec2f(boughs, noise(p * 19.0 + vec2f(8.3, 2.9))) - 0.5;
       for (var j = 0; j <= 1; j++) {
         for (var i = 0; i <= 1; i++) {
           let c = c0 + vec2f(f32(i), f32(j));
           let centre = c + 0.5 + (vec2f(ihash(c, 3u), ihash(c, 11u)) - 0.5) * 0.5;
-          let rad = 0.55 + 0.2 * ihash(c, 29u);
-          let off = (q - centre) / rad;
+          let rad = 0.5 + 0.22 * ihash(c, 29u);
+          let off = (q - centre) / rad + ragged * 0.42;
           let r2 = dot(off, off);
           if (r2 < 1.0) {
             let dome = sqrt(1.0 - r2);
-            let h = 0.05 + 0.03 * ihash(c, 37u) + rad * spacing * 0.5 * dome;
+            let h = 0.035 + 0.05 * ihash(c, 37u) + rad * spacing * 0.6 * dome + 0.028 * (bunches - 0.5) * smoothstep(0.0, 0.4, dome);
             if (h > top) {
               top = h;
               id = c;
-              up = dome;
+              up = dome * smoothstep(0.1, 0.62, bunches + 0.12 * dome);
             }
           }
         }
@@ -3084,7 +3171,11 @@ fn tree_seen(o: vec3f, d: vec3f, kind: i32, lod: f32) -> TreeSeen {
     ts[k] = t;
     across[k] = df;
   }
-  if (cover < 0.5) {
+  // Mixing the views smooths the crown's outline and its shades: boughs make
+  // both uneven again.
+  let middle = o - d * (b / a);
+  let boughs = noise(vec2f(middle.x - 0.7 * middle.z, middle.y + 0.3 * middle.z) * 9.0 + f32(kind) * 5.3) - 0.5;
+  if (cover < 0.5 + 0.5 * boughs) {
     return out;
   }
   var t = 0.0;
@@ -3100,7 +3191,7 @@ fn tree_seen(o: vec3f, d: vec3f, kind: i32, lod: f32) -> TreeSeen {
   out.t = t / cover;
   out.n = normalize(n);
   more /= cover;
-  out.sky = more.x;
+  out.sky = clamp(more.x * (1.0 + 0.7 * boughs), 0.0, 1.0);
   out.bark = more.y;
   out.tint = more.z;
   return out;
@@ -3219,7 +3310,7 @@ fn lone_fir_hit(o: vec3f, d: vec3f, t0: f32, t1: f32) -> ReliefHit {
     if (f.rad > 0.0) {
       let fade = relief_fade(f.at);
       if (fade > 0.02) {
-        let foot = vec3f(f.at.x, land_height(f.at, false), f.at.y);
+        let foot = vec3f(f.at.x, lone_plot(cell, false).x, f.at.y);
         let wide = (0.95 + 0.3 * hash2(cell + 29.0)) * select(1.0, -1.0, hash2(cell + 31.0) < 0.5);
         take_tree(&best, o, d, Standing(foot, f.tall / (2.0 * TREE_HALF), max(fade, 0.05), wide, 6.2831853 * ihash(cell, 5u), f.lean), f.kind, cell);
       }
@@ -3279,10 +3370,6 @@ fn stand_hit(o: vec3f, d: vec3f, t0: f32, known: ReliefHit) -> ReliefHit {
     let lane = floor(b0 + db * mid + 0.5);
     for (var j = -2; j <= 1; j++) {
       let c = select(vec2f(lane + f32(j), row), vec2f(row, lane + f32(j)), along_x);
-      let place = ihash(c, 71u);
-      if (place >= 0.9) {
-        continue;
-      }
       let at = stand_place(c) * STAND_GRID;
       let off = at - o.xz;
       let size = ihash(c, 29u);
@@ -3299,31 +3386,13 @@ fn stand_hit(o: vec3f, d: vec3f, t0: f32, known: ReliefHit) -> ReliefHit {
       let reach = 0.06 + 0.045 * size;
       let nearer = o.y + d.y * (beside - reach) / across;
       let further = o.y + d.y * (beside + reach) / across;
-      let about = land_near(at, false);
-      if (min(nearer, further) > about + LAND_OFF + 0.11 + 0.095 * size || max(nearer, further) < about - LAND_OFF - 0.03) {
+      let tree = stand_tree(c);
+      if (tree.y == 0.0 || min(nearer, further) > tree.x + 0.11 + 0.095 * size || max(nearer, further) < tree.x - 0.03) {
         continue;
       }
-      let b = basin(at);
-      if (b < lake_level(false) + 0.006) {
-        continue; // in the lake
-      }
-      let h = basin_height(at, false, b);
-      if (min(nearer, further) > h + 0.11 + 0.095 * size || max(nearer, further) < h - 0.03) {
-        continue;
-      }
-      let a = alp(at, h);
-      if (place >= stand_density(a)) {
-        continue;
-      }
-      let level = lake_level(false);
-      let wooded = sqrt(smoothstep(0.48, 0.545, fir_stands_about(at, a, b - level)));
-      if (wooded < 0.25) {
-        continue;
-      }
-      let kind = alpine_kind(c, a);
-      let tall = stand_tall(size, kind, a) * wooded * grown;
+      let tall = tree.y * grown;
       let wide = (0.95 + 0.3 * ihash(c, 47u)) * select(1.0, -1.0, ihash(c, 59u) < 0.5);
-      take_tree(&best, o, d, Standing(vec3f(at.x, h, at.y), tall / (2.0 * TREE_HALF), 1.0, wide, 6.2831853 * ihash(c, 5u), alpine_lean(c, a)), kind, c);
+      take_tree(&best, o, d, Standing(vec3f(at.x, tree.x, at.y), tall / (2.0 * TREE_HALF), 1.0, wide, 6.2831853 * ihash(c, 5u), tree.w), i32(tree.z), c);
     }
     row += way;
   }
@@ -3351,15 +3420,16 @@ fn lone_tree_hit(o: vec3f, d: vec3f, t0: f32, t1: f32, density: f32) -> ReliefHi
       let at = (cell + 0.5 + (vec2f(hash2(cell), hash2(cell + 17.0)) - 0.5) * 0.5) / scale;
       let fade = relief_fade(at);
       // (But for those the ray passes by.)
-      var there = fade > 0.02 && abs(dot(at - o.xz, side)) < 0.21;
+      var there = fade > 0.02 && abs(dot(at - o.xz, side)) < 0.31;
       if (there && by_lake) {
         // On the banks of the lakes.
-        there = bank_tree(pick, at);
+        there = lone_plot(cell, true).w > 0.5;
       } else if (there) {
-        there = basin(at) > lake_level(true) + 0.03 && off_lane(lane_at(at)) > 0.9;
+        let plot = lone_plot(cell, true);
+        there = min(plot.y, plot.z) > 0.5;
       }
       if (there) {
-        let foot = land_height(at, true);
+        let foot = lone_plot(cell, true).x;
         // By the lakes willow and alder, for which maple and lime stand in.
         let kind = select(lone_tree_kind(cell), select(1, 2, ihash(cell, 78u) < 0.55), by_lake);
         let nearest = best.t;
@@ -3368,8 +3438,9 @@ fn lone_tree_hit(o: vec3f, d: vec3f, t0: f32, t1: f32, density: f32) -> ReliefHi
         // picture, and some the picture's mirror image.
         let tall = 0.8 + 0.45 * hash2(cell + 23.0);
         let wide = (0.85 + 0.25 * hash2(cell + 29.0)) * select(1.0, -1.0, hash2(cell + 31.0) < 0.5);
-        // Sinking into the flat painting with distance.
-        let squash = max(fade, 0.05) * tall;
+        // Sinking into the flat painting with distance, but only at the very
+        // last: a crown pressed flat looks like a cushion.
+        let squash = max(smoothstep(0.0, 0.3, fade), 0.05) * tall;
         take_tree(&best, o, d, Standing(vec3f(at.x, foot, at.y), big, squash, wide, 6.2831853 * ihash(cell, 5u), 0.0), kind, cell);
         if (by_lake && best.t < nearest) {
           best.g.kind = kind + BY_LAKE;
@@ -3852,7 +3923,10 @@ fn lie_normal(p: vec2f, fp: f32, farm: bool) -> vec3f {
 fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f, fp: f32, lie: vec3f) -> vec3f {
   let g = h.g;
   let p = at.xz;
-  let fade = relief_fade(p);
+  var fade = relief_fade(p);
+  if (farm && (g.mat == M_CROWN || g.mat == M_TRUNK)) {
+    fade = smoothstep(0.0, 0.3, fade); // (it keeps its colour as long as its height: see lone_tree_hit)
+  }
   var n = h.n;
   if (dot(n, n) == 0.0) {
     n = relief_normal(p, farm, fp, g.h);
@@ -3884,8 +3958,10 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
       if (autumn() + spring() > 0.0) {
         albedo = wood_leaves(ihash(g.id, 53u), ihash(g.id, 67u), p, 0.0);
       }
-      albedo *= 0.85 + 0.3 * ihash(g.id, 41u);
-      ao = mix(0.35, 1.0, g.up);
+      // Leaves and the gaps between them.
+      let leaf = noise(p * 118.0 + vec2f(at.y * 90.0, 0.0));
+      albedo *= (0.8 + 0.35 * ihash(g.id, 41u)) * mix(0.6 + 0.8 * leaf, 1.0, smoothstep(0.004, 0.011, fp));
+      ao = mix(0.3, 1.0, g.up);
     }
     case M_HEDGE: {
       // In autumn yellow-brown, with a little green left in places.
@@ -4170,26 +4246,119 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
   return mix(c, mix(here, mist, thick), cover);
 }
 
+// The trees along the crest of hill `n`, `dist` eye heights away, over what is
+// behind them, `c`: woods, their trees crowded and of every size, thinning out
+// at their ends, and between them a lone tree now and then. They are the
+// trees of the lone trees' pictures, seen level. `up`, how far above the crest
+// (radians); `base` is what the land shows at night, `sunshine` and `ambient`
+// what lights them by day.
+const CREST_SPACING = 0.15; // eye heights between trees
+const CREST_TREE = 0.17; // a usual tree's picture's radius, eye heights
+fn crest_trees(c: vec3f, up: f32, az: f32, n: i32, dist: f32, base: vec3f, mist: vec3f, haze: f32, sunshine: vec3f, ambient: vec3f, day: f32) -> vec3f {
+  let k = f32(n);
+  let height = up * dist; // eye heights
+  if (height > 0.6 || up < -2.0 * RIDGE_EDGE) {
+    return c;
+  }
+  let count = round(6.2831853 * dist / CREST_SPACING); // whole, so the row closes up
+  let w = 6.2831853 / count;
+  let at = (az + 3.14159265) / w;
+  let toward = vec3f(sin(az), 0.0, cos(az));
+  let aside = vec3f(cos(az), 0.0, -sin(az));
+  let texels = 0.8 * PIXEL_ANGLE * dist * TREE_TILE * TREE_MARGIN / (2.0 * CREST_TREE);
+  let lod = clamp(log2(max(texels, 1.0)), 0.0, TREE_LEVELS - 1.0);
+  let p = toward.xz * dist;
+  var out = c;
+  // Behind them the rest of the wood, dark between the trunks.
+  let wooded = crest_wood(p, k);
+  if (wooded > 0.0) {
+    let deep = wooded * (0.05 + 0.13 * noise(vec2f(at * 0.7, k * 9.0)) + 0.05 * noise(vec2f(at * 2.3, k * 5.0)));
+    let soft = max(0.02, 0.6 * PIXEL_ANGLE * dist);
+    let inner = wood_leaves(0.5, 0.5, p, 1.0) * 0.55 * (sunshine * 0.4 + ambient * 0.7);
+    out = mix(out, mix(mix(base, inner, land_shows(day)), mist, haze), smoothstep(deep + soft, deep - soft, height));
+  }
+  for (var o = -2; o <= 2; o++) {
+    let t = floor(at) + f32(o);
+    let id = vec2f(t - count * floor(t / count), 700.0 + k * 31.0);
+    let off = (at - t - 0.5 - (ihash(id, 211u) - 0.5) * 0.9) * w * dist; // eye heights to the side
+    if (abs(off) > 0.45) {
+      continue;
+    }
+    // Whether it stands: thick in a wood, a few at its ragged ends, hardly any between.
+    let centre = az - off / dist;
+    let here = crest_wood(vec2f(sin(centre), cos(centre)) * dist, k);
+    let pick = ihash(id, 223u);
+    if (pick > 0.035 + 0.87 * here) {
+      continue;
+    }
+    let lone = pick <= 0.035;
+    var kind = lone_tree_kind(id);
+    if (!lone && kind == 7) {
+      kind = TREE_BEECH; // poplars stand by themselves
+    }
+    // Many of middling size, a few that stand out above them.
+    let size = ihash(id, 227u);
+    let big = CREST_TREE * TREE_SIZE[kind] * (0.6 + 0.35 * size + 0.3 * size * size * size) * select(mix(0.75, 1.0, here), 1.0, lone);
+    let flip = select(1.0, -1.0, ihash(id, 229u) < 0.5);
+    let wide = big * (0.95 + 0.3 * ihash(id, 233u));
+    // (In a wood it stands some way back, so its foot is hidden.)
+    let sunk = big * select(0.15 + 0.5 * ihash(id, 239u), 0.03, lone);
+    let local = vec2f(-flip * off / wide, (height + sunk) / big - TREE_HALF);
+    if (max(abs(local.x), abs(local.y)) >= 1.0) {
+      continue;
+    }
+    // One of the views from level with it, round the grid's edge.
+    let turn = i32(ihash(id, 241u) * 19.99);
+    let step_on = turn % 5;
+    var v = vec2i(step_on, 0);
+    switch (turn / 5) {
+      case 1: { v = vec2i(5, step_on); }
+      case 2: { v = vec2i(5 - step_on, 5); }
+      case 3: { v = vec2i(0, 5 - step_on); }
+      default: {}
+    }
+    let corner = vec2f(f32(kind % TREE_ACROSS), f32(kind / TREE_ACROSS)) * f32(TREE_VIEWS);
+    let uv = (corner + vec2f(v) + 0.5 + local * vec2f(0.5, -0.5) * TREE_MARGIN) * (TREE_TILE / TREE_ATLAS);
+    let look_at = textureSampleLevel(tree_look, tree_sampler, uv, lod);
+    let cover = smoothstep(0.15, 0.7, look_at.a);
+    if (cover <= 0.0) {
+      continue;
+    }
+    // Which way it faces there, turned from the picture's frame to ours.
+    let f = tree_view_way(v);
+    let q = look_at.rgb * 2.0 - 1.0;
+    let normal = normalize(-aside * dot(q, normalize(cross(vec3f(0.0, 1.0, 0.0), f))) * flip + vec3f(0.0, q.y, 0.0) - toward * dot(q, f) + vec3f(0.0, 1e-3, 0.0));
+    let chance = ihash(id, 83u);
+    let leaves = turned_leaves(TREES * 1.35 * TREE_LEAVES[kind], kind, chance) * (0.85 + 0.3 * ihash(id, 251u));
+    let open_to = mix(0.45, 1.0, smoothstep(-0.7, 0.5, local.y)); // darker low in the crown
+    let sun_on = max((dot(normal, look.sun.xyz) + 0.25) / 1.25, 0.0);
+    let lit = leaves * open_to * (sunshine * sun_on + ambient * (0.6 + 0.4 * normal.y));
+    out = mix(out, mix(mix(base, lit, land_shows(day)), mist, haze), cover);
+  }
+  return out;
+}
+
+// How far a wood stands at `p` on the crest of hill `k`, 0 to 1.
+fn crest_wood(p: vec2f, k: f32) -> f32 {
+  return smoothstep(0.47, 0.6, noise(p * 0.34 + vec2f(k * 7.0, 0.0)));
+}
+
 // Rolling hills, ridge behind ridge, `dist` eye heights away: fields over
-// their faces, hedges and woods, trees along the crests (and now and then a
-// tall cypress), the further off the paler and bluer. Silhouettes at dusk.
+// their faces, hedges and woods, trees along the crests (see crest_trees),
+// the further off the paler and bluer. Silhouettes at dusk.
 fn over_hills(c: vec3f, land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i32, base: f32, rise: f32, haze: f32, dist: f32, day: f32) -> vec3f {
   let k = f32(n);
   let ground_top = base + rise * ridge(az, n);
-  // Trees on the crest: in clumps, round, and the odd cypress.
-  // A whole number of trees round the horizon, so the row closes up.
-  let w = 6.2831853 / round(6.2831853 * dist / 0.35); // a tree's width, radians
-  let cell = floor((az + 3.14159265) / w);
-  let x = fract((az + 3.14159265) / w) * 2.0 - 1.0;
   let way = vec2f(sin(az), cos(az));
-  let clump = smoothstep(0.5, 0.56, noise(way * dist * 0.34 + vec2f(k * 7.0, 0.0)));
-  let r = hash1(cell + k * 53.0);
-  let round_tree = clump * step(0.25, r) * sqrt(max(1.0 - x * x, 0.0)) * w * (0.7 + 0.6 * hash1(cell + 7.0));
-  let cypress = step(0.96, r) * max(1.0 - abs(x) * 1.8, 0.0) * w * (1.7 + 0.5 * hash1(cell + 3.0)); // tall, but not towering
-  let top = ground_top + max(round_tree, cypress);
-  let cover = smoothstep(top + RIDGE_EDGE, top - RIDGE_EDGE, elevation);
+  let cover = smoothstep(ground_top + RIDGE_EDGE, ground_top - RIDGE_EDGE, elevation);
+  var behind = c;
+  let up = elevation - ground_top;
+  if (cover < 1.0 && up * dist < 0.6) {
+    let sunshine = land_light(day) * 1.25 * sun_through(way * dist, PIXEL_ANGLE * dist * 3.0);
+    behind = crest_trees(c, up, az, n, dist, land, mist, haze, sunshine, ground_ambient(), day);
+  }
   if (cover <= 0.0) {
-    return c;
+    return behind;
   }
   let depth_in = ground_top - elevation;
   // Its face laid out as if on the ground, `dist` away and nearer further
@@ -4214,15 +4383,12 @@ fn over_hills(c: vec3f, land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i3
   let sunlit = max((dot(normal, look.sun.xyz) + 0.35) / 1.35, 0.0);
 
   let woods = 0.1 + 0.6 * near_top * hash1(k * 3.0 + 1.0);
-  var f = farmland(p, fp, woods, 1.0, 1.0);
-  if (depth_in < 0.0) {
-    f = vec4f(wood_leaves(0.5, 0.5, p, 1.0), 0.8); // the crest's trees against the sky
-  }
+  let f = farmland(p, fp, woods, 1.0, 1.0);
   let ambient = ground_ambient() * (0.45 + 0.55 * normal.y) * sky_side(normal, day);
   let daylit = f.rgb * (land_light(day) * 1.25 * sunlit * f.a * sun_through(on_ground, fp) + ambient);
   let depth = 1.0 - 0.25 * k * smoothstep(0.0, 0.4, depth_in);
   let here = mix(land * depth, daylit, land_shows(day));
-  return mix(c, mix(here, mist, haze), cover);
+  return mix(behind, mix(here, mist, haze), cover);
 }
 
 // A city, as European cities are: an old town of pitched roofs under church
@@ -4871,15 +5037,47 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4f {
 // While the eye flies low (following a bird of prey, or in Falcon 3D), the
 // ground near it stands in relief and costs much more to draw: the 3D sky is
 // then drawn smaller than the canvas (40% of its size across and down, on
-// High 70%), into sky_low, and spread over it here.
+// High 70%), into sky_low, and spread over it here. So is the land seen from
+// the landing page's own viewpoint, on a large or sharp screen.
 @group(0) @binding(7) var sky_low: texture_2d<f32>;
 @group(0) @binding(8) var sky_low_sampler: sampler;
 
 @fragment
 fn fs_sky_low(in: SkyOut) -> @location(0) vec4f {
   let uv = vec2f(in.ndc.x * 0.5 + 0.5, 0.5 - in.ndc.y * 0.5);
-  let c = textureSampleLevel(sky_low, sky_low_sampler, uv, 0.0).rgb;
-  return vec4f(c + dither(in.pos.xy), 1.0);
+  return vec4f(sky_smoothed(uv) + dither(in.pos.xy), 1.0);
+}
+
+fn sky_low_at(uv: vec2f) -> vec3f {
+  return textureSampleLevel(sky_low, sky_low_sampler, uv, 0.0).rgb;
+}
+
+// sky_low at `uv`, the steps along its edges smoothed: a crest before a paler
+// range would show each pixel of the smaller picture as a stair. Where the
+// brightness changes, it is averaged along the edge, not across it (as FXAA
+// does), so the edge stays sharp.
+fn sky_smoothed(uv: vec2f) -> vec3f {
+  let px = 1.0 / vec2f(textureDimensions(sky_low));
+  let c = sky_low_at(uv);
+  let m = luminance(c);
+  let q = 0.5 * px; // (further out, the tips of trees would fork)
+  let nw = luminance(sky_low_at(uv + vec2f(-q.x, -q.y)));
+  let ne = luminance(sky_low_at(uv + vec2f(q.x, -q.y)));
+  let sw = luminance(sky_low_at(uv + vec2f(-q.x, q.y)));
+  let se = luminance(sky_low_at(uv + q));
+  let least = min(m, min(min(nw, ne), min(sw, se)));
+  let most = max(m, max(max(nw, ne), max(sw, se)));
+  if (most - least < max(0.02, 0.1 * most)) {
+    return c;
+  }
+  // Along the edge, the further the more nearly it runs level or upright.
+  var along = vec2f(sw + se - nw - ne, nw + sw - ne - se);
+  let spare = max((nw + ne + sw + se) * 0.03, 0.008);
+  along = clamp(along / (min(abs(along.x), abs(along.y)) + spare), vec2f(-4.0), vec2f(4.0)) * px;
+  let near = 0.5 * (sky_low_at(uv - along / 6.0) + sky_low_at(uv + along / 6.0));
+  let wide = 0.5 * near + 0.25 * (sky_low_at(uv - along * 0.5) + sky_low_at(uv + along * 0.5));
+  let l = luminance(wide);
+  return select(wide, near, l < least || l > most); // (it reached past the edge's end)
 }
 
 // --- Land (2D, Herding): scenery along the bottom of the sky, drawn with it.
