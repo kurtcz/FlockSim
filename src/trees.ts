@@ -13,15 +13,16 @@
 // sphere's disc, TREE_MARGIN of the way to the tile's edges. Kept in step
 // with the constants of the same names in birds.wgsl.
 //
-// No DOM here: bakeTrees runs in a worker (trees-worker.ts).
+// No DOM here: bakeTree runs in workers (trees-worker.ts, tree-baking.ts).
 
 export const TREE_TILE = 112;
 export const TREE_VIEWS = 6;
 export const TREE_KINDS = 11; // four across, three down in the atlas, one place to spare
 export const TREE_ACROSS = 4;
 export const TREE_DOWN = 3;
-export const TREE_WIDE = TREE_TILE * TREE_VIEWS * TREE_ACROSS; // the atlas's size
-export const TREE_HIGH = TREE_TILE * TREE_VIEWS * TREE_DOWN;
+export const TREE_SIDE = TREE_TILE * TREE_VIEWS; // one kind's square in the atlas
+export const TREE_WIDE = TREE_SIDE * TREE_ACROSS; // the atlas's size
+export const TREE_HIGH = TREE_SIDE * TREE_DOWN;
 export const TREE_LEVELS = 5; // mip levels, down to tiles of 7 pixels
 export const TREE_HALF = 0.8;
 export const TREE_MARGIN = 0.94;
@@ -410,7 +411,8 @@ export function viewBasis(f: V3): [V3, V3] {
   return [right, cross(f, right)];
 }
 
-export interface TreeAtlas {
+// One kind's square of the atlas.
+export interface TreePictures {
   look: Uint8Array<ArrayBuffer>[]; // by mip level, rgba
   more: Uint8Array<ArrayBuffer>[];
 }
@@ -419,150 +421,145 @@ export interface TreeAtlas {
 const FINER = 2;
 const FINER_BARE = 4;
 
-// `bare`, the broad-leaved kinds stand without their leaves, as in winter,
+// The pictures of kind `kind`. `bare`, a broad-leaved kind stands without its leaves, as in winter,
 // but for the one oak that keeps many of them, dead.
-export function bakeTrees(bare = false): TreeAtlas {
-  const size = TREE_WIDE;
-  const look = new Uint8Array(TREE_WIDE * TREE_HIGH * 4);
-  const more = new Uint8Array(TREE_WIDE * TREE_HIGH * 4);
+export function bakeTree(kind: number, bare: boolean): TreePictures {
+  const look = new Uint8Array(TREE_SIDE * TREE_SIDE * 4);
+  const more = new Uint8Array(TREE_SIDE * TREE_SIDE * 4);
   const SS = bare ? FINER_BARE : FINER;
   const fine = TREE_TILE * SS;
   const depth = new Float32Array(fine * fine);
   const nrm = new Float32Array(fine * fine * 3);
   const extra = new Float32Array(fine * fine * 3); // sky, bark, tint
-  for (let kind = 0; kind < TREE_KINDS; kind++) {
-    const t = tree(KINDS[kind], bare && !KINDS[kind].evergreen);
-    // What a view draws: spheres, for the leaf clumps and along the branches.
-    interface Ball {
-      c: V3;
-      r: number;
-      out: V3 | null; // for leaves, the way out of the crown, which their light follows
-      sky: number;
-      bark: number;
-      tint: number;
+  const t = tree(KINDS[kind], bare && !KINDS[kind].evergreen);
+  // What a view draws: spheres, for the leaf clumps and along the branches.
+  interface Ball {
+    c: V3;
+    r: number;
+    out: V3 | null; // for leaves, the way out of the crown, which their light follows
+    sky: number;
+    bark: number;
+    tint: number;
+  }
+  const balls: Ball[] = [];
+  const inCrown = (p: V3) => len([(p[0] - t.crown[0]) / t.reach[0], (p[1] - t.crown[1]) / t.reach[1], (p[2] - t.crown[2]) / t.reach[2]]);
+  for (const l of t.leaves) {
+    const e = inCrown(l.at);
+    const rel = sub(l.at, t.crown);
+    const out = unit([rel[0] / (t.reach[0] * t.reach[0]), rel[1] / (t.reach[1] * t.reach[1]), rel[2] / (t.reach[2] * t.reach[2])]);
+    const sky = (0.3 + 0.7 * smooth(0.25, 1.0, e)) * (0.85 + 0.15 * out[1]);
+    balls.push({ c: l.at, r: l.size, out, sky, bark: 0, tint: l.tint });
+  }
+  const thickest = t.branches.reduce((most, b) => Math.max(most, b.width), 0);
+  for (const b of t.branches) {
+    const span = len(sub(b.b, b.a));
+    const thin = Math.max(b.tip * 0.5, 1.2 / fine);
+    // Low twigs have the colour of the high ones: bark, a birch's white, is on what is thick.
+    const twiggy = bare && !KINDS[kind].evergreen ? smooth(0.4, 0.15, b.width / thickest) : 0;
+    const n = Math.max(1, Math.ceil(span / (thin * (bare ? 1.1 : 0.6))));
+    for (let s = 0; s <= n; s++) {
+      const r = Math.max((b.width + (b.tip - b.width) * (s / n)) * 0.5, 1.2 / fine);
+      const c = add(b.a, mul(sub(b.b, b.a), s / n));
+      balls.push({ c, r, out: null, sky: 0.35 + 0.4 * smooth(0.3, 1.1, inCrown(c)), bark: 1, tint: Math.max((c[1] + TREE_HALF) / t.height, twiggy) });
     }
-    const balls: Ball[] = [];
-    const inCrown = (p: V3) => len([(p[0] - t.crown[0]) / t.reach[0], (p[1] - t.crown[1]) / t.reach[1], (p[2] - t.crown[2]) / t.reach[2]]);
-    for (const l of t.leaves) {
-      const e = inCrown(l.at);
-      const rel = sub(l.at, t.crown);
-      const out = unit([rel[0] / (t.reach[0] * t.reach[0]), rel[1] / (t.reach[1] * t.reach[1]), rel[2] / (t.reach[2] * t.reach[2])]);
-      const sky = (0.3 + 0.7 * smooth(0.25, 1.0, e)) * (0.85 + 0.15 * out[1]);
-      balls.push({ c: l.at, r: l.size, out, sky, bark: 0, tint: l.tint });
-    }
-    const thickest = t.branches.reduce((most, b) => Math.max(most, b.width), 0);
-    for (const b of t.branches) {
-      const span = len(sub(b.b, b.a));
-      const thin = Math.max(b.tip * 0.5, 1.2 / fine);
-      // Low twigs have the colour of the high ones: bark, a birch's white, is on what is thick.
-      const twiggy = bare && !KINDS[kind].evergreen ? smooth(0.4, 0.15, b.width / thickest) : 0;
-      const n = Math.max(1, Math.ceil(span / (thin * (bare ? 1.1 : 0.6))));
-      for (let s = 0; s <= n; s++) {
-        const r = Math.max((b.width + (b.tip - b.width) * (s / n)) * 0.5, 1.2 / fine);
-        const c = add(b.a, mul(sub(b.b, b.a), s / n));
-        balls.push({ c, r, out: null, sky: 0.35 + 0.4 * smooth(0.3, 1.1, inCrown(c)), bark: 1, tint: Math.max((c[1] + TREE_HALF) / t.height, twiggy) });
-      }
-    }
+  }
 
-    for (let j = 0; j < TREE_VIEWS; j++) {
-      for (let i = 0; i < TREE_VIEWS; i++) {
-        const f = viewWay(i, j);
-        const [right, up] = viewBasis(f);
-        depth.fill(-Infinity);
-        const half = 0.5 * TREE_MARGIN * fine;
-        for (const ball of balls) {
-          const [cx, cy, cz] = ball.c;
-          const x = cx * right[0] + cy * right[1] + cz * right[2];
-          const y = cx * up[0] + cy * up[1] + cz * up[2];
-          const z = cx * f[0] + cy * f[1] + cz * f[2];
-          const px = fine * 0.5 + x * half;
-          const py = fine * 0.5 - y * half;
-          const pr = ball.r * half;
-          const x0 = Math.max(0, Math.floor(px - pr));
-          const x1 = Math.min(fine - 1, Math.ceil(px + pr));
-          const y0 = Math.max(0, Math.floor(py - pr));
-          const y1 = Math.min(fine - 1, Math.ceil(py + pr));
-          for (let yy = y0; yy <= y1; yy++) {
-            const dy = (yy + 0.5 - py) / pr;
-            for (let xx = x0; xx <= x1; xx++) {
-              const dx = (xx + 0.5 - px) / pr;
-              const d2 = dx * dx + dy * dy;
-              if (d2 > 1) continue;
-              const nz = Math.sqrt(1 - d2);
-              const zz = z + ball.r * nz;
-              const at = yy * fine + xx;
-              if (zz <= depth[at]) continue;
-              depth[at] = zz;
-              // The sphere's own normal, in the tree's frame.
-              let nx = right[0] * dx - up[0] * dy + f[0] * nz;
-              let ny = right[1] * dx - up[1] * dy + f[1] * nz;
-              let nzz = right[2] * dx - up[2] * dy + f[2] * nz;
-              let sky = ball.sky;
-              const out = ball.out;
-              if (out) {
-                nx = nx * 0.45 + out[0] * 0.75;
-                ny = ny * 0.45 + out[1] * 0.75;
-                nzz = nzz * 0.45 + out[2] * 0.75;
-                const k = 1 / Math.sqrt(nx * nx + ny * ny + nzz * nzz);
-                nx *= k;
-                ny *= k;
-                nzz *= k;
-                sky *= 0.7 + 0.3 * nz; // darker between the clumps
-              }
-              nrm[at * 3] = nx;
-              nrm[at * 3 + 1] = ny;
-              nrm[at * 3 + 2] = nzz;
-              extra[at * 3] = sky;
-              extra[at * 3 + 1] = ball.bark;
-              extra[at * 3 + 2] = ball.tint;
+  for (let j = 0; j < TREE_VIEWS; j++) {
+    for (let i = 0; i < TREE_VIEWS; i++) {
+      const f = viewWay(i, j);
+      const [right, up] = viewBasis(f);
+      depth.fill(-Infinity);
+      const half = 0.5 * TREE_MARGIN * fine;
+      for (const ball of balls) {
+        const [cx, cy, cz] = ball.c;
+        const x = cx * right[0] + cy * right[1] + cz * right[2];
+        const y = cx * up[0] + cy * up[1] + cz * up[2];
+        const z = cx * f[0] + cy * f[1] + cz * f[2];
+        const px = fine * 0.5 + x * half;
+        const py = fine * 0.5 - y * half;
+        const pr = ball.r * half;
+        const x0 = Math.max(0, Math.floor(px - pr));
+        const x1 = Math.min(fine - 1, Math.ceil(px + pr));
+        const y0 = Math.max(0, Math.floor(py - pr));
+        const y1 = Math.min(fine - 1, Math.ceil(py + pr));
+        for (let yy = y0; yy <= y1; yy++) {
+          const dy = (yy + 0.5 - py) / pr;
+          for (let xx = x0; xx <= x1; xx++) {
+            const dx = (xx + 0.5 - px) / pr;
+            const d2 = dx * dx + dy * dy;
+            if (d2 > 1) continue;
+            const nz = Math.sqrt(1 - d2);
+            const zz = z + ball.r * nz;
+            const at = yy * fine + xx;
+            if (zz <= depth[at]) continue;
+            depth[at] = zz;
+            // The sphere's own normal, in the tree's frame.
+            let nx = right[0] * dx - up[0] * dy + f[0] * nz;
+            let ny = right[1] * dx - up[1] * dy + f[1] * nz;
+            let nzz = right[2] * dx - up[2] * dy + f[2] * nz;
+            let sky = ball.sky;
+            const out = ball.out;
+            if (out) {
+              nx = nx * 0.45 + out[0] * 0.75;
+              ny = ny * 0.45 + out[1] * 0.75;
+              nzz = nzz * 0.45 + out[2] * 0.75;
+              const k = 1 / Math.sqrt(nx * nx + ny * ny + nzz * nzz);
+              nx *= k;
+              ny *= k;
+              nzz *= k;
+              sky *= 0.7 + 0.3 * nz; // darker between the clumps
             }
+            nrm[at * 3] = nx;
+            nrm[at * 3 + 1] = ny;
+            nrm[at * 3 + 2] = nzz;
+            extra[at * 3] = sky;
+            extra[at * 3 + 1] = ball.bark;
+            extra[at * 3 + 2] = ball.tint;
           }
         }
-        // Averaged down into the tile.
-        const ox = ((kind % TREE_ACROSS) * TREE_VIEWS + i) * TREE_TILE;
-        const oy = (Math.floor(kind / TREE_ACROSS) * TREE_VIEWS + j) * TREE_TILE;
-        for (let ty = 0; ty < TREE_TILE; ty++) {
-          for (let tx = 0; tx < TREE_TILE; tx++) {
-            let cover = 0;
-            const sum = [0, 0, 0, 0, 0, 0, 0];
-            for (let sy = 0; sy < SS; sy++) {
-              for (let sx = 0; sx < SS; sx++) {
-                const at = (ty * SS + sy) * fine + tx * SS + sx;
-                if (depth[at] === -Infinity) continue;
-                cover++;
-                sum[0] += nrm[at * 3];
-                sum[1] += nrm[at * 3 + 1];
-                sum[2] += nrm[at * 3 + 2];
-                sum[3] += depth[at];
-                sum[4] += extra[at * 3];
-                sum[5] += extra[at * 3 + 1];
-                sum[6] += extra[at * 3 + 2];
-              }
+      }
+      // Averaged down into the tile.
+      const ox = i * TREE_TILE;
+      const oy = j * TREE_TILE;
+      for (let ty = 0; ty < TREE_TILE; ty++) {
+        for (let tx = 0; tx < TREE_TILE; tx++) {
+          let cover = 0;
+          const sum = [0, 0, 0, 0, 0, 0, 0];
+          for (let sy = 0; sy < SS; sy++) {
+            for (let sx = 0; sx < SS; sx++) {
+              const at = (ty * SS + sy) * fine + tx * SS + sx;
+              if (depth[at] === -Infinity) continue;
+              cover++;
+              sum[0] += nrm[at * 3];
+              sum[1] += nrm[at * 3 + 1];
+              sum[2] += nrm[at * 3 + 2];
+              sum[3] += depth[at];
+              sum[4] += extra[at * 3];
+              sum[5] += extra[at * 3 + 1];
+              sum[6] += extra[at * 3 + 2];
             }
-            const o = ((oy + ty) * size + ox + tx) * 4;
-            if (!cover) continue;
-            const n = unit([sum[0], sum[1], sum[2]]);
-            look[o] = byte(n[0] * 0.5 + 0.5);
-            look[o + 1] = byte(n[1] * 0.5 + 0.5);
-            look[o + 2] = byte(n[2] * 0.5 + 0.5);
-            look[o + 3] = byte(cover / (SS * SS));
-            more[o] = byte((sum[3] / cover) * 0.5 + 0.5);
-            more[o + 1] = byte(sum[4] / cover);
-            more[o + 2] = byte(sum[5] / cover);
-            more[o + 3] = byte(sum[6] / cover);
           }
+          const o = ((oy + ty) * TREE_SIDE + ox + tx) * 4;
+          if (!cover) continue;
+          const n = unit([sum[0], sum[1], sum[2]]);
+          look[o] = byte(n[0] * 0.5 + 0.5);
+          look[o + 1] = byte(n[1] * 0.5 + 0.5);
+          look[o + 2] = byte(n[2] * 0.5 + 0.5);
+          look[o + 3] = byte(cover / (SS * SS));
+          more[o] = byte((sum[3] / cover) * 0.5 + 0.5);
+          more[o + 1] = byte(sum[4] / cover);
+          more[o + 2] = byte(sum[5] / cover);
+          more[o + 3] = byte(sum[6] / cover);
         }
       }
     }
   }
-  spread(look, more, TREE_WIDE, TREE_HIGH);
+  spread(look, more, TREE_SIDE);
   const levels = { look: [look], more: [more] };
-  for (let l = 1, w = TREE_WIDE, h = TREE_HIGH; l < TREE_LEVELS; l++) {
-    const [a, b] = halve(levels.look[l - 1], levels.more[l - 1], w, h);
+  for (let l = 1, side = TREE_SIDE; l < TREE_LEVELS; l++, side >>= 1) {
+    const [a, b] = halve(levels.look[l - 1], levels.more[l - 1], side);
     levels.look.push(a);
     levels.more.push(b);
-    w >>= 1;
-    h >>= 1;
   }
   return levels;
 }
@@ -578,12 +575,12 @@ function byte(x: number): number {
 
 // Pixels the tree doesn't cover take the look of those it does round about,
 // so that filtering at its edge doesn't mix in nothing.
-function spread(look: Uint8Array, more: Uint8Array, size: number, high: number): void {
-  const filled = new Uint8Array(size * high);
-  for (let i = 0; i < size * high; i++) filled[i] = look[i * 4 + 3] > 0 ? 1 : 0;
+function spread(look: Uint8Array, more: Uint8Array, size: number): void {
+  const filled = new Uint8Array(size * size);
+  for (let i = 0; i < size * size; i++) filled[i] = look[i * 4 + 3] > 0 ? 1 : 0;
   for (let pass = 0; pass < 3; pass++) {
     const next = filled.slice();
-    for (let y = 0; y < high; y++) {
+    for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         const i = y * size + x;
         if (filled[i]) continue;
@@ -592,7 +589,7 @@ function spread(look: Uint8Array, more: Uint8Array, size: number, high: number):
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const xx = x + dx;
           const yy = y + dy;
-          if (xx < 0 || yy < 0 || xx >= size || yy >= high) continue;
+          if (xx < 0 || yy < 0 || xx >= size || yy >= size) continue;
           const k = yy * size + xx;
           if (!filled[k]) continue;
           n++;
@@ -610,12 +607,11 @@ function spread(look: Uint8Array, more: Uint8Array, size: number, high: number):
 }
 
 // The next mip level: cover averaged, the rest weighted by cover.
-function halve(look: Uint8Array, more: Uint8Array, size: number, high: number): [Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>] {
+function halve(look: Uint8Array, more: Uint8Array, size: number): [Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>] {
   const w = size >> 1;
-  const h = high >> 1;
-  const a = new Uint8Array(w * h * 4);
-  const b = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) {
+  const a = new Uint8Array(w * w * 4);
+  const b = new Uint8Array(w * w * 4);
+  for (let y = 0; y < w; y++) {
     for (let x = 0; x < w; x++) {
       let weight = 0;
       let cover = 0;

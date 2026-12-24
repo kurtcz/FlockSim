@@ -1,6 +1,9 @@
-// Bakes the lone trees' atlas (trees.ts) off the page's thread, and posts it
-// back: in leaf, or bare for winter, as the worker's name says.
-import { bakeTrees } from './trees';
+// Bakes one kind of the lone trees (trees.ts) after another, as tree-baking.ts
+// asks for them, and posts each back.
+import { bakeTree } from './trees';
+import type { TreeJob } from './tree-baking';
 
-const atlas = bakeTrees(self.name === 'bare');
-(self as unknown as Worker).postMessage(atlas, [...atlas.look, ...atlas.more].map((level) => level.buffer));
+self.onmessage = (e: MessageEvent<TreeJob>) => {
+  const { look, more } = bakeTree(e.data.kind, e.data.bare);
+  (self as unknown as Worker).postMessage({ look, more }, [...look, ...more].map((level) => level.buffer));
+};

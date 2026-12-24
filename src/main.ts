@@ -1,5 +1,5 @@
 import './style.css';
-import { prepareGpu, whenDrawn } from './loader';
+import { bakeAhead, prepareGpu, whenDrawn } from './loader';
 import { DETAILS, Flock, KIND_KEYS, LANDSCAPES, MODE_2D, OFFERED_LANDSCAPES, offeredLandscape, MODE_3D, MODE_KEYS, defaultSettings, defaultsFor, kindDefaults } from './flock';
 import { OrbitCamera } from './camera';
 import { WheelKind, controlOptions, dragSign } from './controls';
@@ -37,12 +37,15 @@ function showMessage(text: string): void {
 
 async function start(): Promise<void> {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const gpu = await prepareGpu(canvas);
-  gpu.device.lost.then((info) => showMessage(`The GPU device was lost: ${info.message}`));
-
   const saved = loadSettings(defaultsFor(defaultSettings.mode), STORAGE_KEY);
   const settings = loadSettings(defaultsFor(saved.mode), STORAGE_KEY);
   settings.landscape = offeredLandscape(settings.landscape);
+  // The trees take a while to bake: begun now, they are ready about when the shaders are.
+  if (settings.mode === MODE_3D) bakeAhead(settings.season);
+
+  const gpu = await prepareGpu(canvas);
+  gpu.device.lost.then((info) => showMessage(`The GPU device was lost: ${info.message}`));
+
   // The kind whose flocking the settings hold (the Kind menu changes
   // birdColour before it says so).
   let kindColour = settings.birdColour;

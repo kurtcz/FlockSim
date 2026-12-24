@@ -1,7 +1,7 @@
 import './style.css';
 import './herding.css';
 import './falcon.css';
-import { prepareGpu, whenDrawn } from './loader';
+import { bakeAhead, prepareGpu, whenDrawn } from './loader';
 import { DETAILS, Flock, LANDSCAPES, MODE_3D, defaultsFor, kindSize, type Falcon, type FlockSettings } from './flock';
 import { WheelKind, allowTilt, canTilt, createControlsPage, dragSign, falconOptions, resetFalconOptions } from './controls';
 import { OrbitCamera, Rig, type Vec3 } from './camera';
@@ -348,6 +348,7 @@ interface Pose {
 
 async function start(): Promise<void> {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
+  bakeAhead(0); // the levels are made for summer
   const gpu = await prepareGpu(canvas);
   gpu.device.lost.then((info) => showMessage(`The GPU device was lost: ${info.message}`));
 

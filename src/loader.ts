@@ -5,6 +5,8 @@
 
 import { initGpu, type Gpu } from './gpu';
 import { preparePipelines, preparePlainly, type Watcher } from './flock';
+import { winterIn } from './season';
+import { bakedTrees } from './tree-baking';
 
 const HOLD = 200; // ms the full bar is held before fading, after a wait long enough to notice one
 const NOTICED = 1000; // ms: a load shorter than this is gone without holding
@@ -201,6 +203,11 @@ async function again(canvas: HTMLCanvasElement): Promise<Gpu> {
       if (left === 1) throw e;
     }
   }
+}
+
+// Starts baking the trees as setting `season` has them, before there is a flock to ask for them.
+export function bakeAhead(season: number): void {
+  bakedTrees(winterIn(season) > 0.5).catch(() => {}); // the flock that wants them will hear of it
 }
 
 // Sets up WebGPU and compiles the flock's shaders, showing how far it has got.

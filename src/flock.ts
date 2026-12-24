@@ -19,21 +19,8 @@ import { BIRD_COLOURS, SPECIES_LODS, speciesMeshes, speciesOf } from './species-
 import type { Light, SkyColours } from './sky';
 import { autumnIn, springIn, winterIn } from './season';
 import { flatView, type View } from './camera';
-import { TREE_HIGH, TREE_LEVELS, TREE_WIDE, type TreeAtlas } from './trees';
-
-// The lone trees' atlas (trees.ts), baked in a worker, once for the page in
-// leaf ([0]) and once bare ([1]), each when it is first wanted.
-const treeAtlases: (Promise<TreeAtlas> | undefined)[] = [];
-function bakedTrees(bare: boolean): Promise<TreeAtlas> {
-  return (treeAtlases[+bare] ??= new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./trees-worker.ts', import.meta.url), { type: 'module', name: bare ? 'bare' : 'leafy' });
-    worker.onmessage = (e: MessageEvent<TreeAtlas>) => {
-      resolve(e.data);
-      worker.terminate();
-    };
-    worker.onerror = (e) => reject(e);
-  }));
-}
+import { TREE_ACROSS, TREE_HIGH, TREE_LEVELS, TREE_SIDE, TREE_WIDE } from './trees';
+import { bakedTrees } from './tree-baking';
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
 const PARAMS_BYTES = 784; // see Params in common.wgsl
@@ -56,8 +43,7 @@ function half(x: number): number {
   // (Rounded up to the next power, it carries over into it as it should.)
   return (((power + 15) << 10) + Math.round((size / 2 ** power - 1) * 1024)) | (x < 0 ? 0x8000 : 0);
 }
-const CREST_BYTES = 5 * 32768 * 4;
-const TREE_BAND_BYTES = 1 << 21; // of the trees' atlas, sent up to the GPU each frame // five ranges, CREST_SAMPLES each (see range_height in birds.wgsl)
+const CREST_BYTES = 5 * 32768 * 4; // five ranges, CREST_SAMPLES each (see range_height in birds.wgsl)
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
 // The wind in the 3D sky (SkyColours.wind, 0 to 1): at a gale, it blows
 // WIND_SPEED world units a second between gusts and WIND_GUST more at their
@@ -1039,7 +1025,7 @@ export class Flock {
   private readonly noise: GPUTexture;
   private readonly treeLook: GPUTexture;
   private readonly treeMore: GPUTexture;
-  // The atlas still to go up, a band each frame, and the textures it goes into first.
+  // The atlas still to go up, a piece each frame, and the textures it goes into first.
   private treeUploads: (() => void)[] = [];
   private treeStaging: GPUTexture[] = [];
   private treesBare: boolean | null = null; // which atlas is in place, or on its way (see loadTrees)
@@ -1351,8 +1337,8 @@ export class Flock {
   // `camera` is used in 3D only.
   frame(dt: number, sky: SkyColours, camera: View): void {
     const { device, context } = this.gpu;
-    const bare = this.is3d && winterIn(this.settings.season) > 0.5;
-    if (bare !== this.treesBare) void this.loadTrees(bare);
+    const bare = winterIn(this.settings.season) > 0.5;
+    if (this.is3d && bare !== this.treesBare) void this.loadTrees(bare);
     this.treeUploads.shift()?.();
     const warming = this.warming > 0;
     if (warming) {
@@ -1623,10 +1609,10 @@ export class Flock {
   }
 
   // Puts the lone trees' atlas in place, in leaf or bare. The baked atlas goes
-  // up to the GPU a band at a time, one each frame (see frame): all at once, its
-  // tens of megabytes held up the frames for a second or two. The bands fill a
+  // up to the GPU a piece at a time, one each frame (see frame): all at once, its
+  // tens of megabytes held up the frames for a second or two. The pieces fill a
   // texture of their own, copied over whole at the end, so the trees come in all
-  // together rather than a strip at a time.
+  // together rather than a kind at a time.
   private async loadTrees(bare: boolean): Promise<void> {
     this.treesBare = bare;
     // Whatever was still on its way up is no longer wanted.
@@ -1638,24 +1624,18 @@ export class Flock {
     const { device } = this.gpu;
     const staging = [this.atlas(GPUTextureUsage.COPY_SRC), this.atlas(GPUTextureUsage.COPY_SRC)];
     this.treeStaging = staging;
-    for (let level = 0; level < TREE_LEVELS; level++) {
-      const wide = TREE_WIDE >> level;
-      const high = TREE_HIGH >> level;
-      const band = Math.max(1, Math.floor(TREE_BAND_BYTES / (wide * 4)));
-      [baked.look[level], baked.more[level]].forEach((data, i) => {
-        for (let y = 0; y < high; y += band) {
-          const rows = Math.min(band, high - y);
-          this.treeUploads.push(() =>
-            device.queue.writeTexture(
-              { texture: staging[i], mipLevel: level, origin: [0, y] },
-              data,
-              { offset: y * wide * 4, bytesPerRow: wide * 4 },
-              [wide, rows],
-            ),
-          );
-        }
+    baked.forEach((pictures, kind) => {
+      const left = (kind % TREE_ACROSS) * TREE_SIDE;
+      const top = Math.floor(kind / TREE_ACROSS) * TREE_SIDE;
+      [pictures.look, pictures.more].forEach((levels, i) => {
+        this.treeUploads.push(() =>
+          levels.forEach((data, level) => {
+            const side = TREE_SIDE >> level;
+            device.queue.writeTexture({ texture: staging[i], mipLevel: level, origin: [left >> level, top >> level] }, data, { bytesPerRow: side * 4 }, [side, side]);
+          }),
+        );
       });
-    }
+    });
     this.treeUploads.push(() => {
       const encoder = device.createCommandEncoder();
       for (let level = 0; level < TREE_LEVELS; level++) {
