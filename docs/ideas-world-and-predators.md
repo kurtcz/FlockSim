@@ -337,6 +337,9 @@ reeds 107718403; alpine meadow 149232702; crocuses 40496431.
 The last one is an addition to the list. It is flat, so it is cheap to
 draw, and wader flocks are nearly as famous as starlings.
 
+Before starting on one, read [new-landscape.md](new-landscape.md): what went wrong
+with Hills and Mountains, and what to do instead.
+
 New lands must go at the end of `LANDSCAPES` in `src/flock.ts`, because the
 saved setting is an index. For Falcon 3D a land also needs its height known to
 the updraught code, as Hills and Mountains have.

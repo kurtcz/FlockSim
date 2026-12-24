@@ -754,6 +754,12 @@ function pipelinesFor(gpu: Gpu): Pipelines {
   return made;
 }
 
+// Auto trying a lowered detail again (see Flock.judgeDetail), in judgements of
+// two seconds each: the first wait, the longest, and how long one is on trial.
+const RETRY_FIRST = 10;
+const RETRY_LAST = 160;
+const RETRY_TRIAL = 15;
+
 export class Flock {
   readonly count: number;
   readonly is3d: boolean;
@@ -784,8 +790,10 @@ export class Flock {
   private readonly lookData = new Float32Array(LOOK_BYTES / 4);
   // The detail the ground is drawn with, 1 to 3 (DETAILS). Under Auto, what
   // the GPU can draw in time, judged every couple of seconds while the eye is
-  // low over Hills or Mountains and the ground fills most of the view (the sky
-  // costs little at any detail, so says nothing).
+  // low over Hills or Mountains. A level view, half of it sky, can be the
+  // slowest of all, low among the hills: it can lower the detail. It can also
+  // be cheap, so only a view that the ground fills most of can raise it. One
+  // of hardly anything but sky says nothing.
   private level = 2;
   // The same easing from one to the next, for the shader: the ground in 3D
   // spreads out from the eye or draws in, and its trees do not come or go at once.
@@ -793,10 +801,18 @@ export class Flock {
   private autoLevel = 2;
   private judgedAt = 0;
   private judgedFrames = 0;
+  private judgedGround = 1; // the least of the view that the ground filled since the last judgement
   private groundShare = 0; // how much of the view the ground fills, 0 to 1 (see writeLook)
   private slow = 0; // judgements in a row that found it too slow
   private readonly spent = [NaN, NaN, NaN, NaN]; // GPU ms a frame took at each level, last judged
   private spentSize = ''; // the canvas size those were judged at
+  // What a hard view made too slow may do well in an easier one. So a detail
+  // that was lowered is tried again after RETRY_FIRST easy judgements, and
+  // after twice as many each time it soon proves too slow again.
+  private highest = 2; // the finest detail Auto has drawn: none finer is tried this way
+  private easy = 0; // easy judgements since the detail last changed
+  private retryAfter = RETRY_FIRST;
+  private trial = 0; // judgements left in which a detail tried again is still on trial
   private readonly gpuTimes: number[] = []; // GPU ms of frames since the last judgement
   private readonly timer?: { set: GPUQuerySet; resolve: GPUBuffer; free: GPUBuffer[] };
 
@@ -814,46 +830,62 @@ export class Flock {
     }
     this.level = this.autoLevel;
     const relief = LANDSCAPES[this.settings.landscape] === 'Hills' || LANDSCAPES[this.settings.landscape] === 'Mountains';
-    if (!lowEye || !relief || this.groundShare < 0.5) {
+    if (!lowEye || !relief || this.groundShare < 0.2) {
       this.judgedAt = 0;
       return;
     }
     if (!this.judgedAt) {
       this.judgedAt = now;
       this.judgedFrames = 0;
+      this.judgedGround = this.groundShare;
       this.gpuTimes.length = 0;
       return;
     }
     this.judgedFrames++;
+    this.judgedGround = Math.min(this.judgedGround, this.groundShare);
     const span = now - this.judgedAt;
     if (span < 2000) return;
     const fps = (this.judgedFrames * 1000) / span;
     const times = this.gpuTimes.splice(0).sort((a, b) => a - b);
     this.judgedAt = now;
     this.judgedFrames = 0;
+    const mostlyGround = this.judgedGround >= 0.5;
+    this.judgedGround = this.groundShare;
     if (span > 4000) return; // the page was hidden, or stalled: not a fair test
     const size = `${this.gpu.canvas.clientWidth}x${this.gpu.canvas.clientHeight}`; // (not the pixels drawn, which Low lessens)
     if (size !== this.spentSize) {
       this.spent.fill(NaN); // a new size costs anew
       this.spentSize = size;
+      this.easy = this.trial = 0;
+      this.retryAfter = RETRY_FIRST;
     }
     const level = this.autoLevel;
     // The GPU's time for a frame, when it can be timed (the median: the odd
     // flock streaming past close by costs a moment, whatever the detail).
     const ms = times.length >= 5 ? times[times.length >> 1] : NaN;
-    if (!Number.isNaN(ms)) this.spent[level] = ms;
     const tooSlow = Number.isNaN(ms) ? fps < 45 : ms > 18;
+    if (!Number.isNaN(ms) && (mostlyGround || tooSlow)) this.spent[level] = ms;
     this.slow = tooSlow ? this.slow + 1 : 0;
     if (this.slow >= 2 && level > 1) {
-      this.slow = 0;
+      if (this.trial > 0) this.retryAfter = Math.min(this.retryAfter * 2, RETRY_LAST);
+      this.slow = this.easy = this.trial = 0;
       this.autoLevel--;
-    } else if (!tooSlow && level < 3) {
+    } else if (!tooSlow && mostlyGround && level < 3) {
       // Up only where the next detail is sure to keep up: as timed before,
       // or as this one, times what the next costs more (about).
       const known = this.spent[level + 1];
       const guess = Number.isNaN(known) ? ms * (level === 1 ? 2.5 : 6) : known;
-      if (guess < 12) this.autoLevel++; // untimed (no GPU timestamps), it stays put
+      if (ms < 12) this.easy++; // untimed (no GPU timestamps), it stays put
+      const retry = level < this.highest && this.easy >= this.retryAfter;
+      if (guess < 12 || retry) {
+        this.autoLevel++;
+        this.easy = 0;
+        this.trial = retry ? RETRY_TRIAL + 1 : 0;
+      }
     }
+    // Held out: the next time it is lowered, it need not wait so long.
+    if (this.trial > 0 && --this.trial === 0) this.retryAfter = RETRY_FIRST;
+    this.highest = Math.max(this.highest, this.autoLevel);
     this.level = this.autoLevel;
   }
 
