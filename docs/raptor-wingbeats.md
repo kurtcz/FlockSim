@@ -112,20 +112,49 @@ The photos are on Wikimedia Commons:
 
 How the wings are held with no beat, seen from the front. It differs by kind, and
 between soaring (circling, wings and tail spread) and gliding (going somewhere, wings
-partly drawn in). No angle in degrees was found for any of the birds in the games, only
-words. All of it was read as search summaries, not in the sources themselves: the
-sites refused to be read. So it says which way, not how far.
+partly drawn in). Only words were found, for no bird an angle in degrees: they say
+which way, not how far. 17 to 26 were read in the sources themselves; 9 to 16 only
+as search summaries, as those sites refused to be read.
+
+A *modified V* has the arms raised and the hands level. *Bowed* or *drooped* wings
+have their tips below the wrists.
 
 | Bird | Soaring | Gliding | Source |
 |---|---|---|---|
-| Hawk (red-shouldered) | nearly flat, pushed forward | slightly bowed, tips down, "cupped" | [9], [10] |
-| Falcon (peregrine) | not found | level, or wrists below the body and tips up | [11] |
-| Goshawk | paddle-shaped, now and then a slight V | below the shoulder, the opposite of a V; measured in 3D, but the angle was not seen | [12], [13] |
+| Hawk (red-shouldered) | nearly flat, pushed forward | slightly bowed, "cupped" | [9], [10], [17] |
+| Falcon (peregrine) | flat or a very shallow V, sometimes only the tips curling up [18] | they differ: level, or wrists below the body and tips up [11]; slightly drooped [18] | |
+| Goshawk | flat; now and then a slight V [12] | slightly drooped [19]; below the shoulder, measured in 3D, but the angle was not seen [13] | |
 | Hobby | flat | not found; wings folded back like a swift's | [14] |
-| Harriers | | a clear V | [15] |
-| Eagles, as a group | flat; golden and white-tailed not told apart | | [16] |
-| Buzzards (Buteo), as a group | a slight V; the red-tailed hawk is called both flat and slightly raised | | [16], [10] |
-| Wedge-tailed eagle | 21° up in one photograph, probably gliding (see above) | | |
+| Merlin | flat or slightly drooped | the same | [18] |
+| Harriers | a clear V, or a modified one | the same; slightly drooped on strong updrafts along a ridge | [15], [18] |
+
+Eagles:
+
+| Bird | Soaring | Gliding | Source |
+|---|---|---|---|
+| Golden eagle | a V, sometimes as steep as a turkey vulture's; other *Aquila* eagles do not generally have it so clear | bowed, or a modified V | [18], [20] |
+| White-tailed eagle | flat, or the tips slightly raised | not told apart from soaring | [21] |
+| Bald eagle | flat, now and then slightly raised | flat or slightly drooped | [18], [22] |
+| Wedge-tailed eagle | swept up, long fingers spread | the same; 21° up in one photograph, probably gliding (see above) | [23] |
+
+Buzzards (*Buteo*, called hawks in America):
+
+| Bird | Soaring | Gliding | Source |
+|---|---|---|---|
+| Common buzzard | a shallow V | its source disagrees with itself: often a shallow V, and flat | [24] |
+| Long-legged buzzard | a slightly higher V than the common buzzard | not found | [25] |
+| Rough-legged buzzard | a V, teetering slightly | a modified V, rarely drooped or flat | [18] |
+| Red-tailed hawk | a slight V | flattish to slightly bowed | [18] |
+| Ferruginous hawk | a shallow to clear V | a modified V | [18] |
+| Swainson's hawk | a strong V; flat in light winds | mostly a modified V; drooped, seen at eye level | [18] |
+| Broad-winged hawk | flat or a slight V | slightly drooped | [18] |
+
+The honey buzzard is not a *Buteo* and has no V: it soars on flat or slightly arched
+wings, the tips level or slightly down [25], [26].
+
+So most of them raise their wings more soaring than gliding. Of the eagles, the golden
+and the wedge-tailed have the V; the white-tailed and the bald are planks. A
+general guide [16] has eagles flat and *Buteo* in a slight V, as groups.
 
 In the games each kind has its own, `glide` in `src/raptors.ts`: degrees above level
 on a line from the shoulder to the wing tip, below 0 under it. The way each goes is
@@ -134,14 +163,28 @@ from the table; how many degrees is an estimate (**e**).
 | Bird | Glide |
 |---|---|
 | Hawk | -2 |
-| Falcon | 0 |
+| Falcon | 2, with the wrists under that line and the tips turned up (`glideArch`) |
 | Goshawk | -4 |
 | Hobby | 0, from its soaring |
 
 A slight arch (`wingArch` in `raptor-mesh.ts`) lifts the wrists above that line, so
-the tips droop from there; that is the hawk's bow. The games do not tell soaring from
-gliding: a bird circling holds its wings the same. For the birds to come, a harrier
-should have a clear V, 10 or more, and a common buzzard a slight one, about 5 (both e).
+the tips droop from there; that is the hawk's bow. The falcon's arch is turned over
+while it glides (`glideArch`), and as the others' while it beats its wings. Its
+sources differ on the glide; the tips up of [11], and of [18] when it soars, were
+chosen. The games do not tell soaring from gliding: a bird circling holds its wings
+the same.
+
+For the birds to come, all **e** but for the way each goes. The golden eagle and the
+buzzards are the ones for which telling the two apart would show.
+
+| Bird | Soaring | Gliding |
+|---|---|---|
+| Golden eagle | 10 | 4, hands level |
+| White-tailed eagle | 1, tips up | 0 |
+| Bald eagle | 1 | -2 |
+| Wedge-tailed eagle | 15 | 12 |
+| Common buzzard | 6 | 2 |
+| Harriers | 12 | 10 |
 
 Worth reading for real angles: [13], which is open access.
 
@@ -214,7 +257,7 @@ rising to about 5.8 [8].
 8. Van Walsum et al. (2019), *Flapping flight and accelerometers*, at
    hawk-conservancy.org.
 
-9 to 16 are for gliding, and were all seen only as search summaries.
+9 to 26 are for gliding. 9 to 16 were seen only as search summaries, the rest read.
 
 9. USGS Patuxent, *Red-shouldered hawk*, mbr-pwrc.usgs.gov/id/htmid/h3390id.html.
 10. Cornell Lab, All About Birds: *Red-shouldered hawk* and *ID tips for
@@ -228,3 +271,16 @@ rising to about 5.8 [8].
     glide from other general guides.
 15. Cornell Lab, All About Birds: *Northern harrier*.
 16. A general raptor guide; the summary did not say which.
+17. HawkWatch International, raptor ID fact sheets: *Red-shouldered hawk*,
+    hawkwatch.org/raptor-id/raptor-id-fact-sheets/.
+18. The same: the sheet of the bird in that row (peregrine falcon, merlin, northern
+    harrier, golden eagle, bald eagle, rough-legged, red-tailed, ferruginous,
+    Swainson's and broad-winged hawk).
+19. The same: *American goshawk*, a near relative of ours.
+20. Wikipedia, *Golden eagle*.
+21. Wikipedia, *White-tailed eagle*.
+22. HawkWatch International, *Bald eagles with dihedrals* (J. Liguori, 2014).
+23. Wikipedia, *Wedge-tailed eagle*.
+24. RSPB, *Buzzard*, rspb.org.uk/birds-and-wildlife/buzzard.
+25. Wikipedia, *Common buzzard*, under similar species.
+26. Wikipedia, *European honey buzzard*.
