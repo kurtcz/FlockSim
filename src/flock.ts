@@ -3,6 +3,7 @@
 // from the same buffer.
 
 import { BIRD_SHAPE } from './bird-shape';
+import { ROADS } from './roads';
 import { LIE_LANDS, LIE_SIDE, Updraught } from './updraught';
 import { setRenderScale, type Gpu } from './gpu';
 import commonCode from './shaders/common.wgsl?raw';
@@ -45,6 +46,15 @@ const PREDATOR_BYTES = 80; // see Predator in common.wgsl
 const LOOK_BYTES = 288; // 18 vec4f, see Look in birds.wgsl
 const NOISE_SIDE = 512; // the ground's noise table's, as in birds.wgsl; the land's rough heights, as many again for each landscape, lie below it
 const TREE_ROWS = NOISE_SIDE * 4 + 256; // and below those the places of its trees (see bake_trees)
+const ROAD_ROW = NOISE_SIDE * 3 + TREE_ROWS; // and last, in one row, the roads (see road_off)
+// `x`, well within its range, as a 16-bit float.
+function half(x: number): number {
+  const size = Math.abs(x);
+  if (size < 2 ** -14) return Math.round(size * 2 ** 24) | (x < 0 ? 0x8000 : 0);
+  const power = Math.floor(Math.log2(size));
+  // (Rounded up to the next power, it carries over into it as it should.)
+  return (((power + 15) << 10) + Math.round((size / 2 ** power - 1) * 1024)) | (x < 0 ? 0x8000 : 0);
+}
 const CREST_BYTES = 5 * 32768 * 4;
 const TREE_BAND_BYTES = 1 << 21; // of the trees' atlas, sent up to the GPU each frame // five ranges, CREST_SAMPLES each (see range_height in birds.wgsl)
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
@@ -648,8 +658,9 @@ async function compiled<T>(name: string, reason: unknown, tries: (() => Promise<
 }
 
 // Told of the pipelines about to be compiled, and then of each that is done.
+// The compiling waits until `asked` is done.
 export interface Watcher {
-  asked(names: string[]): void;
+  asked(names: string[]): Promise<void>;
   ready(name: string): void;
 }
 
@@ -661,15 +672,16 @@ export function preparePipelines(gpu: Gpu, watcher?: Watcher): Promise<void> {
     const d = pipelineDescriptors(gpu);
     const computeNames = Object.keys(d.compute) as (keyof Pipelines['compute'])[];
     const renderNames = Object.keys(d.render) as (keyof Pipelines['render'])[];
-    watcher?.asked([...computeNames, ...renderNames]);
     const watched = <T>(name: string, made: Promise<T>) => {
       made.then(() => watcher?.ready(name), () => {}); // a failure is dealt with below
       return made;
     };
-    promise = Promise.all([
+    const compiling = () => Promise.all([
       Promise.allSettled(computeNames.map((name) => watched(name, device.createComputePipelineAsync(d.compute[name])))),
       Promise.allSettled(renderNames.map((name) => watched(name, device.createRenderPipelineAsync(d.render[name])))),
-    ]).then(async ([computed, rendered]) => {
+    ]);
+    const asked = watcher?.asked([...computeNames, ...renderNames]) ?? Promise.resolve();
+    promise = asked.then(compiling).then(async ([computed, rendered]) => {
       // Those that failed are tried again, one at a time: all at once may have
       // been too much for the driver. Then, those that draw, from ever lighter shaders.
       const compute: GPUComputePipeline[] = [];
@@ -715,7 +727,7 @@ export function preparePipelines(gpu: Gpu, watcher?: Watcher): Promise<void> {
 export async function preparePlainly(gpu: Gpu, watcher?: Watcher): Promise<void> {
   const { device } = gpu;
   const d = pipelineDescriptors(gpu, LIGHTER[LIGHTER.length - 1]);
-  watcher?.asked([...Object.keys(d.compute), ...Object.keys(d.render)]);
+  await watcher?.asked([...Object.keys(d.compute), ...Object.keys(d.render)]);
   const failed: string[] = [];
   let why = '';
   void device.lost.then((info) => (why += ` The device was lost: ${info.message || info.reason}.`));
@@ -1111,11 +1123,17 @@ export class Flock {
     // The ground's noise (see noise) and the mountain ranges' crests (see
     // range_height), baked now.
     const noise = device.createTexture({
-      size: [NOISE_SIDE, NOISE_SIDE * 3 + TREE_ROWS],
+      size: [NOISE_SIDE, ROAD_ROW + 1],
       format: 'rgba16float',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
     this.noise = noise;
+    // The roads go in first: where the trees stand depends on them.
+    const roads = new Uint16Array(NOISE_SIDE * 4);
+    ROADS.forEach((points, n) => points.forEach((_, i) => {
+      for (let k = 0; k < 4; k++) roads[(n * points.length + i) * 4 + k] = half(points[(i + k - 1 + points.length) % points.length]);
+    }));
+    device.queue.writeTexture({ texture: noise, origin: [0, ROAD_ROW] }, roads, { bytesPerRow: NOISE_SIDE * 8 }, [NOISE_SIDE, 1]);
     const crests = storage(CREST_BYTES);
     this.buffers.push(crests);
     const bakeNoise = pipelines.compute.bakeNoise;

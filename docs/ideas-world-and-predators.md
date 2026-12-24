@@ -452,16 +452,41 @@ takes 3 to 5 seconds longer (from 9 to 11 up to 12 to 16). Not tried on a phone.
 
 **Large fields and a few roads in Hills** (done). The fields are few and large,
 no two alike, their borders straight on level ground and bending along the
-slopes, some of them hedged. Two country roads cross the land and two farm tracks
-wind through it, with grass verges and clear of the lakes; hedges, woods and trees
-keep off them (`field_at` and `lane_at` in the shader).
+slopes, some of them hedged. Two country roads and two farm tracks run through the
+land, with grass verges and clear of the lakes; hedges, woods and trees keep off them
+(`field_at` and `lane_at` in the shader).
+
+**Roads that wind** (done). The roads were nearly straight and went over the hills. Now
+they go round them, near the height lines, and keep to the borders between fields where
+they can. Their mean slope is 3.4 to 4.8 % instead of 8.1 to 9.9, and their steepest 13
+to 19 % instead of 30 to 44. `scripts/roads.mjs` finds the ways and writes
+`src/roads.ts`. Run it again whenever the ground, the lakes or the fields of Hills
+change: nothing checks that they agree.
+
+**Rows across the slope** (done). The rows of vines followed the height lines, and from
+above looked like ripples; fruit trees and the lines in the crops ran any way. In each
+field they are now straight, parallel and evenly apart, and run the way that climbs
+least over the whole field (`field_rows`): 5.1 % on average, where the best straight way
+has 4.9.
+
+**No lattice in what grows wild** (done). From above the oaks stood in rows and columns,
+and the ground had a square weave. The rows of plots are now bent and staggered, in the
+woods, groves and mountain stands, and the noise for clumps and tufts is turned
+(`grove_place`, `bumps`, `tufts`).
+
+**What these three cost.** At the highest detail, 1440 by 818 in Firefox on a Mac: about
+2 ms a frame or less in one low view along a road, and about 6 in the dearest, level
+over the woods of Hills (75 to 81 ms). With an earlier shader that cost a little more,
+three other views showed about 2 ms or nothing. The first compile took no longer. Not
+timed at 2560 by 1280, nor tried on a phone.
 
 **Winding lakes with woods round them** (done), after photographs. In both
 lands the shores wind, with arms, bays and headlands, and mirror their banks and
 trees. In Hills a closed belt of alder, willow and birch runs round the
-water, with a few gaps. The three lakes of the Mountains are each of another
-sort: a turquoise one in mixed woods, a dark tarn with spruce all round, and a
-turquoise one with a wood along one side and meadow along the other. No tree stands in
+water, with a few gaps. The three lakes of the Mountains differ in their banks: one lies
+in mixed woods, one has spruce all round, and one a wood along one side and meadow along
+the other. All three are turquoise: they lie in one valley, fed by the same glaciers, and
+such lakes share a colour. A dark tarn would suit another valley. No tree stands in
 the water. Left: hay barns on the meadow by the water, as in one of the photographs.
 
 **More forest round the Mountains** (done). The slopes above the valley are

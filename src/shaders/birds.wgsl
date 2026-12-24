@@ -1928,7 +1928,8 @@ const SPRING_CROPS: array<vec3f, 7> = array<vec3f, 7>(
 
 struct Field {
   cell: vec2f,  // which field
-  local: vec2f, // where in it: x, across the way it is worked, eye heights; y, up the slope, so level along the contour lines
+  plot: vec2f,  // the same, but for the roads that divide it
+  rise: f32,    // how high it lies here, 0 in the hollows to 1 on the tops
   edge: f32,    // how far to a hedged edge, eye heights
   border: f32,  // how far to any edge, hedged or not
   lane: Lane,   // the road or track nearest to it
@@ -1943,6 +1944,9 @@ const FIELD_LEVEL = 1.5;
 // points strewn about, of its own height too, so on level ground the borders run
 // straight and on a slope they bend along it; the roads and tracks divide them
 // as well. Some edges are hedged.
+fn field_middle(plot: vec2f) -> vec2f {
+  return plot + 0.5 + (vec2f(ihash(plot, 201u), ihash(plot, 203u)) - 0.5) * 0.7;
+}
 fn field_at(p: vec2f) -> Field {
   return field_among(p, swells(p, true));
 }
@@ -1963,8 +1967,7 @@ fn field_among(p: vec2f, rise: vec3f) -> Field {
     if (dot(least, least) >= next_d) {
       continue;
     }
-    let at = c + 0.5 + (vec2f(ihash(c, 201u), ihash(c, 203u)) - 0.5) * 0.7;
-    let off = vec3f(at - q, FIELD_LEVEL * (0.25 + 0.5 * ihash(c, 207u) - rise.x));
+    let off = vec3f(field_middle(c) - q, FIELD_LEVEL * (0.25 + 0.5 * ihash(c, 207u) - rise.x));
     let r = dot(off, off);
     if (r < near_d) {
       next = near;
@@ -1991,30 +1994,73 @@ fn field_among(p: vec2f, rise: vec3f) -> Field {
   if (beside < 0.4 && noise(p * 0.3 + vec2f(5.3, 2.9)) > 0.5) {
     edge = min(edge, abs(beside));
   }
-  let turn = 3.1416 * hash2(near_id + 47.0);
-  return Field(near_id + lane.part * vec2f(37.0, 17.0), vec2f(dot(p, vec2f(cos(turn), sin(turn))), rise.x * HILLS_RISE * 6.5), edge, min(side, max(lane.off - lane.half, 0.0)), lane);
+  return Field(near_id + lane.part * vec2f(37.0, 17.0), near_id, rise.x, edge, min(side, max(lane.off - lane.half, 0.0)), lane);
+}
+
+// Which way the rows of a field lie one beside the other. They are parallel all
+// over it, and as a farmer would sooner work level than up and down, they run
+// the way that climbs least, taken over the whole field; where it is nearly level, any way.
+var<private> rows_plot = vec2f(1e6);
+var<private> rows_way: vec2f; // of the field last asked for
+fn field_rows(f: Field) -> vec2f {
+  if (any(f.plot != rows_plot)) {
+    let at = (field_middle(f.plot) - vec2f(3.7, 8.1)) * FIELD_WIDE;
+    let d = 1.3;
+    // The slope in each quarter of it, and of all of them the way it mostly goes:
+    // up or down is the same, so it is their angle doubled that is summed.
+    let turn = 6.2832 * hash2(f.plot + 47.0);
+    var steep = 0.0002 * vec2f(cos(turn), sin(turn));
+    var h: array<f32, 9>;
+    for (var k = 0; k < 9; k++) {
+      h[k] = land_near(at + d * vec2f(f32(k % 3 - 1), f32(k / 3 - 1)), true);
+    }
+    for (var k = 0; k < 4; k++) {
+      let i = k + k / 2; // (0, 1, 3 and 4)
+      let g = vec2f(h[i + 1] + h[i + 4] - h[i] - h[i + 3], h[i + 3] + h[i + 4] - h[i] - h[i + 1]) / (2.0 * d);
+      steep += vec2f(g.x * g.x - g.y * g.y, 2.0 * g.x * g.y);
+    }
+    let way = 0.5 * atan2(steep.y, steep.x);
+    rows_way = vec2f(cos(way), sin(way));
+    rows_plot = f.plot;
+  }
+  return rows_way;
 }
 
 // The few roads among the fields: two country roads, which cross, and two farm
-// tracks, winding, laid so that they keep clear of the lakes.
+// tracks. They wind as old country roads do: along the hillsides rather than over
+// them, on a gentle slope, between the fields where they can, and clear of the
+// lakes. scripts/roads.mjs finds their ways.
 struct Lane {
   off: f32,   // how far to the middle of the nearest
   half: f32,  // half as wide as it is
   track: f32, // 1 where it is a track, 0 a road
   part: f32,  // which of the parts they divide the land into this is
 }
-// How far `along.x` is from a line that winds about `middle` as `along.y` goes on; its sign, the side.
-fn winding(along: vec2f, middle: f32, bend: f32, start: f32) -> f32 {
-  let a = along.y * 0.31 + start;
-  let b = along.y * 0.83 + 2.0 * start;
-  let steep = bend * (0.31 * cos(a) + 0.25 * cos(b));
-  return (along.x - middle - bend * (sin(a) + 0.3 * sin(b))) / sqrt(1.0 + steep * steep);
+// The line each road winds about, and how far apart along it the points are that
+// draw it (POINTS and STEP in scripts/roads.mjs). They lie in the last row of the
+// noise's texture, each texel holding four in a row, one road after another, and
+// repeat beyond the land.
+const ROAD_MIDDLES = vec4f(5.6, -8.0, -17.0, 19.0);
+const ROAD_POINTS = 128;
+const ROAD_STEP = 0.75;
+const ROAD_ROW = 7 * NOISE_SIDE + 2 * PLOTS;
+// How far `along.x` is from road `n` as `along.y` goes on; its sign, the side.
+fn road_off(along: vec2f, n: i32) -> f32 {
+  let q = along.y / ROAD_STEP + f32(ROAD_POINTS / 2);
+  let i = floor(q);
+  let f = q - i;
+  let c = textureLoad(noise_table, vec2i((i32(i) & (ROAD_POINTS - 1)) + n * ROAD_POINTS, ROAD_ROW), 0);
+  // A smooth curve by the four points (a cubic B-spline), and how fast it goes aside.
+  let g = 1.0 - f;
+  let aside = dot(c, vec4f(g * g * g, (3.0 * f - 6.0) * f * f + 4.0, ((3.0 - 3.0 * f) * f + 3.0) * f + 1.0, f * f * f)) / 6.0;
+  let steep = dot(c, vec4f(-g * g, (3.0 * f - 4.0) * f, (2.0 - 3.0 * f) * f + 1.0, f * f)) * (0.5 / ROAD_STEP);
+  return (along.x - ROAD_MIDDLES[n] - aside) / sqrt(1.0 + steep * steep);
 }
 fn lane_at(p: vec2f) -> Lane {
-  let one = winding(p, 5.6, 0.9, 1.0);
-  let two = winding(p.yx, -8.0, 1.2, 2.0);
-  var three = winding(p, -17.0, 1.0, 0.4);
-  let four = winding(p.yx, 19.0, 1.1, 3.1);
+  let one = road_off(p, 0);
+  let two = road_off(p.yx, 1);
+  var three = road_off(p, 2);
+  let four = road_off(p.yx, 3);
   let part = step(0.0, one) + 2.0 * step(0.0, two) + 4.0 * step(0.0, three) * step(0.0, two) + 8.0 * step(0.0, four);
   if (two < 0.0) {
     three = 1e3; // (it ends at the road)
@@ -2067,9 +2113,8 @@ struct FruitTree {
 }
 const ORCHARD_ROWS = vec2f(0.15, 0.11);
 fn orchard_tree(p: vec2f, f: Field) -> FruitTree {
-  let turn = 3.1416 * hash2(f.cell + 83.0);
-  let along = vec2f(cos(turn), sin(turn));
-  let across = vec2f(-along.y, along.x);
+  let across = field_rows(f);
+  let along = vec2f(across.y, -across.x);
   let c = floor(vec2f(dot(p, along), dot(p, across)) / ORCHARD_ROWS);
   let at = (c + 0.5 + (vec2f(ihash(c, 131u), ihash(c, 137u)) - 0.5) * vec2f(0.3, 0.2)) * ORCHARD_ROWS;
   let grown = smoothstep(0.08, 0.13, f.border) * step(0.06, ihash(c, 139u));
@@ -2101,13 +2146,22 @@ fn grove_tree(p: vec2f, away: f32) -> FruitTree {
   }
   return grove_tree_in(grove_place(p));
 }
-// (Its places on a grid turned, to lie along nothing else.)
+// (Its places on a grid turned, to lie along nothing else, its rows wavy and
+// each begun at a place of its own, so that no lattice shows from above.)
 fn grove_place(p: vec2f) -> vec2f {
-  return floor(vec2f(0.82 * p.x + 0.57 * p.y, 0.82 * p.y - 0.57 * p.x) / GROVE_GRID);
+  let q = vec2f(0.82 * p.x + 0.57 * p.y, 0.82 * p.y - 0.57 * p.x) / GROVE_GRID;
+  let row = floor(q.y + grove_wave(q.x));
+  return vec2f(floor(q.x - ihash(vec2f(row, 7.0), 183u)), row);
+}
+fn grove_wave(x: f32) -> f32 {
+  return 1.2 * sin(0.25 * x) + 0.5 * sin(0.6 * x + 1.0);
 }
 fn grove_tree_in(c: vec2f) -> FruitTree {
   var tree = FruitTree(vec2f(0.0), 0.0, 0.0);
-  let at = (c + 0.5 + (vec2f(ihash(c, 161u), ihash(c, 163u)) - 0.5) * 0.55) * GROVE_GRID;
+  var at = c + 0.5 + (vec2f(ihash(c, 161u), ihash(c, 163u)) - 0.5) * 0.66;
+  at.x += ihash(vec2f(c.y, 7.0), 183u);
+  at.y -= grove_wave(at.x);
+  at *= GROVE_GRID;
   tree.at = vec2f(0.82 * at.x - 0.57 * at.y, 0.82 * at.y + 0.57 * at.x) / 0.9973;
   let here = lake_belt(tree.at, basin(tree.at) - lake_level(true));
   tree.chance = ihash(c, 167u);
@@ -2244,6 +2298,14 @@ fn lake_bank(p: vec2f, away: f32, farm: bool) -> vec3f {
   return vec3f(strip, thick, reeds);
 }
 
+// Noise for tufts and patches on open ground: on two grids turned against each
+// other, as on one alone they show from above as a weave. As strong as noise().
+fn tufts(p: vec2f) -> f32 {
+  let one = noise(vec2f(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y));
+  let other = noise(vec2f(0.95 * p.x + 0.31 * p.y, 0.95 * p.y - 0.31 * p.x) * 1.27 + vec2f(5.7, 3.8));
+  return clamp(0.5 + 0.7 * (one + other - 1.0), 0.0, 1.0);
+}
+
 // The rough grass on the banks of the lakes, `away` from the water (see
 // lake_bank): in tussocks, lusher toward the edge.
 fn rough_grass(p: vec2f, fp: f32, away: f32) -> vec3f {
@@ -2298,6 +2360,13 @@ fn bank_tree(pick: f32, at: vec2f) -> bool {
 // On how many of the worked fields the wind leaves only a thin layer of snow in winter.
 const THIN_SNOW = 0.75;
 
+// The rows of a vineyard, 1 along the middle of a row: evenly apart. (Along
+// the contour lines they ran together on steep ground, parted on level, and
+// crossed on every saddle.)
+fn vine_rows(p: vec2f, f: Field) -> f32 {
+  return 0.5 + 0.5 * sin((dot(p, field_rows(f)) + 0.05 * noise(p * 0.8)) * 6.2831853 * 6.0);
+}
+
 // Farmland at `p`: rgb, its colour; a, how much of the sun reaches it.
 // `flat_trees`, how much of its trees and hedges to paint (near the eye
 // they stand in relief instead; their shadows there are cast in relief too,
@@ -2313,9 +2382,9 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32, away: f32) -> vec4f 
   var crop = mix(mix(CROPS[min(i, 6)], sprung, spring()), AUTUMN_CROPS[min(i, 6)], smoothstep(0.0, 0.6, max(autumn(), winter()))) * (0.85 + 0.3 * hash2(f.cell + 7.0));
   crop *= 0.88 + 0.24 * fine(noise(p * 0.7 + vec2f(2.0, 0.0)), 1.4, fp);
   // Rows of vines; tractor lines in the rest.
-  let vine = 0.5 + 0.5 * sin(f.local.y * 6.2831853 * 6.0);
+  let vine = vine_rows(p, f);
   crop = mix(crop, crop * 0.55, select(0.0, 0.6 * fine(vine, 0.16, fp), i == 6));
-  let lines = 0.5 + 0.5 * sin((f.local.x + 0.12 * noise(p * 0.8)) * 6.2831853 * 5.0);
+  let lines = 0.5 + 0.5 * sin((dot(p, field_rows(f)) + 0.05 * noise(p * 0.8)) * 6.2831853 * 5.0);
   crop *= 1.0 - 0.09 * noise(p * 1.1 + vec2f(6.2, 3.4)) * fine(lines, 0.2, fp);
 
   // The wind sweeps the snow off open fields: where it lies thin the furrows show, softly
@@ -2323,7 +2392,7 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32, away: f32) -> vec4f 
   if (winter() > 0.0) {
     var deep = 0.99;
     if (i != 1 && hash2(f.cell + 97.0) < THIN_SNOW) {
-      let open = smoothstep(0.05, 0.4, f.local.y / (HILLS_RISE * 6.5));
+      let open = smoothstep(0.05, 0.4, f.rise);
       let swept = open * smoothstep(0.2, 0.65, noise(p * 0.6 + vec2f(8.3, 1.7)));
       deep = 0.97 - swept * (0.03 + 0.13 * fine(lines, 0.2, fp));
     }
@@ -2591,9 +2660,9 @@ fn basin(at: vec2f) -> f32 {
 
 // Which of the lakes `at` lies by (x), and on which side of its length (y, below
 // 0 to the one, above to the other, 1 about at its rim). The three in the
-// mountains are each of another sort: the first turquoise from the glaciers,
-// in mixed woods; the second a dark tarn, spruce all round it; the third
-// turquoise too, with a wood along one side and meadow along the other.
+// mountains have the same turquoise water, but each its own shores: the first
+// lies in mixed woods; the second, the tarn, has spruce all round it; the third
+// a wood along one side and meadow along the other.
 fn lake_near(at: vec2f) -> vec2f {
   var best = vec2f(0.0);
   var nearest = 1e9;
@@ -3095,22 +3164,30 @@ fn ground_at(p: vec2f, farm: bool, lod: f32, full: bool) -> Ground {
       wooded *= sqrt(smoothstep(0.015, 0.13, f.lane.off - f.lane.half));
     }
     if (wooded > 0.0) {
+      // The trees stand in rows that are bent, each begun at a place of its own,
+      // or from above they show as a lattice. (Bent gently: the crowns are bent as well.)
       let spacing = 0.2;
-      let q = p / spacing;
-      let c0 = floor(q - 0.5);
+      let q = vec2f(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y) / spacing
+        + 0.9 * sin(p.yx * vec2f(1.0, 0.8) + vec2f(0.7, 2.4)) + 0.2 * sin(p * vec2f(2.3, 2.7) + vec2f(1.9, 5.1));
+      let row = floor(q.y - 0.5);
       var top = 0.0;
-      var id = c0;
+      var id = vec2f(floor(q.x), row);
       var up = 0.0;
       // Its boughs, each a bunch of leaves of its own, with shade between them,
       // and which make the crowns' outlines uneven.
       let boughs = noise(p * 27.0 + vec2f(3.1, 7.7));
       let bunches = 0.62 * boughs + 0.38 * fine(noise(p * 61.0), 0.016, lod);
-      let ragged = vec2f(boughs, noise(p * 19.0 + vec2f(8.3, 2.9))) - 0.5;
+      let ragged = vec2f(boughs, noise(vec2f(0.6 * p.x + 0.8 * p.y, 0.6 * p.y - 0.8 * p.x) * 19.0 + vec2f(8.3, 2.9))) - 0.5;
       for (var j = 0; j <= 1; j++) {
+        let begun = ihash(vec2f(row + f32(j), 7.0), 5u);
+        let first = floor(q.x - begun - 0.5);
         for (var i = 0; i <= 1; i++) {
-          let c = c0 + vec2f(f32(i), f32(j));
-          let centre = c + 0.5 + (vec2f(ihash(c, 3u), ihash(c, 11u)) - 0.5) * 0.5;
-          let rad = 0.5 + 0.22 * ihash(c, 29u);
+          let c = vec2f(first + f32(i), row + f32(j));
+          // (The smaller the crown, the further out it may stand; none reaches beyond the
+          // four places looked at, or it would be cut off straight.)
+          let size = ihash(c, 29u);
+          let rad = 0.45 + 0.21 * size * size;
+          let centre = c + vec2f(0.5 + begun, 0.5) + (vec2f(ihash(c, 3u), ihash(c, 11u)) - 0.5) * (2.0 - 2.42 * rad);
           let off = (q - centre) / rad + ragged * 0.42;
           let r2 = dot(off, off);
           if (r2 < 1.0) {
@@ -3125,6 +3202,9 @@ fn ground_at(p: vec2f, farm: bool, lod: f32, full: bool) -> Ground {
         }
       }
       let under = 0.04 + 0.015 * lumps; // the undergrowth in the gaps
+      if (top + 0.012 * (lumps - 0.5) < under) {
+        id = vec2f(1000.0, 201.0); // (one that is green: no crown's gold or rust on the ground)
+      }
       take(&g, ground + max(top + 0.012 * (lumps - 0.5), under) * wooded, M_WOOD, id, up * wooded);
     }
     // Scrub, in thickets grown together, along the field borders and round
@@ -3170,7 +3250,7 @@ fn ground_at(p: vec2f, farm: bool, lod: f32, full: bool) -> Ground {
     }
     // Vines in rows.
     if (full && bank.x < 0.5 && hash2(f.cell + 61.0) >= 0.9) {
-      let row = 0.5 + 0.5 * sin(f.local.y * 6.2831853 * 6.0);
+      let row = vine_rows(p, f);
       let h = 0.022 * smoothstep(0.5, 0.92, row) * smoothstep(0.08, 0.2, f.border) * (0.8 + 0.4 * lumps);
       take(&g, ground + mix(h, 0.004, smoothstep(0.02, 0.06, lod)), M_VINE, f.cell, row);
     }
@@ -4055,11 +4135,11 @@ fn floor_colour(p: vec2f, fp: f32, foot: f32, away: f32, farm: bool, trees: f32)
   // Meadow: grass in sunlit swathes and darker hollows, paler at the shore.
   let fields = fine(noise(p * 0.18 + vec2f(4.4, 8.8)), 5.0, fp);
   let swathe = fine(noise(p * 0.8 + vec2f(1.9, 0.0)), 1.2, fp);
-  let tuft = fine(noise(p * 6.0), 0.17, fp);
+  let tuft = fine(tufts(p * 6.0), 0.17, fp);
   var meadow = meadow_green(smoothstep(0.15, 0.6, a)) * (0.65 + 0.3 * fields + 0.4 * swathe + 0.2 * tuft);
   meadow = mix(meadow, vec3f(0.46, 0.44, 0.22), smoothstep(0.6, 0.8, fields) * (0.5 - 0.4 * spring())); // drier, yellower grass
     // Greener, lusher hollows.
-  let patchy = fine(noise(p * 7.0 + vec2f(9.0, 3.0)), 0.15, fp);
+  let patchy = fine(tufts(p * 7.0 + vec2f(9.0, 3.0)), 0.15, fp);
   meadow *= mix(vec3f(1.0), mix(vec3f(0.8, 0.95, 0.75), vec3f(0.85, 0.85, 0.75), autumn()), smoothstep(0.4, 0.7, patchy)) * (0.85 + 0.3 * patchy);
   meadow = wild_flowers(meadow, p, fp, smoothstep(0.7, 0.55, a) * (1.0 - shore));
   meadow = high_ground(meadow, p, fp, a);
@@ -4338,7 +4418,10 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
   let petals = select(0.0, 0.6 * spring(), g.mat == M_CROWN && g.kind == TREE_FRUIT);
   let leafy = g.mat == M_WOOD || g.mat == M_HEDGE || g.mat == M_BUSH || g.mat == M_CROWN || g.mat == M_VINE || g.mat == M_FIR || g.mat == M_REED;
   let bump_scale = select(40.0, 22.0, leafy);
-  let bump = vec2f(noise(p * bump_scale + g.id * 3.7), noise(p * bump_scale + g.id * 3.7 + vec2f(5.2, 1.3))) - 0.5;
+  // (Turned and bent, or on open ground they show as a weave.)
+  var bumps = vec2f(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y) * bump_scale;
+  bumps += 0.8 * sin(bumps.yx * 0.9 + vec2f(0.4, 2.2)) + g.id * 3.7;
+  let bump = vec2f(noise(bumps), noise(bumps + vec2f(5.2, 1.3))) - 0.5;
   // (The lone trees' pictures have their own.)
   var bumpy = select(select(0.35, 1.1, leafy), 0.2, g.mat == M_CROWN || g.mat == M_TRUNK) * (1.0 - smoothstep(0.3, 1.0, fp * bump_scale));
   if (farm && g.mat == M_GROUND) {
@@ -4514,8 +4597,8 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
     }
     default: {
       // Grass and crops: in tussocks and patches, a little darker where the ground turns from the sky.
-      let tussock = fine(noise(p * 34.0 + vec2f(2.0, 7.0)), 0.03, fp);
-      let patchy = noise(p * 7.0 + vec2f(9.0, 3.0));
+      let tussock = fine(tufts(p * 34.0 + vec2f(2.0, 7.0)), 0.03, fp);
+      let patchy = tufts(p * 7.0 + vec2f(9.0, 3.0));
       // (Not on rock, scree or snow.)
       let grass = select(smoothstep(0.05, 0.13, albedo.g - albedo.b), 1.0 - 0.75 * winter(), farm);
       albedo *= mix(1.0, 0.78 + 0.4 * tussock, grass * (1.0 - 0.7 * winter())) * select(1.0, mix(0.85 + 0.3 * patchy, 1.0, 0.8 * winter()), farm);
@@ -4779,9 +4862,10 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
     // sea's (in sea()): a deep green-blue lit by the sky and the sun, less
     // under a cloud's shadow and at night; toward the shore the bottom shows.
     let sunshine = sun_through(p, fp);
-    // (Turquoise where glaciers feed it, with the rock they grind to flour.)
-    let glacial = !farm && lake_near(p).x != 1.0;
-    var deep = mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.3) * select(vec3f(0.2, 0.32, 0.3), mix(vec3f(0.0, 0.92, 0.56), vec3f(0.12, 0.27, 0.25), winter()), glacial) * mix(0.7, 1.15, sunshine * look.light.w);
+    // (Turquoise in the mountains, where glaciers feed it, with the rock they
+    // grind to flour. All the lakes there lie in one valley and share its water,
+    // so they are of one colour.)
+    var deep = mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.3) * select(vec3f(0.2, 0.32, 0.3), mix(vec3f(0.0, 0.92, 0.56), vec3f(0.12, 0.27, 0.25), winter()), !farm) * mix(0.7, 1.15, sunshine * look.light.w);
     // The bottom: mud and silt, lit as the land is (not the field painted
     // where the water lies, which would show through).
     let lit = look.light.rgb * 1.1 * max(look.sun.y, 0.0) * sunshine + ambient;

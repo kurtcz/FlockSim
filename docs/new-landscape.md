@@ -69,8 +69,19 @@ is in `src/shaders/birds.wgsl`.
 - **Fields follow the slope.** Straight borders belong on level ground only.
 - **Few and large fields, and a road or two.** The first Hills were a patchwork of
   tiny fields. A few country roads and farm tracks are enough.
+- **Roads wind.** Old country roads go between fields and round hills, near the height
+  lines, so that they climb gently. Let a script find the way over the finished ground
+  (`scripts/roads.mjs`), and run it again when the ground, the lakes or the fields
+  change.
+- **Rows in a field are straight, parallel and evenly apart**, and run the way that
+  climbs least. Drawn along the height lines they widen and narrow with the slope, and
+  look like a moiré pattern from above. Take one direction for the whole field
+  (`field_rows`). Do not take it from the mean slope alone: over a ridge or a hollow the
+  two sides cancel, and 13 fields of 88 were worked downhill.
 - **Lakes wind.** Real ones have bays, arms and woods along the shore; a smooth round
-  pond looks drawn. Make the lakes of one land differ from each other.
+  pond looks drawn. Make the lakes of one land differ in shape and banks, but not in
+  colour if they lie in one valley: the same water feeds them. Turquoise means glaciers
+  above.
 - **No tree in the water.** Every function that plants anything must ask the height of
   the water first, the far painting too.
 - **Mountains stand in forest**, up the slopes and round their feet, with open meadows
@@ -88,7 +99,12 @@ is in `src/shaders/birds.wgsl`.
   thickness of 0, which put specks all over the wheat. Go through `scrub`, which
   stops at 0.
 - **No rows and no squares.** Let each tree stand nearly anywhere in its plot, and
-  turn small noise against the large, so that no grid shows.
+  turn small noise against the large, so that no grid shows. Random places in square plots
+  are not enough: from above the crowns still stood in rows and columns. Bend and stagger
+  the rows of plots too, and look straight down, from low and from high. Bend them gently,
+  or the crowns are squashed as well.
+- **The ground between crowns must not take a crown's colour**: gold and rust patches lay
+  under the autumn oaks. Give the undergrowth a colour of its own.
 - **Work from photographs** of such a place, for shapes and colours both.
 - **A crown is not a ball or a cone.** Trees came out as marshmallows, stacked
   cones and smooth domes, each time from a plain shape with a little noise on it. Use
@@ -197,8 +213,8 @@ is in `src/shaders/birds.wgsl`.
 - **Find such a fault with a debug build** that colours each pixel by why its
   ray stopped. That took one try, after several wrong theories.
 - **Take out the fixes that did not help.** They cost time and hide the real one.
-- **All eight versions of the shader must compile**: whole, and without the parts
-  marked `relief`, `land` and `clouds` (`LIGHTER` in `src/flock.ts`), each also for
+- **All ten versions of the shader must compile**: whole, and without the parts
+  marked `relief`, `trees`, `land` and `clouds` (`LIGHTER` in `src/flock.ts`), each also for
   WebGPU's compatibility level. Weak devices get those. `npm run build` does not
   read the shader at all: its errors show only in the browser.
 - **Some numbers are written twice**, in TypeScript and in the shader, such as the tree

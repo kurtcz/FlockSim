@@ -16,6 +16,8 @@ const SWEEP = 0.7; // seconds the whole bar would take to fill at the end: what 
 // shown how long they take here. The others are QUICK.
 const TIMES: Record<string, number> = { predator: 4.8, draw: 5, species: 5.2, glare: 6.2, sky: 9.2, skyLow: 9.2 };
 const QUICK = 0.6;
+const OVERDUE = 0.4; // the share of its way the bar still has to go when all should be ready
+const LATE = [1, 1.5, 2, 3, 5, 8, 14, 25, 50]; // times as long as expected, between which it goes ever slower
 const ALONE = 0.55; // of that time, when only one or two are compiled, the rest being cached
 const CACHED = 1; // seconds: one ready sooner may have been cached, which says nothing of how long it takes
 const TIMES_KEY = 'flocksim-compile-times';
@@ -56,6 +58,11 @@ function keptTimes(): Record<string, number> {
 // the time; nor does the time it took before, as any of them may be cached
 // now. So the bar goes at the pace that would fill it when the slowest of
 // those still compiling is expected, a pace set anew as they get ready.
+//
+// Firefox draws no frame of the page while it compiles, for a minute or more
+// where it is slow, so nothing a script does then is seen. An animation it has
+// already been given does run on, so the bar's whole way is one, given before
+// the compiling starts (see asked).
 class CompileBar implements Watcher {
   private readonly times = keptTimes();
   private readonly pending = new Set<string>();
@@ -63,32 +70,35 @@ class CompileBar implements Watcher {
   private slowness = 0; // how long they take this time, to the time expected: the least of those ready, 0 before any is
   private alone = false;
   private began = 0;
-  private last = 0;
   private frame = 0;
+  private way?: Animation; // of the bar, all the way to COMPILED
 
   // `inTurn`: compiled one after another, not all at once.
   constructor(private readonly inTurn = false) {}
 
-  asked(names: string[]): void {
+  // Resolves once the browser has taken over the bar's animation.
+  async asked(names: string[]): Promise<void> {
     for (const name of names) this.pending.add(name);
     this.total = names.length;
-    this.began = this.last = performance.now();
-    // On from where the page's own animation (loader.css) has taken it.
-    const fill = element('.loader-fill');
-    if (fill && !fill.classList.contains('driven')) {
-      at = Math.max(at, new DOMMatrix(getComputedStyle(fill).transform).a);
-      fill.classList.add('driven');
-    }
+    this.began = performance.now();
+    this.go();
     const tick = () => {
-      this.move();
+      this.where();
+      show();
       this.frame = requestAnimationFrame(tick);
     };
     tick();
+    await drawn();
+    this.began = performance.now();
   }
 
   ready(name: string): void {
     this.pending.delete(name);
-    const took = (performance.now() - this.began) / 1000;
+    this.learn(name, (performance.now() - this.began) / 1000);
+    this.go();
+  }
+
+  private learn(name: string, took: number): void {
     if (this.inTurn || took < CACHED) return;
     const slowness = Math.min(Math.max(took / this.expected(name), 0.3), 4);
     this.slowness = this.slowness ? Math.min(this.slowness, slowness) : slowness;
@@ -102,6 +112,9 @@ class CompileBar implements Watcher {
 
   stop(): void {
     cancelAnimationFrame(this.frame);
+    this.where();
+    show();
+    this.way?.cancel();
   }
 
   private expected(name: string): number {
@@ -116,17 +129,46 @@ class CompileBar implements Watcher {
     }
     if (!this.slowness && this.pending.size <= 2) this.alone = true;
     const end = Math.max(QUICK, ...[...this.pending].map((name) => this.expected(name) * (this.slowness || 1)));
-    // Later than expected, the bar goes ever slower, but never stands still.
     return Math.max(end - elapsed, 0.15 * elapsed, 0.1);
   }
 
-  private move(): void {
-    const now = performance.now();
-    const share = (now - this.last) / 1000 / this.left((now - this.began) / 1000);
-    this.last = now;
-    at += Math.max(COMPILED - at, 0) * Math.min(share, 1);
-    show();
+  // Reads how far the bar is now.
+  private where(): void {
+    const fill = element('.loader-fill');
+    if (fill) at = Math.max(at, new DOMMatrix(getComputedStyle(fill).transform).a);
   }
+
+  // Sends the bar on from where it is: at an even pace until all should be
+  // ready, and then ever slower, but never standing still.
+  private go(): void {
+    const fill = element('.loader-fill');
+    if (!fill) return;
+    this.where();
+    const rest = Math.max(COMPILED - at, 0);
+    const end = this.left((performance.now() - this.began) / 1000);
+    const last = LATE[LATE.length - 1];
+    const frames = LATE.map((late) => ({
+      transform: `scaleX(${(COMPILED - (rest * OVERDUE) / late).toFixed(4)})`,
+      offset: late / last,
+    }));
+    const way = fill.animate([{ transform: `scaleX(${at.toFixed(4)})`, offset: 0 }, ...frames], {
+      duration: end * last * 1000,
+      fill: 'forwards',
+    });
+    this.way?.cancel();
+    this.way = way;
+    fill.classList.add('driven');
+  }
+}
+
+// Resolves when the browser has drawn what the page is now; at once in a tab
+// out of sight, which draws nothing.
+function drawn(): Promise<void> {
+  if (document.hidden) return Promise.resolve();
+  return new Promise((done) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => done()));
+    window.setTimeout(done, 1000);
+  });
 }
 
 function plain(): boolean {
