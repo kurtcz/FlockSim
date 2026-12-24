@@ -33,8 +33,14 @@ is in `src/shaders/birds.wgsl`.
 - The baked heights are laid out for two lands too: `bake_lie` and `LIE_LANDS`
   (for lift and for staying above the ground), and `near_baked` with `land_near`
   (for speed). Each needs a layer for the new land.
-- `judgeDetail` in `src/flock.ts` names the lands whose detail Auto may lower.
-  A land that is missing there is never made cheaper.
+- Where the trees stand is baked as well: `bake_trees`, with `stand_made`,
+  `lone_fir_made` and `lone_tree_made`, read back by `stand_tree` and `lone_plot`.
+  A new land's trees need rows of their own in that table (`TREE_ROWS`).
+- `hilly` in `src/flock.ts` names the lands that the landing page's camera draws
+  smaller than the screen. A land with relief that is missing there is several times
+  slower.
+- `judgeDetail` goes by `hilly` too: Auto never makes a land cheaper that is missing
+  there.
 - Falcon 3D has lists of its own: `FREE_LANDSCAPES` and `FREE_PREY`. The first is
   saved by number as well, so add at the end.
 
@@ -60,6 +66,14 @@ is in `src/shaders/birds.wgsl`.
 ## Fields, shores and plants
 
 - **Fields follow the slope.** Straight borders belong on level ground only.
+- **Few and large fields, and a road or two.** The first Hills were a patchwork of
+  tiny fields. A few country roads and farm tracks are enough.
+- **Lakes wind.** Real ones have bays, arms and woods along the shore; a smooth round
+  pond looks drawn. Make the lakes of one land differ from each other.
+- **No tree in the water.** Every function that plants anything must ask the height of
+  the water first, the far painting too.
+- **Mountains stand in forest**, up the slopes and round their feet, with open meadows
+  between.
 - **Every shore needs its bank**: rough grass, reeds, thickets, a few trees, and
   gaps where the water shows. A lake in the Mountains stood bare because its bank
   had been written for Hills only. Use `lake_bank`, `rough_grass` and
@@ -69,8 +83,17 @@ is in `src/shaders/birds.wgsl`.
 - **No rows and no squares.** Let each tree stand nearly anywhere in its plot, and
   turn small noise against the large, so that no grid shows.
 - **Work from photographs** of such a place, for shapes and colours both.
+- **A crown is not a ball or a cone.** Trees came out as marshmallows, stacked
+  cones and smooth domes, each time from a plain shape with a little noise on it. Use
+  the baked pictures of grown trees (`tree_seen`), with uneven outlines, gaps and
+  boughs. Look at crowns near, on a far crest and against the sky: each is drawn by
+  other code, and mending one leaves the others.
 - **Plan for the seasons.** Give grass, leaves and crops their colours in shared
   functions, so that `autumn()` and `spring()` reach them in one place.
+  In autumn the fields are harvested, green, brown and yellow; broadleaved trees
+  turn yellow, red or brown; most plants fade, but pine and spruce stay green. In
+  spring there are greener fields, blossom in several colours and meadows in flower.
+  Winter is not drawn yet.
 
 ## Drawing it without faults
 
@@ -81,9 +104,12 @@ is in `src/shaders/birds.wgsl`.
 - **Find such a fault with a debug build** that colours each pixel by why its
   ray stopped. That took one try, after several wrong theories.
 - **Take out the fixes that did not help.** They cost time and hide the real one.
-- **All four versions of the shader must compile**: whole, and without the parts
-  marked `relief`, `land` and `clouds` (`LIGHTER` in `src/flock.ts`). Weak devices
-  get those.
+- **All eight versions of the shader must compile**: whole, and without the parts
+  marked `relief`, `land` and `clouds` (`LIGHTER` in `src/flock.ts`), each also for
+  WebGPU's compatibility level. Weak devices get those. `npm run build` does not
+  read the shader at all: its errors show only in the browser.
+- **A step longer than a bank is wide goes through it.** At low detail a far lake in the
+  Mountains shows through its shore. This is not mended yet.
 
 ## Speed
 
@@ -92,6 +118,11 @@ is in `src/shaders/birds.wgsl`.
   detail.
 - **The dear views are low and level**, where rays run on over the ground and past
   many trees. Views from above hid this.
+- **Time every camera.** The landing page's own drew the land at every pixel of the
+  screen, and took 47 ms in the Mountains while the bird's camera, which draws it
+  smaller, kept up. Nobody had timed it until it was seen to run at 25 frames a second.
+- **Ask which browser the number comes from.** Our times are Chrome's; the complaint
+  came from Firefox, which we could not time.
 - **Auto is a safety net, not a budget.** It lowers the detail only above 18 ms, and
   takes about four seconds for each step down. Until December 2026 it did not judge
   views that were more than half sky, so a falcon climbing gently over the
@@ -99,11 +130,15 @@ is in `src/shaders/birds.wgsl`.
   lower the detail, but not raise it: they can also be cheap, and prove nothing.
   A lowered detail is tried again after about 20 seconds of easy views, and after
   twice as long each time it soon proves too slow, up to about five minutes.
-- **What helped:** skip what the ray is sure to clear, using the steepness of the
+- **What helped most:** fewer pixels. The land is drawn smaller and spread over the
+  screen, its edges smoothed, and the birds stay sharp.
+- **What also helped:** skip what the ray is sure to clear, using the steepness of the
   ground (`stand_hit`), and look the rough height up instead of working it out
-  (`land_near`).
+  (`land_near`). Baking the trees' places took 13 to 22 % off low views in the
+  Mountains, but nothing measurable from the landing page's camera.
 - **What did not:** ending the search for trees where the ray meets the bare
-  ground.
+  ground; and a rough first pass that finds, for each 8 by 8 pixels, where the ground
+  begins. That gained 3 to 4 % at most and cost 10 to 16 % low over the Mountains.
 - **Find the cost before you cut it.** One build with switches set from the page
   can turn off a part at a time, and compiles only once.
 - **The first visit counts too.** The hills and shores took compiling from 9 to 11
@@ -116,6 +151,13 @@ is in `src/shaders/birds.wgsl`.
 - **Run timings one at a time**, with nothing else running, the versions in turn
   (old, new, new, old), and compare all readings, not one of each. A single
   reading of the same build gave 16 ms once and 25 the next.
+- **See that the graphics chip is idle first.** Something else running once took the same
+  view from 10 to 30 ms.
+- **Faster may only mean that something is missing.** The rough pass looked quicker while
+  it cut the tops off near trees. Compare pictures of old and new pixel by pixel
+  before you believe a time, and time again after every mend.
+- **When two pictures differ, neither need be right.** Draw the view once with very fine
+  steps and compare both with that: the old picture was the wrong one, once.
 - **Near 16.7 ms the numbers jump**: once a frame is missed the rate halves and the
   time reads higher. Look at the number of frames as well.
 - **Do not lift the browser's frame limit** to time it: the readings were useless.
@@ -127,7 +169,7 @@ is in `src/shaders/birds.wgsl`.
 
 ## Before calling it done
 
-- [ ] `npm run build` passes, and all four versions of the shader compile
+- [ ] `npm run build` passes, and all eight versions of the shader compile
 - [ ] Pictures looked at: every land touched, every season, shores close up
 - [ ] Test dives: the falcon and its cameras stay above the ground
 - [ ] Slope lift is about as strong as before, or changed on purpose
