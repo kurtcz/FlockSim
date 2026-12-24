@@ -43,7 +43,7 @@ const WARM_STEPS = 30; // steps of it to each frame
 const WARM_TIME = 2; // seconds it may take at most, on a slow GPU
 const PREDATOR_BYTES = 80; // see Predator in common.wgsl
 const LOOK_BYTES = 272; // 17 vec4f, see Look in birds.wgsl
-const NOISE_SIDE = 512; // the ground's noise table's, as in birds.wgsl
+const NOISE_SIDE = 512; // the ground's noise table's, as in birds.wgsl; the land's rough heights, as many again for each landscape, lie below it
 const CREST_BYTES = 5 * 32768 * 4;
 const TREE_BAND_BYTES = 1 << 21; // of the trees' atlas, sent up to the GPU each frame // five ranges, CREST_SAMPLES each (see range_height in birds.wgsl)
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
@@ -415,7 +415,7 @@ const COMPUTE_PASSES = [
 const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyLow', 'skyBlit', 'glare', 'rain', 'box', 'land'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
-  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie', GPUComputePipeline>;
+  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie' | 'bakeNear', GPUComputePipeline>;
   render: Record<(typeof RENDER_PIPELINES)[number], GPURenderPipeline>;
 }
 interface PipelineDescriptors {
@@ -546,6 +546,8 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
       bakeCrests: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_crests' } },
       // The lie of the land, for the wind up its slopes (see updraught.ts).
       bakeLie: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_lie' } },
+      // Its height over all of its hills, roughly (see land_near).
+      bakeNear: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_near' } },
     },
     render: {
       draw: {
@@ -1072,9 +1074,9 @@ export class Flock {
     // The ground's noise (see noise) and the mountain ranges' crests (see
     // range_height), baked now.
     const noise = device.createTexture({
-      size: [NOISE_SIDE, NOISE_SIDE],
+      size: [NOISE_SIDE, NOISE_SIDE * 3],
       format: 'rgba16float',
-      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
     this.noise = noise;
     const crests = storage(CREST_BYTES);
@@ -1097,9 +1099,18 @@ export class Flock {
     pass.setPipeline(bakeLie);
     pass.setBindGroup(0, device.createBindGroup({ layout: bakeLie.getBindGroupLayout(0), entries: [{ binding: 18, resource: { buffer: lie } }, { binding: 20, resource: noise.createView() }] }));
     pass.dispatchWorkgroups(Math.ceil(lieBytes / 4 / 64));
+    // And its rough height, for the drawing to look up, which goes in below the noise.
+    const texels = NOISE_SIDE * NOISE_SIDE * 2;
+    const near = device.createBuffer({ size: texels * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const bakeNear = pipelines.compute.bakeNear;
+    pass.setPipeline(bakeNear);
+    pass.setBindGroup(0, device.createBindGroup({ layout: bakeNear.getBindGroupLayout(0), entries: [{ binding: 24, resource: { buffer: near } }, { binding: 20, resource: noise.createView() }] }));
+    pass.dispatchWorkgroups(texels / 64);
     pass.end();
     encoder.copyBufferToBuffer(lie, 0, lieRead, 0, lieBytes);
+    encoder.copyBufferToTexture({ buffer: near, bytesPerRow: NOISE_SIDE * 8 }, { texture: noise, origin: [0, NOISE_SIDE] }, [NOISE_SIDE, NOISE_SIDE * 2]);
     device.queue.submit([encoder.finish()]);
+    near.destroy();
     lieRead.mapAsync(GPUMapMode.READ).then(
       () => {
         this.updraught = new Updraught(new Float32Array(lieRead.getMappedRange().slice(0)));

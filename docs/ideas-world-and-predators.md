@@ -395,6 +395,26 @@ detail three views took 17 to 22 ms, at low 9 to 11. The mirrored shores and the
 roads cost next to nothing; finding the fields costs 2 to 5 ms, and the rest is
 mostly the trees. Not tried on a phone.
 
+**The woods made cheaper** (done). The rough height of the land is now worked
+out once, at the start, and looked up, so rays high over the trees no longer
+work out the ground below them; trees a ray passes well over are left out sooner,
+and nothing is painted where water or a near tree hides it. At the highest
+detail, 2560 by 1280, on the same Mac, before and after:
+
+| View | Before | After |
+| --- | --- | --- |
+| Hills | 21.8 ms | 19.5 ms |
+| Hills, by the lake | 29.0 ms | 24.9 ms |
+| Mountains, from above | 20.3 ms | 17.2 ms |
+| Mountains, low in the woods | 27.9 ms | 23.6 ms |
+| Mountains, third lake | 34.3 ms | 28.9 ms |
+
+That is 11 to 16 % less, still over the 16.7 ms that 60 frames a second allow. At
+half the width, low over the mountain woods, it is 15.3 ms instead of 18.5, and
+at low detail about 10 instead of 12. The same trees stand in the same places,
+but the edges of far trees in the mountains can differ by about a pixel. Not
+tried on a phone.
+
 ## 5. The city
 
 **Why it looks too regular:** streets lie on a square grid (`BLOCK`), hardly
