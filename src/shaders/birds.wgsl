@@ -1376,6 +1376,10 @@ fn bake_trees(@builtin(global_invocation_id) id: vec3u) {
   if (at.y < 4 * NOISE_SIDE) {
     let square = at.y / NOISE_SIDE;
     tree = stand_made(vec2f(vec2i(at.x, at.y % NOISE_SIDE) - NOISE_SIDE * vec2i(1 - (square & 1), 1 - (square >> 1u))));
+  } else if (at.y >= 4 * NOISE_SIDE + 2 * PLOTS) {
+    // (After the trees, though they lie below the roads: which way the fields' rows run.)
+    let k = at.x + (at.y - 4 * NOISE_SIDE - 2 * PLOTS) * NOISE_SIDE;
+    tree = vec4f(field_rows_made(vec2f(vec2i(k % ROWS_SIDE, k / ROWS_SIDE) - ROWS_FROM)), 0.0, 0.0);
   } else {
     let farm = at.x >= 2 * PLOTS;
     let cell = vec2f(vec2i(at.x % (2 * PLOTS), at.y - 4 * NOISE_SIDE) - PLOTS);
@@ -2000,31 +2004,45 @@ fn field_among(p: vec2f, rise: vec3f) -> Field {
 // Which way the rows of a field lie one beside the other. They are parallel all
 // over it, and as a farmer would sooner work level than up and down, they run
 // the way that climbs least, taken over the whole field; where it is nearly level, any way.
-var<private> rows_plot = vec2f(1e6);
-var<private> rows_way: vec2f; // of the field last asked for
-fn field_rows(f: Field) -> vec2f {
-  if (any(f.plot != rows_plot)) {
-    let at = (field_middle(f.plot) - vec2f(3.7, 8.1)) * FIELD_WIDE;
-    let d = 1.3;
-    // The slope in each quarter of it, and of all of them the way it mostly goes:
-    // up or down is the same, so it is their angle doubled that is summed.
-    let turn = 6.2832 * hash2(f.plot + 47.0);
-    var steep = 0.0002 * vec2f(cos(turn), sin(turn));
-    var h: array<f32, 9>;
-    for (var k = 0; k < 9; k++) {
-      h[k] = land_near(at + d * vec2f(f32(k % 3 - 1), f32(k / 3 - 1)), true);
-    }
-    for (var k = 0; k < 4; k++) {
-      let i = k + k / 2; // (0, 1, 3 and 4)
-      let g = vec2f(h[i + 1] + h[i + 4] - h[i] - h[i + 3], h[i + 3] + h[i + 4] - h[i] - h[i + 1]) / (2.0 * d);
-      steep += vec2f(g.x * g.x - g.y * g.y, 2.0 * g.x * g.y);
-    }
-    let way = 0.5 * atan2(steep.y, steep.x);
-    rows_way = vec2f(cos(way), sin(way));
-    rows_plot = f.plot;
-  }
-  return rows_way;
+// The slope of the ground between four heights `d` apart, its angle doubled.
+fn slope_doubled(a: f32, b: f32, c: f32, e: f32, d: f32) -> vec2f {
+  let g = vec2f(b + e - a - c, c + e - a - b) / (2.0 * d);
+  return vec2f(g.x * g.x - g.y * g.y, 2.0 * g.x * g.y);
 }
+fn field_rows_made(plot: vec2f) -> vec2f {
+  let at = (field_middle(plot) - vec2f(3.7, 8.1)) * FIELD_WIDE;
+  let d = 1.3;
+  // The slope in each quarter of it, and of all of them the way it mostly goes:
+  // up or down is the same, so it is their angle doubled that is summed.
+  let turn = 6.2832 * hash2(plot + 47.0);
+  var steep = 0.0002 * vec2f(cos(turn), sin(turn));
+  let h00 = land_height(at + vec2f(-d, -d), true);
+  let h10 = land_height(at + vec2f(0.0, -d), true);
+  let h20 = land_height(at + vec2f(d, -d), true);
+  let h01 = land_height(at + vec2f(-d, 0.0), true);
+  let h11 = land_height(at, true);
+  let h21 = land_height(at + vec2f(d, 0.0), true);
+  let h02 = land_height(at + vec2f(-d, d), true);
+  let h12 = land_height(at + vec2f(0.0, d), true);
+  let h22 = land_height(at + vec2f(d, d), true);
+  steep += slope_doubled(h00, h10, h01, h11, d) + slope_doubled(h10, h20, h11, h21, d)
+    + slope_doubled(h01, h11, h02, h12, d) + slope_doubled(h11, h21, h12, h22, d);
+  // Half that angle, from its cosine; the larger part first, as the other would be coarse.
+  let turned = steep / max(length(steep), 1e-9);
+  let large = sqrt(0.5 + 0.5 * abs(turned.x));
+  let small = 0.5 * turned.y / large;
+  return select(vec2f(abs(small), select(large, -large, turned.y < 0.0)), vec2f(large, small), turned.x >= 0.0);
+}
+// Worked out once for each field at the start (see bake_trees), as every point
+// of the farmland asks for it: in two rows below the roads, ROWS_SIDE fields a
+// side. (They repeat beyond, where the rows are too far off to be seen.)
+const ROWS_SIDE = 32;
+fn field_rows(f: Field) -> vec2f {
+  let i = (vec2i(f.plot) + ROWS_FROM) & vec2i(ROWS_SIDE - 1);
+  let k = i.x + i.y * ROWS_SIDE;
+  return textureLoad(noise_table, vec2i(k % NOISE_SIDE, ROAD_ROW + 1 + k / NOISE_SIDE), 0).xy;
+}
+const ROWS_FROM = vec2i(11, 7); // so that the land's fields are the ones worked out
 
 // The few roads among the fields: two country roads, which cross, and two farm
 // tracks. They wind as old country roads do: along the hillsides rather than over
@@ -2318,14 +2336,55 @@ fn rough_grass(p: vec2f, fp: f32, away: f32) -> vec3f {
   return lay_snow(rough * (0.85 + 0.3 * tussocks), p, fp, 0.99 - 0.12 * smoothstep(0.45, 0.8, tussocks));
 }
 
+// Bushes crowding one another, painted flat: x, how light the leaves are; y,
+// whether there is a crown here at all; z, 0 to 1, different for each.
+fn bush_crowns(p: vec2f, fp: f32) -> vec3f {
+  let q = p / 0.095;
+  let c0 = floor(q - 0.5);
+  // Their outlines uneven, as the boughs are.
+  let boughs = vec2f(noise(p * 46.0 + vec2f(5.3, 1.9)), noise(p * 46.0 + vec2f(1.7, 8.2))) - 0.5;
+  var top = 0.0;
+  var spot = vec2f(0.0);
+  var id = c0;
+  for (var j = 0; j <= 1; j++) {
+    for (var i = 0; i <= 1; i++) {
+      let c = c0 + vec2f(f32(i), f32(j));
+      let centre = c + 0.5 + (vec2f(ihash(c, 83u), ihash(c, 89u)) - 0.5) * 0.6;
+      let size = 0.46 + 0.24 * ihash(c, 97u);
+      let off = (q - centre) / size + boughs * 0.55;
+      let h = size * sqrt(max(1.0 - dot(off, off), 0.0));
+      if (h > top) {
+        top = h;
+        spot = off;
+        id = c;
+      }
+    }
+  }
+  let up = sqrt(max(1.0 - dot(spot, spot), 0.0));
+  let sprays = fine(noise(p * 130.0), 0.0077, fp);
+  let lit = max(dot(normalize(vec3f(spot.x, up + 0.25, spot.y)), look.sun.xyz), 0.0);
+  return vec3f((0.6 + 0.65 * lit) * (0.72 + 0.28 * up) * (0.78 + 0.44 * sprays), smoothstep(0.0, 0.16, top), ihash(id, 101u));
+}
+
 // The ground `c` with the thickets and the reeds of a lake's `bank` (see
 // lake_bank) painted on it, `much` of them.
 fn bank_plants(c: vec3f, p: vec2f, fp: f32, bank: vec3f, much: f32) -> vec3f {
   var out = c;
   if (bank.y > 0.0) {
     let grown = scrub(p, bank.y);
-    let cover = mix(smoothstep(0.0, 0.3, grown.x), 0.65 * bank.y, smoothstep(0.02, 0.07, fp));
-    out = mix(out, mix(alder(), willow(), mix(grown.y, 0.4, smoothstep(0.05, 0.2, fp))) * 1.1 * frosted_flat(), cover * much);
+    let far = smoothstep(0.02, 0.07, fp);
+    var cover = mix(smoothstep(0.0, 0.3, grown.x), 0.65 * bank.y, far);
+    var leaves = mix(alder(), willow(), mix(grown.y, 0.4, smoothstep(0.05, 0.2, fp))) * 1.1 * frosted_flat();
+    if (far < 1.0 && much > 0.0) {
+      // Between the crowns shade; in winter the snow shows through there.
+      let bush = bush_crowns(p, fp);
+      let gap = mix(0.5, 0.75, max(hoarfrost(), 0.4 * winter()));
+      let lit = mix(gap, bush.x, bush.y) * (0.85 + 0.3 * bush.z);
+      leaves *= mix(mix(lit, 0.95, 0.4 * hoarfrost()), 0.9, far);
+      let twigs = bush.y * (0.62 + 0.3 * smoothstep(0.55, 1.0, bush.x)); // bare, they can be seen through
+      cover = mix(cover * mix(1.0, 0.35 + 0.65 * twigs, winter()), cover, far);
+    }
+    out = mix(out, leaves, cover * much);
   }
   var reeds = mix(reed(), REED_PLUMES, 0.35 * (1.0 - 0.6 * winter()));
   if (winter() > 0.0 && bank.z * much > 0.0) {
@@ -2381,11 +2440,17 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32, away: f32) -> vec4f 
   let sprung = SPRING_CROPS[select(min(i, 6), 3, i == 5 && pick < 0.85)];
   var crop = mix(mix(CROPS[min(i, 6)], sprung, spring()), AUTUMN_CROPS[min(i, 6)], smoothstep(0.0, 0.6, max(autumn(), winter()))) * (0.85 + 0.3 * hash2(f.cell + 7.0));
   crop *= 0.88 + 0.24 * fine(noise(p * 0.7 + vec2f(2.0, 0.0)), 1.4, fp);
-  // Rows of vines; tractor lines in the rest.
-  let vine = vine_rows(p, f);
-  crop = mix(crop, crop * 0.55, select(0.0, 0.6 * fine(vine, 0.16, fp), i == 6));
-  let lines = 0.5 + 0.5 * sin((dot(p, field_rows(f)) + 0.05 * noise(p * 0.8)) * 6.2831853 * 5.0);
-  crop *= 1.0 - 0.09 * noise(p * 1.1 + vec2f(6.2, 3.4)) * fine(lines, 0.2, fp);
+  // Rows of vines; tractor lines in the rest, where they are not too fine to be seen.
+  var vine = 0.5;
+  if (i == 6 && fp < 0.16) {
+    vine = fine(vine_rows(p, f), 0.16, fp);
+  }
+  crop = mix(crop, crop * 0.55, select(0.0, 0.6 * vine, i == 6));
+  var lines = 0.5;
+  if (fp < 0.2) {
+    lines = fine(0.5 + 0.5 * sin((dot(p, field_rows(f)) + 0.05 * noise(p * 0.8)) * 6.2831853 * 5.0), 0.2, fp);
+  }
+  crop *= 1.0 - 0.09 * noise(p * 1.1 + vec2f(6.2, 3.4)) * lines;
 
   // The wind sweeps the snow off open fields: where it lies thin the furrows show, softly
   // and in patches. In the hollows, where it gathers, it hides them.
@@ -2394,7 +2459,7 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32, away: f32) -> vec4f 
     if (i != 1 && hash2(f.cell + 97.0) < THIN_SNOW) {
       let open = smoothstep(0.05, 0.4, f.rise);
       let swept = open * smoothstep(0.2, 0.65, noise(p * 0.6 + vec2f(8.3, 1.7)));
-      deep = 0.97 - swept * (0.03 + 0.13 * fine(lines, 0.2, fp));
+      deep = 0.97 - swept * (0.03 + 0.13 * lines);
     }
     crop = lay_snow(crop, p, fp, deep);
   }
@@ -2405,8 +2470,11 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32, away: f32) -> vec4f 
   }
   if (orchard) {
     // (From the side the crowns hide more of the grass than their share of it.)
-    let tree = orchard_tree(p, f);
     let far = smoothstep(0.02, 0.07, fp);
+    var tree = FruitTree(p, 0.0, 0.5);
+    if (far < 1.0) {
+      tree = orchard_tree(p, f);
+    }
     let off = (p - tree.at) / (FRUIT_WIDE * max(tree.size, 0.01));
     // Ragged crowns, open in places, lit on one side.
     let rag = noise(p * 75.0) - 0.5;

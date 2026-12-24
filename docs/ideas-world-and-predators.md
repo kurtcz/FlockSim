@@ -343,6 +343,10 @@ light again. In seven views timed against the shader before
 no slowdown stood out, but the noise was very large (the same view took 48 to 75 ms with the
 same shader), so a cost of some milliseconds for the trees further out is not excluded.
 
+The bushes on the lake banks, a smooth patch where they are painted flat (in the phone version
+and far off in the full one), now have crowns with a sunny side, dark gaps and ragged edges, in
+every season.
+
 The alder's and the field trees' twigs, the dates and how much snow lies where are guesses. Left out:
 the merlin and shorter days. Still to mend, none of it begun:
 
@@ -468,6 +472,7 @@ above looked like ripples; fruit trees and the lines in the crops ran any way. I
 field they are now straight, parallel and evenly apart, and run the way that climbs
 least over the whole field (`field_rows`): 5.1 % on average, where the best straight way
 has 4.9.
+The way is worked out once for each field at the start, as at every point it was dear.
 
 **No lattice in what grows wild** (done). From above the oaks stood in rows and columns,
 and the ground had a square weave. The rows of plots are now bent and staggered, in the

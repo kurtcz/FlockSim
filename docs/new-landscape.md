@@ -164,6 +164,10 @@ is in `src/shaders/birds.wgsl`.
   Crowns painted flat need it lighter still (`frosted_flat()`): they have no bright side to the sun.
   Woods by a lake are painted apart from the others (`lake_belt`, `grove_tree`), as is the scrub
   on the bank: change all of them.
+- **Scrub painted flat needs crowns**, or a bank of bushes is one smooth patch, worst in the
+  phone version, which paints them close by too. Lighting the folds of the noise that says where
+  scrub grows made embossed, wormy blobs; separate small crowns on dark ground (`bush_crowns`)
+  read as bushes. Bare, they let the snow through; under hoarfrost the gaps are hardly darker.
 - **Limbs leave the trunk at different heights**, thinner upward, and the trunk goes on
   through the crown; all from one fork, a tree looks like a broom. Both the bare and the
   leafy pictures come from the same growth (`src/trees.ts`), so look at summer too. The tree
@@ -289,6 +293,13 @@ is in `src/shaders/birds.wgsl`.
 - **Near 16.7 ms the numbers jump**: once a frame is missed the rate halves and the
   time reads higher. Look at the number of frames as well.
 - **Do not lift the browser's frame limit** to time it: the readings were useless.
+- **What is the same all over a field is worked out once**, into the ground's texture
+  (`field_rows`). Found anew at every point, the way the rows run cost the phone version 1.4 ms
+  a frame in each of two views (8.4 instead of 7.0 low over the fields), in part even where it was skipped.
+  In the full version no gain could be told from the noise.
+- **Look at the view you time.** One "low over the fields" was inside a hillside, all brown, and
+  gave three times the true cost. If every reading is the same round number, or twice it (12.5 and
+  25 ms), Firefox is telling only every 100 ms that the work is done: draw more frames to a reading.
 - **A plain, flat land in the preview** often means that the shader did not compile
   and a lighter version was drawn. Read the shader's messages before judging the
   picture. The page may also have reloaded between two edits.

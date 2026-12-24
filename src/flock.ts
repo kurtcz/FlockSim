@@ -46,7 +46,8 @@ const PREDATOR_BYTES = 80; // see Predator in common.wgsl
 const LOOK_BYTES = 288; // 18 vec4f, see Look in birds.wgsl
 const NOISE_SIDE = 512; // the ground's noise table's, as in birds.wgsl; the land's rough heights, as many again for each landscape, lie below it
 const TREE_ROWS = NOISE_SIDE * 4 + 256; // and below those the places of its trees (see bake_trees)
-const ROAD_ROW = NOISE_SIDE * 3 + TREE_ROWS; // and last, in one row, the roads (see road_off)
+const ROAD_ROW = NOISE_SIDE * 3 + TREE_ROWS; // then, in one row, the roads (see road_off)
+const FIELD_ROWS = 2; // and last, which way the rows of each field run (see field_rows)
 // `x`, well within its range, as a 16-bit float.
 function half(x: number): number {
   const size = Math.abs(x);
@@ -1123,7 +1124,7 @@ export class Flock {
     // The ground's noise (see noise) and the mountain ranges' crests (see
     // range_height), baked now.
     const noise = device.createTexture({
-      size: [NOISE_SIDE, ROAD_ROW + 1],
+      size: [NOISE_SIDE, ROAD_ROW + 1 + FIELD_ROWS],
       format: 'rgba16float',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
@@ -1161,16 +1162,17 @@ export class Flock {
     pass.setPipeline(bakeNear);
     pass.setBindGroup(0, device.createBindGroup({ layout: bakeNear.getBindGroupLayout(0), entries: [{ binding: 24, resource: { buffer: near } }, { binding: 20, resource: noise.createView() }] }));
     pass.dispatchWorkgroups(texels / 64);
-    // And where its trees stand, below that.
-    const placed = device.createBuffer({ size: NOISE_SIDE * TREE_ROWS * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    // And where its trees stand, below that, and which way the rows of its fields run.
+    const placed = device.createBuffer({ size: NOISE_SIDE * (TREE_ROWS + FIELD_ROWS) * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     const bakeTrees = pipelines.compute.bakeTrees;
     pass.setPipeline(bakeTrees);
     pass.setBindGroup(0, device.createBindGroup({ layout: bakeTrees.getBindGroupLayout(0), entries: [{ binding: 24, resource: { buffer: placed } }, { binding: 20, resource: noise.createView() }] }));
-    pass.dispatchWorkgroups((NOISE_SIDE * TREE_ROWS) / 64);
+    pass.dispatchWorkgroups((NOISE_SIDE * (TREE_ROWS + FIELD_ROWS)) / 64);
     pass.end();
     encoder.copyBufferToBuffer(lie, 0, lieRead, 0, lieBytes);
     encoder.copyBufferToTexture({ buffer: near, bytesPerRow: NOISE_SIDE * 8 }, { texture: noise, origin: [0, NOISE_SIDE] }, [NOISE_SIDE, NOISE_SIDE * 2]);
     encoder.copyBufferToTexture({ buffer: placed, bytesPerRow: NOISE_SIDE * 8 }, { texture: noise, origin: [0, NOISE_SIDE * 3] }, [NOISE_SIDE, TREE_ROWS]);
+    encoder.copyBufferToTexture({ buffer: placed, offset: NOISE_SIDE * TREE_ROWS * 8, bytesPerRow: NOISE_SIDE * 8 }, { texture: noise, origin: [0, ROAD_ROW + 1] }, [NOISE_SIDE, FIELD_ROWS]);
     device.queue.submit([encoder.finish()]);
     near.destroy();
     placed.destroy();
