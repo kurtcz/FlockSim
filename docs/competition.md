@@ -518,7 +518,7 @@ The ideas are free to use; copied code must keep its licence notice.
 | --- | --- | --- |
 | Controls decide it in minutes | Aquila, Eagle Flight, Fugl, Eagle Hunting Journey | Mouse, keys, touch and tilt, with a lesson. **No gamepad** |
 | Prompts that cannot be dismissed | Eagle Flight | Check that every hint goes away by itself and can be turned off |
-| "Nothing to do" | Aquila, Fugl | 25 levels, stars, combos and points. Our clearest advantage |
+| "Nothing to do" | Aquila, Fugl | 30 levels, stars, combos and points. Our clearest advantage |
 | Repetition | Fugl, Eagle Flight, Falcon Simulator | A risk: three landscapes, two hunters, one verb (catch) |
 | World too small or looping | Fugl | Same risk in free flight |
 | Crashes, lag | Ultimate Bird, Eagle Hunting Journey | Not tested on a wide range of devices |
@@ -535,7 +535,7 @@ threats come from outside.
 | --- | --- |
 | A real flock that reacts, up to 200,000 birds in the simulator, as the opponent. No full game found does this | WebGPU only, with no fallback; two rivals run without it |
 | A hunt with a true idea behind it: split one bird off, then dive | Only two hunters, where rivals' players always ask for more |
-| 25 levels in chapters, stars, combos, points, plus free flight | Three landscapes; little that surprises after an hour. As a sight, our flock is behind xlt.pw's |
+| 30 levels in chapters, stars, combos, points, plus free flight | Three landscapes; little that surprises after an hour. As a sight, our flock is behind xlt.pw's |
 | Free, no install, no login, no adverts | No name anyone knows, and no measure of how many come or stay |
 | Plays with mouse, keys, touch and tilt, and teaches itself | No gamepad |
 | Thermals, slope wind, weather, time of day, real bird calls | No multiplayer, leaderboard or share link |

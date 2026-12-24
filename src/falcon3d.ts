@@ -34,6 +34,7 @@ interface Level {
   // Rivals hunting the same flock, flown by the GPU: falcons over the sea,
   // where hawks don't hunt, and hawks over land.
   rivals?: number;
+  rival?: RaptorId; // the kind they are, where not that
   // Its eye for prey: how far off its heading (radians) and how far away a
   // bird it can catch is ringed, and how fast a dive turns to it (radians a second).
   aim: { cone: number; range: number; homing: number };
@@ -55,6 +56,7 @@ interface Level {
 
 // The kind of bird of prey that hunts against the player over a land.
 const rivalOver = (land: string): RaptorId => (land === 'Sea' ? 'falcon' : 'hawk');
+const rivalIn = (L: Level): RaptorId => L.rival ?? rivalOver(L.land ?? 'Sea');
 
 // The birds to hunt. Bigger birds fly faster and further apart in the flock's
 // rules, by their size; here their speed is `pace` times a starling's instead,
@@ -78,7 +80,7 @@ const FREE_LANDSCAPES = ['Sea', 'Hills', 'Mountains'];
 // The birds to choose from over each: those that live there, the most at home first.
 const FREE_PREY: Record<string, Prey[]> = {
   Sea: ['Starling', 'Gull'],
-  Hills: ['Starling', 'Rook', 'Jackdaw', 'Pigeon'],
+  Hills: ['Starling', 'Rook', 'Jackdaw', 'Pigeon', 'Swift'],
   Mountains: ['Swift', 'Jackdaw'],
 };
 const FREE_KEY = 'flocksim.falcon3d.free';
@@ -119,6 +121,12 @@ const LEVELS: Level[] = [
   { goal: 3, rule: 'high', seconds: 150, prey: 'Pigeon', birds: 2000, crowd: 4, stars: [85, 120], hour: 14.5, land: 'Hills', clouds: 1, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 3, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2200, crowd: 4, stars: [70, 110], hour: 14.8, land: 'Hills', clouds: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 7, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Rook', birds: 2400, crowd: 4, stars: [125, 155], hour: 15.5, until: 17, land: 'Hills', clouds: 1, heat: 2, airOnly: true, rivals: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  // Summer evening
+  { goal: 3, tip: 'Swifts turn hard. Stay behind one and keep steering after it.', seconds: 130, prey: 'Swift', birds: 1800, crowd: 5, stars: [60, 95], hour: 17.6, until: 18.2, land: 'Hills', clouds: 1, aim: { cone: 0.25, range: 0.75, homing: 1.8 }, jink: 1.5 },
+  { goal: 3, rule: 'combo', seconds: 150, prey: 'Swift', birds: 2000, crowd: 5, stars: [70, 110], hour: 18.2, until: 18.8, land: 'Hills', clouds: 1, aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.6 },
+  { goal: 4, misses: 5, seconds: 150, prey: 'Swift', birds: 2000, crowd: 5, stars: [80, 115], hour: 18.6, until: 19.2, land: 'Hills', clouds: 0, aim: { cone: 0.23, range: 0.7, homing: 1.7 }, jink: 1.6 },
+  { goal: 900, rule: 'points', seconds: 150, prey: 'Swift', birds: 2200, crowd: 5, stars: [80, 115], hour: 19, until: 19.6, land: 'Hills', clouds: 1, rivals: 1, rival: 'hobby', aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 5, tip: 'The swifts go up to sleep on the wing. Catch them before dark.', seconds: 170, prey: 'Swift', birds: 2400, crowd: 5, stars: [110, 140], hour: 19.3, until: 20.4, land: 'Hills', clouds: 1, rivals: 2, rival: 'hobby', aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.7 },
   // The ridge
   { goal: 4, tip: 'The wind rises where it meets a slope: ride it up for free.', seconds: 140, prey: 'Swift', birds: 1600, crowd: 5, stars: [70, 105], hour: 7, until: 8, land: 'Mountains', clouds: 0, wind: 3, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   { goal: 900, rule: 'points', seconds: 150, prey: 'Swift', birds: 2000, crowd: 4, stars: [80, 115], hour: 8.5, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
@@ -140,15 +148,20 @@ const LEVELS: Level[] = [
 ];
 
 // The levels come in chapters, each bringing in one thing. A chapter is
-// open from the start, or once the level `after` is won.
-const CHAPTERS: { name: string; where: string; first: number; after?: number }[] = [
+// open from the start, or once the level `after` is won. One made for a bird
+// is flown with it, and `stars` won there open that bird everywhere else.
+interface Chapter { name: string; where: string; first: number; after?: number; bird?: { id: RaptorId; stars: number } }
+const CHAPTERS: Chapter[] = [
   { name: 'Sunset at sea', where: 'just off the coast', first: 0 },
   { name: 'Warm air', where: 'over the hills', first: 5 },
-  { name: 'The ridge', where: 'in the mountains', first: 10 },
-  { name: 'The storm', where: 'over a rough sea', first: 15, after: 12 },
-  { name: 'Last light', where: 'as night falls', first: 20, after: 17 },
+  { name: 'Summer evening', where: 'swifts over the hills', first: 10, after: 5, bird: { id: 'hobby', stars: 8 } },
+  { name: 'The ridge', where: 'in the mountains', first: 15 },
+  { name: 'The storm', where: 'over a rough sea', first: 20, after: 17 },
+  { name: 'Last light', where: 'as night falls', first: 25, after: 22 },
 ];
 const chapterOf = (i: number) => CHAPTERS.filter((c) => c.first <= i).at(-1)!;
+const starsIn = (chapter: Chapter, stars: number[]) =>
+  stars.reduce((a, n, i) => a + (i < LEVELS.length && chapterOf(i) === chapter ? n : 0), 0);
 
 // The score. A catch soon after another builds a combo, which multiplies its
 // points; one from a dive begun high above it earns more; and a bird only
@@ -276,6 +289,7 @@ const SCORES_KEY = 'flocksim.falcon3d.scores'; // the best score on each level
 const CAMERA_KEY = 'flocksim.falcon3d.camera';
 const LEARNT_KEY = 'flocksim.falcon3d.tutorial'; // the tutorial has been flown to its end
 const BIRD_KEY = 'flocksim.falcon3d.bird'; // which bird the player flies
+const BIRDS_KEY = 'flocksim.falcon3d.birds'; // '1' once the cheat has opened every bird
 const SLOW_KEY = 'flocksim.falcon3d.slow-motion'; // '1' or '0', once chosen
 const SETTINGS_TAB_KEY = 'flocksim.falcon3d.settings-tab'; // the settings' page last open
 
@@ -298,6 +312,10 @@ const isOpen = (i: number, stars = loadStars()) => {
   const { first, after } = chapterOf(i);
   return won(i) || won(i - 1) || (i === first && (after === undefined || won(after)));
 };
+// The chapter that opens a bird, if it has yet to be opened there.
+const lockedBy = (id: RaptorId, stars = loadStars()): Chapter | undefined =>
+  localStorage.getItem(BIRDS_KEY) === '1' ? undefined
+    : CHAPTERS.find((c) => c.bird?.id === id && starsIn(c, stars) < c.bird.stars);
 // The level to go on with: the first open one not won yet.
 const nextUp = () => {
   const stars = loadStars();
@@ -365,7 +383,8 @@ async function start(): Promise<void> {
     predators: 1, // the falcon, and any rivals
   };
 
-  let bird: RaptorId = RAPTORS.find(({ id }) => id === localStorage.getItem(BIRD_KEY))?.id ?? 'falcon';
+  let chosen: RaptorId = RAPTORS.find(({ id }) => id === localStorage.getItem(BIRD_KEY) && !lockedBy(id))?.id ?? 'falcon';
+  let bird = chosen; // the one flown: the chosen one, or the one a chapter is made for (see setUp)
   const flight = () => raptor(bird).flight;
   let cameraIndex = Math.max(0, CAMERAS.findIndex(({ mode }) => mode === localStorage.getItem(CAMERA_KEY)));
   const mode = () => CAMERAS[cameraIndex].mode;
@@ -613,6 +632,8 @@ async function start(): Promise<void> {
 
   const setUp = () => {
     const L = current();
+    bird = (!free && !learning && chapterOf(level).bird?.id) || chosen;
+    showCameraLabel();
     hour = L.hour;
     const land = free && !learning ? FREE_LANDSCAPES[freeChoice.landscape] : L.land ?? 'Sea';
     levelClouds = L.clouds ?? null;
@@ -644,7 +665,7 @@ async function start(): Promise<void> {
     flock.paleOverSea = true;
     flock.playerKind = bird;
     sound.setRaptor(bird);
-    flock.rivalsAre(rivalOver(land)); // as the briefing says
+    flock.rivalsAre(L.rival ?? rivalOver(land)); // as the briefing says
     flock.watchPredators = (L.rivals ?? 0) > 0;
     rivalCaught.fill(0);
     falcon.crowd = L.crowd;
@@ -913,6 +934,7 @@ async function start(): Promise<void> {
     typed = (typed + e.key.toLowerCase()).slice(-CHEAT.length);
     if (typed !== CHEAT) return;
     store(BEST_KEY, String(LEVELS.length - 1));
+    store(BIRDS_KEY, '1');
     unlocked = true;
     if (card.classList.contains('wide')) levels();
   });
@@ -939,6 +961,7 @@ async function start(): Promise<void> {
         grid = el('div', 'herd-levels');
         const name = el('h2', '', chapter.name);
         if (!open) name.append(el('span', 'falcon-locked', ` · win level ${chapter.after! + 1} to open`));
+        else if (chapter.bird && lockedBy(chapter.bird.id, stars)) name.append(el('span', 'falcon-locked', ` · ${starsIn(chapter, stars)} of ${chapter.bird.stars} ★ to open the ${raptor(chapter.bird.id).name}`));
         card.append(name, grid);
       }
       const b = el('button', '');
@@ -1340,26 +1363,35 @@ async function start(): Promise<void> {
     settingsButton.blur();
     openSettings();
   });
-  // The choice of bird, each with its picture; choosing one briefs again.
+  // The choice of bird, each with its picture; choosing one briefs again. A
+  // chapter made for a bird shows only that one.
   const birdChoice = () => {
     const row = el('div', 'falcon-birds');
+    const made = free ? undefined : chapterOf(level).bird;
+    const notes = [raptor(bird).way + (!overLand && !raptor(bird).lands.Sea ? ' Over the sea, a falcon is more at home.' : '')];
+    if (made && lockedBy(made.id)) notes.push(`You fly the ${raptor(made.id).name} in this chapter. Win ${made.stars} ★ here to fly it anywhere: you have ${starsIn(chapterOf(level), loadStars())}.`);
     for (const { id: kind, name, picture } of RAPTORS) {
+      if (made && kind !== made.id) continue;
+      const lock = made ? undefined : lockedBy(kind);
       const b = el('button', kind === bird ? 'chosen' : '');
       b.setAttribute('aria-pressed', String(kind === bird));
       const { box: viewBox, tip, path } = picture;
       b.innerHTML = `<svg viewBox="${viewBox}" aria-hidden="true"><path transform="${tip}" d="${path}"/></svg>`;
-      b.append(el('span', '', name[0].toUpperCase() + name.slice(1)));
+      b.append(el('span', '', (lock ? '🔒 ' : '') + name[0].toUpperCase() + name.slice(1)));
+      if (lock) {
+        b.disabled = true;
+        notes.push(`The ${name} opens with ${lock.bird!.stars} ★ in the chapter ${lock.name}.`);
+      }
       b.addEventListener('click', () => {
         if (kind === bird) return;
-        bird = kind;
-        store(BIRD_KEY, bird);
-        showCameraLabel();
+        chosen = kind;
+        store(BIRD_KEY, chosen);
         brief();
       });
       row.append(b);
     }
     const box = el('div', '');
-    box.append(row, el('p', 'falcon-ways', raptor(bird).way + (!overLand && !raptor(bird).lands.Sea ? ' Over the sea, a falcon is more at home.' : '')));
+    box.append(row, ...notes.map((note) => el('p', 'falcon-ways', note)));
     return box;
   };
   // A row of choices, one of them chosen, for the free flight's briefing.
@@ -1426,7 +1458,7 @@ async function start(): Promise<void> {
     show(`Level ${level + 1}`, [
       goalText(L),
       ...(L.tip ? [L.tip] : []),
-      ...(L.rivals ? [`${L.rivals === 1 ? `A ${raptor(rivalOver(L.land ?? 'Sea')).name} hunts` : `Two ${raptor(rivalOver(L.land ?? 'Sea')).many} hunt`} the same flock.`] : []),
+      ...(L.rivals ? [`${L.rivals === 1 ? `A ${raptor(rivalIn(L)).name} hunts` : `Two ${raptor(rivalIn(L)).many} hunt`} the same flock.`] : []),
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}${bestScore ? `, ${pointsText(bestScore)} points` : ''}` : ''),
     ], [
       ['Start', play],
@@ -1527,6 +1559,8 @@ async function start(): Promise<void> {
     const all = loadStars();
     const before = all[level] ?? 0;
     const better = stars > before;
+    const made = chapterOf(level).bird;
+    const wasLocked = made && lockedBy(made.id, all);
     if (better) {
       all[level] = stars;
       store(STARS_KEY, JSON.stringify(Array.from(all, (n) => n ?? 0)));
@@ -1539,6 +1573,7 @@ async function start(): Promise<void> {
       store(SCORES_KEY, JSON.stringify(Array.from(scores, (n) => n ?? 0)));
     }
     const opens = before === 0 ? CHAPTERS.find((c) => c.after === level) : undefined;
+    const birdOpens = wasLocked && !lockedBy(made.id, all);
     show(last ? 'The sky is yours' : 'Well flown!', [
       starText(stars) + (better && before > 0 ? ' · new best' : ''),
       `Level ${level + 1}: ${birdsText(caught, current().prey)} caught in ${clock(time)}.`,
@@ -1549,6 +1584,21 @@ async function start(): Promise<void> {
     ], last
       ? [['Levels', levels], ['Play again', brief]]
       : [['Next level', () => { level++; brief(); }], ['Play again', brief], ['Levels', levels]]);
+    if (birdOpens) card.querySelector('h1')!.after(birdUnlocked(made.id));
+  };
+  // The achievement of opening a bird, at the head of the winning card.
+  const birdUnlocked = (id: RaptorId) => {
+    const { name, picture: { box: viewBox, tip, path } } = raptor(id);
+    const box = el('div', 'falcon-unlocked');
+    box.innerHTML = `<svg viewBox="${viewBox}" aria-hidden="true"><path transform="${tip}" d="${path}"/></svg>`;
+    const words = el('div', '');
+    words.append(
+      el('small', '', 'New bird unlocked'),
+      el('strong', '', `The ${name}`),
+      el('span', '', 'Fly it in any level, and in free flight.'),
+    );
+    box.append(words);
+    return box;
   };
   const lost = () => {
     const L = LEVELS[level];

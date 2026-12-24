@@ -615,7 +615,7 @@ A new predator is worth it only if it **flies differently**.
 | --- | --- | --- | --- |
 | Peregrine | sokol stěhovavý | highest, fastest dive; wide turns | have it |
 | Eurasian goshawk | jestřáb lesní | ambush and short burst, strong, tires soon | **done**, beside the hawk |
-| Eurasian hobby | ostříž lesní | light and agile; chases swifts, swallows and dragonflies [12] | **done** as a bird; its chapter is not |
+| Eurasian hobby | ostříž lesní | light and agile; chases swifts, swallows and dragonflies [12] | **done**, with its chapter |
 | Eurasian sparrowhawk | krahujec obecný | small, low, hedge-hopping, surprise | **yes** |
 | Merlin | dřemlík tundrový | long low chase, follows every turn | **yes** |
 | Golden eagle | orel skalní | huge, soars for free, slow to turn; long slanting attack | yes, for its feel; needs prey such as ptarmigan |
@@ -664,8 +664,28 @@ published figures were found for its tail, legs or beak, nor for its speed or
 wingbeat: the first were read off the photographs, and how it flies is judged. It is
 nearly as fast as the falcon on the level, turns nearly as tightly as the hawk
 and is slowest to tire. Its call is a recording of a
-real one, under CC BY-SA 4.0, so our trimmed copy is too. It is open to everyone for now, as nothing is unlocked yet. Left:
-the swift chapter, unlocking, and trying its flight against swifts.
+real one, under CC BY-SA 4.0, so our trimmed copy is too.
+Its chapter, Summer evening, is levels 11 to 15 of Falcon 3D: swifts over the
+Hills, from late afternoon into the dark, always flown with the hobby. The last
+two have hobbies as rivals. It opens with level 6, and 8 of its 15 stars open
+the hobby for every other level and for free flight.
+
+A bot flew the chapter with the hobby (December 2026). With the first figures it
+won 4 of 11 flights, so the swifts were made less nimble, the aim wider and the
+goals smaller. After that:
+
+| Level | Won | Seconds for the wins |
+| --- | --- | --- |
+| 11 | 4 of 4 | 35 to 76 |
+| 12, combo | 4 of 4 | 27 to 143 |
+| 13, few misses | 4 of 4 | 25 to 77 |
+| 14, points, one rival | 3 of 4 | 50 to 141 |
+| 15, two rivals, dusk | 4 of 5 | 45 to 160 |
+
+On level 16 hobby and falcon won 3 of 3 each, in 52 to 74 and 40 to 73 seconds,
+so the hobby's flight was left as it was. The bot of the first 11 flights was
+partly blind to the flock, so do not compare the two closely. These are few
+flights, and a bot is no player: let people fly it.
 
 Each new kind needs its record, a `Shape` in `raptor-mesh.ts`, plumage in
 `birds.wgsl`, a call that we may legally use, and tuning (M each). The falcon's
@@ -715,7 +735,7 @@ the game is finished.
 **Against locking it**
 
 - Watching the flock is the heart of FlockSim, and what people share. Most
-  visitors stay a few minutes and few would finish 25 levels, so nearly all
+  visitors stay a few minutes and few would finish 30 levels, so nearly all
   would never see it.
 - Old links and mentions would lead to something else.
 - The watching page needs no skill, so it is open to people who cannot or do
@@ -758,8 +778,8 @@ long.
 The order goes from easy to demanding and from high to low flight. Rules
 to keep: a bird opens after about half of a chapter's stars, not all; an opened
 bird can be used in free flight and in earlier levels; levels made for one bird
-say so; and typing "unlock" still opens everything. Merlin needs stamina, so
-see the soaring idea already set aside for Falcon 3D.
+say so; and typing "unlock" still opens everything. The hobby follows these rules
+(December 2026). Merlin needs stamina, so see the soaring idea already set aside for Falcon 3D.
 
 ## 10. Suggested order
 
@@ -769,8 +789,8 @@ see the soaring idea already set aside for Falcon 3D.
 3. **Room for more predators in the code** (M), then **the goshawk** (M). Done,
    see section 6.
 4. **Autumn** (M). Done, see section 3, and spring after it.
-5. **Hobby and the swift chapter** (M): the first unlocked bird. The hobby itself
-   is done, see section 6; the chapter and unlocking are left.
+5. **Hobby and the swift chapter** (M): the first unlocked bird. Done, see
+   section 6.
 6. **Photorealism of the land** (L in all, in steps that stand alone): measure,
    real trees in the woods, with larch as a new kind in the Mountains, the blurry
    patches, colours, shadows. The plan is in
@@ -953,7 +973,8 @@ for the area; make `LIE_HALF` and `LIE_SIDE` larger in both places; and set
 Starlings gather over a roost in every level, the free flight and the tutorial;
 the other kinds do not. To see what it does to the levels, the bot flew the
 starling levels 47 times without it and 47 times with it, to the goal or the
-end of the clock:
+end of the clock. The level numbers here are from before the chapter Summer
+evening was put in: from 11 on, each is now 5 higher (level 18 is 23).
 
 | | Birds caught in 100 s, without | With the roost |
 | --- | --- | --- |
