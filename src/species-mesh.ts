@@ -77,10 +77,13 @@ interface Species {
   // more for a forked one.
   tail: { root: number; length: number; rootHalf: number; endHalf: number; end: (u: number) => number };
   // Its wing beat: about where its wings turn (y), how high it holds them
-  // gliding (radians), and how deep its beat is (times the plain bird's).
+  // gliding (radians), and its beat on the level: how far above and below
+  // level the tips go (degrees at the root), how many a second, and how many
+  // times as far they go when it works its hardest. From docs/flock-wingbeats.md,
+  // which says which of these are measured.
   root: number;
   glide: number;
-  beat: number;
+  beat: { up: number; down: number; rate: number; hard: number };
 }
 
 // Winter adult, as the murmurations are seen: short and stocky, a pointed
@@ -119,7 +122,7 @@ const STARLING: Species = {
   tail: { root: -11.6, length: 6.8, rootHalf: 0.9, endHalf: 2.5, end: (u) => 0.04 * u },
   root: 1.7,
   glide: 0.08,
-  beat: 1,
+  beat: { up: 38, down: 58, rate: 9.9, hard: 1.2 },
 };
 
 // A big black crow, 46 cm long, 90 across: a domed, peaked crown and a long,
@@ -166,7 +169,7 @@ const ROOK: Species = {
   tail: { root: -24.5, length: 15.5, rootHalf: 1.6, endHalf: 5.2, end: (u) => -0.15 * u * u },
   root: 3.6,
   glide: 0.1,
-  beat: 0.75,
+  beat: { up: 27, down: 41, rate: 3.7, hard: 1.6 },
 };
 
 // A small crow, 35 cm long, 68 across: a round head on a short thick neck
@@ -209,7 +212,7 @@ const JACKDAW: Species = {
   tail: { root: -18.8, length: 13.2, rootHalf: 1.2, endHalf: 3.8, end: (u) => -0.05 * u * u },
   root: 3.0,
   glide: 0.1,
-  beat: 0.95,
+  beat: { up: 29, down: 44, rate: 4.6, hard: 1.6 },
 };
 
 // 16.5 cm long, 40 across: a cigar of a body, a bullet head and a tiny bill
@@ -250,7 +253,7 @@ const SWIFT: Species = {
   tail: { root: -9.4, length: 4.5, rootHalf: 0.5, endHalf: 1.5, end: (u) => 0.45 * Math.pow(u, 1.3) },
   root: 1.2,
   glide: 0.06,
-  beat: 0.9,
+  beat: { up: 46, down: 65, rate: 7.2, hard: 1.1 },
 };
 
 // A male house sparrow, 15 cm long, 23 across: compact, a full chest and a
@@ -290,7 +293,7 @@ const SPARROW: Species = {
   tail: { root: -8.4, length: 5.3, rootHalf: 0.8, endHalf: 2.1, end: (u) => 0.05 * u * u },
   root: 1.5,
   glide: 0.1,
-  beat: 1,
+  beat: { up: 38, down: 57, rate: 13, hard: 1.2 },
 };
 
 // A blue-barred feral pigeon, 33 cm long, 66 across: a small head on a plump
@@ -331,7 +334,7 @@ const PIGEON: Species = {
   tail: { root: -19.6, length: 11.6, rootHalf: 1.5, endHalf: 4.0, end: (u) => -0.04 * u * u },
   root: 3.0,
   glide: 0.4,
-  beat: 0.9,
+  beat: { up: 30, down: 44, rate: 6.8, hard: 1.6 },
 };
 
 // An adult herring gull, 60 cm long, 140 across: a big white head and a
@@ -373,7 +376,7 @@ const GULL: Species = {
   tail: { root: -35.5, length: 18.8, rootHalf: 2.2, endHalf: 7.2, end: (u) => -0.02 * u * u },
   root: 5.5,
   glide: 0.14,
-  beat: 0.7,
+  beat: { up: 25, down: 37, rate: 2.8, hard: 1.6 },
 };
 
 export const SPECIES: Species[] = [STARLING, ROOK, JACKDAW, SWIFT, SPARROW, PIGEON, GULL];
@@ -632,19 +635,19 @@ function measure(s: Species): { length: number; span: number } {
 // SpeciesHeader in species.wgsl): where its wings turn, glide and beat, its
 // half span; its eye; the base of its bill, its nape, breast and vent; its
 // tail root and wrist; where its levels of detail begin, in records; its
-// tail length and its bill.
+// tail length and its bill; and how far up and down its wings go.
 function header(s: Species, scale: (x: number) => number, k: number, starts: number[]): number[] {
   const { width, top, line } = bodyCurves(s);
   const e = s.eye;
   const eye: Vec3 = [e.x, width(e.x) * Math.cos(e.angle) * 0.98, line(e.x) + top(e.x) * Math.sin(e.angle) * 0.98];
   const { span } = measure(s);
   return [
-    s.root * k, s.glide, s.beat, (span / 2) * k,
+    s.root * k, s.glide, s.beat.hard, (span / 2) * k,
     scale(eye[0]), eye[1] * k, eye[2] * k, e.r * k,
     scale(0), scale(s.nape), scale(s.breast), scale(s.vent),
     scale(s.tail.root), s.wrist * k, starts[1], starts[2],
     s.tail.length * k, s.bill.z * k, s.bill.length * k, s.bill.depth * k,
-    0, 0, 0, 0,
+    (s.beat.up * Math.PI) / 180, (s.beat.down * Math.PI) / 180, 0, 0,
   ];
 }
 

@@ -66,7 +66,7 @@ struct Params {
   // Drawing
   view_proj: mat4x4f,
   up: vec3f, // the world's up for a bird's wings: z in 2D (seen from below), y in 3D
-  flap: f32, // how far the wings swing, in radians
+  flap: f32, // how far the flock's wings swing, times what is real: 1 in 3D, more in 2D
   eye: vec3f,
   fog: f32, // how far the farthest birds fade into the sky (0 in 2D)
   fog_start: f32,
@@ -146,6 +146,9 @@ struct Params {
   swoop: f32,
   chase: f32,
   chase_up: f32,
+  // How often the flock's kind of bird beats its wings, beats a second on the
+  // level (species-mesh.ts), or 0 for the plain bird (see wing_pace).
+  beat_rate: f32,
 }
 
 // The air's own motion, world units a second, which carries birds and birds
@@ -337,12 +340,23 @@ fn dive(vel: vec3f, is3d: bool) -> f32 {
   return smoothstep(0.5, 0.85, -vel.y / max(length(vel), 1e-6));
 }
 
-// How fast a bird beats its wings, in radians per second: faster the faster it
-// flies, one beat for every BODY_LENGTHS_PER_BEAT of its own lengths, within
-// what birds can do. Each bird is a little faster or slower than the rest.
+// How hard a bird of the flock works its wings, 0 flying level to 1: fleeing,
+// or climbing steeply (3D only), as a bird of prey does (see raptor_work).
+fn flock_work(vel: vec3f, alarm: f32, is3d: bool) -> f32 {
+  let climb = select(0.0, smoothstep(0.05, 0.5, vel.y / max(length(vel), 1e-6)), is3d);
+  return max(clamp(alarm, 0.0, 1.0), climb);
+}
+
+// How fast a bird beats its wings, in radians per second. A real kind has its
+// own rate, whatever its speed, and beats a little faster working hard (`work`,
+// see flock_work). The plain bird beats faster the faster it flies, one beat for
+// every BODY_LENGTHS_PER_BEAT of its own lengths, within what most birds do.
+// Each bird is a little faster or slower than the rest.
 const BODY_LENGTHS_PER_BEAT = 3.0;
-fn wing_pace(speed: f32, size: f32, i: u32) -> f32 {
-  let beats = clamp(speed / (size * BODY_LENGTHS_PER_BEAT), 2.5, 6.0);
+const BEAT_HARD = 1.15; // times as often, working its hardest
+fn wing_pace(speed: f32, size: f32, i: u32, work: f32) -> f32 {
+  let plain = clamp(speed / (size * BODY_LENGTHS_PER_BEAT), 2.5, 6.0);
+  let beats = select(plain, p.beat_rate * mix(1.0, BEAT_HARD, work), p.beat_rate > 0.0);
   return 6.28318 * beats * (0.92 + f32(i % 5u) * 0.04);
 }
 

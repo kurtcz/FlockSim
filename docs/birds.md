@@ -52,6 +52,9 @@ Field-guide shape:
 - **Herring gull:** a long arm and a pointed hand; a heavy bill, with an angle
   under it and a hooked tip; a square tail.
 
+How far and how often each beats its wings is in
+[flock-wingbeats.md](flock-wingbeats.md), with what is measured and what is not.
+
 ## Flocking
 
 Each kind also has its own Rules (separation, personal space, alignment,

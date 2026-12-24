@@ -15,7 +15,7 @@ import storedCode from './shaders/stored.wgsl?raw';
 import texturedCode from './shaders/textured.wgsl?raw';
 import { RAPTOR_FLOATS, raptorMesh } from './raptor-mesh';
 import { RAPTORS, raptorNumber, raptorTable, type RaptorId } from './raptors';
-import { BIRD_COLOURS, SPECIES_LODS, speciesMeshes, speciesOf } from './species-mesh';
+import { BIRD_COLOURS, SPECIES, SPECIES_LODS, speciesMeshes, speciesOf } from './species-mesh';
 import type { Light, SkyColours } from './sky';
 import { autumnIn, springIn, winterIn } from './season';
 import { flatView, type View } from './camera';
@@ -23,7 +23,7 @@ import { TREE_ACROSS, TREE_HIGH, TREE_LEVELS, TREE_SIDE, TREE_WIDE, type TreePic
 import { bakedTrees } from './tree-baking';
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
-const PARAMS_BYTES = 784; // see Params in common.wgsl
+const PARAMS_BYTES = 800; // see Params in common.wgsl
 export const MAX_OBSTACLES = 24; // as in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
 const WARM_STEP = 1 / 30; // seconds to each step of warmUp, as a frame at 30 fps
@@ -76,10 +76,11 @@ const DEPTH_FORMAT = 'depth24plus';
 
 // The 3D world is a box this big either side of the middle; the camera circles it.
 const EXTENT_3D: [number, number, number] = [1.5, 1, 1.5];
-// How far the wings swing, in radians. From below (2D) only the span shows,
-// so the wings swing further there to read as a beat.
-const WING_BEAT = 1.15;
-const WING_BEAT_2D = 1.6;
+// How far the flock's wings swing, times what is real (see species-mesh.ts).
+// From below (2D) only the span shows, so they swing further there to read as a
+// beat.
+const WING_BEAT = 1;
+const WING_BEAT_2D = 1.4;
 
 const BIRD_VERTICES = BIRD_SHAPE.length / 4; // as in birds.wgsl
 // The birds of prey as solids, as HawkVertex in birds.wgsl: one of each kind,
@@ -2024,6 +2025,7 @@ export class Flock {
     f(W + 29, fa?.swoop ?? 1e3);
     f(W + 30, fa?.chase ?? 0);
     f(W + 31, fa?.chaseUp ?? 0);
+    f(W + 32, this.kind >= 0 && !this.packs ? SPECIES[this.kind].beat.rate : 0);
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }

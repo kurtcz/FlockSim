@@ -3,6 +3,7 @@
 How far up and down each bird of prey's wings go, and how often: for those in the
 games, and for those still to come (see `ideas-world-and-predators.md`). The games
 take theirs from `beat` in `src/raptors.ts`; to add a bird, start from its row here.
+The birds of the flock are in [flock-wingbeats.md](flock-wingbeats.md).
 
 Angles are in degrees from level, on a line from the shoulder to the wing tip. The
 hand bends, so at the bottom it hangs steeper than that line: at 60 to 70 below
@@ -107,6 +108,34 @@ The photos are on Wikimedia Commons:
   Jan13*.
 - Northern harrier: *Circus hudsonius flying, Alturas, California, USA (2)*.
 
+## Gliding: level or in a V
+
+How the wings are held with no beat, seen from the front. It differs by kind, and
+between soaring (circling, wings and tail spread) and gliding (going somewhere, wings
+partly drawn in). No angle in degrees was found for any of the birds in the games, only
+words. All of it was read as search summaries, not in the sources themselves: the
+sites refused to be read. So it says which way, not how far.
+
+| Bird | Soaring | Gliding | Source |
+|---|---|---|---|
+| Hawk (red-shouldered) | nearly flat, pushed forward | slightly bowed, tips down, "cupped" | [9], [10] |
+| Falcon (peregrine) | not found | level, or wrists below the body and tips up | [11] |
+| Goshawk | paddle-shaped, now and then a slight V | below the shoulder, the opposite of a V; measured in 3D, but the angle was not seen | [12], [13] |
+| Hobby | flat | not found; wings folded back like a swift's | [14] |
+| Harriers | | a clear V | [15] |
+| Eagles, as a group | flat; golden and white-tailed not told apart | | [16] |
+| Buzzards (Buteo), as a group | a slight V; the red-tailed hawk is called both flat and slightly raised | | [16], [10] |
+| Wedge-tailed eagle | 21° up in one photograph, probably gliding (see above) | | |
+
+In the games all four glide alike: 0.12 radians, about 7°, above level, with a slight
+arch at the wrist (`hawk_vertex` in `birds.wgsl`). By the table that V suits none of
+the four as they glide; it is right for harriers and, soaring, for buzzards. Not
+changed yet. If it is: about level for the falcon and the hobby, a little below level
+for the goshawk, and level with drooping tips for the hawk, with the few degrees
+judged. A harrier, when one comes, should have more than 7°.
+
+Worth reading for real angles: [13], which is open access.
+
 ## Rules
 
 - **How far, on the level**: the whole beat, top to bottom, is about
@@ -175,3 +204,18 @@ rising to about 5.8 [8].
 7. Krishnan et al. (2022), J. R. Soc. Interface, 10.1098/rsif.2022.0168.
 8. Van Walsum et al. (2019), *Flapping flight and accelerometers*, at
    hawk-conservancy.org.
+
+9 to 16 are for gliding, and were all seen only as search summaries.
+
+9. USGS Patuxent, *Red-shouldered hawk*, mbr-pwrc.usgs.gov/id/htmid/h3390id.html.
+10. Cornell Lab, All About Birds: *Red-shouldered hawk* and *ID tips for
+    raptor-watching season: use tail and wing shape*. Which of 9 and 10 says what of
+    the hawk was not told apart. The red-tailed hawk as flat: fieldbook-app.com.
+11. *Peterson Field Guides: Hawks*, from an unofficial scan.
+12. BirdGuides, *Getting to grips with Goshawks*.
+13. Cheney J. A. et al. (2021), *Raptor wing morphing with flight speed*, J. R. Soc.
+    Interface, 10.1098/rsif.2021.0349: a goshawk, a barn owl and a tawny owl.
+14. Acopian Center, *A Field Guide to Birds of Armenia*: Eurasian hobby; the folded
+    glide from other general guides.
+15. Cornell Lab, All About Birds: *Northern harrier*.
+16. A general raptor guide; the summary did not say which.

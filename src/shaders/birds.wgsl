@@ -6243,9 +6243,9 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
   var out: VOut;
   let s = bird_shape[v].xyz;
   if (v < FROM_ABOVE) {
-    out = bird_vertex(s, 0.0, false, WING_ROOT, 1.0, b.pos, b.vel, w, size);
+    out = bird_vertex(s, 0.0, false, WING_ROOT, b.pos, b.vel, w, size);
   } else {
-    out = bird_vertex(vec3f(s.x, 0.0, s.z), s.y, true, WING_ROOT, 1.0, b.pos, b.vel, w, size);
+    out = bird_vertex(vec3f(s.x, 0.0, s.z), s.y, true, WING_ROOT, b.pos, b.vel, w, size);
   }
   out.alarm = shown_alarm(b.phase, b.alarm);
   if (leader) {
@@ -6315,11 +6315,12 @@ fn bird_frame(vel: vec3f) -> mat3x3f {
 // the bottom of the beat and trails on the way up, as in photographs.
 const WING_ARM = 0.65; // the arm's share of the tip's swing
 const WING_LAG = 0.45; // how far behind the root the tip is, radians of the beat
+const WING_BENDS = vec2f(0.2, 1.4); // it bends from here to here, out from the bird's middle
 const WRIST = 0.4; // from its root
 const WRIST_BACK = 0.35; // how far back its hand goes on the way up, of its length
 const WRIST_IN = 0.2; // and how far in
 fn wing_raised(out: f32, w: vec3f, stroke: vec2f) -> f32 {
-  let along = smoothstep(0.2, 1.4, out);
+  let along = smoothstep(WING_BENDS.x, WING_BENDS.y, out);
   let lag = WING_LAG * along;
   let beat = w.x * cos(lag) - w.y * sin(lag);
   return mix(stroke.y, stroke.x, 0.5 + 0.5 * beat) * mix(WING_ARM, 1.0, along);
@@ -6452,12 +6453,19 @@ fn hawk_vertex(shape: HawkVertex, bird: Raptor, pos: vec3f, vel: vec3f, w: vec3f
   return out;
 }
 
+const PLAIN_STROKE = vec2f(0.66, -1.01); // the plain bird's: a starling's, 38 degrees up and 58 down
+// The top and bottom of a flock bird's wing beat as drawn: further in 2D (see
+// p.flap), but never past straight down.
+fn beat_stroke(stroke: vec2f) -> vec2f {
+  return clamp(stroke * p.flap, vec2f(-1.45), vec2f(1.45));
+}
+
 // A vertex of a bird at `pos` flying along `vel`, its wings at `w` (see
 // wing_beat), `size` long. `shape` is the vertex seen from above (x forward, y
 // to its left, z its shade); its wings turn about lines `root` either side of
-// its middle, their beat scaled by `beat`. `height` raises it above the wings'
+// its middle, beating as a starling's do. `height` raises it above the wings'
 // plane, for its body seen from the side (`profile`).
-fn bird_vertex(shape: vec3f, height: f32, profile: bool, root: f32, beat: f32, pos: vec3f, vel: vec3f, wings: vec3f, size: f32) -> VOut {
+fn bird_vertex(shape: vec3f, height: f32, profile: bool, root: f32, pos: vec3f, vel: vec3f, wings: vec3f, size: f32) -> VOut {
   let w = vec3f(wings.xy, max(wings.z, 0.0));
   let frame = bird_frame(vel);
   let dir = frame[0];
@@ -6465,17 +6473,16 @@ fn bird_vertex(shape: vec3f, height: f32, profile: bool, root: f32, beat: f32, p
   let up = frame[2];
   let is3d = p.extent.z > 0.0;
 
-  // Wing beats: each wing turns about its root, the outer wing further. The
-  // upstroke lifts the wings high and the downstroke takes them well below
-  // level. Seen from below (2D) the raised wings fold almost out of sight, so
-  // the span snaps between full and narrow; in 3D the wings rise and fall. A
+  // Wing beats: each wing turns about its root, the outer wing further, and
+  // further below level than above it, as real birds' do. Seen from below (2D)
+  // the lowered wings fold almost out of sight, so the span snaps between full
+  // and narrow; in 3D the wings rise and fall. A
   // gliding bird holds them out, slightly raised; a diving one tucks them in,
   // swept back along its body.
   let dead = max(-wings.z, 0.0);
   let tuck = select(dive(vel, is3d), LIMP_FOLD, dead > 0.0);
   let reach = max(abs(shape.y) - root, 0.0) * (1.0 - 0.6 * tuck);
-  let outer = 0.75 + 0.45 * smoothstep(0.3, 1.0, abs(shape.y));
-  let flap = min(p.flap * beat * (0.2 + 0.8 * w.x) * outer, 1.5);
+  let flap = wing_raised(abs(shape.y) * 1.25, w, beat_stroke(PLAIN_STROKE));
   let angle = mix(mix(mix(0.12, 0.3, tuck), flap, w.z), limp_wing(sign(shape.y), abs(shape.y)), dead);
   let sweep = -reach * (0.1 * w.y * w.z + 0.9 * tuck); // a little forward on the way down; back in a dive
   let span = sign(shape.y) * (min(abs(shape.y), root) + reach * cos(angle));

@@ -1113,7 +1113,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     step += slip * p.max_speed * min(1.0, SLIP_MOST / max(length(slip), 1e-6));
   }
   let beat = b.phase - select(0.0, TAGGED, is_tagged(b.phase));
-  let phase = (beat + wing_pace(length(vel), p.size, i) * p.dt) % 6.28318 + select(0.0, TAGGED, tagged);
+  let phase = (beat + wing_pace(length(vel), p.size, i, flock_work(vel, alarm, is3d)) * p.dt) % 6.28318 + select(0.0, TAGGED, tagged);
   var pos = b.pos + (step + air()) * p.dt;
   if (running()) {
     if (p.dt > 0.0 && hits_something(pos)) {

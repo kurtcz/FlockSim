@@ -37,7 +37,7 @@ const SP_GULL = 6u;
 struct Kind {
   root: f32, // its wings turn about lines this far out either side
   glide: f32, // how high it holds its wings gliding (radians)
-  beat: f32, // how deep its wing beat is, times the plain bird's
+  hard: f32, // how many times as far its wings go, working its hardest
   half_span: f32,
   eye: vec3f, // its left eye
   eye_r: f32,
@@ -53,6 +53,7 @@ struct Kind {
   bill_z: f32,
   bill_length: f32,
   bill_depth: f32,
+  stroke: vec2f, // the top and bottom of its wing beat on the level (radians)
 }
 
 fn kind_at(base: u32) -> Kind {
@@ -62,7 +63,7 @@ fn kind_at(base: u32) -> Kind {
   var k: Kind;
   k.root = a.pos.x;
   k.glide = a.pos.y;
-  k.beat = a.pos.z;
+  k.hard = a.pos.z;
   k.half_span = a.at;
   k.eye = a.normal;
   k.eye_r = a.part;
@@ -78,6 +79,7 @@ fn kind_at(base: u32) -> Kind {
   k.bill_z = c.pos.y;
   k.bill_length = c.pos.z;
   k.bill_depth = c.at;
+  k.stroke = vec2f(c.normal.x, -c.normal.y);
   return k;
 }
 
@@ -146,7 +148,9 @@ fn vs_species(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) ->
   if (is_taken(b.phase)) {
     w.z = -limp(b.alarm); // as vs
   }
-  var out = species_vertex(species_at(v), kind, b.pos, b.vel, w, drawn_size(i, b.phase, b.alarm));
+  let work = flock_work(b.vel, select(b.alarm, 0.0, is_taken(b.phase)), p.extent.z > 0.0);
+  let stroke = beat_stroke(kind.stroke * mix(1.0, kind.hard, work));
+  var out = species_vertex(species_at(v), kind, b.pos, b.vel, w, stroke, drawn_size(i, b.phase, b.alarm));
   out.alarm = shown_alarm(b.phase, b.alarm);
   if (running() && p.run.x > 1.5 && p.run.x < 2.5 && i == 0u) {
     out.alarm = -2.0;
@@ -154,14 +158,20 @@ fn vs_species(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) ->
   return out;
 }
 
+// How far its wing is raised at `out`, 0 at its root to 1 at its tip: as a bird
+// of prey's (see wing_raised), whatever its span.
+fn kind_raised(out: f32, w: vec3f, stroke: vec2f) -> f32 {
+  return wing_raised(mix(WING_BENDS.x, WING_BENDS.y, out), w, stroke);
+}
+
 const SP_FOLD = 1.25; // radians its wings swing back, folded for a dive
 
 // A point `m` of a bird of `kind` at `pos` flying along `vel`, its wings at
-// `w` (see wing_beat), `size` long. Its wings beat as the plain bird's do (see
-// bird_vertex), each turning as a whole about its root, its thickness and
-// normals with it (as hawk_vertex); diving, they fold back along its sides
-// and its tail closes.
-fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: vec3f, size: f32) -> VOut {
+// `w` (see wing_beat), `size` long. Its wings beat between the angles of
+// `stroke`, top and bottom, bending along their length as a bird of prey's do
+// (see hawk_vertex), their thickness and normals with them; diving, they fold
+// back along its sides and its tail closes.
+fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: vec3f, stroke: vec2f, size: f32) -> VOut {
   let w = vec3f(wings.xy, max(wings.z, 0.0));
   let frame = bird_frame(vel);
   let is3d = p.extent.z > 0.0;
@@ -179,15 +189,23 @@ fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: v
   let span = from_root * (1.0 - 0.2 * tuck);
   let folded_x = kind.breast + chord * cos(swing) - span * sin(swing);
   let reach = chord * sin(swing) + span * cos(swing);
-  let outer = 0.75 + 0.45 * smoothstep(0.3, 1.0, out_frac);
-  let flap = min(p.flap * kind.beat * (0.2 + 0.8 * w.x) * outer, 1.5);
+  let beating = w.z * (1.0 - tuck) * (1.0 - dead);
+  let flap = kind_raised(out_frac, w, stroke);
   let angle = mix(mix(mix(kind.glide, 0.15, tuck), flap, w.z * (1.0 - tuck)), limp_wing(left, out_frac), dead);
-  let turn = angle * smoothstep(0.0, 0.06, out_frac);
+  let ease = smoothstep(0.0, 0.06, out_frac); // so it does not crease at its body
+  let raised = angle * ease;
+  // Bending, it slopes more than the line to it from its root does.
+  let bend = (kind_raised(out_frac + 0.02, w, stroke) - flap) / 0.02 * beating;
+  let turn = raised + atan(out_frac * bend) * ease;
   let c = cos(turn);
   let s = sin(turn);
-  let sweep = -from_root * 0.1 * w.y * w.z * (1.0 - tuck); // a little forward on the way down
-  let along = min(out_from, kind.root) + reach * c - m.pos.z * s * beats;
-  let height = select(m.pos.z, reach * s + m.pos.z * c, beats > 0.0);
+  // A little forward on the way down; on the way up it bends its wrist,
+  // drawing its hand in and back.
+  let hand = max(out_from - kind.wrist, 0.0) * beats * max(w.y, 0.0) * beating;
+  let sweep = -from_root * 0.1 * w.y * beating - hand * WRIST_BACK;
+  let drawn_in = reach - hand * WRIST_IN;
+  let along = min(out_from, kind.root) + drawn_in * cos(raised) - m.pos.z * s * beats;
+  let height = select(m.pos.z, drawn_in * sin(raised) + m.pos.z * c, beats > 0.0);
   var local = vec3f(select(m.pos.x, folded_x + sweep, beats > 0.0), left * along, height);
   let n_x = m.normal.x * cos(swing) - left * m.normal.y * sin(swing);
   let n_out = m.normal.x * sin(swing) + left * m.normal.y * cos(swing);
