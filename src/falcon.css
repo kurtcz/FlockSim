@@ -244,8 +244,7 @@ body.falcon-touching .falcon-key { display: none; }
   border: 0;
   border-radius: 8px;
   background: rgba(11, 16, 32, 0.6);
-  color: #fff;
-  font: 14px/1 system-ui, sans-serif;
+  color: rgba(255, 255, 255, 0.85);
 }
 body.falcon-touching #view { touch-action: none; }
 
@@ -285,7 +284,7 @@ body.falcon-touching #view { touch-action: none; }
   cursor: pointer;
 }
 .falcon-settings:hover { background: rgba(11, 16, 32, 0.8); color: #fff; }
-.falcon-settings svg { display: block; width: 24px; height: 24px; margin: auto; fill: currentColor; }
+.falcon-settings svg, .falcon-pause svg { display: block; width: 24px; height: 24px; margin: auto; fill: currentColor; }
 .falcon-settings[hidden] { display: none; }
 .falcon-pause { right: calc(env(safe-area-inset-right) + 64px); }
 .falcon-tabs { display: flex; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.15); }

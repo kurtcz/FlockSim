@@ -25,8 +25,9 @@ export const ACTION_NAMES: Record<ViewAction, string> = {
 };
 
 // What a gesture does while flying in Falcon 3D, behind the bird or through
-// its eyes: steer it, dive, look about (see Head in raptor-camera.ts), or
-// nothing. On its view of the whole flock, the landing page's gestures hold.
+// its eyes: steer it, attack, look about (see Head in raptor-camera.ts), or
+// nothing. Attacking is 'dive' here, as in the settings people have saved. On
+// its view of the whole flock, the landing page's gestures hold.
 export type FlyAction = 'steer' | 'dive' | 'look' | 'none';
 export type FlyGesture = 'move' | 'press' | 'right' | 'swipe' | 'finger' | 'second';
 const FLY_GESTURES: { key: FlyGesture; hint: string; can: FlyAction[] }[] = [
@@ -37,7 +38,7 @@ const FLY_GESTURES: { key: FlyGesture; hint: string; can: FlyAction[] }[] = [
   { key: 'finger', hint: 'A finger put down and moved: steering is as on a stick centred where it landed. With Tilt steers, a touch does what a second finger does', can: ['steer', 'look', 'none'] },
   { key: 'second', hint: 'Another finger, while the first is down; to look around, move it', can: ['dive', 'look', 'none'] },
 ];
-const FLY_NAMES: Record<FlyAction, string> = { steer: 'Steers', dive: 'Dives', look: 'Looks around', none: 'Nothing' };
+const FLY_NAMES: Record<FlyAction, string> = { steer: 'Steers', dive: 'Attacks', look: 'Looks around', none: 'Nothing' };
 
 export interface ControlOptions {
   // What each gesture does to the landing page's 3D view. A mouse wheel and
@@ -259,7 +260,7 @@ const FALCON: Record<Device, [string, string][]> = {
   keyboard: [
     ['← →', 'Turn'],
     ['↑ ↓', 'Climb and sink (the other way round with Inverted climb axis)'],
-    ['Space', 'Attack: dive on a bird below, or sprint after one level with you'],
+    ['Space', 'Attack: dive on a bird below, sprint after one level with you, or swoop up at one out of a dive (the hawk only dives)'],
     ['Tab', 'Change the camera'],
     ['Esc', 'Pause'],
     ['S', 'Settings, paused: the controls, the sound and the scene'],
@@ -272,12 +273,12 @@ const FALCON: Record<Device, [string, string][]> = {
     ['Camera and cog buttons', 'Change the camera, settings'],
   ],
   trackpad: [
-    ['Hold Space', 'Dive'],
+    ['Hold Space', 'Attack'],
     ['Camera and cog buttons', 'Change the camera, settings'],
   ],
   touch: [
     ['Tip the device (with Tilt steers)', 'Steer: like a steering wheel to turn, its top toward you to climb'],
-    ['Hold the Dive button', 'Dive'],
+    ['Hold the Attack button', 'Attack'],
     ['Camera, ❚❚ and cog buttons', 'Change the camera, pause, settings'],
   ],
 };

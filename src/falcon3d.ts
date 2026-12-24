@@ -54,7 +54,7 @@ interface Level {
   // high dive; the combo to reach; or the points to score.
   rule?: 'high' | 'combo' | 'points';
   tip?: string; // said on its briefing: what is new
-  misses?: number; // how many dives at a ringed bird may catch nothing: one more loses
+  misses?: number; // how many attacks on a ringed bird may catch nothing: one more loses
 }
 
 // The kind of bird of prey that hunts against the player over a land.
@@ -284,6 +284,8 @@ const HAND_LOSES = 9; // and steering away from it loses it
 // The settings button's cog: a ring with eight teeth, 24 across.
 const COG = 'M9.2 4.6L10.0 0.7L14.0 0.7L14.8 4.6A7.9 7.9 0 0 1 15.3 4.8L18.6 2.6L21.4 5.4L19.2 8.7A7.9 7.9 0 0 1 19.4 9.2L23.3 10.0L23.3 14.0L19.4 14.8A7.9 7.9 0 0 1 19.2 15.3L21.4 18.6L18.6 21.4L15.3 19.2A7.9 7.9 0 0 1 14.8 19.4L14.0 23.3L10.0 23.3L9.3 19.4A7.9 7.9 0 0 1 8.7 19.2L5.4 21.4L2.6 18.6L4.8 15.3A7.9 7.9 0 0 1 4.6 14.8L0.7 14.0L0.7 10.0L4.6 9.3A7.9 7.9 0 0 1 4.8 8.7L2.6 5.4L5.4 2.6L8.7 4.8A7.9 7.9 0 0 1 9.2 4.6ZM12 8.1a3.9 3.9 0 1 0 0 7.8a3.9 3.9 0 1 0 0 -7.8Z';
 const COG_PICTURE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${COG}"/></svg>`;
+// As tall as the cog, so the two buttons match.
+const PAUSE_PICTURE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 0.7h6.5v22.6H3zM14.5 0.7H21v22.6h-6.5z"/></svg>';
 
 // The cameras, which Tab goes through in turn.
 type CameraMode = 'behind' | 'eye' | 'overview';
@@ -484,7 +486,7 @@ async function start(): Promise<void> {
   const rushPen = rush.getContext('2d');
   // Steering with the pointer: a faint mark at the middle of the view and a
   // line from it to the pointer. On a touchscreen: a stick where the thumb
-  // comes down, and buttons to dive and to pause.
+  // comes down, and buttons to attack and to pause.
   const aim = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   aim.classList.add('falcon-aim');
   aim.innerHTML = '<circle r="5"/><line/><circle class="tip" r="3"/>';
@@ -494,9 +496,10 @@ async function start(): Promise<void> {
   stickBase.append(stickKnob);
   stickBase.hidden = true;
   const touchBar = el('div', 'falcon-touch');
-  const diveButton = el('button', 'falcon-dive', 'Dive');
-  diveButton.title = 'Hold to dive';
-  const pauseButton = el('button', 'falcon-pause', '❚❚');
+  const diveButton = el('button', 'falcon-dive', 'Attack');
+  diveButton.title = 'Hold to attack';
+  const pauseButton = el('button', 'falcon-pause');
+  pauseButton.innerHTML = PAUSE_PICTURE;
   pauseButton.title = 'Pause (Esc)';
   pauseButton.setAttribute('aria-label', 'Pause');
   touchBar.append(diveButton);
@@ -542,7 +545,7 @@ async function start(): Promise<void> {
   let nearest = Infinity; // how near the ringed bird has come, this dive
   let missedAt = Infinity; // when a near miss counts, unless word of a catch comes first
   let high = 0; // the birds caught from high dives
-  let missed = 0; // the dives at a ringed bird that caught nothing
+  let missed = 0; // the attacks on a ringed bird that caught nothing
   let striking = false; // this dive has had a bird ringed, and caught none yet
   let emptyAt = Infinity; // when it counts as missed, unless word of a catch comes first
   let lastEmpty = -Infinity; // when an attack last came to nothing, since the player last let go
@@ -1026,9 +1029,9 @@ async function start(): Promise<void> {
   };
 
   // The pointer. A mouse (or a pen) steers by where it is from the middle of
-  // the view, and its button held dives; away from the page, the bird flies
+  // the view, and its button held attacks; away from the page, the bird flies
   // level. A finger steers by how far it has moved from where it came down,
-  // and a second finger, or the Dive button, dives. The right button's drag
+  // and a second finger, or the Attack button, attacks. The right button's drag
   // and a trackpad's swipe look about. The settings can change what each does
   // (falconOptions.gestures). In the overview a drag
   // turns the camera instead (see OrbitCamera).
@@ -1460,7 +1463,7 @@ async function start(): Promise<void> {
     if (L.rule === 'high') return `Catch ${birdsText(L.goal, L.prey)} ${within}, each from a high dive: climb well above the flock first.`;
     if (L.rule === 'combo') return `Build a combo of ${L.goal} ${within}: catch again before the yellow bar runs out.`;
     if (L.rule === 'points') return `Score ${pointsText(L.goal)} points ${within}. Combos and high dives earn more.`;
-    return `Catch ${birdsText(L.goal, L.prey)} ${within}${L.misses !== undefined ? `, with at most ${L.misses} missed dives` : ''}.`;
+    return `Catch ${birdsText(L.goal, L.prey)} ${within}${L.misses !== undefined ? `, with at most ${L.misses} missed attacks` : ''}.`;
   };
   const brief = () => {
     if (learning) {
@@ -1514,7 +1517,7 @@ async function start(): Promise<void> {
       done: () => ringed > 0.5,
     },
     {
-      text: () => `Catch it: ${touching() ? 'hold Dive' : falconOptions.gestures.press === 'dive' ? 'hold the mouse button or Space' : 'hold Space'} to dive on a bird below${flight().sprint ? ', or sprint after one level with you' : ''}, and keep steering after it as it dodges.`,
+      text: () => `Catch it: ${touching() ? 'hold Attack' : falconOptions.gestures.press === 'dive' ? 'hold the mouse button or Space' : 'hold Space'} to dive on a bird below${flight().sprint ? ', or sprint after one level with you' : ''}, and keep steering after it as it dodges.`,
       done: () => caught > caughtBefore,
     },
   ];
@@ -1561,6 +1564,7 @@ async function start(): Promise<void> {
     lessonBox.hidden = true;
     show('Ready to hunt', [
       'Birds in the thick of the flock are safe: go for those on their own.',
+      ...(flight().swoop ? [`To catch a bird above you, swoop: dive first, then keep holding ${touching() ? 'Attack' : falconOptions.gestures.press === 'dive' ? 'the mouse button or Space' : 'Space'} and climb while you are still fast.`] : []),
       touching() ? 'The button at the bottom right changes the camera.' : 'Tab changes the camera, T the time of day, W the clouds. Drag with the right button to look around.',
     ], [
       [`Level ${level + 1}`, () => {
