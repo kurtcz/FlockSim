@@ -636,6 +636,54 @@ A new predator is worth it only if it **flies differently**.
 The list gave *raroh obecný* for the gyrfalcon; the usual Czech name should be
 *raroh lovecký*. Check before it goes in the game.
 
+### How each attacks
+
+In Falcon 3D a bird of prey gets only the attacks its real counterpart uses:
+
+- **Dive:** down on a bird below it.
+- **Upward swoop:** out of a dive, up at a bird above it, on the speed it has.
+- **Sprint:** chasing a bird about level with it on hard beating wings, paid
+  for in stamina.
+
+The ring marks only birds that one of its attacks could reach. The figures are
+`sprint` and `swoop` in `raptors.ts`.
+
+| Predator | Dive | Upward swoop | Sprint | From |
+| --- | --- | --- | --- | --- |
+| Falcon (peregrine), in | yes, its main one | yes | short, and turns wide | stoops, and low chases of single birds [14] |
+| Goshawk, in | yes, weak | yes, judged | very quick, about 2.6 s | attacks from a perch, from soaring and in fast low flight [15]; steers to cut its prey off [16] |
+| Hobby, in | yes | yes, judged | the longest, about 6 s | fast chases of swifts and swallows [12] |
+| Hawk (buzzard), in | yes | no | **none** | hunts from a perch or soaring [17]; no level chase of flying birds was found |
+| Sparrowhawk | weak | no | the shortest burst, from cover: its chases last under 5 s on average | [18] |
+| Merlin | yes, on a flock | judged | long, follows every turn, most hunts under a minute | [19] |
+| Golden eagle | long and slanting | no | none at small birds, which outfly it | [20] |
+| Gyrfalcon | seldom | judged | long, low and fast: its main one | [21] |
+| Saker, lanner, white-tailed eagle, kestrel, harriers | | | | not checked: look it up before building them |
+
+The sources from 14 on were read as search summaries, not whole papers. How long
+a sprint lasts and how fast it is are judged, to suit the game. By themselves,
+the falcon, goshawk and hobby both stoop and chase in 3D, and the hawk only
+stoops; in 2D, which has no height, they all chase.
+
+A bot flew 15 of the 30 levels with one bird or another (December 2026). Before
+the change, 80 to 88% of its rings were on birds level with it or higher, which
+it could seldom catch. After it, in seconds to win, falcon:
+
+| Level | Before, 1 flight | After, 2 to 5 flights |
+| --- | --- | --- |
+| 4 | 90 | 35, 41 |
+| 7 | 56 | 32, 78 |
+| 19, few misses | 67 | 22, 26, 36, 50, one lost |
+| 25 | 75 | 50, 60 |
+
+- **The lost flight** had 6 misses in 4 attacks: a sprint that gave out and
+  tipped into a dive counted twice. It counts once now.
+- **The star times are 15% shorter,** but for the two high-dive levels, where a
+  sprint never counts. Goals and time on the clock are as they were, for the
+  hawk, which has no sprint. It lost level 7 once in 4 flights and level 10 once
+  in 3, and won 4, 8, 19, 23 and 27.
+- **These are few flights,** and a bot is no player: go by them loosely.
+
 ### What it costs in the code
 
 The room for more kinds is made (M, done): each has one record in `raptors.ts`,
@@ -1046,6 +1094,14 @@ link was not opened to check that it is the same study.
 11. [Storms et al. 2019, escape patterns of starlings](https://pmc.ncbi.nlm.nih.gov/articles/PMC6404399)
 12. [Eurasian hobby, Wikipedia](https://en.wikipedia.org/wiki/Eurasian_hobby)
 13. [Kestrel hunting methods, Journal of Experimental Biology 155](https://cob.silverchair.com/jeb/article-pdf/2579077/jexbio_155_1_519.pdf)
+14. [Buchanan et al. 1986, peregrines and merlins hunting dunlins, Washington](https://cascadiaresearch.org/files/Buchanan_etal_1986_RR.pdf); not confirmed
+15. [Rutz, hunting of urban goshawks](https://pmc.ncbi.nlm.nih.gov/articles/PMC1560053); not confirmed
+16. [Kane et al. 2015, how goshawks pursue prey, Journal of Experimental Biology 218](https://cob.silverchair.com/jeb/article-pdf/218/2/212/1889682/212.pdf); not confirmed
+17. [Raptor hunting, Stanford](https://web.stanford.edu/group/stanfordbirds/text/essays/Raptor_Hunting.html); not confirmed
+18. [Surprise as a winter hunting strategy in sparrowhawks](https://research-portal.st-andrews.ac.uk/en/publications/surprise-as-a-winter-hunting-strategy-in-sparrowhawks-accipiter-n/); not confirmed
+19. [Buchanan et al. 1988, merlins hunting, Wilson Bulletin](https://cascadiaresearch.org/files/Buchanan_etal_1988_WilsonBulletin.pdf); not confirmed
+20. [Dietary biology of the golden eagle, Wikipedia](https://en.wikipedia.org/wiki/Dietary_biology_of_the_golden_eagle); not confirmed
+21. [Gyrfalcon hunting flights, bioRxiv 2020](https://www.biorxiv.org/content/10.1101/2020.10.06.328260v2.full.pdf); not confirmed
 
 Not found: how large a share rooks and jackdaws have in the goshawk's diet,
 swifts in the hobby's, or gulls in the white-tailed eagle's. Those cells of the

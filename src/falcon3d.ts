@@ -17,10 +17,13 @@ import { Thermals } from './thermals';
 // Falcon 3D: Falcon flown in three dimensions, over the sea, the hills and
 // the mountains, from one sunset to the next.
 // The arrows steer (left and right turn, up and down climb and sink) and
-// Space dives: only a dive catches, and it lasts as long as there is height
-// to spend on it, the steeper the faster. As in Falcon, a bird in the thick
-// of the flock is safe: split one off first. Tab changes the camera: behind the
-// falcon, through its eyes, or the landing page's view of the whole flock.
+// Space attacks, which is when it catches. It dives on a bird below it, for
+// as long as there is height to spend on it, the steeper the faster; and if
+// its kind does so, it sprints after one about level with it, for as long as
+// its wings last. A ring marks only birds it could get to. As in Falcon, a
+// bird in the thick of the flock is safe: split one off first. Tab changes the
+// camera: behind the falcon, through its eyes, or the landing page's view of
+// the whole flock.
 // As on the landing page, T changes the time of day and W the clouds.
 
 interface Level {
@@ -110,41 +113,41 @@ const freeLevel = (): Level => ({
 
 const LEVELS: Level[] = [
   // Sunset at sea
-  { goal: 4, seconds: 90, prey: 'Starling', birds: 1200, crowd: 5, stars: [35, 60], hour: 19.2, aim: { cone: 0.25, range: 0.7, homing: 1.7 }, jink: 1.5 },
-  { goal: 5, seconds: 100, prey: 'Starling', birds: 1600, crowd: 5, stars: [45, 70], hour: 19.3, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 6, seconds: 100, prey: 'Starling', birds: 2000, crowd: 4, stars: [50, 75], hour: 19.42, aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
-  { goal: 6, seconds: 100, prey: 'Starling', birds: 2000, crowd: 4, stars: [50, 75], hour: 19.52, rivals: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
-  { goal: 7, seconds: 120, prey: 'Starling', birds: 2400, crowd: 4, stars: [85, 110], hour: 19.68, rivals: 2, aim: { cone: 0.17, range: 0.55, homing: 1.1 }, jink: 1.8 },
+  { goal: 4, seconds: 90, prey: 'Starling', birds: 1200, crowd: 5, stars: [30, 50], hour: 19.2, aim: { cone: 0.25, range: 0.7, homing: 1.7 }, jink: 1.5 },
+  { goal: 5, seconds: 100, prey: 'Starling', birds: 1600, crowd: 5, stars: [40, 60], hour: 19.3, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 6, seconds: 100, prey: 'Starling', birds: 2000, crowd: 4, stars: [45, 65], hour: 19.42, aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
+  { goal: 6, seconds: 100, prey: 'Starling', birds: 2000, crowd: 4, stars: [45, 65], hour: 19.52, rivals: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  { goal: 7, seconds: 120, prey: 'Starling', birds: 2400, crowd: 4, stars: [70, 95], hour: 19.68, rivals: 2, aim: { cone: 0.17, range: 0.55, homing: 1.1 }, jink: 1.8 },
   // Warm air
-  { goal: 4, tip: 'Climbing tires you fast here. Circle in the rising specks to climb for free.', seconds: 140, prey: 'Starling', birds: 1600, crowd: 5, stars: [70, 105], hour: 12, land: 'Hills', clouds: 1, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 5, seconds: 150, prey: 'Jackdaw', birds: 2000, crowd: 4, stars: [80, 115], hour: 13.5, land: 'Hills', clouds: 1, heat: 2, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 4, tip: 'Climbing tires you fast here. Circle in the rising specks to climb for free.', seconds: 140, prey: 'Starling', birds: 1600, crowd: 5, stars: [60, 90], hour: 12, land: 'Hills', clouds: 1, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 5, seconds: 150, prey: 'Jackdaw', birds: 2000, crowd: 4, stars: [70, 100], hour: 13.5, land: 'Hills', clouds: 1, heat: 2, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 3, rule: 'high', seconds: 150, prey: 'Pigeon', birds: 2000, crowd: 4, stars: [85, 120], hour: 14.5, land: 'Hills', clouds: 1, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 3, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2200, crowd: 4, stars: [70, 110], hour: 14.8, land: 'Hills', clouds: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 7, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Rook', birds: 2400, crowd: 4, stars: [125, 155], hour: 15.5, until: 17, land: 'Hills', clouds: 1, heat: 2, airOnly: true, rivals: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  { goal: 3, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2200, crowd: 4, stars: [60, 95], hour: 14.8, land: 'Hills', clouds: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 7, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Rook', birds: 2400, crowd: 4, stars: [105, 130], hour: 15.5, until: 17, land: 'Hills', clouds: 1, heat: 2, airOnly: true, rivals: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
   // Summer evening
-  { goal: 3, tip: 'Swifts turn hard. Stay behind one and keep steering after it.', seconds: 130, prey: 'Swift', birds: 1800, crowd: 5, stars: [60, 95], hour: 17.6, until: 18.2, land: 'Hills', clouds: 1, aim: { cone: 0.25, range: 0.75, homing: 1.8 }, jink: 1.5 },
-  { goal: 3, rule: 'combo', seconds: 150, prey: 'Swift', birds: 2000, crowd: 5, stars: [70, 110], hour: 18.2, until: 18.8, land: 'Hills', clouds: 1, aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.6 },
-  { goal: 4, misses: 5, seconds: 150, prey: 'Swift', birds: 2000, crowd: 5, stars: [80, 115], hour: 18.6, until: 19.2, land: 'Hills', clouds: 0, aim: { cone: 0.23, range: 0.7, homing: 1.7 }, jink: 1.6 },
-  { goal: 900, rule: 'points', seconds: 150, prey: 'Swift', birds: 2200, crowd: 5, stars: [80, 115], hour: 19, until: 19.6, land: 'Hills', clouds: 1, rivals: 1, rival: 'hobby', aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 5, tip: 'The swifts go up to sleep on the wing. Catch them before dark.', seconds: 170, prey: 'Swift', birds: 2400, crowd: 5, stars: [110, 140], hour: 19.3, until: 20.4, land: 'Hills', clouds: 1, rivals: 2, rival: 'hobby', aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.7 },
+  { goal: 3, tip: 'Swifts turn hard. Stay behind one and keep steering after it.', seconds: 130, prey: 'Swift', birds: 1800, crowd: 5, stars: [50, 80], hour: 17.6, until: 18.2, land: 'Hills', clouds: 1, aim: { cone: 0.25, range: 0.75, homing: 1.8 }, jink: 1.5 },
+  { goal: 3, rule: 'combo', seconds: 150, prey: 'Swift', birds: 2000, crowd: 5, stars: [60, 95], hour: 18.2, until: 18.8, land: 'Hills', clouds: 1, aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.6 },
+  { goal: 4, misses: 5, seconds: 150, prey: 'Swift', birds: 2000, crowd: 5, stars: [70, 100], hour: 18.6, until: 19.2, land: 'Hills', clouds: 0, aim: { cone: 0.23, range: 0.7, homing: 1.7 }, jink: 1.6 },
+  { goal: 900, rule: 'points', seconds: 150, prey: 'Swift', birds: 2200, crowd: 5, stars: [70, 100], hour: 19, until: 19.6, land: 'Hills', clouds: 1, rivals: 1, rival: 'hobby', aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 5, tip: 'The swifts go up to sleep on the wing. Catch them before dark.', seconds: 170, prey: 'Swift', birds: 2400, crowd: 5, stars: [95, 120], hour: 19.3, until: 20.4, land: 'Hills', clouds: 1, rivals: 2, rival: 'hobby', aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.7 },
   // The ridge
-  { goal: 4, tip: 'The wind rises where it meets a slope: ride it up for free.', seconds: 140, prey: 'Swift', birds: 1600, crowd: 5, stars: [70, 105], hour: 7, until: 8, land: 'Mountains', clouds: 0, wind: 3, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 900, rule: 'points', seconds: 150, prey: 'Swift', birds: 2000, crowd: 4, stars: [80, 115], hour: 8.5, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 6, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [95, 125], hour: 10, land: 'Mountains', clouds: 3, wind: 3, heat: 2, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 4, misses: 5, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [80, 115], hour: 11.5, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 6, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Swift', birds: 2400, crowd: 4, stars: [125, 155], hour: 12.5, land: 'Mountains', clouds: 2, wind: 4, heat: 2, airOnly: true, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  { goal: 4, tip: 'The wind rises where it meets a slope: ride it up for free.', seconds: 140, prey: 'Swift', birds: 1600, crowd: 5, stars: [60, 90], hour: 7, until: 8, land: 'Mountains', clouds: 0, wind: 3, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 900, rule: 'points', seconds: 150, prey: 'Swift', birds: 2000, crowd: 4, stars: [70, 100], hour: 8.5, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 6, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [80, 105], hour: 10, land: 'Mountains', clouds: 3, wind: 3, heat: 2, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 4, misses: 5, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [70, 100], hour: 11.5, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 6, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Swift', birds: 2400, crowd: 4, stars: [105, 130], hour: 12.5, land: 'Mountains', clouds: 2, wind: 4, heat: 2, airOnly: true, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
   // The storm
-  { goal: 5, tip: 'Gusts push you off your line: steer against them.', seconds: 110, prey: 'Starling', birds: 1800, crowd: 5, stars: [60, 85], hour: 14, clouds: 2, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 3, rule: 'combo', seconds: 130, prey: 'Starling', birds: 2000, crowd: 4, stars: [60, 95], hour: 15, clouds: 5, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 5, tip: 'Gusts push you off your line: steer against them.', seconds: 110, prey: 'Starling', birds: 1800, crowd: 5, stars: [50, 70], hour: 14, clouds: 2, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 3, rule: 'combo', seconds: 130, prey: 'Starling', birds: 2000, crowd: 4, stars: [50, 80], hour: 15, clouds: 5, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   { goal: 4, rule: 'high', seconds: 170, prey: 'Starling', birds: 2200, crowd: 4, stars: [90, 125], hour: 16, clouds: 5, wind: 3, gusts: 0.6, rivals: 1, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 1500, rule: 'points', seconds: 130, prey: 'Starling', birds: 2200, crowd: 4, stars: [75, 105], hour: 16.5, clouds: 4, wind: 4, gusts: 1, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 8, seconds: 160, prey: 'Starling', birds: 2600, crowd: 4, stars: [115, 140], hour: 17.5, until: 19, clouds: 4, wind: 4, gusts: 1, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  { goal: 1500, rule: 'points', seconds: 130, prey: 'Starling', birds: 2200, crowd: 4, stars: [65, 90], hour: 16.5, clouds: 4, wind: 4, gusts: 1, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 8, seconds: 160, prey: 'Starling', birds: 2600, crowd: 4, stars: [100, 120], hour: 17.5, until: 19, clouds: 4, wind: 4, gusts: 1, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
   // Last light
-  { goal: 5, tip: 'The rising specks fade with the sun. Then ride the wind up the slopes.', seconds: 140, prey: 'Jackdaw', birds: 2000, crowd: 4, stars: [80, 110], hour: 17.5, until: 19.3, land: 'Hills', clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 5, misses: 5, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [90, 120], hour: 18.6, until: 19.8, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 4, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2400, crowd: 4, stars: [80, 115], hour: 19.3, until: 20.3, clouds: 1, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 1600, rule: 'points', seconds: 160, prey: 'Rook', birds: 2400, crowd: 4, stars: [105, 135], hour: 19.6, until: 20.8, land: 'Hills', clouds: 0, wind: 3, heat: 1.5, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
-  { goal: 12, tip: 'The last hunt: from sunset into the night.', seconds: 240, prey: 'Starling', birds: 4000, crowd: 4, stars: [165, 205], hour: 19, until: 22, clouds: 1, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  { goal: 5, tip: 'The rising specks fade with the sun. Then ride the wind up the slopes.', seconds: 140, prey: 'Jackdaw', birds: 2000, crowd: 4, stars: [70, 95], hour: 17.5, until: 19.3, land: 'Hills', clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 5, misses: 5, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [75, 100], hour: 18.6, until: 19.8, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 4, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2400, crowd: 4, stars: [70, 100], hour: 19.3, until: 20.3, clouds: 1, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 1600, rule: 'points', seconds: 160, prey: 'Rook', birds: 2400, crowd: 4, stars: [90, 115], hour: 19.6, until: 20.8, land: 'Hills', clouds: 0, wind: 3, heat: 1.5, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  { goal: 12, tip: 'The last hunt: from sunset into the night.', seconds: 240, prey: 'Starling', birds: 4000, crowd: 4, stars: [140, 175], hour: 19, until: 22, clouds: 1, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
 ];
 
 // The levels come in chapters, each bringing in one thing. A chapter is
@@ -178,6 +181,10 @@ const COMBO_TIME_LAND = 22; // where the way back up is longer
 const COMBO_TIME_GOAL = 22; // over the sea, where the combo is the goal
 const COMBO_MOST = 5;
 const MISS_FALLS = 0.2; // world units a dive falls, at a ringed bird, to count as a miss
+const MISS_SPENDS = 0.25; // or the share of its strength a sprint spends
+// Seconds from one miss to the next while Space stays held: a sprint that gives
+// out and tips into a dive is one miss, not two.
+const MISS_APART = 4;
 const WORD_COMES = 0.4; // seconds after a dive by which word of a catch has come
 const GUST = 0.16; // world units a second the hardest gust carries the falcon
 
@@ -237,6 +244,12 @@ const ZOOM_PITCH = 1.0; // the steepest it zooms up, in radians (some 57 degrees
 const ZOOM_FULL = 0.35; // of its cruising speed above it: from here it zooms freely
 const GRAVITY = 1.0; // speed lost each second climbing straight up
 const DRAG = 0.3; // of its speed above cruising, lost each second
+// The sprint: hard flapping after a bird about level with it (Flight.sprint).
+const SPRINT_ENDS = 0.3; // radians below it the bird must be for it to dive instead
+const SPRINT_RUSH = 0.4; // how much of a dive's rush the cameras give it
+const PREY_FLEES = 0.3; // how fast the bird it chases gets away, usually
+const CHASES = 0.8; // the share of the way it could close that it trusts itself to
+const SWOOPS = 0.75; // and of the height its speed would carry it to
 const CROWD_HINT = 2.5;
 // Where it may fly: over the sea, which lies SEA below the middle of the
 // flock's box; no higher than CEILING; and within ROAM of the middle, turning
@@ -532,6 +545,7 @@ async function start(): Promise<void> {
   let missed = 0; // the dives at a ringed bird that caught nothing
   let striking = false; // this dive has had a bird ringed, and caught none yet
   let emptyAt = Infinity; // when it counts as missed, unless word of a catch comes first
+  let lastEmpty = -Infinity; // when an attack last came to nothing, since the player last let go
   // How far along the level's goal is.
   const reached = (L: Level) => (L.rule === 'high' ? high : L.rule === 'combo' ? bestCombo : L.rule === 'points' ? score : caught);
   const reachedText = (L: Level) => {
@@ -546,6 +560,9 @@ async function start(): Promise<void> {
   let wings = 1; // its wings' strength, 0 to 1
   let steered = [0, 0]; // the steer and climb of the step before
   let hand = 0; // how much the player has steered this dive, of late, 0 to 1: it brings the homing
+  let sprinting = false; // chasing a bird on the level
+  let sprintSpent = 0; // the strength this attack's sprint has cost
+  let chasedAt = -Infinity; // when the bird it sprints after was last seen
   let tired = false; // tired out: it can't climb until they are RESTED
   let played = 0;
   let hour = LEVELS[0].hour; // the level's
@@ -673,6 +690,9 @@ async function start(): Promise<void> {
     falcon.range = L.aim.range;
     falcon.jink = L.jink;
     falcon.diving = false;
+    falcon.swoop = -1e3; // nothing is in reach, so no ring, until it has flown a frame
+    falcon.chase = 0;
+    sprinting = false;
     falcon.fold = 0;
     placeFalcon();
     flock.onHear = (h) => {
@@ -1494,7 +1514,7 @@ async function start(): Promise<void> {
       done: () => ringed > 0.5,
     },
     {
-      text: () => `Catch it: ${touching() ? 'hold Dive' : falconOptions.gestures.press === 'dive' ? 'hold the mouse button or Space' : 'hold Space'} to dive, and keep steering after the bird as it dodges.`,
+      text: () => `Catch it: ${touching() ? 'hold Dive' : falconOptions.gestures.press === 'dive' ? 'hold the mouse button or Space' : 'hold Space'} to dive on a bird below${flight().sprint ? ', or sprint after one level with you' : ''}, and keep steering after it as it dodges.`,
       done: () => caught > caughtBefore,
     },
   ];
@@ -1684,29 +1704,50 @@ async function start(): Promise<void> {
     const held = (...k: string[]) => k.some((key) => keys.has(key));
     const flying = playing && !cinema; // by the player's hand
     const folding = flying && diveHeld(); // it means to dive, and tips down to
-    const diving = folding && (Math.sin(pitch) < -DIVE_FALLS || speed > DIVE_COASTS * flight().cruise);
-    if (diving && !falcon.diving) {
+    const f = flight();
+    const { sprint } = f;
+    const fast = speed > DIVE_COASTS * f.cruise;
+    // From the moment it folds its wings it keeps to one bird.
+    const marked = folding ? sighted() : null;
+    // A bird not below it, it sprints after, unless it has a dive's speed to spend.
+    if (marked) chasedAt = flown;
+    if (!folding && !falcon.diving) lastEmpty = -Infinity; // (once the attack it let go of has been counted)
+    if (!sprinting) sprinting = !!sprint && !!marked && !tired && !fast && Math.sin(marked.pitch) >= -DIVE_FALLS && marked.pitch < 2 * sprint.up;
+    else if (!folding || tired || flown - chasedAt > NEXT_BIRD || (marked && marked.pitch < -SPRINT_ENDS)) sprinting = false;
+    // Only some kinds strike on the way up out of a dive.
+    const diving = folding && !sprinting && (Math.sin(pitch) < -DIVE_FALLS || (fast && (f.swoop || Math.sin(pitch) < CLIMBING)));
+    const attacking = diving || sprinting;
+    if (attacking && !falcon.diving) {
       divedFrom = falcon.pos[1];
       nearest = missedAt = Infinity;
       striking = false;
-    } else if (!diving && falcon.diving) {
+      sprintSpent = 0;
+    } else if (!attacking && falcon.diving) {
       if (nearest < CLOSE) missedAt = flown + WORD_COMES;
-      if (striking && divedFrom - falcon.pos[1] > MISS_FALLS) emptyAt = flown + WORD_COMES;
+      if (striking && flown - lastEmpty > MISS_APART && (divedFrom - falcon.pos[1] > MISS_FALLS || sprintSpent > MISS_SPENDS)) {
+        emptyAt = flown + WORD_COMES;
+        lastEmpty = flown;
+      }
       striking = false;
     }
-    if (diving) divedFrom = Math.max(divedFrom, falcon.pos[1]);
-    falcon.diving = diving;
+    // A sprint is no dive, however high it ends.
+    if (sprinting) divedFrom = falcon.pos[1];
+    else if (diving) divedFrom = Math.max(divedFrom, falcon.pos[1]);
+    falcon.diving = attacking;
+    // What it could get to now, for the ring: up on a dive's speed, or on the level on its wings.
+    const spare = (speed * speed - (DIVE_COASTS * f.cruise) ** 2) / (2 * GRAVITY);
+    falcon.swoop = fast ? (f.swoop ? SWOOPS * spare : 0) : diving ? 0 : -1e3;
+    falcon.chase = sprint && !tired ? CHASES * (sprint.speed - PREY_FLEES) * sprint.time * wings / (current().heat ?? 1) : 0;
+    falcon.chaseUp = sprint?.up ?? 0;
     // Diving, it keeps its eye on a bird that jinks off its line, if the
     // player steers after it: the ring holds over a wider cone.
-    falcon.aim = diving ? Math.min(2 * current().aim.cone, 0.5) : current().aim.cone;
+    falcon.aim = attacking ? Math.min(2 * current().aim.cone, 0.5) : current().aim.cone;
     flown += dt;
-    const target = diving ? sighted() : null;
+    const target = attacking ? sighted() : null;
     if (target) nearest = Math.min(nearest, target.distance);
     if (target && flying) striking = true;
-    // From the moment it folds its wings it keeps to one bird.
-    const marked = folding ? sighted() : null;
     falcon.lock = marked?.at ?? null;
-    dived += ((diving ? 1 : 0) - dived) * Math.min(3 * dt, 1);
+    dived += ((diving ? 1 : sprinting ? SPRINT_RUSH : 0) - dived) * Math.min(3 * dt, 1);
     const [x, y, z] = falcon.pos;
 
     // Turning: left is toward smaller yaw.
@@ -1714,8 +1755,7 @@ async function start(): Promise<void> {
     const climbKeys = (held('arrowup') ? 1 : 0) - (held('arrowdown') ? 1 : 0);
     const pointing = stick.on && !keysLead && !looker?.mouse && !cinema && mode() !== 'overview';
     const steer = steerKeys || (pointing ? -stick.x : 0);
-    const f = flight();
-    const rate = diving ? f.diveTurn : f.turn;
+    const rate = attacking ? f.diveTurn : f.turn;
     let wantTurn = -steer * rate;
     const out = Math.hypot(x, z);
     if (out > SOFT) {
@@ -1756,8 +1796,9 @@ async function start(): Promise<void> {
     const zoom = smooth((speed - f.cruise) / (ZOOM_FULL * f.cruise));
     const steepest = mix(f.climb, ZOOM_PITCH, zoom);
     // Diving, a little climb only lifts the stoop a little.
-    let wantPitch = climb !== 0 ? (diving ? mix(-STOOP, Math.sign(climb) * f.climb, Math.abs(climb)) : climb * (climb > 0 ? steepest : f.climb)) : folding ? (marked ? Math.min(marked.pitch, speed > DIVE_COASTS * f.cruise ? ZOOM_PITCH : -DIVE_TIPS) : -STOOP) : 0;
+    let wantPitch = climb !== 0 ? (diving ? mix(-STOOP, Math.sign(climb) * f.climb, Math.abs(climb)) : climb * (climb > 0 ? steepest : f.climb)) : sprinting ? marked?.pitch ?? 0 : folding ? (marked ? Math.min(marked.pitch, fast ? ZOOM_PITCH : -DIVE_TIPS) : -STOOP) : 0;
     if (target && homing > 0) wantPitch = pitch + Math.max(-homing * dt, Math.min(homing * dt, target.pitch - pitch)) + climb * PITCH_RATE * dt;
+    if (sprinting && sprint) wantPitch = Math.min(wantPitch, sprint.up);
     // Its wings tired out, it can only fly level or glide down, or zoom up on its speed.
     if (tired) wantPitch = Math.min(wantPitch, ZOOM_PITCH * zoom);
     if (y > CEILING - 0.4) wantPitch = Math.min(wantPitch, -0.25 * smooth((y - CEILING + 0.4) / 0.3));
@@ -1782,9 +1823,13 @@ async function start(): Promise<void> {
       toldOfLift = true;
       showToast('Rising air: circle round its middle, where the arrow points, to climb for free', 3.5);
     }
-    const flapping = flying && rise > CLIMBING && zoom < 1;
+    // Sprinting tires them soonest of all.
+    const flapping = flying && (sprinting || (rise > CLIMBING && zoom < 1));
     if (flapping) {
-      wings = Math.max(wings - (dt / f.climbTime) * (current().heat ?? 1) * (rise / Math.sin(f.climb)) * (1 - zoom), 0);
+      const effort = sprinting && sprint ? dt / sprint.time : (dt / f.climbTime) * (rise / Math.sin(f.climb)) * (1 - zoom);
+      const before = wings;
+      wings = Math.max(wings - effort * (current().heat ?? 1), 0);
+      if (sprinting) sprintSpent += before - wings;
       if (wings === 0) tired = true;
       if (tired && !toldOfTired) {
         toldOfTired = true;
@@ -1797,15 +1842,15 @@ async function start(): Promise<void> {
       wings = Math.min(wings + dt / (diving || soaring || rise < -CLIMBING ? f.glideRest : f.levelRest), 1);
       if (tired && wings >= RESTED) tired = false;
     }
-    falcon.flapping = flapping && !diving && zoom < 0.5;
+    falcon.flapping = sprinting || (flapping && !diving && zoom < 0.5);
 
     const own = f.cruise * (1 - f.climbLoss * Math.max(rise, 0));
-    const want = diving ? mix(own, f.dive * (1 + f.drop * Math.max(-rise, 0)), Math.min(Math.max(-rise, 0) / DIVE_SLOPE, 1)) : own;
+    const want = diving ? mix(own, f.dive * (1 + f.drop * Math.max(-rise, 0)), Math.min(Math.max(-rise, 0) / DIVE_SLOPE, 1)) : sprinting && sprint ? sprint.speed * (1 - f.climbLoss * Math.max(rise, 0)) : own;
     if (speed > want) {
       // Faster than it flies on its own wings: climbing, gravity takes its
       // speed, and the air takes a little more, until it flies as it would.
       speed = Math.max(speed - (GRAVITY * Math.max(rise, 0) + DRAG * (speed - want)) * dt, want);
-    } else speed += (want - speed) * Math.min(EASE * dt, 1);
+    } else speed += (want - speed) * Math.min((sprinting && sprint ? sprint.gather : EASE) * dt, 1);
     const dir = heading();
     let pos: Vec3 = add([x, y, z], dir, speed * dt);
     pos[1] += lift * dt;
@@ -1871,7 +1916,7 @@ async function start(): Promise<void> {
       f.at = add(f.at, f.vel, dt);
     }
     while (plumes.length && plumes[0].age > PLUME_LASTS) plumes.shift();
-    falcon.phase = (falcon.phase + Math.PI * 2 * (diving ? 3.2 : 2.2) * dt) % (Math.PI * 2);
+    falcon.phase = (falcon.phase + Math.PI * 2 * (attacking ? 3.2 : 2.2) * dt) % (Math.PI * 2);
   };
 
   // A few feathers, knocked out of a bird as it is taken, left in the air.

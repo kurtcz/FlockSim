@@ -61,6 +61,8 @@ const PREY_LOCK_CROWD = 4.0;
 // A bird flying at the falcon is past it before it can be steered after: it
 // counts for this much of one flying the falcon's way.
 const PREY_ONCOMING = 0.3;
+const DIVE_FALLS = 0.1; // as in falcon3d.ts: the slope down from which it dives
+const REACH_SLACK = 0.04;
 
 fn cell_of(pos: vec3f) -> vec3i {
   let c = vec3i(floor((pos + p.extent) / p.cell));
@@ -83,6 +85,16 @@ fn cell_index(c: vec3i) -> u32 {
 
 fn cell_total() -> u32 {
   return p.grid.x * p.grid.y * p.grid.z;
+}
+
+// Whether the player's falcon (Falcon 3D) could get to a bird this far from
+// it: one well below it, to dive on; one it has the speed to swoop up to; or
+// one it can chase on the level. So a ring never marks a bird out of its
+// reach. The bird it has its eye on may slip a little higher, so that the ring
+// doesn't flicker.
+fn on_reach(rel: vec3f, dist: f32, eye_on: bool) -> bool {
+  let y = rel.y - select(0.0, REACH_SLACK, eye_on);
+  return y < -DIVE_FALLS * dist || y < p.swoop || (dist < p.chase && y < p.chase_up * dist);
 }
 
 @compute @workgroup_size(64)
@@ -1001,9 +1013,11 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   // Falcon 3D's aim: of the birds it could catch, alone enough and not yet
   // caught, the nearest ahead of it, within PREY_RANGE and PREY_CONE of where
   // it flies, or the shorter range and narrower cone falcon3d.ts sets in the
-  // falcon's seed and timer, and rather one flying its way than at it. Its key is how good a target it is (high bits, so atomicMax
-  // keeps the best) and which way it lies from the falcon (low bits, an angle
-  // right and one up, 8 bits each), cleared to 0, none, each frame.
+  // falcon's seed and timer, and rather one flying its way than at it. It
+  // passes over the birds it could not get to (on_reach). Its key is how good
+  // a target it is (high bits, so atomicMax keeps the best) and which way it
+  // lies from the falcon (low bits, an angle right and one up, 8 bits each),
+  // cleared to 0, none, each frame.
   if (p.player.x > 0.0 && p.extent.z > 0.0 && !tagged && f32(n) <= crowd_limit) {
     let falcon = predators[0];
     let rel = b.pos - falcon.pos;
@@ -1018,7 +1032,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     // Breaking away close by, the bird it dives on is soon far off its nose: it still sees it.
     let cone = select(PREY_CONE, min(falcon.timer, PREY_CONE), falcon.timer > 0.0 && lock_off >= PREY_LOCK);
     let range = select(min(bitcast<f32>(falcon.seed), PREY_RANGE), PREY_RANGE, lock_off < PREY_LOCK);
-    if (dist < range && fwd > 0.0 && off < cone) {
+    if (dist < range && fwd > 0.0 && off < cone && on_reach(rel, dist, lock_off < PREY_LOCK)) {
       let along = dot(b.vel, ahead) / max(length(b.vel), 1e-4); // 1 flying the falcon's way, -1 at it
       let fresh = clamp(1.0 - 0.5 * (dist / PREY_RANGE + off / cone), 0.0, 1.0) * mix(PREY_ONCOMING, 1.0, smoothstep(-0.5, 0.5, along));
       // The bird it already has its eye on comes before any other.
@@ -1224,6 +1238,8 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
   }
   if (!is3d) {
     h.style = CHASE; // seen from below, there is no above to stoop from
+  } else if (h.state == CRUISING && kind.stoop_chance >= 1.0) {
+    h.style = STOOP; // a kind that never chases doesn't begin with one either
   }
 
   if (h.state == CRUISING) {
@@ -1284,7 +1300,13 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
     let below = h.pos.y - prey.y;
     let aside = length((prey - h.pos).xz);
     if (h.style == STOOP && h.timer < -STOOP_WAIT) {
-      h.style = CHASE; // it could not get above a bird; it will chase one instead
+      // It could not get above a bird. It will chase one instead; or if its
+      // kind never does, soar a while and try again.
+      if (kind.stoop_chance < 1.0) {
+        h.style = CHASE;
+      } else {
+        h.timer = mix(REST_TIME.x, REST_TIME.y, random01(h.seed + 1u));
+      }
     }
     if (!setting_out) {
       h.aim = circle_over(h, prey, k);

@@ -35,7 +35,8 @@ const HTML = `
   <h3>Falcon 3D</h3>
   <p>
     The game: be the bird of prey just off the coast at sunset. Fly a hawk,
-    a falcon, a goshawk or a hobby; the arrows or the mouse steer, and Space dives. A short
+    a falcon, a goshawk or a hobby; the arrows or the mouse steer, and Space dives on a bird below, or
+    sprints after one on the level (the hawk only dives). A short
     tutorial teaches the rest. <kbd>Tab</kbd> changes the camera,
     <kbd>T</kbd> the time of day, <kbd>W</kbd> the clouds and, in free flight,
     <kbd>Y</kbd> the season; drag with the

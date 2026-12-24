@@ -259,7 +259,7 @@ const FALCON: Record<Device, [string, string][]> = {
   keyboard: [
     ['← →', 'Turn'],
     ['↑ ↓', 'Climb and sink (the other way round with Inverted climb axis)'],
-    ['Space', 'Dive, for a breath at a time: only a dive catches'],
+    ['Space', 'Attack: dive on a bird below, or sprint after one level with you'],
     ['Tab', 'Change the camera'],
     ['Esc', 'Pause'],
     ['S', 'Settings, paused: the controls, the sound and the scene'],

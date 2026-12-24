@@ -30,6 +30,16 @@ export interface Flight {
   climbTime: number; // seconds of its steepest climb that tire them out
   levelRest: number; // seconds flying level that rest them fully
   glideRest: number; // and gliding down or diving
+  // Its attacks, besides the dive every kind makes: only those the real bird
+  // is known for (docs/ideas-world-and-predators.md, section 6).
+  // Chasing a bird about level with it on hard beating wings, if it does.
+  sprint?: {
+    speed: number; // faster than a fleeing bird, slower than a dive
+    gather: number; // how quickly it gets up to it (a second)
+    time: number; // seconds that tire out rested wings
+    up: number; // the steepest it chases a bird upward, radians
+  };
+  swoop: boolean; // whether it takes a bird above it, pulling up out of a dive
 }
 
 // How it hunts by itself (see hunt in flock.wgsl): speeds of hunt_speed, turns
@@ -70,12 +80,15 @@ export interface Raptor {
 // as the falcon on the level and turns nearly as tightly as the hawk, and it can
 // keep climbing longest; its dive is between theirs. (Neither its speed nor its
 // turns were found measured: these figures are judged from what is written of it.)
+// The falcon, the goshawk and the hobby also chase birds on the level, the
+// goshawk in the shortest burst, the hobby the longest. The hawk, a buzzard in
+// effect, only drops on birds below it, by itself too (stoopChance 1).
 export const RAPTORS: Raptor[] = [
   {
     id: 'hawk',
     name: 'hawk',
     many: 'hawks',
-    way: 'Turns tightly and climbs well, but dives slower.',
+    way: 'Turns tightly and climbs well, but dives slower. It only drops on birds below it.',
     // Charging, its broad wings thrown up and its talons reaching ahead.
     picture: {
       box: '0 2 100 86',
@@ -84,8 +97,8 @@ export const RAPTORS: Raptor[] = [
     },
     shape: HAWK,
     size: 1,
-    hunt: { cruiseSpeed: 0.3, cruiseTurn: 1.3, attackTurn: 3.2, stoopSpeed: 1.9, stoopTurn: 2.0, stoopChance: 0.55 },
-    flight: { cruise: 0.38, dive: 0.78, drop: 0.4, turn: 2.2, diveTurn: 1.6, climb: 0.7, climbLoss: 0.22, climbTime: 7, levelRest: 14, glideRest: 6 },
+    hunt: { cruiseSpeed: 0.3, cruiseTurn: 1.3, attackTurn: 3.2, stoopSpeed: 1.9, stoopTurn: 2.0, stoopChance: 1 },
+    flight: { cruise: 0.38, dive: 0.78, drop: 0.4, turn: 2.2, diveTurn: 1.6, climb: 0.7, climbLoss: 0.22, climbTime: 7, levelRest: 14, glideRest: 6, swoop: false },
     lands: { Hills: 'rare', Mountains: 'rare', City: 'rare' },
     prey: { Starling: 'rare', Rook: 'rare', Jackdaw: 'rare', Sparrow: 'rare', Pigeon: 'rare' },
   },
@@ -93,7 +106,7 @@ export const RAPTORS: Raptor[] = [
     id: 'falcon',
     name: 'falcon',
     many: 'falcons',
-    way: 'Dives the fastest, but turns wide and climbs slowly.',
+    way: 'Dives the fastest, but turns wide and climbs slowly. It can chase a bird level with it for a short while.',
     // In a dive, its pointed wings folded back: drawn level, and tipped down.
     picture: {
       box: '8 -24 84 96',
@@ -103,7 +116,7 @@ export const RAPTORS: Raptor[] = [
     shape: FALCON,
     size: 1,
     hunt: { cruiseSpeed: 0.37, cruiseTurn: 1.0, attackTurn: 2.4, stoopSpeed: 2.6, stoopTurn: 1.5, stoopChance: 0.9 },
-    flight: { cruise: 0.44, dive: 0.9, drop: 0.65, turn: 1.7, diveTurn: 1.1, climb: 0.55, climbLoss: 0.35, climbTime: 6, levelRest: 12, glideRest: 5 },
+    flight: { cruise: 0.44, dive: 0.9, drop: 0.65, turn: 1.7, diveTurn: 1.1, climb: 0.55, climbLoss: 0.35, climbTime: 6, levelRest: 12, glideRest: 5, sprint: { speed: 0.68, gather: 1.8, time: 3.5, up: 0.15 }, swoop: true },
     lands: { Hills: 'real', Sea: 'real', Mountains: 'real', City: 'real' },
     prey: { Starling: 'real', Rook: 'rare', Jackdaw: 'real', Swift: 'real', Sparrow: 'rare', Pigeon: 'real', Gull: 'rare' },
   },
@@ -111,7 +124,7 @@ export const RAPTORS: Raptor[] = [
     id: 'goshawk',
     name: 'goshawk',
     many: 'goshawks',
-    way: 'Turns the tightest, but tires soon and dives the slowest.',
+    way: 'Turns the tightest, but tires soon and dives the slowest. Its burst after a bird level with it is quick and short.',
     // Banking, from beneath: the outline of its Shape, so as measured.
     picture: {
       box: '0 -2 100 92',
@@ -121,7 +134,7 @@ export const RAPTORS: Raptor[] = [
     shape: GOSHAWK,
     size: 1,
     hunt: { cruiseSpeed: 0.31, cruiseTurn: 1.5, attackTurn: 3.9, stoopSpeed: 1.7, stoopTurn: 2.4, stoopChance: 0.3 },
-    flight: { cruise: 0.4, dive: 0.72, drop: 0.3, turn: 2.6, diveTurn: 1.9, climb: 0.7, climbLoss: 0.24, climbTime: 4.5, levelRest: 14, glideRest: 6 },
+    flight: { cruise: 0.4, dive: 0.72, drop: 0.3, turn: 2.6, diveTurn: 1.9, climb: 0.7, climbLoss: 0.24, climbTime: 4.5, levelRest: 14, glideRest: 6, sprint: { speed: 0.64, gather: 3.5, time: 2.6, up: 0.15 }, swoop: true },
     lands: { Hills: 'real', Mountains: 'real', City: 'real' },
     prey: { Starling: 'real', Rook: 'real', Jackdaw: 'real', Sparrow: 'rare', Pigeon: 'real', Gull: 'rare' },
   },
@@ -129,7 +142,7 @@ export const RAPTORS: Raptor[] = [
     id: 'hobby',
     name: 'hobby',
     many: 'hobbies',
-    way: 'Small and light: fast, agile and slow to tire, but dives slower than the falcon.',
+    way: 'Small and light: fast, agile and slow to tire, but dives slower than the falcon. It chases birds level with it the longest.',
     // Banking, from beneath: the outline of its Shape, so as measured.
     picture: {
       box: '0 -2 100 92',
@@ -139,7 +152,7 @@ export const RAPTORS: Raptor[] = [
     shape: HOBBY,
     size: 0.77, // a unit of its Shape is 25.5 cm, of the falcon's 33
     hunt: { cruiseSpeed: 0.36, cruiseTurn: 1.3, attackTurn: 3.3, stoopSpeed: 2.2, stoopTurn: 2.0, stoopChance: 0.6 },
-    flight: { cruise: 0.43, dive: 0.84, drop: 0.5, turn: 2.15, diveTurn: 1.55, climb: 0.68, climbLoss: 0.25, climbTime: 8, levelRest: 11, glideRest: 5 },
+    flight: { cruise: 0.43, dive: 0.84, drop: 0.5, turn: 2.15, diveTurn: 1.55, climb: 0.68, climbLoss: 0.25, climbTime: 8, levelRest: 11, glideRest: 5, sprint: { speed: 0.66, gather: 2.2, time: 6, up: 0.15 }, swoop: true },
     lands: { Hills: 'real', Mountains: 'rare', City: 'rare' },
     prey: { Starling: 'rare', Swift: 'real', Sparrow: 'rare' },
   },

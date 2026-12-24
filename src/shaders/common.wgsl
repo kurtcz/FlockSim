@@ -101,9 +101,10 @@ struct Params {
   // moved in all (zw, 2D), for the streaks that show it.
   wind: vec4f,
   // Falcon (2D): x 1 when predator 0 is flown by the player rather than by
-  // hunt(), 2 while it dives (only a dive catches); y how close it must come to a bird to catch it (world units); z the
-  // most neighbours a bird may have and still be picked out of the flock (a
-  // hawk can't single one out of a crowd); w seconds between catches.
+  // hunt(), 2 while it dives or sprints (it catches only then); y how close it
+  // must come to a bird to catch it (world units); z the most neighbours a bird
+  // may have and still be picked out of the flock (a hawk can't single one out
+  // of a crowd); w seconds between catches.
   player: vec4f,
   // Migration (2D, a side-scroller): x the control, 0 off, RUN_SWARM,
   // RUN_LEADER (bird 0 is flown by the page) or RUN_SHAPE; y how close a
@@ -138,6 +139,13 @@ struct Params {
   loose: f32,
   // And above 0 (in 3D only), each keeps to the height of those it follows (LEVEL_DRAW).
   level: f32,
+  // Falcon 3D: the birds the player's could get to as it flies now, besides
+  // those well below it (see on_reach in flock.wgsl): those no higher above it
+  // than swoop, and those nearer than chase and no higher than chase_up of
+  // their distance.
+  swoop: f32,
+  chase: f32,
+  chase_up: f32,
 }
 
 // The air's own motion, world units a second, which carries birds and birds

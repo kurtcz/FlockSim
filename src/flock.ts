@@ -382,6 +382,10 @@ export interface Falcon {
   lock?: number[] | null; // Falcon 3D: where the bird it is diving on was last seen: it keeps its eye on that one
   aim?: number; // Falcon 3D: radians off its heading it looks for prey (Hearing.prey), at most PREY_CONE
   range?: number; // and how far away, at most PREY_RANGE
+  // Falcon 3D: which birds it could get to as it flies now, besides those well below it (see on_reach in flock.wgsl)
+  swoop?: number; // no higher above it than this; far below 0, none
+  chase?: number; // or no further away than this, to chase on the level; 0, none
+  chaseUp?: number; // and no higher than this share of their distance
 }
 
 // A bird of prey as last brought back from the GPU (see Flock.predatorAt).
@@ -1966,7 +1970,7 @@ export class Flock {
     f(W + 2, this.aired[0]);
     f(W + 3, this.aired[1]);
     const fa = this.falcon;
-    f(W + 4, fa ? (fa.diving ? 2 : 1) : 0); // 2 while diving: only a dive catches
+    f(W + 4, fa ? (fa.diving ? 2 : 1) : 0); // 2 while it attacks, the only time it catches
     f(W + 5, fa?.reach ?? 0);
     f(W + 6, fa?.crowd ?? 0);
     f(W + 7, fa?.cooldown ?? 0);
@@ -1992,6 +1996,9 @@ export class Flock {
     f(W + 26, starling ? s.copyTurns : 0);
     f(W + 27, loose ? 1 : 0);
     f(W + 28, starling && this.is3d && s.level > 0 ? 1 : 0);
+    f(W + 29, fa?.swoop ?? 1e3);
+    f(W + 30, fa?.chase ?? 0);
+    f(W + 31, fa?.chaseUp ?? 0);
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }
