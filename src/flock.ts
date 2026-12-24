@@ -417,7 +417,7 @@ const COMPUTE_PASSES = [
   ['fly', 'birds'],
   ['hunt', 'one'],
 ] as const;
-const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyLow', 'skyBlit', 'glare', 'rain', 'box', 'land'] as const;
+const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyBlit', 'glare', 'rain', 'box', 'land'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
   compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie' | 'bakeNear' | 'bakeTrees', GPUComputePipeline>;
@@ -469,13 +469,11 @@ function drawLayouts(device: GPUDevice, compat: boolean) {
   ];
   const layout = (...entries: GPUBindGroupLayoutEntry[]) =>
     device.createPipelineLayout({ bindGroupLayouts: [device.createBindGroupLayout({ entries })] });
-  const sky = layout(uniform(2), ...ground());
   return {
     draw: layout(uniform(0), data(1), uniform(2), uniform(40), ...ground()),
     species: layout(uniform(0), data(1), uniform(2), data(13), data(14, V | F), ...ground()),
     predator: layout(uniform(0), data(1), uniform(2), data(3), data(6), ...ground()),
-    sky,
-    skyLow: sky,
+    sky: layout(uniform(2), ...ground()),
     skyBlit: layout(texture(7), sampler(8)),
     glare: layout(uniform(2), ...ground(V | F)),
     rain: layout(uniform(2)),
@@ -581,8 +579,11 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
       },
+      // Also for the smaller picture (see skyLowTarget), which has a depth
+      // buffer only for this. A second pipeline without one was compiled at the
+      // same time, and Chrome on a Mac then compiled the shader, the longest of
+      // all, anew on one of the next few visits: some 15 seconds.
       sky: sky('sky', 'fs_sky', behind),
-      skyLow: sky('skyLow', 'fs_sky'),
       skyBlit: sky('skyBlit', 'fs_sky_low', behind),
       glare: {
         ...sky('glare', 'fs_glare', behind),
@@ -772,6 +773,13 @@ const RETRY_FIRST = 10;
 const RETRY_LAST = 160;
 const RETRY_TRIAL = 15;
 
+// The sky drawn smaller than the canvas (see skyLowTarget).
+interface SmallSky {
+  texture: GPUTexture;
+  depth: GPUTexture;
+  group: GPUBindGroup;
+}
+
 export class Flock {
   readonly count: number;
   readonly is3d: boolean;
@@ -785,11 +793,9 @@ export class Flock {
   private readonly skyPipeline: GPURenderPipeline;
   private readonly skyGroup: GPUBindGroup;
   // While the eye flies low, the 3D sky drawn smaller (SKY_SCALES) and spread over the canvas (see fs_sky_low).
-  private readonly skyLowPipeline: GPURenderPipeline;
   private readonly skyBlitPipeline: GPURenderPipeline;
   private readonly skySampler: GPUSampler;
-  private readonly skyLowGroup: GPUBindGroup;
-  private skyLow?: { texture: GPUTexture; group: GPUBindGroup };
+  private skyLow?: SmallSky;
   private readonly glarePipeline: GPURenderPipeline; // looking into the sun (3D)
   private readonly glareGroup: GPUBindGroup;
   private raining = 0; // how hard it rains (3D), as last written to the look
@@ -1254,12 +1260,7 @@ export class Flock {
       layout: this.skyPipeline.getBindGroupLayout(0),
       entries: [{ binding: 2, resource: { buffer: this.look } }, ...trees],
     });
-    this.skyLowPipeline = pipelines.render.skyLow;
     this.skyBlitPipeline = pipelines.render.skyBlit;
-    this.skyLowGroup = device.createBindGroup({
-      layout: this.skyLowPipeline.getBindGroupLayout(0),
-      entries: [{ binding: 2, resource: { buffer: this.look } }, ...trees],
-    });
     this.skySampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.glarePipeline = pipelines.render.glare;
     this.glareGroup = device.createBindGroup({
@@ -1406,10 +1407,11 @@ export class Flock {
     if (low) {
       const pass = encoder.beginRenderPass({
         colorAttachments: [{ view: low.texture.createView(), loadOp: 'clear', storeOp: 'store' }],
+        depthStencilAttachment: { view: low.depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
         timestampWrites: timer && { querySet: timer.set, beginningOfPassWriteIndex: 0 },
       });
-      pass.setPipeline(this.skyLowPipeline);
-      pass.setBindGroup(0, this.skyLowGroup);
+      pass.setPipeline(this.skyPipeline);
+      pass.setBindGroup(0, this.skyGroup);
       pass.draw(3);
       pass.end();
     }
@@ -1736,7 +1738,7 @@ export class Flock {
   // What the 3D sky and land are drawn into first where they are drawn
   // smaller than the picture (see SKY_SCALES and HOME_SCALES); null, straight
   // into the picture.
-  private skySmaller(lowEye: boolean): { texture: GPUTexture; group: GPUBindGroup } | null {
+  private skySmaller(lowEye: boolean): SmallSky | null {
     if (lowEye) return this.skyLowTarget(SKY_SCALES[this.level], SKY_PIXELS);
     if (!this.is3d || !this.hilly) return null;
     const { width, height } = this.gpu.canvas;
@@ -1750,13 +1752,14 @@ export class Flock {
     return land === 'Hills' || land === 'Mountains';
   }
 
-  private skyLowTarget(scale: number, most: number): { texture: GPUTexture; group: GPUBindGroup } {
+  private skyLowTarget(scale: number, most: number): SmallSky {
     const { device, canvas, format } = this.gpu;
     scale = Math.min(scale, Math.sqrt(most / (canvas.width * canvas.height)));
     const width = Math.max(1, Math.ceil(canvas.width * scale));
     const height = Math.max(1, Math.ceil(canvas.height * scale));
     if (!this.skyLow || this.skyLow.texture.width !== width || this.skyLow.texture.height !== height) {
       this.skyLow?.texture.destroy();
+      this.skyLow?.depth.destroy();
       const texture = device.createTexture({
         size: [width, height],
         format,
@@ -1769,7 +1772,8 @@ export class Flock {
           { binding: 8, resource: this.skySampler },
         ],
       });
-      this.skyLow = { texture, group };
+      const depth = device.createTexture({ size: [width, height], format: DEPTH_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      this.skyLow = { texture, depth, group };
     }
     return this.skyLow;
   }
@@ -1798,6 +1802,7 @@ export class Flock {
     for (const buffer of [...this.buffers, ...this.readbacks, ...this.predatorReadbacks]) buffer.destroy();
     this.depth?.destroy();
     this.skyLow?.texture.destroy();
+    this.skyLow?.depth.destroy();
     this.land?.texture.destroy();
     this.treeLook.destroy();
     this.treeMore.destroy();

@@ -17,7 +17,7 @@ const SWEEP = 0.7; // seconds the whole bar would take to fill at the end: what 
 // Seconds each pipeline takes to compile when the browser doesn't have it
 // cached, all of them being compiled at once: these, until this browser has
 // shown how long they take here. The others are QUICK.
-const TIMES: Record<string, number> = { predator: 4.8, draw: 5, species: 5.2, glare: 6.2, sky: 9.2, skyLow: 9.2 };
+const TIMES: Record<string, number> = { predator: 4.8, draw: 5, species: 5.2, glare: 6.2, sky: 9.2 };
 const QUICK = 0.6;
 const OVERDUE = 0.4; // the share of its way the bar still has to go when all should be ready
 const LATE = [1, 1.5, 2, 3, 5, 8, 14, 25, 50]; // times as long as expected, between which it goes ever slower
