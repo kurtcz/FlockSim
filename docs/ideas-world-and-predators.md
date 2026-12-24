@@ -152,7 +152,7 @@ at sea did turn up. FlockSim itself keeps allowing everything.
 **The first chapter stays at sea**, though it is the weakest landscape: it is
 now "just off the coast", where peregrines do hunt starlings, and rivals over
 the sea are falcons, not hawks. The player may still fly the hawk there; the
-briefing says that a falcon is more at home. The coast (step 8) can take the
+briefing says that a falcon is more at home. The coast (step 7) can take the
 chapter over when it is built.
 
 ### What the game already has right
@@ -183,7 +183,8 @@ bent noise, so neighbours merge and no grid shows. Near trees use the baked
 pictures, far ones stay cones. The shape of the land is unchanged, so the
 rising air is too.
 
-**Left, the second step:** larch and dwarf pine as baked trees of their own.
+**Left, the second step:** dwarf pine as a baked tree of its own. Larch has moved
+to the photorealism of the land (section 10, step 6).
 Also not done: the avalanche paths, fallen trunks, reeds and the hut below.
 
 **In nature** plants change with height. That gives variety with a reason:
@@ -200,12 +201,14 @@ Also not done: the avalanche paths, fallen trunks, reeds and the hut below.
 Also: avalanche paths, bare strips down through the forest with young birches;
 fallen trunks and dead grey spruces; reeds around lakes; a clearing with a hut.
 
-**Watch out for:** the tree atlas has room for only two more kinds: use them
-for larch and dwarf pine. Baked trees cost more than cones, so keep cones far
+**Watch out for:** the tree atlas has room for only one more kind, as the
+orchards' fruit tree took the other place. Baked trees cost more than cones, so keep cones far
 away and use pictures near. Measure frame time before and after.
 
 **Recommendation:** do it in two steps. First belts, bushes and colours from
-what exists (M, done), then larch and dwarf pine (M).
+what exists (M, done), then dwarf pine (M). Larch comes with the photorealism of
+the land, and takes the last place in the atlas; dwarf pine then needs a larger
+atlas, or stays the low dark lumps it is.
 
 ## 3. Four seasons
 
@@ -252,7 +255,7 @@ turned, `src/season.ts` when.
 
 At the highest detail a frame took about 2 to 4 ms longer than in summer, of 40
 to 70, on a Mac; it is not tried on a phone. Left out: larch, which waits for
-section 2, and shorter days, as sunrise and sunset keep their hours. No share of
+the photorealism of the land (section 10, step 6), and shorter days, as sunrise and sunset keep their hours. No share of
 ploughed land was found, so how many fields are bare is a guess.
 
 Sources. Turning of the trees:
@@ -752,21 +755,23 @@ see the soaring idea already set aside for Falcon 3D.
 ## 10. Suggested order
 
 1. **Prey that fits each level** (S). Done, see section 1.
-2. **Watch and Play on the first page** (S).
-3. **Mountain vegetation, first step** (M). Done, see section 2; larch and dwarf
-   pine are left.
-4. **Room for more predators in the code** (M), then **the goshawk** (M). Done,
+2. **Mountain vegetation, first step** (M). Done, see section 2; dwarf pine
+   is left.
+3. **Room for more predators in the code** (M), then **the goshawk** (M). Done,
    see section 6.
-5. **Autumn** (M). Done, see section 3, and spring after it.
-6. **Hobby and the swift chapter** (M): the first unlocked bird.
-7. **Photorealism of the land** (L in all, in steps that stand alone): measure,
-   real trees in the woods, the blurry patches, colours, shadows. The plan is in
+4. **Autumn** (M). Done, see section 3, and spring after it.
+5. **Hobby and the swift chapter** (M): the first unlocked bird.
+6. **Photorealism of the land** (L in all, in steps that stand alone): measure,
+   real trees in the woods, with larch as a new kind in the Mountains, the blurry
+   patches, colours, shadows. The plan is in
    [photorealism-plan.md](photorealism-plan.md).
-8. **Coast** (L).
-9. **Winter** (L), done; the merlin is not. Section 3 lists what is still to mend.
-10. **Landed flocks** (M to L), with the sparrowhawk.
-11. **New city plan** (L), then the night chapter.
-12. Golden eagle, lakes, kestrel prototype, desert.
+7. **Coast** (L).
+8. **Winter** (L), done; the merlin is not. Section 3 lists what is still to mend.
+9. **Landed flocks** (M to L), with the sparrowhawk.
+10. **New city plan** (L), then the night chapter.
+11. Golden eagle, lakes, kestrel prototype, desert.
+12. **Watch and Play on the first page** (S), last of all. Built, on the branch
+    `watch-and-play`; to be merged into main only then.
 
 The lake banks, the hills and valleys, the woods round the lakes and ranges, and
 the large fields and roads (section 4) are done.
@@ -776,10 +781,10 @@ Before the larger steps, the small ones in
 [competition.md](competition.md), section 6, are worth more: telling people the
 game exists, and watching a few of them play its first two minutes.
 
-Steps 1 to 3 do not depend on each other. Step 4 must come before any new
+Steps 1 and 2 do not depend on each other. Step 3 must come before any new
 predator.
 
-Step 7 comes before the coast because a new landscape would use the same ground,
+Step 6 comes before the coast because a new landscape would use the same ground,
 colours and shadows: mended first, they need not be done twice. It also shows how
 many milliseconds are left for new land. It comes after the hobby because that
 gives players something new to do, and does not depend on it. Its measurements

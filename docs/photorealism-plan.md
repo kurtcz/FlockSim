@@ -137,6 +137,15 @@ in the Mountains. The oaks, limes, maples, ashes and beeches are in the atlas al
 when they go on much further. Try how far they can go in the other seasons, and give the painted
 forest beyond them treetops and shade instead of even green.
 
+**1b. Larch, a new kind for the Mountains** (medium). It grows among the spruce and pine, and is the one
+conifer that turns gold in autumn and stands bare in winter, so it breaks up the even dark forest.
+
+- Shape and colours from photographs in all four seasons, as for the other trees.
+- It takes the last free place in the tree atlas (`TREE_KINDS` in `src/trees.ts`).
+- The trees far off and the painted forest must turn gold and bare with it, in the same places, or
+  the colour jumps where the pictures end.
+- It does not depend on the Hills' woods, and can be done even if their prototype is stopped.
+
 ### Step 2. The blurry patches (small to medium)
 
 - Give `rough_grass` two finer layers, down to blades close by, each faded by the pixel's footprint.
@@ -206,6 +215,7 @@ that just misses High falls far.
 |---|---|---|---|---|
 | 0. Measure | Small | none | shows the way | High |
 | 1. Real trees in the woods | Large | Very high | slower, by how much is unknown | Medium |
+| 1b. Larch in the Mountains | Medium | Medium, high in autumn | about even | High |
 | 2. Blurry patches | Small to medium | High | slightly slower | High |
 | 3. Colours | Small | High | about even | High |
 | 4. Shadows | Medium | High | about even | High |
