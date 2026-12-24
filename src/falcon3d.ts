@@ -2129,7 +2129,7 @@ async function start(): Promise<void> {
     frame = document.hidden ? 0 : requestAnimationFrame(tick);
   };
   let frame = requestAnimationFrame(tick);
-  whenDrawn(gpu);
+  whenDrawn(gpu, () => flock);
   let tuning = false;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {

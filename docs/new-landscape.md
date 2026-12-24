@@ -261,7 +261,8 @@ is in `src/shaders/birds.wgsl`.
 - **A shortcut must allow for the largest plant**, not the usual one. Skipping trees more
   than 0.16 to the side of a ray would have clipped the biggest; it had to be 0.21.
 - **Send large pictures up in pieces.** The tree atlas went to the graphics chip in one go
-  and slowed the first seconds; now it goes in bands, one each frame.
+  and slowed the first seconds; now it goes a piece at a time, one
+  or a few each frame.
 - **What did not:** ending the search for trees where the ray meets the bare
   ground; and a rough first pass that finds, for each 8 by 8 pixels, where the ground
   begins. That gained 3 to 4 % at most and cost 10 to 16 % low over the Mountains.
@@ -282,8 +283,9 @@ is in `src/shaders/birds.wgsl`.
 - **Faster may only mean that something is missing.** The rough pass looked quicker while
   it cut the tops off near trees. Compare pictures of old and new pixel by pixel
   before you believe a time, and time again after every mend.
-- **Wait until everything has loaded** before you compare. The baked trees come in some
-  seconds after the land, and a picture taken early shows other woods than one taken
+- **Wait until everything has loaded** before you compare. The loading screen now stays
+  until the baked trees are in place, but only for so long (TREES_WAIT in loader.ts), and
+  after a change of season they still come late. A picture taken early shows other woods than one taken
   late, from the same shader. Start with a few views to throw away, and do not take
   pictures in several browsers at once: one then compared a shore with trees to one without.
 - **Compare the old shader with itself too.** Two runs of one shader differ a little, so only

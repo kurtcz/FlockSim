@@ -438,7 +438,7 @@ async function start(): Promise<void> {
   // down there, some not even that, so the loop stops itself and starts again
   // when the page shows, without counting the time away.
   let frame = requestAnimationFrame(tick);
-  whenDrawn(gpu);
+  whenDrawn(gpu, () => flock);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       cancelAnimationFrame(frame);

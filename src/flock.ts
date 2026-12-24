@@ -19,7 +19,7 @@ import { BIRD_COLOURS, SPECIES_LODS, speciesMeshes, speciesOf } from './species-
 import type { Light, SkyColours } from './sky';
 import { autumnIn, springIn, winterIn } from './season';
 import { flatView, type View } from './camera';
-import { TREE_ACROSS, TREE_HIGH, TREE_LEVELS, TREE_SIDE, TREE_WIDE } from './trees';
+import { TREE_ACROSS, TREE_HIGH, TREE_LEVELS, TREE_SIDE, TREE_WIDE, type TreePictures } from './trees';
 import { bakedTrees } from './tree-baking';
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
@@ -44,6 +44,7 @@ function half(x: number): number {
   return (((power + 15) << 10) + Math.round((size / 2 ** power - 1) * 1024)) | (x < 0 ? 0x8000 : 0);
 }
 const CREST_BYTES = 5 * 32768 * 4; // five ranges, CREST_SAMPLES each (see range_height in birds.wgsl)
+const TREE_HASTE = 4; // pieces of the trees' atlas sent up each frame while the loading screen hides the view, instead of one
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
 // The wind in the 3D sky (SkyColours.wind, 0 to 1): at a gale, it blows
 // WIND_SPEED world units a second between gusts and WIND_GUST more at their
@@ -1029,6 +1030,8 @@ export class Flock {
   private treeUploads: (() => void)[] = [];
   private treeStaging: GPUTexture[] = [];
   private treesBare: boolean | null = null; // which atlas is in place, or on its way (see loadTrees)
+  private treesIn = false; // an atlas is in place, or none will come
+  unseen = false; // the loading screen still hides the view (see whenDrawn): frames may be held up
 
   // `settings` is read every frame, so changes to it apply live (except count).
   constructor(
@@ -1339,7 +1342,7 @@ export class Flock {
     const { device, context } = this.gpu;
     const bare = winterIn(this.settings.season) > 0.5;
     if (this.is3d && bare !== this.treesBare) void this.loadTrees(bare);
-    this.treeUploads.shift()?.();
+    for (const upload of this.treeUploads.splice(0, this.unseen ? TREE_HASTE : 1)) upload();
     const warming = this.warming > 0;
     if (warming) {
       this.warmSome(camera, sky.light);
@@ -1608,6 +1611,12 @@ export class Flock {
     });
   }
 
+  // Whether the land drawn has trees that are still to come.
+  get awaitsTrees(): boolean {
+    const land = LANDSCAPES[this.settings.landscape];
+    return this.is3d && !this.treesIn && (land === 'Hills' || land === 'Mountains');
+  }
+
   // Puts the lone trees' atlas in place, in leaf or bare. The baked atlas goes
   // up to the GPU a piece at a time, one each frame (see frame): all at once, its
   // tens of megabytes held up the frames for a second or two. The pieces fill a
@@ -1619,7 +1628,14 @@ export class Flock {
     this.treeUploads = [];
     for (const texture of this.treeStaging) texture.destroy();
     this.treeStaging = [];
-    const baked = await bakedTrees(bare);
+    let baked: TreePictures[];
+    try {
+      baked = await bakedTrees(bare);
+    } catch (e) {
+      console.warn('No trees: they could not be baked.', e);
+      this.treesIn = true;
+      return;
+    }
     if (this.destroyed || this.treesBare !== bare || this.treeStaging.length) return;
     const { device } = this.gpu;
     const staging = [this.atlas(GPUTextureUsage.COPY_SRC), this.atlas(GPUTextureUsage.COPY_SRC)];
@@ -1646,6 +1662,7 @@ export class Flock {
       device.queue.submit([encoder.finish()]);
       for (const texture of staging) texture.destroy(); // once the copy is done
       this.treeStaging = [];
+      this.treesIn = true;
     });
   }
 

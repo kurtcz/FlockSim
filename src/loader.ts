@@ -4,12 +4,13 @@
 // seconds; later the browser has them cached and it is all but instant.
 
 import { initGpu, type Gpu } from './gpu';
-import { preparePipelines, preparePlainly, type Watcher } from './flock';
+import { preparePipelines, preparePlainly, type Flock, type Watcher } from './flock';
 import { winterIn } from './season';
 import { bakedTrees } from './tree-baking';
 
 const HOLD = 200; // ms the full bar is held before fading, after a wait long enough to notice one
 const NOTICED = 1000; // ms: a load shorter than this is gone without holding
+const TREES_WAIT = 6000; // ms the trees are waited for at most, once the land is drawn
 const COMPILED = 0.92; // how far the bar is once the shaders are compiled, 0 to 1
 const SWEEP = 0.7; // seconds the whole bar would take to fill at the end: what is left of it then fills at that pace
 
@@ -248,8 +249,9 @@ export async function prepareGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
 }
 
 // Call once the page has asked for its first frame: when the GPU has drawn
-// it, the loading screen fades away.
-export function whenDrawn(gpu: Gpu): void {
+// it, the loading screen fades away. Given the flock on show, it stays until
+// the trees are in place too, if the land has any, so that they come with it.
+export function whenDrawn(gpu: Gpu, shown?: () => Flock | null | undefined): void {
   requestAnimationFrame(() => {
     void gpu.device.queue.onSubmittedWorkDone().then(() => {
       const loader = element('#loader');
@@ -258,20 +260,32 @@ export function whenDrawn(gpu: Gpu): void {
         loader.classList.add('done');
         loader.addEventListener('transitionend', () => loader.remove(), { once: true });
       };
-      // After a wait long enough to have been watched, the bar is seen to
-      // fill, and held full a moment; else it fills as the screen fades.
-      const watched = performance.now() > NOTICED;
-      if (!watched) fade();
-      // What is left of the bar fills at an even pace.
-      let last = performance.now();
+      const drawn = performance.now();
+      let waiting = true;
+      let watched = false;
+      let last = drawn;
       const fill = (now: number) => {
-        at = Math.min(at + Math.max(now - last, 0) / 1000 / SWEEP, 1);
+        const since = Math.max(now - last, 0) / 1000;
         last = Math.max(now, last);
+        if (waiting) {
+          const flock = shown?.();
+          waiting = !!flock?.awaitsTrees && now - drawn < TREES_WAIT;
+          if (flock) flock.unseen = waiting;
+          if (!waiting) {
+            // After a wait long enough to have been watched, the bar is seen to
+            // fill, and held full a moment; else it fills as the screen fades.
+            watched = now > NOTICED;
+            if (!watched) fade();
+          }
+        }
+        // Waiting, the bar creeps toward COMPILED; then what is left of it fills at an even pace.
+        if (waiting) at += Math.max(COMPILED - at, 0) * (1 - Math.exp(-since / SWEEP));
+        else at = Math.min(at + since / SWEEP, 1);
         show();
         if (at < 1) requestAnimationFrame(fill);
         else if (watched) window.setTimeout(fade, HOLD);
       };
-      requestAnimationFrame(fill);
+      fill(drawn);
     });
   });
 }
