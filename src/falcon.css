@@ -442,6 +442,53 @@ body.falcon-touching #view { touch-action: none; }
 .falcon-air.middle { color: #a8dca0; }
 .falcon-air.middle .herd-meter-fill { background: #9fdc9a; }
 
+/* How high it flies: a thin line below the settings button, down to the camera's
+   label or the attack button. Its ends are the ceiling and the ground. */
+.falcon-height {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 76px);
+  bottom: calc(env(safe-area-inset-bottom) + 64px);
+  right: calc(env(safe-area-inset-right) + 34px);
+  width: 0;
+  max-height: 360px;
+  margin: auto 0;
+  pointer-events: none;
+}
+.falcon-height[hidden], .falcon-height-flock[hidden] { display: none; }
+.falcon-height > div { position: absolute; }
+.falcon-height-flock { left: -5px; width: 10px; min-height: 6px; border-radius: 5px; background: rgba(255, 217, 194, 0.45); }
+.falcon-height-line {
+  top: 0;
+  left: -1px;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.45);
+  box-shadow: 0 0 0 1px rgba(11, 16, 32, 0.25);
+  transition: background 0.3s;
+}
+.falcon-height-line::before, .falcon-height-line::after {
+  content: '';
+  position: absolute;
+  left: -5px;
+  width: 12px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.6);
+  transition: background 0.3s;
+}
+.falcon-height-line::before { top: 0; }
+.falcon-height-line::after { bottom: 0; background: #85b7eb; }
+.falcon-height-ground { bottom: 0; left: -3px; width: 6px; background: #a9d08f; box-shadow: 0 0 0 1px rgba(11, 16, 32, 0.45); }
+.falcon-height.land .falcon-height-line::after { background: #a9d08f; }
+.falcon-height.high .falcon-height-line, .falcon-height.low .falcon-height-line { background: #fff; }
+.falcon-height.high .falcon-height-line::before, .falcon-height.low .falcon-height-line::after { left: -13px; width: 28px; height: 3px; background: #ffcc4d; }
+.falcon-height-bird { left: -11px; width: 22px; height: 11px; margin-bottom: -5.5px; }
+.falcon-height-bird svg { display: block; width: 100%; height: 100%; fill: #fff; stroke: #0b1020; stroke-width: 1.2; paint-order: stroke; }
+body.falcon-touching .falcon-height { bottom: calc(env(safe-area-inset-bottom) + 164px); }
+/* Below the buttons, and below a lesson, which is as wide as the screen. */
+@media (max-width: 560px) {
+  .falcon-height { top: calc(env(safe-area-inset-top) + 176px); }
+  .falcon-lesson:not([hidden]) ~ .falcon-height { top: calc(env(safe-area-inset-top) + 290px); }
+}
+
 /* The catch that wins a level, seen from the side: nothing else in the way. */
 .falcon-cinema .herd-hud,
 .falcon-cinema .herd-home { opacity: 0; transition: opacity 0.3s; pointer-events: none; }

@@ -7,12 +7,18 @@
 // sums its birds in shared memory first, so there is one atomicAdd per total
 // per workgroup, not per bird.
 
-@group(0) @binding(7) var<storage, read_write> stats: array<atomic<u32>, 24>;
+@group(0) @binding(7) var<storage, read_write> stats: array<atomic<u32>, 48>;
 // Stats 0 to 15 are cleared before each listen; 16 to 19 are the Falcon's
 // and kept for the whole round (see fly in flock.wgsl): birds caught, when the
 // last was (ms of flight), where (x and y in 16 bits each, over the world), and
 // when the falcon last came at birds too crowded to pick one out (ms).
 // 20 and 21 are Migration's: birds lost, and strays taken along.
+// 24 to 47 are Falcon 3D's, cleared before each listen: how many birds fly at
+// each height, over HEIGHTS_REACH times the height of the flock's box, as some
+// stray above and below it.
+const HEIGHTS_SLOT = 24u;
+const HEIGHTS = 24u;
+const HEIGHTS_REACH = 1.75;
 
 const LISTEN_SCALE = 256.0;
 // The last three are for Herding: a plain count of the birds in the zone, and
@@ -53,6 +59,10 @@ fn listen(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_in
   // flock.wgsl), and silent.
   if (i < p.count && p.dt > 0.0 && slots[i].x != NOT_IN_GRID) {
     let b = birds[i];
+    if (p.player.x > 0.0 && p.extent.z > 0.0) {
+      let up = clamp((b.pos.y / (p.extent.y * HEIGHTS_REACH) * 0.5 + 0.5) * f32(HEIGHTS), 0.0, f32(HEIGHTS) - 1.0);
+      atomicAdd(&stats[HEIGHTS_SLOT + u32(up)], 1u);
+    }
     // The bird as it was before this frame's flight, in its cell's run.
     let s = slots[i];
     let was = sorted[cell_start[s.x] + s.y];

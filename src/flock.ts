@@ -57,7 +57,11 @@ const WIND_GUST = 0.09;
 const RAIN_LEAN: [number, number][] = [[0, 0], [0.12, 0.1575], [0.45, 0.35], [1, 1]];
 const CLOUD_RACE = 5;
 const WORKGROUP = 64;
-const STATS_BYTES = 96; // 24 u32, see listen.wgsl
+const STATS_BYTES = 192; // 48 u32, see listen.wgsl
+const HEIGHTS_SLOT = 24; // and HEIGHTS and HEIGHTS_REACH: as in listen.wgsl
+const HEIGHTS = 24;
+const HEIGHTS_REACH = 1.75;
+const HEIGHTS_LEFT_OUT = 0.1; // the share of the birds above the flock's band of heights, and below it
 const PREY_SLOT = 22; // and PREY_RANGE and PREY_CONE: as in flock.wgsl
 const PREY_RANGE = 1.0;
 const PREY_CONE = 1.3;
@@ -322,9 +326,22 @@ export interface Hearing {
   // where (world units), or null.
   prey: { distance: number; at: [number, number, number] } | null;
   crowdedWhen: number;
+  // Falcon 3D: between which heights most of the flock flies (world units), or null.
+  heights: [number, number] | null;
   // Migration: birds lost so far, and strays taken along.
   lost: number;
   joined: number;
+}
+
+// How high (0 to 1 of the way up the counts) the bird is that has `share` of
+// all of them below it, taking those in one count as spread evenly over it.
+function heightOf(counts: Uint32Array, share: number): number {
+  let below = counts.reduce((a, b) => a + b, 0) * share;
+  for (let k = 0; k < counts.length; k++) {
+    if (counts[k] > 0 && below <= counts[k]) return (k + below / counts[k]) / counts.length;
+    below -= counts[k];
+  }
+  return 1;
 }
 
 // A bird `right` of and `up` from a falcon's heading (radians), as flock.wgsl
@@ -1386,6 +1403,7 @@ export class Flock {
     const readback = this.onHear && dt > 0 ? this.readbacks.pop() : undefined;
     if (readback) {
       encoder.clearBuffer(this.stats, 0, HEARD_BYTES);
+      encoder.clearBuffer(this.stats, HEIGHTS_SLOT * 4, HEIGHTS * 4);
       const listen = encoder.beginComputePass();
       listen.setBindGroup(0, this.computeGroup);
       listen.setPipeline(this.listenPipeline);
@@ -1542,6 +1560,12 @@ export class Flock {
           const [ex, ey] = this.extent();
           return [u[11] / LISTEN_SCALE / n - ex, u[12] / LISTEN_SCALE / n - ey];
         };
+        const heights = (): [number, number] | null => {
+          const counts = u.subarray(HEIGHTS_SLOT, HEIGHTS_SLOT + HEIGHTS);
+          if (!counts.some((n) => n > 0)) return null;
+          const tall = this.extent()[1] * HEIGHTS_REACH;
+          return [(heightOf(counts, HEIGHTS_LEFT_OUT) * 2 - 1) * tall, (heightOf(counts, 1 - HEIGHTS_LEFT_OUT) * 2 - 1) * tall];
+        };
         this.onHear?.({
           near,
           speed: mean(1),
@@ -1558,6 +1582,7 @@ export class Flock {
           caughtAt: [((u[18] & 0xffff) / 65535 * 2 - 1) * this.extent()[0], ((u[18] >>> 16) / 65535 * 2 - 1) * this.extent()[1]],
           caughtWhen: u[17] / 1000,
           crowdedWhen: u[19] / 1000,
+          heights: heights(),
           lost: u[20],
           joined: u[21],
           prey: u[PREY_SLOT] && eye ? seenFrom(

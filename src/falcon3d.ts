@@ -261,6 +261,9 @@ const FLOOR = SEA + 0.05;
 // highest of them, over hill and valley.
 const TREES_TALL = 0.21;
 const CEILING = 1.7;
+const NEAR_CEILING = 0.4; // this close below the ceiling it is tipped down
+const NEAR_GROUND = 0.4; // and this close over the ground it pulls up
+const HEIGHT_EASE = 0.1; // how far the height bar's band goes to each new reading of the flock
 const CLOUD_BASE = 1.95; // where the thermals' cumuli float, a little above the ceiling
 const ROAM = 2.8;
 const SOFT = 2.2;
@@ -468,6 +471,17 @@ async function start(): Promise<void> {
   airMeter.append(airFill);
   airBox.append(airArrow, airText, airMeter);
   airBox.hidden = true;
+  // How high it flies, from the sea or the lowest ground to as high as it can
+  // go, with the ground right below it and the heights most of the flock is at.
+  const heightBar = el('div', 'falcon-height');
+  heightBar.setAttribute('aria-hidden', 'true');
+  const heightLine = el('div', 'falcon-height-line');
+  const heightGround = el('div', 'falcon-height-ground');
+  const heightFlock = el('div', 'falcon-height-flock');
+  const heightBird = el('div', 'falcon-height-bird');
+  heightBird.innerHTML = '<svg viewBox="-15 -8 30 15"><path d="M-14 -5Q-7 -7 -2 -1Q0 -3 2 -1Q7 -7 14 -5Q7 -3 3 3L0 5L-3 3Q-7 -3 -14 -5Z"/></svg>';
+  heightBar.append(heightFlock, heightLine, heightGround, heightBird);
+  heightBar.hidden = true;
   const lessonBox = el('div', 'falcon-lesson'); // what the tutorial asks for now
   lessonBox.setAttribute('role', 'status');
   lessonBox.hidden = true;
@@ -512,7 +526,7 @@ async function start(): Promise<void> {
   settingsButton.hidden = true;
   const skipLabel = el('div', 'falcon-skip');
   skipLabel.hidden = true;
-  document.body.append(skipLabel, rush, aim, stickBase, ring, lock, hud, lessonBox, hint, airBox, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
+  document.body.append(skipLabel, rush, aim, stickBase, ring, lock, hud, lessonBox, hint, airBox, heightBar, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
 
   let level = nextUp();
   let free = false; // flying freely, rather than a level
@@ -526,6 +540,7 @@ async function start(): Promise<void> {
   let caught = 0;
   let lastCatch = 0;
   let swerving = 0; // how far it leans into its swerve at a bird
+  let flockAt: [number, number] | null = null; // between which heights most of the flock flies
   let grabbed = -Infinity; // when it last caught a bird (`flown`)
   let grabSide = 0; // and to which side of it the bird was: 1 its left, -1 its right
   let onContact: (() => void) | null = null; // what shows once that bird is in its feet
@@ -698,7 +713,10 @@ async function start(): Promise<void> {
     sprinting = false;
     falcon.fold = 0;
     placeFalcon();
+    flockAt = null;
     flock.onHear = (h) => {
+      // Eased, as a few birds more or less at its edge would make the band twitch.
+      if (h.heights) flockAt = flockAt ? [mix(flockAt[0], h.heights[0], HEIGHT_EASE), mix(flockAt[1], h.heights[1], HEIGHT_EASE)] : h.heights;
       if (sound.on) sound.hear(h);
       // A bird missed in a dive: a moment passes before the ring marks another.
       const hunted = prey;
@@ -1513,7 +1531,7 @@ async function start(): Promise<void> {
       stamina: true,
     },
     {
-      text: () => 'Aim: from above the flock, point at a bird on its own until a gold ring marks it.',
+      text: () => 'Aim: from above the flock (the pale band on the line at the right), point at a bird on its own until a gold ring marks it.',
       done: () => ringed > 0.5,
     },
     {
@@ -1805,10 +1823,10 @@ async function start(): Promise<void> {
     if (sprinting && sprint) wantPitch = Math.min(wantPitch, sprint.up);
     // Its wings tired out, it can only fly level or glide down, or zoom up on its speed.
     if (tired) wantPitch = Math.min(wantPitch, ZOOM_PITCH * zoom);
-    if (y > CEILING - 0.4) wantPitch = Math.min(wantPitch, -0.25 * smooth((y - CEILING + 0.4) / 0.3));
+    if (y > CEILING - NEAR_CEILING) wantPitch = Math.min(wantPitch, -0.25 * smooth((y - CEILING + NEAR_CEILING) / 0.3));
     // Low over the ground, or with a hill rising ahead, it pulls up.
     const [hx, , hz] = heading();
-    const low = Math.max(floorAt(x, z), floorAt(x + hx * 0.4, z + hz * 0.4)) + 0.4;
+    const low = Math.max(floorAt(x, z), floorAt(x + hx * 0.4, z + hz * 0.4)) + NEAR_GROUND;
     if (y < low && wantPitch < 0.1) wantPitch = mix(wantPitch, 0.1, smooth((low - y) / 0.35));
     pitch += Math.max(-PITCH_RATE * dt, Math.min(PITCH_RATE * dt, wantPitch - pitch));
 
@@ -2182,6 +2200,25 @@ async function start(): Promise<void> {
     airArrow.style.transform = `rotate(${Math.atan2(tz * ax - tx * az, tx * ax + tz * az)}rad)`;
   };
 
+  // Faint while there is room, and bright near the ceiling or the ground.
+  const drawHeight = () => {
+    heightBar.hidden = !playing || !!cinema || mode() === 'overview';
+    if (heightBar.hidden) return;
+    const [x, y, z] = falcon.pos;
+    const ground = floorAt(x, z);
+    const up = (h: number) => `${(Math.max(0, Math.min(1, (h - floor) / (CEILING - floor))) * 100).toFixed(2)}%`;
+    heightBird.style.bottom = up(y);
+    heightGround.style.height = up(ground);
+    heightLine.style.bottom = up(ground);
+    heightBar.classList.toggle('high', y > CEILING - NEAR_CEILING);
+    heightBar.classList.toggle('low', y < ground + NEAR_GROUND);
+    heightBar.classList.toggle('land', overLand);
+    heightFlock.hidden = !flockAt;
+    if (!flockAt) return;
+    heightFlock.style.bottom = up(flockAt[0]);
+    heightFlock.style.top = `calc(100% - ${up(flockAt[1])})`;
+  };
+
   levels();
 
   let last = performance.now();
@@ -2206,6 +2243,7 @@ async function start(): Promise<void> {
     wingMeter.classList.toggle('soaring', playing && soaring);
     wingLabel.classList.toggle('tired', tired);
     drawAir();
+    drawHeight();
     drawRush();
     drawAim();
     // Seen from afar, a ring round the falcon, so it isn't lost among the birds.
@@ -2260,6 +2298,8 @@ async function start(): Promise<void> {
         scoreCatch,
         get cinema() { return cinema?.t ?? null; },
         get flown() { return flown; },
+        get flockAt() { return flockAt; },
+        floorAt,
         get playing() { return playing; },
         get lift() { const [x, y, z] = falcon.pos; return slopeLift(x, y, z); },
         get level() { return level; },
