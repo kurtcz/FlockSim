@@ -297,7 +297,8 @@ goes in the first half of March. `winter()` in the shader says how far it has co
   crystals flash. In shadow, under cloud and while it snows it is matt. It throws
   light up at the trees, so their shaded sides are not black. The mountains and
   hills on the horizon shine as well where the sun is behind the viewer.
-- After a clear night there is hoarfrost on the trees, which melts through the morning.
+- After a clear night there is hoarfrost on all bare trees and the oaks' dry leaves, a
+  silvery grey, which melts through the morning.
 - It snows instead of raining, with Rain (called Snow in winter) and in storms, and
   no rain is heard. While it snows the trees are laden white; under other skies they
   carry little.
@@ -349,8 +350,6 @@ the merlin and shorter days. Still to mend, none of it begun:
 - Seen from close to the shore, the reeds are still one thick band.
 - In the other seasons the Mountains' trees at Low, and in the simpler shader for phones,
   still look like balls; the standing trees are for winter only.
-- On a frosty morning the oaks with dry leaves turn white, faintly pink, but the bare trees
-  beside them stay brown: their twigs, drawn as bark, seem to get no hoarfrost.
 - In the Hills' distance the orchards and groves are still painted flat; only the lone trees stand there.
 - Winter has not been tried on a real phone, nor judged in motion.
 

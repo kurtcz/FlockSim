@@ -141,6 +141,13 @@ is in `src/shaders/birds.wgsl`.
 - **Fuller crowns are darker.** More clumps of leaves shade one another, which turned white
   blossom grey. Petals pass the light on: brighten the light inside the crown (`petals` in
   `relief_colour()`), not the colour, which is already near white.
+- **Hoarfrost is silver, not white.** As white as the snow, sunlit crowns vanished before it
+  and left their trunks standing (`RIMED_CROWN`). A thin white over russet leaves is pink, and
+  warm morning sun adds to it, so the frost is bluer than it looks. Bare crowns are drawn as
+  bark, not leaves: what changes twigs must reach both (`frosted()`).
+  Crowns painted flat need it lighter still (`frosted_flat()`): they have no bright side to the sun.
+  Woods by a lake are painted apart from the others (`lake_belt`, `grove_tree`), as is the scrub
+  on the bank: change all of them.
 - **Limbs leave the trunk at different heights**, thinner upward, and the trunk goes on
   through the crown; all from one fork, a tree looks like a broom. Both the bare and the
   leafy pictures come from the same growth (`src/trees.ts`), so look at summer too. The tree

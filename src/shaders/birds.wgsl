@@ -1008,6 +1008,22 @@ fn hoarfrost() -> f32 {
   return winter() * smoothstep(0.15, -0.55, toward_set) * (1.0 - smoothstep(0.4, 0.8, sky_cover())) * (1.0 - laden());
 }
 const RIME = vec3f(0.7, 0.72, 0.77);
+// On a crown it is a silvery grey, as twigs and shade show between: as white as
+// the snow, a sunlit tree vanished before it and left its trunk standing.
+const RIMED_CROWN = vec3f(0.375, 0.44, 0.475); // (bluer than it looks: morning sun is warm)
+// Bare twigs, or in winter an oak's dry leaves, with the hoarfrost on them.
+fn frosted(twigs: vec3f) -> vec3f {
+  return mix(twigs, RIMED_CROWN, 0.85 * hoarfrost());
+}
+// How much lighter the frost makes crowns painted flat on the ground, which lack the
+// bright faces that a standing one turns to the sun.
+fn frosted_flat() -> f32 {
+  return 1.0 + 0.7 * hoarfrost();
+}
+// (Thicker on the leaves: their russet, showing through a thin white, is pink.)
+fn frosted_leaves(leaves: vec3f) -> vec3f {
+  return mix(leaves, RIMED_CROWN, 0.92 * min(1.4 * hoarfrost(), 1.0));
+}
 
 // Fresh snow on the ground: not as white as SNOW, or its drifts and the light
 // on them could not be told apart.
@@ -1682,10 +1698,10 @@ const REED_PLUMES = vec3f(0.45, 0.38, 0.23);
 // the first in leaf, yellow-green. Bare, alder is purplish and willow the colour
 // of dull straw, the lightest of them, as photographs of both in winter have them.
 fn alder() -> vec3f {
-  return mix(mix(ALDER, vec3f(0.18, 0.26, 0.08), spring()), mix(vec3f(0.22, 0.19, 0.08), vec3f(0.178, 0.15, 0.128), winter()), max(autumn(), winter()));
+  return mix(mix(ALDER, vec3f(0.18, 0.26, 0.08), spring()), mix(vec3f(0.22, 0.19, 0.08), frosted(vec3f(0.178, 0.15, 0.128)), winter()), max(autumn(), winter()));
 }
 fn willow() -> vec3f {
-  return mix(mix(WILLOW, vec3f(0.33, 0.36, 0.13), spring()), mix(vec3f(0.38, 0.34, 0.11), vec3f(0.2, 0.178, 0.137), winter()), max(autumn(), winter()));
+  return mix(mix(WILLOW, vec3f(0.33, 0.36, 0.13), spring()), mix(vec3f(0.38, 0.34, 0.11), frosted(vec3f(0.2, 0.178, 0.137)), winter()), max(autumn(), winter()));
 }
 fn reed() -> vec3f {
   return mix(mix(REED, vec3f(0.46, 0.39, 0.21), max(max(autumn(), spring()), winter())), vec3f(0.36, 0.31, 0.24), winter());
@@ -1730,7 +1746,7 @@ fn turned_leaves(summer: vec3f, kind: i32, chance: f32) -> vec3f {
   if (winter() <= 0.0 || kind == TREE_SPRUCE || kind == TREE_PINE) {
     return leaves;
   }
-  return mix(leaves, mix(select(BARE[min(kind, 10)] * 1.35, DEAD_LEAVES, kind == 0) * (0.88 + 0.24 * chance), RIME, 0.75 * hoarfrost()), winter());
+  return mix(leaves, select(frosted(BARE[min(kind, 10)] * 1.35 * (0.88 + 0.24 * chance)), frosted_leaves(DEAD_LEAVES * (0.88 + 0.24 * chance)), kind == 0), winter());
 }
 
 fn colour_in_leaf(summer: vec3f, kind: i32, chance: f32) -> vec3f {
@@ -2110,7 +2126,7 @@ fn grove_kind(chance: f32) -> i32 {
 fn orchard_leaves(sort: f32, chance: f32, leafy: f32) -> vec3f {
   let green = turned_leaves(TREES * 1.35, 3, chance);
   if (winter() > 0.0) {
-    return mix(green, mix(BARE[10] * 1.35 * (0.85 + 0.3 * chance), RIME, 0.75 * hoarfrost()), winter());
+    return mix(green, frosted(BARE[10] * 1.35 * (0.85 + 0.3 * chance)), winter());
   }
   if (spring() <= 0.0) {
     return green;
@@ -2247,7 +2263,7 @@ fn bank_plants(c: vec3f, p: vec2f, fp: f32, bank: vec3f, much: f32) -> vec3f {
   if (bank.y > 0.0) {
     let grown = scrub(p, bank.y);
     let cover = mix(smoothstep(0.0, 0.3, grown.x), 0.65 * bank.y, smoothstep(0.02, 0.07, fp));
-    out = mix(out, mix(alder(), willow(), mix(grown.y, 0.4, smoothstep(0.05, 0.2, fp))) * 1.1, cover * much);
+    out = mix(out, mix(alder(), willow(), mix(grown.y, 0.4, smoothstep(0.05, 0.2, fp))) * 1.1 * frosted_flat(), cover * much);
   }
   var reeds = mix(reed(), REED_PLUMES, 0.35 * (1.0 - 0.6 * winter()));
   if (winter() > 0.0 && bank.z * much > 0.0) {
@@ -2329,7 +2345,7 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32, away: f32) -> vec4f 
     let lit = clamp(0.75 + 0.35 * dot(off, toward_sun()) + 0.5 * rag, 0.35, 1.1);
     let cover = mix(crown, 0.45 * smoothstep(0.1, 0.18, f.border), far);
     let chance = mix(tree.chance, 0.5, far);
-    crop = mix(crop, orchard_leaves(hash2(f.cell + 71.0), chance, 0.35) * mix(lit, 0.8, far), cover * flat_trees * (1.0 - 0.45 * winter()));
+    crop = mix(crop, orchard_leaves(hash2(f.cell + 71.0), chance, 0.35) * mix(lit, 0.8, far) * frosted_flat(), cover * flat_trees * (1.0 - 0.45 * winter()));
   }
 
   // By a lake the fields stop short of the water: rough grass in tussocks,
@@ -2350,8 +2366,8 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32, away: f32) -> vec4f 
   let belt = lake_belt(p, away);
   if (belt > 0.0) {
     // In the shade of its trees, bare earth and ivy; from further off, leaves.
-    let shaded = mix(vec3f(0.09, 0.1, 0.05), mix(alder(), willow(), 0.4) * 0.55, flat_trees);
-    crop = mix(crop, lay_snow(shaded * (0.8 + 0.4 * fine(noise(p * 9.0), 0.11, fp)), p, fp, 0.8 - 0.55 * flat_trees), belt * 0.9);
+    let shaded = mix(vec3f(0.09, 0.1, 0.05), mix(alder(), willow(), 0.4) * 0.55 * frosted_flat(), flat_trees);
+    crop = mix(crop, lay_snow(shaded * (0.8 + 0.4 * fine(noise(p * 9.0), 0.11, fp)), p, fp, 0.8 - (0.55 - 0.3 * hoarfrost()) * flat_trees), belt * 0.9);
   }
   if (flat_trees > 0.0) {
     let tree = grove_tree(p, away);
@@ -2360,8 +2376,8 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32, away: f32) -> vec4f 
       let rag = noise(p * 60.0) - 0.5;
       let kind = grove_kind(tree.chance);
       let leaves = select(select(turned_leaves(TREES * 1.35, TREE_BIRCH, tree.chance), willow() * 1.1, kind == 2 + BY_LAKE), alder(), kind == 1 + BY_LAKE);
-      let lit = clamp(0.65 + 0.4 * dot(off, toward_sun()) + 0.4 * rag, 0.3, 1.1);
-      crop = mix(crop, leaves * lit, smoothstep(1.05, 0.7, length(off) + 0.5 * rag) * flat_trees * (1.0 - 0.4 * winter()));
+      let lit = clamp(0.65 + 0.4 * dot(off, toward_sun()) + 0.4 * rag, 0.3, 1.1) + 0.2 * hoarfrost();
+      crop = mix(crop, leaves * lit * frosted_flat(), smoothstep(1.05, 0.7, length(off) + 0.5 * rag) * flat_trees * (1.0 - 0.4 * winter()));
     }
   }
 
@@ -2381,7 +2397,7 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32, away: f32) -> vec4f 
   if (spring() > 0.0) {
     leaves = mix(leaves, BLOSSOM, 0.6 * hedge_blossom(p) * (1.0 - grown_over.y));
   }
-  var colour = mix(crop, leaves * cano.a, trees);
+  var colour = mix(crop, leaves * cano.a * frosted_flat(), trees);
   // (Each lone tree of the kind that stands there in relief.)
   let spot = floor(p * 2.5);
   let lone_kind = lone_tree_kind(spot);
@@ -2390,6 +2406,9 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32, away: f32) -> vec4f 
     // Dark needles, and snow on the boughs.
     let needles = lone_leaves * TREE_LEAVES[lone_kind] * WINTER_NEEDLES;
     lone_leaves = mix(lone_leaves, mix(needles, LYING_SNOW * 0.6, mix(0.25, 0.6, laden())), winter());
+  }
+  if (lone_kind != TREE_SPRUCE && lone_kind != TREE_PINE) {
+    lone_leaves *= frosted_flat();
   }
   colour = mix(colour, lone_leaves * 1.6 * (0.6 + 0.8 * lone.z), lone.x * flat_trees * (1.0 - 0.4 * winter()));
 
@@ -2776,7 +2795,7 @@ fn alpine_leaves(id: vec2f, kind: i32) -> vec3f {
   let dead = kind == TREE_SPRUCE && ihash(id, 31u) < 0.02;
   let leaves = turned_leaves(TREES * 1.35 * TREE_LEAVES[kind], kind, ihash(id, 83u));
   // (Broad leaves no more than some three times as light as spruce, as in photographs.)
-  return select(leaves, vec3f(0.3, 0.28, 0.25), dead) * (0.8 + 0.4 * ihash(id, 19u)) * select(1.0, 0.72, kind >= TREE_BIRCH && kind != TREE_FRUIT)
+  return select(leaves, vec3f(0.3, 0.28, 0.25), dead) * (0.8 + 0.4 * ihash(id, 19u)) * select(1.0, mix(0.72, 1.0, hoarfrost()), kind >= TREE_BIRCH && kind != TREE_FRUIT)
     * select(winter_needles(kind), vec3f(1.0), dead);
 }
 // Conifers' needles in winter beside those in summer: nearly black, with hardly any green.
@@ -4292,7 +4311,7 @@ fn upright_twigs(at: vec3f, n: vec3f, fp: f32) -> f32 {
 // where they run together in a pixel, the snow behind showing through them.
 fn far_twigs(twigs: vec3f, fp: f32) -> vec3f {
   let grey = dot(twigs, vec3f(0.3, 0.5, 0.2));
-  let muted = mix(twigs, grey * vec3f(0.98, 1.0, 0.93), 0.88);
+  let muted = mix(twigs, grey * mix(vec3f(0.98, 1.0, 0.93), vec3f(0.97, 1.0, 1.07), hoarfrost()), 0.88);
   return mix(muted, LYING_SNOW * 0.75, 0.28 * smoothstep(0.001, 0.006, fp));
 }
 
@@ -4462,7 +4481,7 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
       }
       if (winter() > 0.0 && kind != TREE_PINE && kind != TREE_SPRUCE) {
         if (g.kind < BY_LAKE) {
-          albedo = mix(albedo, BARE[min(kind, 10)] * (0.88 + 0.24 * ihash(floor(g.id), 83u)), winter() * smoothstep(0.35, 0.7, up));
+          albedo = mix(albedo, frosted(BARE[min(kind, 10)] * (0.88 + 0.24 * ihash(floor(g.id), 83u))), winter() * smoothstep(0.35, 0.7, up));
         } else {
           albedo = mix(albedo, select(alder(), willow() * 1.1, g.kind == BY_LAKE + 2), winter() * smoothstep(0.35, 0.7, up));
         }
@@ -4605,7 +4624,8 @@ fn plain_tree(h: ReliefHit, at: vec3f, d: vec3f, fp: f32, farm: bool) -> vec3f {
   var snow = select(1.7 * snow_on_crown(kind), 0.45, h.g.mat == M_TRUNK) * faces;
   if (h.g.mat == M_TRUNK) {
     let bark = select(vec3f(0.22, 0.16, 0.12), select(vec3f(0.42, 0.42, 0.4), vec3f(0.7, 0.68, 0.62), kind == TREE_BIRCH), !conifer);
-    albedo = select(mix(bark, select(far_twigs(albedo, fp), albedo, farm), smoothstep(0.35, 0.7, up)), bark, conifer);
+    // (As light with hoarfrost as in relief_colour.)
+    albedo = select(mix(bark, select(far_twigs(albedo, fp), albedo, farm) * (1.0 + 0.4 * hoarfrost()), smoothstep(0.35, 0.7, up)), bark, conifer);
   } else if (conifer) {
     // In clumps on the boughs, with dark needles between.
     let q = upright_at(at, h.n);
