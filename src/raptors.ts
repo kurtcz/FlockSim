@@ -3,8 +3,9 @@
 // Everything else goes by a kind's number, its place in RAPTORS: the shaders
 // have the figures they need of each as a table (see raptorTable).
 //
-// To add a kind: its id in RaptorId, its record in RAPTORS, its Shape in
-// raptor-mesh.ts and its plumage in birds.wgsl. FlockSim's own birds of prey
+// To add a kind: its id in RaptorId, its record in RAPTORS (its wingbeat from
+// docs/raptor-wingbeats.md), its Shape in raptor-mesh.ts and its plumage in
+// birds.wgsl. FlockSim's own birds of prey
 // are then of that kind too, by turns with the others, and Falcon 3D offers it
 // to the player.
 
@@ -53,6 +54,14 @@ interface Hunt {
   stoopChance: number; // in 3D, the share of its attacks that are stoops
 }
 
+// A wingbeat: how far above and below level its wings reach, in degrees, from
+// the shoulder to the tip, and beats a second.
+interface Beat {
+  up: number;
+  down: number;
+  rate: number;
+}
+
 export interface Raptor {
   id: RaptorId; // as the player's choice is stored
   name: string;
@@ -62,6 +71,10 @@ export interface Raptor {
   picture: { box: string; tip: string; path: string };
   shape: Shape;
   size: number; // its length, of a bird of prey's as each mode has it (PREDATOR_SIZE in flock.ts)
+  // How it beats its wings flying level, and at its hardest: climbing steeply
+  // or chasing. Between the two, by how hard it works. From the table in
+  // docs/raptor-wingbeats.md, which has the birds still to come too.
+  beat: { level: Beat; hard: Beat };
   hunt: Hunt;
   flight: Flight;
   // Where the real bird hunts flying birds, and which: from the tables in
@@ -97,6 +110,7 @@ export const RAPTORS: Raptor[] = [
     },
     shape: HAWK,
     size: 1,
+    beat: { level: { up: 27, down: 40, rate: 4 }, hard: { up: 42, down: 70, rate: 4.9 } },
     hunt: { cruiseSpeed: 0.3, cruiseTurn: 1.3, attackTurn: 3.2, stoopSpeed: 1.9, stoopTurn: 2.0, stoopChance: 1 },
     flight: { cruise: 0.38, dive: 0.78, drop: 0.4, turn: 2.2, diveTurn: 1.6, climb: 0.7, climbLoss: 0.22, climbTime: 7, levelRest: 14, glideRest: 6, swoop: false },
     lands: { Hills: 'rare', Mountains: 'rare', City: 'rare' },
@@ -115,6 +129,7 @@ export const RAPTORS: Raptor[] = [
     },
     shape: FALCON,
     size: 1,
+    beat: { level: { up: 28, down: 44, rate: 5.1 }, hard: { up: 45, down: 62, rate: 5.9 } },
     hunt: { cruiseSpeed: 0.37, cruiseTurn: 1.0, attackTurn: 2.4, stoopSpeed: 2.6, stoopTurn: 1.5, stoopChance: 0.9 },
     flight: { cruise: 0.44, dive: 0.9, drop: 0.65, turn: 1.7, diveTurn: 1.1, climb: 0.55, climbLoss: 0.35, climbTime: 6, levelRest: 12, glideRest: 5, sprint: { speed: 0.68, gather: 1.8, time: 3.5, up: 0.15 }, swoop: true },
     lands: { Hills: 'real', Sea: 'real', Mountains: 'real', City: 'real' },
@@ -133,6 +148,7 @@ export const RAPTORS: Raptor[] = [
     },
     shape: GOSHAWK,
     size: 1,
+    beat: { level: { up: 26, down: 39, rate: 5.3 }, hard: { up: 48, down: 65, rate: 6 } },
     hunt: { cruiseSpeed: 0.31, cruiseTurn: 1.5, attackTurn: 3.9, stoopSpeed: 1.7, stoopTurn: 2.4, stoopChance: 0.3 },
     flight: { cruise: 0.4, dive: 0.72, drop: 0.3, turn: 2.6, diveTurn: 1.9, climb: 0.7, climbLoss: 0.24, climbTime: 4.5, levelRest: 14, glideRest: 6, sprint: { speed: 0.64, gather: 3.5, time: 2.6, up: 0.15 }, swoop: true },
     lands: { Hills: 'real', Mountains: 'real', City: 'real' },
@@ -143,14 +159,16 @@ export const RAPTORS: Raptor[] = [
     name: 'hobby',
     many: 'hobbies',
     way: 'Small and light: fast, agile and slow to tire, but dives slower than the falcon. It chases birds level with it the longest.',
-    // Banking, from beneath: the outline of its Shape, so as measured.
+    // Banking, from beneath, the other way from the goshawk: the outline of its
+    // Shape, so as measured.
     picture: {
       box: '0 -2 100 92',
-      tip: 'rotate(-28 50 44)',
+      tip: 'rotate(28 50 44)',
       path: 'M50.0 24.7L50.1 24.8L50.5 25.1L50.9 25.8L51.4 26.6L51.9 27.7L52.2 28.8L52.5 30.3L53.2 31.8L57.0 31.9L60.5 31.3L64.3 30.4L68.0 29.8L70.5 29.8L73.2 30.2L76.3 31.3L81.9 32.9L85.3 34.2L87.8 35.2L87.8 35.4L96.5 39.8L97.9 40.6L96.5 40.9L87.8 37.4L87.8 37.0L96.5 41.4L98.1 42.2L96.4 42.7L87.8 39.1L87.8 38.8L94.6 42.3L96.2 43.1L94.5 43.7L87.8 40.9L87.8 40.7L91.8 42.4L93.4 43.3L91.7 43.9L87.8 42.8L87.8 42.5L89.2 42.9L90.6 43.8L89.1 44.4L87.8 44.5L86.3 44.7L80.5 44.7L74.5 44.5L69.5 45.1L65.5 45.6L61.2 46.2L57.4 46.9L53.9 47.5L52.5 51.3L53.1 54.4L54.6 62.5L53.9 63.5L53.2 64.1L52.4 64.2L51.6 64.6L50.8 64.6L50.0 64.8L49.2 64.6L48.4 64.6L47.6 64.2L46.8 64.1L46.1 63.5L45.4 62.5L46.9 54.4L47.5 51.3L46.1 47.5L42.6 46.9L38.8 46.2L34.5 45.6L30.5 45.1L25.5 44.5L19.5 44.7L13.7 44.7L12.2 44.5L10.9 44.4L9.4 43.8L10.8 42.9L12.2 42.5L12.2 42.8L8.3 43.9L6.6 43.3L8.1 42.4L12.2 40.7L12.2 40.9L5.5 43.7L3.8 43.1L5.4 42.3L12.2 38.8L12.2 39.1L3.6 42.7L1.9 42.2L3.5 41.4L12.2 37.0L12.2 37.4L3.5 40.9L2.1 40.6L3.5 39.8L12.2 35.4L12.2 35.2L14.7 34.2L18.1 32.9L23.7 31.3L26.8 30.2L29.5 29.8L32.0 29.8L35.7 30.4L39.5 31.3L43.0 31.9L46.8 31.8L47.5 30.3L47.8 28.8L48.1 27.7L48.6 26.6L49.1 25.8L49.5 25.1L49.9 24.8L50.0 24.7z',
     },
     shape: HOBBY,
     size: 0.77, // a unit of its Shape is 25.5 cm, of the falcon's 33
+    beat: { level: { up: 28, down: 43, rate: 5.2 }, hard: { up: 47, down: 60, rate: 5.8 } },
     hunt: { cruiseSpeed: 0.36, cruiseTurn: 1.3, attackTurn: 3.3, stoopSpeed: 2.2, stoopTurn: 2.0, stoopChance: 0.6 },
     flight: { cruise: 0.43, dive: 0.84, drop: 0.5, turn: 2.15, diveTurn: 1.55, climb: 0.68, climbLoss: 0.25, climbTime: 8, levelRest: 11, glideRest: 5, sprint: { speed: 0.66, gather: 2.2, time: 6, up: 0.15 }, swoop: true },
     lands: { Hills: 'real', Mountains: 'rare', City: 'rare' },
@@ -162,16 +180,25 @@ export const RAPTORS: Raptor[] = [
 export const raptorNumber = (id: RaptorId): number => RAPTORS.findIndex((r) => r.id === id);
 export const raptor = (id: RaptorId): Raptor => RAPTORS[raptorNumber(id)];
 
+// How many times a second a kind beats its wings, working as hard as `work`: 0
+// flying level to 1. As raptor_beat in common.wgsl.
+export const beatRate = (id: RaptorId, work: number): number => {
+  const { level, hard } = raptor(id).beat;
+  return level.rate + (hard.rate - level.rate) * work;
+};
+
 // The kinds as the shaders have them: each one's number, as HAWK_KIND, and
 // RAPTORS, the figures of each. `vertices` is how many each one's solid has;
 // they lie one after another in the buffer.
 export function raptorTable(vertices: number[]): string {
   let first = 0;
-  const rows = RAPTORS.map(({ shape, size, hunt }, k) => {
+  const wings = ({ up, down, rate }: Beat): string => `vec3f(${(up * Math.PI) / 180}, ${(-down * Math.PI) / 180}, ${rate})`;
+  const rows = RAPTORS.map(({ shape, size, hunt, beat }, k) => {
     const row = [
       first, vertices[k], size,
       hunt.cruiseSpeed, hunt.cruiseTurn, hunt.attackTurn, hunt.stoopSpeed, hunt.stoopTurn, hunt.stoopChance,
       shape.wingRoot, shape.wingArch, shape.tailClose, `vec2f(${shape.leg.hip.join(', ')})`, shape.leg.holds,
+      wings(beat.level), wings(beat.hard),
     ];
     first += vertices[k];
     return `  Raptor(${row.join(', ')}),\n`;
@@ -192,6 +219,8 @@ struct Raptor {
   tail_close: f32,
   hip: vec2f,
   holds: f32,
+  beat_level: vec3f, // and these as Beat in raptors.ts: its wings' top and bottom, in radians, and beats a second
+  beat_hard: vec3f,
 }
 const RAPTOR_COUNT = ${RAPTORS.length}u;
 const RAPTORS = array<Raptor, RAPTOR_COUNT>(

@@ -346,6 +346,20 @@ fn wing_pace(speed: f32, size: f32, i: u32) -> f32 {
   return 6.28318 * beats * (0.92 + f32(i % 5u) * 0.04);
 }
 
+// How hard a bird of prey works its wings, 0 flying level to 1: chasing, its
+// hardest; otherwise the harder the steeper it climbs.
+fn raptor_work(state: f32, style: u32, vel: vec3f, is3d: bool) -> f32 {
+  if (state == ATTACKING && style != STOOP) {
+    return 1.0;
+  }
+  return select(0.0, smoothstep(0.05, 0.5, vel.y / max(length(vel), 1e-6)), is3d);
+}
+
+// Its wingbeat then: the wings' top and bottom, in radians, and beats a second.
+fn raptor_beat(bird: Raptor, work: f32) -> vec3f {
+  return mix(bird.beat_level, bird.beat_hard, work);
+}
+
 // A well-mixed hash, for random choices on the GPU (PCG).
 fn hash(x: u32) -> u32 {
   let state = x * 747796405u + 2891336453u;

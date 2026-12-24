@@ -7,7 +7,7 @@ import { WheelKind, allowTilt, canTilt, createControlsPage, dragSign, falconOpti
 import { OrbitCamera, Rig, type Vec3 } from './camera';
 import { Head } from './raptor-camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
-import { RAPTORS, raptor, type RaptorId } from './raptors';
+import { RAPTORS, beatRate, raptor, type RaptorId } from './raptors';
 import { speciesOf } from './species-mesh';
 import { CLOUD_ORDER, PRESETS, WINDS, clockHour, cloudsName, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
 import { SEASONS, SEASONS_DRAWN, autumnIn, nextSeason, seasonDrawn, springIn, winterIn } from './season';
@@ -1842,7 +1842,7 @@ async function start(): Promise<void> {
       wings = Math.min(wings + dt / (diving || soaring || rise < -CLIMBING ? f.glideRest : f.levelRest), 1);
       if (tired && wings >= RESTED) tired = false;
     }
-    falcon.flapping = sprinting || (flapping && !diving && zoom < 0.5);
+    falcon.sprinting = sprinting;
 
     const own = f.cruise * (1 - f.climbLoss * Math.max(rise, 0));
     const want = diving ? mix(own, f.dive * (1 + f.drop * Math.max(-rise, 0)), Math.min(Math.max(-rise, 0) / DIVE_SLOPE, 1)) : sprinting && sprint ? sprint.speed * (1 - f.climbLoss * Math.max(rise, 0)) : own;
@@ -1916,7 +1916,7 @@ async function start(): Promise<void> {
       f.at = add(f.at, f.vel, dt);
     }
     while (plumes.length && plumes[0].age > PLUME_LASTS) plumes.shift();
-    falcon.phase = (falcon.phase + Math.PI * 2 * (attacking ? 3.2 : 2.2) * dt) % (Math.PI * 2);
+    falcon.phase = (falcon.phase + Math.PI * 2 * beatRate(bird, diving || sprinting ? 1 : smooth((Math.sin(pitch) - 0.05) / 0.45)) * dt) % (Math.PI * 2);
   };
 
   // A few feathers, knocked out of a bird as it is taken, left in the air.

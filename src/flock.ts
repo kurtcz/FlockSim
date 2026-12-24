@@ -368,7 +368,7 @@ export interface Falcon {
   vel: number[];
   phase: number;
   diving: boolean;
-  flapping?: boolean; // Falcon 3D: climbing, drawn flapping hard as when diving
+  sprinting?: boolean; // Falcon 3D: after a bird on the level, drawn flapping hard as when diving
   stoop?: boolean;
   reach: number; // how close it catches a bird, world units
   crowd: number; // the most neighbours a bird it catches may have
@@ -1585,7 +1585,7 @@ export class Flock {
     const u = new Uint32Array(this.falconData);
     const z = this.is3d ? fa.pos[2] ?? 0 : 0;
     f.set([fa.pos[0], fa.pos[1], z, fa.phase, fa.vel[0], fa.vel[1], this.is3d ? fa.vel[2] ?? 0 : 0, fa.aim ?? 0, ...(this.is3d ? fa.lock ?? [1e3, 1e3, 1e3] : [fa.pos[0], fa.pos[1], z])]);
-    f[11] = fa.diving || fa.flapping ? 0 : 1; // ATTACKING (drawn flapping hard) or CRUISING (mostly gliding)
+    f[11] = fa.diving || fa.sprinting ? 0 : 1; // ATTACKING (drawn flapping hard) or CRUISING (mostly gliding, but flapping to climb)
     f[12] = this.is3d ? (fa.strike ?? 0) + (fa.ownEyes ? 10 : 0) : 0; // (prey: as it never hunts by itself)
     f[13] = fa.range ?? PREY_RANGE; // how far it looks for prey (seed: as it never hunts by itself)
     u[14] = fa.stoop && this.is3d ? 1 : 0; // STOOP or CHASE

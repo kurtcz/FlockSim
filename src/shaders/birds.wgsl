@@ -6293,7 +6293,8 @@ fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -
     let seconds = gap / max(length(h.vel), 1e-6); // till it hits
     strike = smoothstep(STRIKE_SECONDS, 0.05, seconds);
   }
-  return hawk_vertex(hawk_at(bird.first + v), bird, h.pos, h.vel, w, size, h.bank, h.fold, strike, select(0.0, grips(since), holding));
+  let stroke = raptor_beat(bird, raptor_work(h.state, h.style, h.vel, p.extent.z > 0.0)).xy;
+  return hawk_vertex(hawk_at(bird.first + v), bird, h.pos, h.vel, w, stroke, size, h.bank, h.fold, strike, select(0.0, grips(since), holding));
 }
 
 // A bird's frame flying along `vel`: forward, its left and its up. A bird's
@@ -6308,11 +6309,27 @@ fn bird_frame(vel: vec3f) -> mat3x3f {
   return mat3x3f(dir, side, cross(dir, side));
 }
 
+// How far a beating wing is raised at `out` from the bird's middle, as the angle
+// at its root, in radians: at its tip, between those of `stroke`. The arm swings
+// less than the hand, which follows a little behind it, so the wing bends down at
+// the bottom of the beat and trails on the way up, as in photographs.
+const WING_ARM = 0.65; // the arm's share of the tip's swing
+const WING_LAG = 0.45; // how far behind the root the tip is, radians of the beat
+const WRIST = 0.4; // from its root
+const WRIST_BACK = 0.35; // how far back its hand goes on the way up, of its length
+const WRIST_IN = 0.2; // and how far in
+fn wing_raised(out: f32, w: vec3f, stroke: vec2f) -> f32 {
+  let along = smoothstep(0.2, 1.4, out);
+  let lag = WING_LAG * along;
+  let beat = w.x * cos(lag) - w.y * sin(lag);
+  return mix(stroke.y, stroke.x, 0.5 + 0.5 * beat) * mix(WING_ARM, 1.0, along);
+}
+
 // A point `m` of a bird of prey of kind `bird` at `pos` flying along `vel`, its wings at `w`
-// (see wing_beat), `size` long. Its wings beat as a small bird's do (see
-// bird_vertex), but shallowly, so its long span stays in view; each wing turns
-// as a whole about its root, its thickness and its normals with it.
-fn hawk_vertex(shape: HawkVertex, bird: Raptor, pos: vec3f, vel: vec3f, w: vec3f, size: f32, bank: f32, fold: f32, strike: f32, grip: f32) -> VOut {
+// (see wing_beat), `size` long. Its wings beat between the angles of `stroke`,
+// top and bottom (see raptor_beat), bending along their length (see
+// wing_raised), their thickness and their normals with them.
+fn hawk_vertex(shape: HawkVertex, bird: Raptor, pos: vec3f, vel: vec3f, w: vec3f, stroke: vec2f, size: f32, bank: f32, fold: f32, strike: f32, grip: f32) -> VOut {
   var m = shape;
   let piece_of = u32(m.part + 0.5) % RAPTOR_PARTS;
   if (piece_of == HAWK_LEG) {
@@ -6360,8 +6377,7 @@ fn hawk_vertex(shape: HawkVertex, bird: Raptor, pos: vec3f, vel: vec3f, w: vec3f
   let chord = (m.pos.x - FOLD_PIVOT) * (1.0 - FOLD_NARROW * tuck * beats);
   let folded_x = FOLD_PIVOT + chord * cos(swing) - span * sin(swing);
   let reach = chord * sin(swing) + span * cos(swing); // out from its root, now
-  let outer = 0.75 + 0.45 * smoothstep(0.3, 1.0, out_from);
-  let flap = min(p.flap * 0.4 * (0.2 + 0.8 * w.x) * outer, 1.5);
+  let flap = wing_raised(out_from, w, stroke);
   let beating = w.z * (1.0 - brake);
   // Its thickness turns with the wing, eased in past the root so the wing
   // does not crease where it meets the body. Folded, its wings lie close to
@@ -6374,15 +6390,20 @@ fn hawk_vertex(shape: HawkVertex, bird: Raptor, pos: vec3f, vel: vec3f, w: vec3f
   let at_span = from_root / ARCH_SPAN;
   let arch = arched * at_span * (1.0 - at_span);
   let slope = arched * (1.0 - 2.0 * at_span) / ARCH_SPAN;
-  let turn = (angle + atan(slope)) * smoothstep(0.0, 0.08, from_root);
+  // Bending, it slopes more than the line to it from its root does.
+  let bend = (wing_raised(out_from + 0.02, w, stroke) - flap) / 0.02 * beating * (1.0 - tuck);
+  let turn = (angle + atan(reach * bend) + atan(slope)) * smoothstep(0.0, 0.08, from_root);
   let c = cos(turn);
   let s = sin(turn);
-  // A little forward on the way down; braking, swept well forward.
-  let sweep = -from_root * 0.1 * w.y * beating * (1.0 - tuck) + from_root * 0.3 * brake;
+  // A little forward on the way down; braking, swept well forward. On the way
+  // up it bends its wrist, drawing its hand in and back.
+  let hand = max(from_root - WRIST, 0.0) * max(w.y, 0.0) * beating * (1.0 - tuck);
+  let sweep = -from_root * 0.1 * w.y * beating * (1.0 - tuck) + from_root * 0.3 * brake - hand * WRIST_BACK;
+  let drawn = reach - hand * WRIST_IN;
   // Out to its root as built, and from there turned; its body and tail, which
   // do not turn, as built all the way.
-  let along = select(out_from, min(out_from, root), beats > 0.0) + reach * cos(angle) - m.pos.z * s;
-  let height = reach * sin(angle) + arch + m.pos.z * c;
+  let along = select(out_from, min(out_from, root), beats > 0.0) + drawn * cos(angle) - m.pos.z * s;
+  let height = drawn * sin(angle) + arch + m.pos.z * c;
   var local = vec3f(select(m.pos.x, folded_x, beats > 0.0) + sweep, left * along, height);
   // Braking, its tail bends down behind it, and the coverts over its base, at
   // the end of its body, with it.
