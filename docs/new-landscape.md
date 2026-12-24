@@ -1,9 +1,10 @@
 # Making a new landscape
 
-What went wrong while Hills and Mountains got their hills, valleys and lake
-shores (December 2026), and what to do instead. Read it before starting a
-new land or reshaping an old one. What each land has now, and what it costs, is
-in [ideas-world-and-predators.md](ideas-world-and-predators.md), section 4.
+What went wrong while Hills and Mountains were made, from their first horizon to
+their hills, valleys and lake shores (December 2026), and what to do instead. Read
+it before starting a new land or reshaping an old one. What each land has now, and
+what it costs, is in [ideas-world-and-predators.md](ideas-world-and-predators.md),
+section 4.
 
 Lengths in the shader are in eye heights. Unless another file is named, the code
 is in `src/shaders/birds.wgsl`.
@@ -80,6 +81,12 @@ is in `src/shaders/birds.wgsl`.
   `bank_plants` and give them the land's own widths.
 - **Bushes grow in thickets**, along borders, woods and water. Spread evenly
   they look like dots.
+- **Mind what a bush or tree stands on.** Thickets have rough grass at their foot, and
+  a bush alone stands only in a field of grass (`take_bush`). Dots in the yellow
+  wheat were the first thing noticed.
+- **None must mean none.** `thicket` still grows a few bushes where it is asked for a
+  thickness of 0, which put specks all over the wheat. Go through `scrub`, which
+  stops at 0.
 - **No rows and no squares.** Let each tree stand nearly anywhere in its plot, and
   turn small noise against the large, so that no grid shows.
 - **Work from photographs** of such a place, for shapes and colours both.
@@ -88,12 +95,40 @@ is in `src/shaders/birds.wgsl`.
   the baked pictures of grown trees (`tree_seen`), with uneven outlines, gaps and
   boughs. Look at crowns near, on a far crest and against the sky: each is drawn by
   other code, and mending one leaves the others.
+- **The tree atlas is nearly full**: one place is left (`TREE_KINDS` in
+  `src/trees.ts`). Colour a kind we have before baking another: the first willows and
+  alders were maples and limes in other colours.
 - **Plan for the seasons.** Give grass, leaves and crops their colours in shared
   functions, so that `autumn()` and `spring()` reach them in one place.
   In autumn the fields are harvested, green, brown and yellow; broadleaved trees
   turn yellow, red or brown; most plants fade, but pine and spruce stay green. In
   spring there are greener fields, blossom in several colours and meadows in flower.
   Winter is not drawn yet.
+
+## Near and far, horizon and light
+
+- **The land is drawn twice**, in relief near the eye and painted flat further off,
+  and `relief_fade` goes from one to the other. When they disagreed there was a ring
+  on the ground, and trees popped in and out. Fly toward a thing and watch it change
+  over. What stands in relief must not be painted there as well.
+- **Turn all the way round.** Noise that does not close on itself leaves a seam on the
+  horizon; ours had one in the mountains and one in the sun's path on the sea.
+- **Climb high as well.** From high over the hills the fields ran into a wall of
+  streaks at the horizon. They now end in haze.
+- **Fade detail smaller than a pixel** to its average (`fine`), or it glitters far off.
+- **A lake is where the ground is low, and nowhere else.** Lakes have lain on rises and
+  up their sides, had straight shores, and let the fields show through.
+- **Water is not black.** By day it takes its colour from the sky and the sun, and shows
+  the bottom near the shore.
+- **Shade is not black either.** The blue sky lights what the sun does not reach. Look
+  at dawn, noon, dusk, night and in a storm: a colour right at noon was wrong at
+  others.
+- **Greens come out too vivid.** Young wheat, pasture and forest clearings all had to be
+  toned down.
+- **Mist lies level in the valleys.** Tied to each range, it drew a grey line along every
+  ridge.
+- **Mountains need a build**: peaks of different kinds, spurs, gullies and scree. The first
+  were dark grey with pale upright stripes.
 
 ## Drawing it without faults
 
@@ -108,6 +143,8 @@ is in `src/shaders/birds.wgsl`.
   marked `relief`, `land` and `clouds` (`LIGHTER` in `src/flock.ts`), each also for
   WebGPU's compatibility level. Weak devices get those. `npm run build` does not
   read the shader at all: its errors show only in the browser.
+- **Some numbers are written twice**, in TypeScript and in the shader, such as the tree
+  atlas's sizes and `NOISE_SIDE`. Change both; nothing checks that they agree.
 - **A step longer than a bank is wide goes through it.** At low detail a far lake in the
   Mountains shows through its shore. This is not mended yet.
 
@@ -136,6 +173,17 @@ is in `src/shaders/birds.wgsl`.
   ground (`stand_hit`), and look the rough height up instead of working it out
   (`land_near`). Baking the trees' places took 13 to 22 % off low views in the
   Mountains, but nothing measurable from the landing page's camera.
+- **Work a thing out as seldom as it changes**: once at the start, once a frame, and only
+  then once a pixel. Whether land hides the sun was worked out at every pixel, though it
+  is the same all over the screen, and the mountains ran at a third of the speed. Birds
+  far off worked out the whole mountain behind them, each one.
+- **Look noise up only where it can show.** Test the cheap thing first, such as the distance
+  from the water, and leave. Plants cost most in `ground_at`, which runs at every step of
+  every ray: the first lake banks took 1.5 to 5 ms a frame, the largest share there.
+- **A shortcut must allow for the largest plant**, not the usual one. Skipping trees more
+  than 0.16 to the side of a ray would have clipped the biggest; it had to be 0.21.
+- **Send large pictures up in pieces.** The tree atlas went to the graphics chip in one go
+  and slowed the first seconds; now it goes in bands, one each frame.
 - **What did not:** ending the search for trees where the ray meets the bare
   ground; and a rough first pass that finds, for each 8 by 8 pixels, where the ground
   begins. That gained 3 to 4 % at most and cost 10 to 16 % low over the Mountains.
@@ -156,6 +204,9 @@ is in `src/shaders/birds.wgsl`.
 - **Faster may only mean that something is missing.** The rough pass looked quicker while
   it cut the tops off near trees. Compare pictures of old and new pixel by pixel
   before you believe a time, and time again after every mend.
+- **Wait until everything has loaded** before you compare. The baked trees come in some
+  seconds after the land, and a picture taken early shows other woods than one taken
+  late, from the same shader.
 - **When two pictures differ, neither need be right.** Draw the view once with very fine
   steps and compare both with that: the old picture was the wrong one, once.
 - **Near 16.7 ms the numbers jump**: once a frame is missed the rate halves and the
@@ -171,6 +222,9 @@ is in `src/shaders/birds.wgsl`.
 
 - [ ] `npm run build` passes, and all eight versions of the shader compile
 - [ ] Pictures looked at: every land touched, every season, shores close up
+- [ ] And at dawn, noon, dusk, night and in a storm, all the way round, low and from high up
+- [ ] Flown toward a wood, a hedge and a shore: nothing pops in or changes place
+- [ ] Lands not meant to change look as they did
 - [ ] Test dives: the falcon and its cameras stay above the ground
 - [ ] Slope lift is about as strong as before, or changed on purpose
 - [ ] Times of old and new, at 1280 by 800 and at 2560 by 1280, low views included
