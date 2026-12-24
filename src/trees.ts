@@ -17,7 +17,7 @@
 
 export const TREE_TILE = 112;
 export const TREE_VIEWS = 6;
-export const TREE_KINDS = 10; // four across, three down in the atlas, two places to spare
+export const TREE_KINDS = 11; // four across, three down in the atlas, one place to spare
 export const TREE_ACROSS = 4;
 export const TREE_DOWN = 3;
 export const TREE_WIDE = TREE_TILE * TREE_VIEWS * TREE_ACROSS; // the atlas's size
@@ -103,6 +103,9 @@ const KINDS: Kind[] = [
   // A beech: a massive, smooth grey trunk, limbs rising steeply and fanning
   // out into a great, dense dome.
   { seed: 127, steps: 9, pitch: 27, roll: 26, shorter: 0.8, thinner: 0.68, droop: 0.06, trunk: 0.7, leaf: 0.95, pairs: 0.15, leader: 0.45, girth: 1.9, leafFrom: 3 },
+  // An orchard's fruit tree: a short trunk, and a few limbs leaning well out
+  // round an open middle, the crown low and ragged.
+  { seed: 139, steps: 7, pitch: 46, roll: 28, shorter: 0.8, thinner: 0.64, droop: 0.05, trunk: 0.75, leaf: 0.5, pairs: 0.35, leader: 0.05, girth: 1.1, leafFrom: 3 },
 ];
 
 function grow(kind: Kind, rnd: () => number): string {

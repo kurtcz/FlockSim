@@ -4,7 +4,7 @@ import { DETAILS, LANDSCAPES, OFFERED_LANDSCAPES, type FlockSettings } from './f
 import { BIRD_COLOURS } from './species-mesh';
 import { createControlsPage, resetControlOptions } from './controls';
 import { CLOUDS, CLOUD_ORDER, PRESETS, WINDS, clockHour, formatHour, rgbToHex, skyAt } from './sky';
-import { SEASONS, SEASONS_DRAWN, SEASON_MENU } from './season';
+import { SEASONS, SEASON_MENU, seasonDrawn } from './season';
 
 type Key = keyof FlockSettings;
 
@@ -397,8 +397,8 @@ function createSeasonControl(settings: FlockSettings, handlers: PanelHandlers) {
   const menu = el('select');
   menu.setAttribute('aria-label', 'Season');
   SEASON_MENU.forEach((i) => {
-    const o = el('option', { value: String(i), disabled: i >= SEASONS_DRAWN });
-    o.textContent = i < SEASONS_DRAWN ? SEASONS[i] : `${SEASONS[i]} (not yet)`;
+    const o = el('option', { value: String(i), disabled: !seasonDrawn(i) });
+    o.textContent = seasonDrawn(i) ? SEASONS[i] : `${SEASONS[i]} (not yet)`;
     menu.append(o);
   });
   row.append(name, menu);

@@ -209,7 +209,7 @@ what exists (M, done), then larch and dwarf pine (M).
 
 ## 3. Four seasons
 
-Summer and autumn are drawn so far. A season setting, with "Today's date" as one choice, would change the look of all lands.
+Spring, summer and autumn are drawn so far. A season setting, with "Today's date" as one choice, would change the look of all lands.
 
 | | Look | Birds and hunters |
 | --- | --- | --- |
@@ -232,12 +232,12 @@ and frost on the city can wait.
 swifts, autumn a stream of migrants, winter weak lift but huge flocks.
 
 **Recommendation:** autumn first, as mostly colour (M). Then winter, with snow
-and bare trees (L). Spring and summer follow cheaply from these.
+and bare trees (L). (Autumn and spring are done, below.)
 
 **Autumn** (done). The Season menu in the Scene tab or the Y key, and a Season row in Falcon
-3D's free flight, offer summer, autumn and today's date. The menu also lists
-winter and spring, greyed out until they are drawn; till then today's date shows
-autumn from November to early March, and summer in spring. The levels stay in
+3D's free flight, offer spring, summer, autumn and today's date. The menu also lists
+winter, greyed out until it is drawn; till then today's date shows
+autumn from November to early March. The levels stay in
 summer. `autumn()` in `src/shaders/birds.wgsl` says how far the leaves have
 turned, `src/season.ts` when.
 
@@ -271,6 +271,57 @@ Colours, from photographs on Wikimedia Commons, by page id: stubble (2833603,
 air, 5 November 2025 (177922614, 177922661, 177922687, 177922713), Dülmen, 27
 September 2025 (175676265), Münster, 1 November 2014 (38122043), and Hochrindl
 in Austria, 21 October 2013 (29145602, 29144616).
+
+**Spring** (done). It shows about the first of May. By today's date it comes in the
+first half of March, as autumn goes, and turns to summer from 20 May to the
+middle of June. `spring()` in `src/shaders/birds.wgsl` is its share, as
+`autumn()` is autumn's.
+
+- The fields are green: young wheat and barley, pasture and fresh grass, with
+  rape in yellow flower and a little bare soil.
+- Orchards stand on some of the grass, in rows a little uneven: cherries in white
+  blossom, apples in pale pink, peaches in strong pink. Close by they are grown
+  trees from the pictures, with an open crown on a short trunk. They are there in every
+  season, green in summer and turned in autumn, so both look slightly different
+  from before.
+- Hedges and thickets have stretches of white blackthorn and hawthorn, and a few
+  trees in the woods are wild cherries. Meadows have dandelions, daisies and
+  lilac cuckooflowers in patches without a grid.
+- The trees are in fresh leaf, beech and birch the lightest, oak yellower, ash
+  nearly bare. Willow is yellow-green, and last year's reeds still stand as straw.
+- In the mountains the snow lies much further down, the grass near it is dull,
+  and purple and white crocuses flower there. The meadows of the valley are full
+  of flowers, yellow most, then violet, white and a little pink. Pine and spruce
+  do not change.
+- The noon sun stands a little lower than in summer.
+
+The colours are sampled from dated photographs and then darkened, as autumn's
+are, save the orchards' blossom and the meadow flowers, which were matched by
+eye. Guesses: the colours of alder and vines, the width of the fruit trees' crowns, how many fields are orchards, how
+many trees are cherries, and how far down the snow reaches. The blossoms do not
+keep to their own weeks: blackthorn and cherry are over in most years when
+hawthorn opens, and peaches flower in March, but here all flower at once. Mist
+and thermals are summer's, as no source was found for a change. What
+it costs to draw is in section 4, with the woods and the fields; it is not tried
+on a phone.
+
+Sources. Leaves and blossom:
+[Nature's Calendar, spring 2024](https://naturescalendar.woodlandtrust.org.uk/media/2762/cp01657-nc-spring-analysis-v3.pdf),
+[Woodland Trust](https://www.woodlandtrust.org.uk/visiting-woods/things-to-do/natures-calendar/springs-vital-signs/report-2025/),
+[German weather service, apple blossom](https://www.wetterdienst.de/Deutschlandwetter/Thema_des_Tages/4943/der-apfel-blueht-der-vollfruehling-ist-da).
+Rape and apple:
+[German environment agency](https://www.umweltbundesamt.de/monitoring-zur-das/handlungsfelder/landwirtschaft/lw-i-1/indikator).
+Form of the fruit trees:
+[Virginia Tech](https://www.pubs.ext.vt.edu/content/pubs_ext_vt_edu/en/422/422-024/422-024.html),
+[University of Vermont](https://www.uvm.edu/d10-files/documents/2024-06/Tree-Training-and-Planting-Systems-in-Vermont-Apple-Orchards.pdf)
+and its [planting systems](https://www.uvm.edu/~orchard/fruit/treefruit/tf_horticulture/AppleHortBasics/plantingsystems.html).
+Snow: [Vorkauf and others, 2021](https://doi.org/10.1007/s10584-021-03027-x): at Swiss
+stations up to 1980 m it melted in the middle of April on average, at 2101 to
+2555 m in the middle of June. Photographs, on Wikimedia Commons by page number:
+fields 32253344, 68732976, 101657316, 129233584; rape 190988028; beech 167235874;
+oak 12929542; blackthorn 12905218; hawthorn 125532303; cherry 18959476, 157356497;
+peach 160709224; apple 120788090; dandelions 102669898; cuckooflower 90305300;
+reeds 107718403; alpine meadow 149232702; crocuses 40496431.
 
 ## 4. More landscapes
 
@@ -306,8 +357,7 @@ Left: streams and the river, when they come, want the same strip.
 birds fly over is no longer level in either land: small hills, some eye heights
 across, with valleys between, and the lakes in the lowest ground. The middle is a
 valley, and the hills level out 27 to 44 eye heights from it, before the painted
-ranges. The fields are laid out by the lie of the land, with borders that follow
-the contours. `land_height` in the shader is the one source for this:
+ranges. `land_height` in the shader is the one source for this:
 `src/updraught.ts` reads the heights back from it. The mountain lakes have banks too, wider
 than in Hills: rough grass, sedge, willow and alder thickets, birches and
 spruces. In eight views at the highest detail, 1280 by 800 on a Mac, six
@@ -315,6 +365,35 @@ frames cost up to 1.2 ms more than on flat ground; low over the ground it is 1.8
 more in Hills (12.7 to 14.5) and 2.6 in the Mountains (13.2 to 15.8), close to
 the limit for 60 frames a second. The first visit, when the shader is compiled,
 takes 3 to 5 seconds longer (from 9 to 11 up to 12 to 16). Not tried on a phone.
+
+**Large fields and a few roads in Hills** (done). The fields are few and large,
+no two alike, their borders straight on level ground and bending along the
+slopes, some of them hedged. Two country roads cross the land and two farm tracks
+wind through it, with grass verges and clear of the lakes; hedges, woods and trees
+keep off them (`field_at` and `lane_at` in the shader).
+
+**Winding lakes with woods round them** (done), after photographs. In both
+lands the shores wind, with arms, bays and headlands, and mirror their banks and
+trees. In Hills a closed belt of alder, willow and birch runs round the
+water, with a few gaps. The three lakes of the Mountains are each of another
+sort: a turquoise one in mixed woods, a dark tarn with spruce all round, and a
+turquoise one with a wood along one side and meadow along the other. No tree stands in
+the water. Left: hay barns on the meadow by the water, as in one of the photographs.
+
+**More forest round the Mountains** (done). The slopes above the valley are
+forest with a few clearings, up to the tree line, and the woods close up again
+toward the foot of the ranges.
+
+**What these cost.** At the highest detail, 2560 by 1280 on a Mac, against the
+build before them: 22 ms a frame instead of 14 over the hills, 30 instead of 17
+by their lake, 25 instead of 19 over the mountains, 31 instead of 23 low in
+their woods, and 38 instead of 17 over the third lake, where there is wood now in
+place of open water. That is too slow for 60 frames a second at this size. At
+1280 by 800, low over the mountain woods, it is about 20 ms in each of the three
+seasons, still too slow; before, a like view took about 16. At medium
+detail three views took 17 to 22 ms, at low 9 to 11. The mirrored shores and the
+roads cost next to nothing; finding the fields costs 2 to 5 ms, and the rest is
+mostly the trees. Not tried on a phone.
 
 ## 5. The city
 
@@ -505,7 +584,7 @@ see the soaring idea already set aside for Falcon 3D.
    pine are left.
 4. **Room for more predators in the code** (M), then **the goshawk** (M). Done,
    see section 6.
-5. **Autumn** (M). Done, see section 3.
+5. **Autumn** (M). Done, see section 3, and spring after it.
 6. **Hobby and the swift chapter** (M): the first unlocked bird.
 7. **Coast** (L).
 8. **Winter** (L), with the merlin.
@@ -513,8 +592,8 @@ see the soaring idea already set aside for Falcon 3D.
 10. **New city plan** (L), then the night chapter.
 11. Golden eagle, lakes, kestrel prototype, desert.
 
-The lake banks, and the hills and valleys, in Hills and Mountains (section 4) are
-done.
+The lake banks, the hills and valleys, the woods round the lakes and ranges, and
+the large fields and roads (section 4) are done.
 The roost in Falcon 3D's starling levels (section 11) is done.
 
 Before the larger steps, the small ones in

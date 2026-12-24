@@ -16,7 +16,7 @@ import { RAPTOR_FLOATS, raptorMesh } from './raptor-mesh';
 import { RAPTORS, raptorNumber, raptorTable, type RaptorId } from './raptors';
 import { BIRD_COLOURS, SPECIES_LODS, speciesMeshes, speciesOf } from './species-mesh';
 import type { Light, SkyColours } from './sky';
-import { autumnIn } from './season';
+import { autumnIn, springIn } from './season';
 import { flatView, type View } from './camera';
 import { TREE_HIGH, TREE_LEVELS, TREE_WIDE, type TreeAtlas } from './trees';
 
@@ -1603,7 +1603,7 @@ export class Flock {
       // height for its levels of detail, and where its shape begins.
       this.eased, this.kind + 1, this.gpu.canvas.height, this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].base : 0,
       ...this.cumulus,
-      ...this.rainLean(sky.wind), autumnIn(this.settings.season), 0,
+      ...this.rainLean(sky.wind), autumnIn(this.settings.season), springIn(this.settings.season),
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }
