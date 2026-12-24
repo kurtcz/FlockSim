@@ -276,12 +276,20 @@ goes in the first half of March. `winter()` in the shader says how far it has co
 - The broad-leaved trees are bare, from a second set of tree pictures baked
   when winter is first shown. Many of the oaks keep ragged clumps of dead,
   russet leaves, low and inside the crown, as in a photograph of one; the old
-  oaks and some in the woods are bare. Pine and spruce stay green, but nearly black.
-- Round the lakes the willows are a greyish ochre, the birches' twigs a dull
-  purplish brown over white trunks, and the reeds stand in dry, grey-tan tufts with snow
-  between them.
-- Snow lies smooth over fields, meadows, forests and mountains, with fine plough
-  lines and only the steepest rock bare, and the roads are cleared. Conifers carry it in
+  oaks and some in the woods are bare. Pine and spruce stay green, but nearly black;
+  the pines' orange bark is duller than in summer.
+- The twigs' colours were checked against photographs on Wikimedia Commons: old orchards
+  in sunlit snow (Pörtschach, Austria, and Nagog Hill), willows in winter (*Salix alba*,
+  its weeping form, and a willow by a frozen shore) and birches (Oberlaufing). Fruit trees are a dark
+  grey-brown, willows the colour of dull straw and the lightest, birches a dark, faintly
+  purplish brown over white trunks and thick limbs. No good photograph of a whole alder
+  in daylight was found, so its dark brown is a guess. In sun hardly any snow stays on bare twigs.
+- Round the lakes the willows stand among darker alders and birches, and the reeds in dry,
+  grey-tan tufts with snow between them.
+- Snow lies smooth over fields, meadows, forests and mountains, with only the
+  steepest rock bare, and the roads are cleared. On three quarters of the
+  worked fields (`THIN_SNOW`) the wind keeps it thin on open ground, and the furrows show
+  softly, in patches; in the hollows it gathers and hides them. Conifers carry it in
   clumps from top to foot. The lakes are frozen under a sheet of snow, thin and grey
   in places; the mountains' larger ones keep a stretch of dark open water. These
   were compared with photographs of winter mountains, farmland and frozen lakes.
@@ -316,19 +324,24 @@ up to 4 at Medium. At Low the trees stand as far out as at Medium, for up to 3 m
 compile the whole one, they stand too, for up to 4 ms more on a Mac (about 6 to 10 in the
 worst view). A phone that cannot compile that either gets one with painted discs, as before.
 
-Last came the colours: bright green conifers in the Hills, and yellow willows, olive
+Then came the colours: bright green conifers in the Hills, and yellow willows, olive
 reeds and pink birches at the lakes, are toned down. That made no difference to the time
 beyond the noise.
 
-The twigs' colours, the dates and how much snow lies where are guesses. Left out:
+After that the trees were grown anew: limbs leave the trunk at different heights, the
+twigs are thinner, and the gaps in a bare crown are those between its twigs. The leafy
+trees of the other seasons come from the same growth, so their shapes changed too. In five
+views timed in turn against the trees before, in winter and summer, no difference stood out
+from the noise, which was large, as other programs were running.
+
+The alder's and the field trees' twigs, the dates and how much snow lies where are guesses. Left out:
 the merlin and shorter days. Still to mend, none of it begun:
 
-- Close by, the bare trees' twigs are thicker than real ones, and near crowns are ragged.
-- Pine trunks are bright orange in the sun.
 - The valley floor at the foot of the mountains is streaky.
 - Seen from close to the shore, the reeds are still one thick band.
 - In the other seasons the Mountains' trees at Low, and in the simpler shader for phones,
   still look like balls; the standing trees are for winter only.
+- The new crowns are fuller, so the orchards' white blossom in spring is greyer than it was.
 - Winter has not been tried on a real phone, nor judged in motion.
 
 **Spring** (done). It shows about the first of May. By today's date it comes in the

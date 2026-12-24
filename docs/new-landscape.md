@@ -111,6 +111,10 @@ is in `src/shaders/birds.wgsl`.
   direct sun: none in shadow or under cloud. Snow in shade is about as pale as the sky.
   The ranges on the horizon shine too, through their haze (`far_glare()`), but only
   across from the sun, where they are fully lit; those toward it are in shade and matt.
+- **Wind decides where the furrows show.** It sweeps open fields, so thin snow with soft
+  furrows belongs on the slopes and tops, and deep, smooth snow in the hollows. Even lines
+  over a whole field look like corduroy: break them up, and keep them faint, since next to
+  snow the ground is so dark that a small gap in the cover shows.
 - **Conifers are nearly black in winter**, in every land and in the flat painting too
   (`winter_needles()`). What makes bare twigs paler must leave them out, or they glow green.
 - **Judge a colour in low sun as well as at noon.** Afternoon light is warm and snow
@@ -126,11 +130,22 @@ is in `src/shaders/birds.wgsl`.
   ragged, and colour far conifers a cold, dark blue-green (`FAR_NEEDLES`).
 - **Trees on snow must stay trees far out.** Crowns pressed flat with distance look like
   pebbles on white ground, so in winter the tree pictures stand to 2.5 times the relief's
-  reach (`trees_reach()`), with their shadows on the snow (`stand_shade()`). Bare crowns
-  need gaps between their limbs (`tree_seen`) and a grey, not only a paler brown, or they
-  are caps. Low has no relief, but these trees stand there too (`LOW_TREES`), and so they do
+  reach (`trees_reach()`), with their shadows on the snow (`stand_shade()`). Far off, bare
+  crowns need a grey, not only a paler brown, or they are caps. Low has no relief, but these trees stand there too (`LOW_TREES`), and so they do
   in the shader without the relief (`plain_tree()`). Only a device that cannot compile that
   one either paints discs.
+- **Let the twigs make the gaps in a bare crown.** Gaps cut by a pattern looked ragged close
+  by. Bake thin twigs instead (`FINER_BARE`), and take nearly all of the picture from the
+  nearest view (`tree_seen`): mixed, the views of bare twigs blur into a clump.
+- **Limbs leave the trunk at different heights**, thinner upward, and the trunk goes on
+  through the crown; all from one fork, a tree looks like a broom. Both the bare and the
+  leafy pictures come from the same growth (`src/trees.ts`), so look at summer too. The tree
+  is fitted into a sphere, so wide low limbs make all of it smaller: raise the bare trunk.
+- **Measure a colour in photographs and in our own picture the same way.** Bare fruit trees
+  in sunlit snow measured about (84, 75, 66) in photographs and (191, 153, 134) in ours: the
+  hue was nearly right, but each of several steps had made them paler or warmer. Look for
+  what is added later before changing the colour itself. White bark is only on what is
+  thick; the twigs of a birch are dark.
 - **What a lighter shader gains can cost a phone the land.** If it no longer compiles there,
   the next lighter one is used, so give anything large a step of its own (`LIGHTER`).
 - **A frozen picture never reaches another detail.** The detail eases in over 2 seconds

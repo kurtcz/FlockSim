@@ -1679,13 +1679,13 @@ const REED_PLUMES = vec3f(0.45, 0.38, 0.23);
 
 // Willow yellows as autumn comes, alder dulls to olive brown, and reeds dry to
 // straw, bleached and greyer in winter, till the new ones are up, after spring. Willow is among
-// the first in leaf, yellow-green. Bare, alder is purplish and willow a greyish
-// ochre: any yellower, and a low sun turns it to gold.
+// the first in leaf, yellow-green. Bare, alder is purplish and willow the colour
+// of dull straw, the lightest of them, as photographs of both in winter have them.
 fn alder() -> vec3f {
-  return mix(mix(ALDER, vec3f(0.18, 0.26, 0.08), spring()), mix(vec3f(0.22, 0.19, 0.08), vec3f(0.19, 0.145, 0.125), winter()), max(autumn(), winter()));
+  return mix(mix(ALDER, vec3f(0.18, 0.26, 0.08), spring()), mix(vec3f(0.22, 0.19, 0.08), vec3f(0.178, 0.15, 0.128), winter()), max(autumn(), winter()));
 }
 fn willow() -> vec3f {
-  return mix(mix(WILLOW, vec3f(0.33, 0.36, 0.13), spring()), mix(vec3f(0.38, 0.34, 0.11), vec3f(0.2, 0.175, 0.14), winter()), max(autumn(), winter()));
+  return mix(mix(WILLOW, vec3f(0.33, 0.36, 0.13), spring()), mix(vec3f(0.38, 0.34, 0.11), vec3f(0.2, 0.178, 0.137), winter()), max(autumn(), winter()));
 }
 fn reed() -> vec3f {
   return mix(mix(REED, vec3f(0.46, 0.39, 0.21), max(max(autumn(), spring()), winter())), vec3f(0.36, 0.31, 0.24), winter());
@@ -1713,8 +1713,8 @@ const FRESH = array<vec3f, 10>(
 // The twigs of the bare crowns in winter, in the same order, and the fruit
 // trees': the birch's faintly purplish (more, and it is pink in the sun), the ash's grey, the others brown.
 const BARE = array<vec3f, 11>(
-  vec3f(0.2, 0.165, 0.125), vec3f(0.2, 0.145, 0.115), vec3f(0.22, 0.175, 0.135), vec3f(0.24, 0.22, 0.18), vec3f(0.19, 0.16, 0.125),
-  vec3f(0.0), vec3f(0.0), vec3f(0.24, 0.2, 0.145), vec3f(0.19, 0.155, 0.15), vec3f(0.225, 0.175, 0.135), vec3f(0.21, 0.165, 0.14),
+  vec3f(0.2, 0.165, 0.125), vec3f(0.2, 0.156, 0.122), vec3f(0.22, 0.175, 0.135), vec3f(0.24, 0.22, 0.18), vec3f(0.19, 0.16, 0.125),
+  vec3f(0.0), vec3f(0.0), vec3f(0.24, 0.2, 0.145), vec3f(0.18, 0.156, 0.146), vec3f(0.215, 0.178, 0.142), vec3f(0.195, 0.165, 0.14),
 );
 const DEAD_LEAVES = vec3f(0.44, 0.24, 0.115); // an oak's, in winter: russet, as in a photograph of one over snow
 const BLOSSOM = vec3f(0.6, 0.56, 0.45); // cherry, hawthorn and blackthorn, a whole tree or bush of it
@@ -2279,8 +2279,8 @@ fn bank_tree(pick: f32, at: vec2f) -> bool {
   return pick < BANK_TREES * lake_bank(at, basin(at) - lake_level(true), true).y;
 }
 
-// How deep winter's snow lies on them (see lay_snow).
-const SNOW_ON_CROPS: array<f32, 7> = array<f32, 7>(0.99, 1.0, 0.99, 0.98, 0.99, 0.93, 0.97);
+// On how many of the worked fields the wind leaves only a thin layer of snow in winter.
+const THIN_SNOW = 0.75;
 
 // Farmland at `p`: rgb, its colour; a, how much of the sun reaches it.
 // `flat_trees`, how much of its trees and hedges to paint (near the eye
@@ -2302,9 +2302,16 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32, away: f32) -> vec4f 
   let lines = 0.5 + 0.5 * sin((f.local.x + 0.12 * noise(p * 0.8)) * 6.2831853 * 5.0);
   crop *= 1.0 - 0.09 * noise(p * 1.1 + vec2f(6.2, 3.4)) * fine(lines, 0.2, fp);
 
-  // Snow covers the grass, but the furrows and the stubble show through it.
+  // The wind sweeps the snow off open fields: where it lies thin the furrows show, softly
+  // and in patches. In the hollows, where it gathers, it hides them.
   if (winter() > 0.0) {
-    crop = lay_snow(crop, p, fp, SNOW_ON_CROPS[min(i, 6)] - select(0.05, 0.22, i == 5) * fine(lines, 0.2, fp) * step(0.5, abs(f32(i) - 1.0)));
+    var deep = 0.99;
+    if (i != 1 && hash2(f.cell + 97.0) < THIN_SNOW) {
+      let open = smoothstep(0.05, 0.4, f.local.y / (HILLS_RISE * 6.5));
+      let swept = open * smoothstep(0.2, 0.65, noise(p * 0.6 + vec2f(8.3, 1.7)));
+      deep = 0.97 - swept * (0.03 + 0.13 * fine(lines, 0.2, fp));
+    }
+    crop = lay_snow(crop, p, fp, deep);
   }
 
   if (i == 1 || i == 2) {
@@ -3332,11 +3339,12 @@ struct TreeSeen {
   tint: f32,
 }
 
-// Tree `kind` along the ray `o` + `d` t, both in its frame; `lod`, the mip
-// level to look at its pictures. Blends the four views round the way to
+// Tree `kind` along the ray `o` + `d` t, both in its frame; `texels`, how many
+// of its pictures' pixels one on the screen spans. Blends the four views round the way to
 // the eye, each where the ray crosses the plane through the tree's middle
 // facing that view.
-fn tree_seen(o: vec3f, d: vec3f, kind: i32, lod: f32, open: bool) -> TreeSeen {
+fn tree_seen(o: vec3f, d: vec3f, kind: i32, texels: f32) -> TreeSeen {
+  let lod = clamp(log2(max(texels, 1.0)), 0.0, TREE_LEVELS - 1.0);
   var out = TreeSeen(false, 0.0, vec3f(0.0, 1.0, 0.0), 1.0, 0.0, 0.0);
   let a = dot(d, d);
   let b = dot(o, d);
@@ -3351,7 +3359,12 @@ fn tree_seen(o: vec3f, d: vec3f, kind: i32, lod: f32, open: bool) -> TreeSeen {
   let v0 = clamp(vec2i(floor(grid)), vec2i(0), vec2i(TREE_VIEWS - 2));
   let w = clamp(grid - vec2f(v0), vec2f(0.0), vec2f(1.0));
   let corner = vec2f(f32(kind % TREE_ACROSS), f32(kind / TREE_ACROSS)) * f32(TREE_VIEWS);
+  // Mixed, the views of bare twigs, each elsewhere in each, blur into a clump:
+  // so nearly all from the nearest view, and others only as it changes over.
+  let bare = winter() > 0.5 && kind != TREE_SPRUCE && kind != TREE_PINE;
+  let main = max(w.x, 1.0 - w.x) * max(w.y, 1.0 - w.y);
   var cover = 0.0;
+  var most = 0.0;
   var n = vec3f(0.0);
   var uvs: array<vec2f, 4>;
   var weights: array<f32, 4>;
@@ -3359,7 +3372,10 @@ fn tree_seen(o: vec3f, d: vec3f, kind: i32, lod: f32, open: bool) -> TreeSeen {
   var across: array<f32, 4>;
   for (var k = 0; k < 4; k++) {
     let v = v0 + vec2i(k & 1, k >> 1);
-    let wk = select(1.0 - w.x, w.x, (k & 1) == 1) * select(1.0 - w.y, w.y, (k >> 1) == 1);
+    var wk = select(1.0 - w.x, w.x, (k & 1) == 1) * select(1.0 - w.y, w.y, (k >> 1) == 1);
+    if (bare) {
+      wk = smoothstep(0.6, 1.0, wk / main);
+    }
     let f = tree_view_way(v);
     let right = normalize(cross(vec3f(0.0, 1.0, 0.0), f));
     let up = cross(f, right);
@@ -3373,6 +3389,7 @@ fn tree_seen(o: vec3f, d: vec3f, kind: i32, lod: f32, open: bool) -> TreeSeen {
       c = textureSampleLevel(tree_look, tree_sampler, uv, lod);
     }
     cover += wk * c.a;
+    most = max(most, wk * c.a);
     n += (c.rgb * 2.0 - 1.0) * wk * c.a;
     uvs[k] = uv;
     weights[k] = wk * c.a;
@@ -3383,21 +3400,12 @@ fn tree_seen(o: vec3f, d: vec3f, kind: i32, lod: f32, open: bool) -> TreeSeen {
   // both uneven again.
   let middle = o - d * (b / a);
   let boughs = noise(vec2f(middle.x - 0.7 * middle.z, middle.y + 0.3 * middle.z) * 9.0 + f32(kind) * 5.3) - 0.5;
-  // (Bare twigs cover little of a pixel further off, and would vanish there.)
-  let bare = winter() > 0.5 && kind != TREE_SPRUCE && kind != TREE_PINE;
-  var enough = select(0.5 + 0.5 * boughs, 0.3 + 0.2 * boughs, bare);
-  if (bare && open) {
-    // Gaps between the limbs, fanning out and up from the fork, or each crown
-    // is a solid cap; none about the trunk itself.
-    let side = normalize(vec3f(eye.z + 0.0001, 0.0, -eye.x));
-    let fork = middle - vec3f(0.0, -0.45, 0.0);
-    let fan = vec2f(dot(fork, side), dot(fork, cross(eye, side)));
-    let out_far = length(fan);
-    let limbs = noise(vec2f(atan2(fan.x, abs(fan.y) + 0.05) * 5.5 + f32(kind) * 3.1, out_far * 2.2 + 7.0));
-    let twigs = noise(middle.xy * 13.0 + middle.zz * 9.0);
-    enough = mix(enough, 0.15 + 1.1 * (0.65 * limbs + 0.35 * twigs) + 0.25 * out_far * out_far, smoothstep(0.2, 0.45, out_far));
+  var enough = 0.5 + 0.5 * boughs;
+  if (bare) {
+    // Twigs cover little of a pixel, the less the further off, and would vanish.
+    enough = mix(0.17, 0.24, smoothstep(0.6, 1.5, texels)) + 0.16 * boughs;
   }
-  if (cover < enough) {
+  if (select(cover, most, bare) < enough) {
     return out;
   }
   var t = 0.0;
@@ -3466,7 +3474,7 @@ struct Standing {
 }
 
 // The ray's meeting with a tree from the pictures, if nearer than `best`.
-fn take_tree(best: ptr<function, ReliefHit>, o: vec3f, d: vec3f, s: Standing, kind: i32, id: vec2f, open: bool) {
+fn take_tree(best: ptr<function, ReliefHit>, o: vec3f, d: vec3f, s: Standing, kind: i32, id: vec2f) {
   let into = vec3f(1.0 / s.wide, 1.0 / s.tall, 1.0 / abs(s.wide)) / s.big;
   let cs = vec2f(cos(s.turn), sin(s.turn));
   let off = o - s.foot;
@@ -3476,8 +3484,7 @@ fn take_tree(best: ptr<function, ReliefHit>, o: vec3f, d: vec3f, s: Standing, ki
   let ol = vec3f(rel.x * cs.x - rel.z * cs.y, rel.y, rel.x * cs.y + rel.z * cs.x);
   let dt = vec3f(dl.x * cs.x - dl.z * cs.y, dl.y, dl.x * cs.y + dl.z * cs.x);
   let texels = PIXEL_ANGLE * length(off) * TREE_TILE * TREE_MARGIN / (2.0 * s.big);
-  let lod = clamp(log2(max(texels, 1.0)), 0.0, TREE_LEVELS - 1.0);
-  let seen = tree_seen(ol, dt, kind, lod, open);
+  let seen = tree_seen(ol, dt, kind, texels);
   if (seen.found && seen.t > 0.0 && seen.t < (*best).t) {
     (*best).found = true;
     (*best).t = seen.t;
@@ -3502,13 +3509,13 @@ fn fruit_tree_hit(best: ptr<function, ReliefHit>, o: vec3f, d: vec3f, tree: Frui
   if (orchard_sort < 0.0) {
     let nearest = (*best).t;
     let kind = grove_kind(fract(tree.chance));
-    take_tree(best, o, d, Standing(foot, 0.105 * tree.size, tall * smoothstep(0.0, 0.3, fade) / max(fade, 0.05), wide, 6.2831853 * turned, 0.0), kind % BY_LAKE, floor(tree.at * 50.0), false);
+    take_tree(best, o, d, Standing(foot, 0.105 * tree.size, tall * smoothstep(0.0, 0.3, fade) / max(fade, 0.05), wide, 6.2831853 * turned, 0.0), kind % BY_LAKE, floor(tree.at * 50.0));
     if ((*best).t < nearest) {
       (*best).g.kind = kind;
     }
     return;
   }
-  take_tree(best, o, d, Standing(foot, 0.052 * tree.size, tall, wide, 6.2831853 * turned, 0.2 * (fract(tree.chance * 23.0) - 0.5)), TREE_FRUIT, vec2f(orchard_sort, floor(tree.chance * 256.0)), false);
+  take_tree(best, o, d, Standing(foot, 0.052 * tree.size, tall, wide, 6.2831853 * turned, 0.2 * (fract(tree.chance * 23.0) - 0.5)), TREE_FRUIT, vec2f(orchard_sort, floor(tree.chance * 256.0)));
 }
 
 // The lone trees of the mountain meadows (see lone_fir), from the pictures.
@@ -3534,7 +3541,7 @@ fn lone_fir_hit(o: vec3f, d: vec3f, t0: f32, t1: f32) -> ReliefHit {
       if (fade > 0.02) {
         let foot = vec3f(f.at.x, lone_plot(cell, false).x, f.at.y);
         let wide = (0.95 + 0.3 * hash2(cell + 29.0)) * select(1.0, -1.0, hash2(cell + 31.0) < 0.5);
-        take_tree(&best, o, d, Standing(foot, f.tall / (2.0 * TREE_HALF), max(fade, 0.05), wide, 6.2831853 * ihash(cell, 5u), f.lean), f.kind, cell, true);
+        take_tree(&best, o, d, Standing(foot, f.tall / (2.0 * TREE_HALF), max(fade, 0.05), wide, 6.2831853 * ihash(cell, 5u), f.lean), f.kind, cell);
       }
     }
     let t = min(next.x, next.y);
@@ -3614,7 +3621,7 @@ fn stand_hit(o: vec3f, d: vec3f, t0: f32, reach_to: f32, known: ReliefHit) -> Re
       }
       let tall = tree.y * grown;
       let wide = (0.95 + 0.3 * ihash(c, 47u)) * select(1.0, -1.0, ihash(c, 59u) < 0.5);
-      take_tree(&best, o, d, Standing(vec3f(at.x, tree.x, at.y), tall / (2.0 * TREE_HALF), 1.0, wide, 6.2831853 * ihash(c, 5u), tree.w), i32(tree.z), c, true);
+      take_tree(&best, o, d, Standing(vec3f(at.x, tree.x, at.y), tall / (2.0 * TREE_HALF), 1.0, wide, 6.2831853 * ihash(c, 5u), tree.w), i32(tree.z), c);
     }
     row += way;
   }
@@ -3663,7 +3670,7 @@ fn lone_tree_hit(o: vec3f, d: vec3f, t0: f32, t1: f32, density: f32) -> ReliefHi
         // Sinking into the flat painting with distance, but only at the very
         // last: a crown pressed flat looks like a cushion.
         let squash = max(smoothstep(0.0, 0.3, fade), 0.05) * tall;
-        take_tree(&best, o, d, Standing(vec3f(at.x, foot, at.y), big, squash, wide, 6.2831853 * ihash(cell, 5u), 0.0), kind, cell, false);
+        take_tree(&best, o, d, Standing(vec3f(at.x, foot, at.y), big, squash, wide, 6.2831853 * ihash(cell, 5u), 0.0), kind, cell);
         if (by_lake && best.t < nearest) {
           best.g.kind = kind + BY_LAKE;
         }
@@ -4408,7 +4415,7 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
         let clumps = 0.6 * fract(g.id.y) + 0.4 * noise(p * 110.0 + vec2f(at.y * 90.0, 0.0));
         albedo = orchard_leaves(g.id.x, floor(g.id.y) / 256.0, smoothstep(0.4, 0.75, clumps)) * (0.75 + 0.5 * noise(p * 260.0 + vec2f(at.y * 210.0)));
       }
-      albedo = mix(albedo, albedo * vec3f(1.25, 1.1, 0.75), fract(g.id.y) * 0.6 * select(1.0 - winter(), 1.0, farm && g.kind < BY_LAKE && g.kind != TREE_BIRCH) * (1.0 - spring() * step(f32(TREE_FRUIT) - 0.5, f32(g.kind)) * step(f32(g.kind), f32(TREE_FRUIT) + 0.5)));
+      albedo = mix(albedo, albedo * vec3f(1.25, 1.1, 0.75), fract(g.id.y) * 0.6 * (1.0 - winter()) * (1.0 - spring() * step(f32(TREE_FRUIT) - 0.5, f32(g.kind)) * step(f32(g.kind), f32(TREE_FRUIT) + 0.5)));
       if (!farm && winter() > 0.5 && g.kind != TREE_SPRUCE && g.kind != TREE_PINE) {
         albedo = far_twigs(albedo, fp);
       }
@@ -4420,8 +4427,8 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
       let up = fract(g.id.y);
       albedo = vec3f(0.16, 0.12, 0.09);
       if (kind == TREE_PINE) {
-        // Grey-brown below, flaking orange above.
-        albedo = mix(vec3f(0.2, 0.15, 0.11), vec3f(0.52, 0.27, 0.13), smoothstep(0.3, 0.55, up));
+        // Grey-brown below, flaking orange above; duller in winter, or it glows against the snow.
+        albedo = mix(vec3f(0.2, 0.15, 0.11), mix(vec3f(0.52, 0.27, 0.13), vec3f(0.255, 0.168, 0.112), winter()), smoothstep(0.3, 0.55, up));
       } else if (kind == TREE_BIRCH) {
         // White, ringed with dark marks, dark and rough at its foot.
         let mark = step(0.72, hash2(vec2f(floor(at.y * 700.0), g.id.x)));
@@ -4437,7 +4444,7 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
         if (g.kind < BY_LAKE) {
           albedo = mix(albedo, BARE[min(kind, 10)] * (0.88 + 0.24 * ihash(floor(g.id), 83u)), winter() * smoothstep(0.35, 0.7, up));
         } else {
-          albedo = mix(albedo, select(alder(), willow(), g.kind == BY_LAKE + 2), winter() * smoothstep(0.35, 0.7, up));
+          albedo = mix(albedo, select(alder(), willow() * 1.1, g.kind == BY_LAKE + 2), winter() * smoothstep(0.35, 0.7, up));
         }
       }
       albedo *= 1.0 + 0.4 * winter(); // (dry bark, dusted with snow)
@@ -4486,7 +4493,7 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
       case M_HEDGE: { holds = 0.12; }
       case M_BUSH: { holds = select(select(0.6, 0.12, farm), 0.93, !farm && g.id.x == 3000.0); }
       case M_VINE, M_REED: { holds = 0.25; }
-      case M_TRUNK: { holds = 0.45; }
+      case M_TRUNK: { holds = select(0.2, 0.45, kind == TREE_SPRUCE || kind == TREE_PINE); } // (sun and wind clear bare twigs)
       case M_LITTER: { holds = 0.7; }
       case M_ROCK: { holds = 0.9; }
       default: {}
@@ -4550,9 +4557,10 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
     lit += snow_light(n, day, sun_here) * mix(0.6, 1.0, ao) * fade;
     let kind = g.kind % BY_LAKE;
     if (farm && (g.mat == M_CROWN || g.mat == M_TRUNK) && kind != TREE_SPRUCE && kind != TREE_PINE) {
-      // The pictures' twigs are thicker than real ones, between which the
-      // bright snow behind shows: so they are paler.
-      albedo = mix(albedo, albedo * 1.35 + 0.07, winter() * fade);
+      // In photographs of sunlit snow bare crowns are a dark grey-brown, about
+      // an eighth as bright as it. Not quite so dark here, as the pictures'
+      // twigs are thicker than real ones, with less snow showing between them.
+      albedo = mix(albedo, albedo * 0.95, winter() * fade);
     }
   }
   return albedo * lit + snow_glare(albedo, normalize(mix(lie, n, 0.5 * fade)), d, p, fp, sun_in, sun_here);
