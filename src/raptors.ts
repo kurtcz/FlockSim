@@ -8,9 +8,9 @@
 // are then of that kind too, by turns with the others, and Falcon 3D offers it
 // to the player.
 
-import { FALCON, GOSHAWK, HAWK, type Shape } from './raptor-mesh';
+import { FALCON, GOSHAWK, HAWK, HOBBY, type Shape } from './raptor-mesh';
 
-export type RaptorId = 'hawk' | 'falcon' | 'goshawk';
+export type RaptorId = 'hawk' | 'falcon' | 'goshawk' | 'hobby';
 export type Land = 'Hills' | 'Sea' | 'Mountains' | 'City';
 export type Quarry = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Sparrow' | 'Pigeon' | 'Gull';
 // How usual something is of the real bird: left out, it does not happen.
@@ -66,7 +66,10 @@ export interface Raptor {
 // dive, and it stoops more often, but it turns wide and climbing slows it more.
 // A goshawk's short wings and long tail turn it tightest of all, and it goes
 // straight at its prey in a short burst, seldom stooping; but it soon tires,
-// and its dive is the weakest.
+// and its dive is the weakest. A hobby, a small light falcon, is nearly as fast
+// as the falcon on the level and turns nearly as tightly as the hawk, and it can
+// keep climbing longest; its dive is between theirs. (Neither its speed nor its
+// turns were found measured: these figures are judged from what is written of it.)
 export const RAPTORS: Raptor[] = [
   {
     id: 'hawk',
@@ -121,6 +124,24 @@ export const RAPTORS: Raptor[] = [
     flight: { cruise: 0.4, dive: 0.72, drop: 0.3, turn: 2.6, diveTurn: 1.9, climb: 0.7, climbLoss: 0.24, climbTime: 4.5, levelRest: 14, glideRest: 6 },
     lands: { Hills: 'real', Mountains: 'real', City: 'real' },
     prey: { Starling: 'real', Rook: 'real', Jackdaw: 'real', Sparrow: 'rare', Pigeon: 'real', Gull: 'rare' },
+  },
+  {
+    id: 'hobby',
+    name: 'hobby',
+    many: 'hobbies',
+    way: 'Small and light: fast, agile and slow to tire, but dives slower than the falcon.',
+    // Banking, from beneath: the outline of its Shape, so as measured.
+    picture: {
+      box: '0 -2 100 92',
+      tip: 'rotate(-28 50 44)',
+      path: 'M50.0 24.7L50.1 24.8L50.5 25.1L50.9 25.8L51.4 26.6L51.9 27.7L52.2 28.8L52.5 30.3L53.2 31.8L57.0 31.9L60.5 31.3L64.3 30.4L68.0 29.8L70.5 29.8L73.2 30.2L76.3 31.3L81.9 32.9L85.3 34.2L87.8 35.2L87.8 35.4L96.5 39.8L97.9 40.6L96.5 40.9L87.8 37.4L87.8 37.0L96.5 41.4L98.1 42.2L96.4 42.7L87.8 39.1L87.8 38.8L94.6 42.3L96.2 43.1L94.5 43.7L87.8 40.9L87.8 40.7L91.8 42.4L93.4 43.3L91.7 43.9L87.8 42.8L87.8 42.5L89.2 42.9L90.6 43.8L89.1 44.4L87.8 44.5L86.3 44.7L80.5 44.7L74.5 44.5L69.5 45.1L65.5 45.6L61.2 46.2L57.4 46.9L53.9 47.5L52.5 51.3L53.1 54.4L54.6 62.5L53.9 63.5L53.2 64.1L52.4 64.2L51.6 64.6L50.8 64.6L50.0 64.8L49.2 64.6L48.4 64.6L47.6 64.2L46.8 64.1L46.1 63.5L45.4 62.5L46.9 54.4L47.5 51.3L46.1 47.5L42.6 46.9L38.8 46.2L34.5 45.6L30.5 45.1L25.5 44.5L19.5 44.7L13.7 44.7L12.2 44.5L10.9 44.4L9.4 43.8L10.8 42.9L12.2 42.5L12.2 42.8L8.3 43.9L6.6 43.3L8.1 42.4L12.2 40.7L12.2 40.9L5.5 43.7L3.8 43.1L5.4 42.3L12.2 38.8L12.2 39.1L3.6 42.7L1.9 42.2L3.5 41.4L12.2 37.0L12.2 37.4L3.5 40.9L2.1 40.6L3.5 39.8L12.2 35.4L12.2 35.2L14.7 34.2L18.1 32.9L23.7 31.3L26.8 30.2L29.5 29.8L32.0 29.8L35.7 30.4L39.5 31.3L43.0 31.9L46.8 31.8L47.5 30.3L47.8 28.8L48.1 27.7L48.6 26.6L49.1 25.8L49.5 25.1L49.9 24.8L50.0 24.7z',
+    },
+    shape: HOBBY,
+    size: 0.77, // a unit of its Shape is 25.5 cm, of the falcon's 33
+    hunt: { cruiseSpeed: 0.36, cruiseTurn: 1.3, attackTurn: 3.3, stoopSpeed: 2.2, stoopTurn: 2.0, stoopChance: 0.6 },
+    flight: { cruise: 0.43, dive: 0.84, drop: 0.5, turn: 2.15, diveTurn: 1.55, climb: 0.68, climbLoss: 0.25, climbTime: 8, levelRest: 11, glideRest: 5 },
+    lands: { Hills: 'real', Mountains: 'rare', City: 'rare' },
+    prey: { Starling: 'rare', Swift: 'real', Sparrow: 'rare' },
   },
 ];
 

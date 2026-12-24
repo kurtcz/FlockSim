@@ -1,5 +1,5 @@
 // The birds of prey as solids, so they look like birds from any side and not
-// like crossed cards. Three kinds, built of the same parts with their own
+// like crossed cards. Four kinds, built of the same parts with their own
 // measurements:
 // - a hawk: long broad wings, thrown forward to the wrist, with a softly
 //   scalloped trailing edge ending in five splayed primaries ("fingers"), a
@@ -9,7 +9,9 @@
 //   whose outer feathers part a little, a deep-chested, wedge-shaped body with
 //   a flat-crowned head, and a tail of middling length with a rounded end;
 // - a goshawk: the hawk's build with shorter, blunter wings, bulging behind,
-//   six fingers to each, and a longer tail, held nearly closed.
+//   six fingers to each, and a longer tail, held nearly closed;
+// - a hobby: the falcon's build made small and slim, its long wings narrow and
+//   swept back like a swift's, its crown rounder and its beak shorter.
 // Each part is given thickness: a rounded body, wings with an airfoil's
 // section, a thin tail. In the units of the bird shapes in birds.wgsl: x
 // forward, y to its left, z up.
@@ -162,8 +164,8 @@ function section(lead: number, trail: number, thick: number, v: number): [number
 
 // A bird of prey's head, measured from photos of one from the side, in units
 // of about its depth from crown to chin (`size`), from the middle of its eye,
-// which is at `x` and `z`: X forward, Z up. As HAWK_FACE, FALCON_FACE and
-// GOSHAWK_FACE in birds.wgsl, which paints it by the same measure.
+// which is at `x` and `z`: X forward, Z up. As HAWK_FACE, FALCON_FACE,
+// GOSHAWK_FACE and HOBBY_FACE in birds.wgsl, which paints it by the same measure.
 interface Face {
   x: number;
   z: number;
@@ -608,6 +610,126 @@ export const GOSHAWK: Shape = {
   // largest any hawk of its size has.
   leg: { hip: [-0.1, -0.08], hipY: 0.065, holds: 0.4, length: 0.36, toe: 0.15, claw: 0.075, thick: 0.02 },
   tuckedFeet: [-0.14, 0.035],
+};
+
+// The hobby (Falco subbuteo), measured from photographs of real ones, not
+// drawn from memory: its outline from one seen from straight below, the depth
+// of its body from one flying past, its head from a close portrait of one in
+// the hand and another from the front. A unit is about 25.5 cm, which puts its
+// span at 79 cm and its length at 33, the middle of what is published. The one
+// its outline is from had its wings half closed, so its hand was opened to that
+// span, its wings as broad and as swept as they were. Its wings are long, narrow and
+// swept, its two outer feathers about as long as each other; its tail is plain
+// and held nearly closed.
+export const HOBBY: Shape = {
+  body: [
+    // (its head is `face`)
+    [0.3, 0.102, 0.086, 0.118, 0.0],
+    [0.2, 0.122, 0.1, 0.137, 0.0],
+    [0.1, 0.132, 0.105, 0.142, 0.0], // deepest just behind the front of its wings
+    [0.0, 0.13, 0.1, 0.136, 0.0],
+    [-0.12, 0.114, 0.085, 0.116, 0.0],
+    [-0.24, 0.092, 0.063, 0.087, 0.0],
+    [-0.36, 0.069, 0.041, 0.06, 0.0], // the coverts beneath its tail, half as long as it
+    [-0.46, 0.047, 0.024, 0.037, 0.003],
+    [-0.54, 0.026, 0.012, 0.019, 0.007],
+    [-0.6, 0.0, 0.0, 0.0, 0.009],
+  ],
+  keel: [0.45, 0.55],
+  wingLead: [
+    [0.06, 0.31],
+    [0.225, 0.327],
+    [0.34, 0.345],
+    [0.46, 0.374],
+    [0.58, 0.392],
+    [0.66, 0.394], // the wrist
+    [0.75, 0.38],
+    [0.85, 0.346],
+    [1.03, 0.292],
+    [1.14, 0.25],
+    [1.22, 0.218],
+    [1.34, 0.16],
+  ],
+  wingTrail: [
+    [0.06, -0.185],
+    [0.125, -0.177],
+    [0.24, -0.157],
+    [0.36, -0.135],
+    [0.5, -0.117],
+    [0.63, -0.1],
+    [0.79, -0.082],
+    [0.985, -0.087],
+    [1.17, -0.088],
+    [1.286, -0.062],
+    [1.34, -0.045],
+  ],
+  serrate: { from: 0.2, every: 0.074, depth: 0.017, round: true },
+  layers: { coverts: 0.005, quills: 0.0026 },
+  wingThick: [[0.06, 0.04], [0.16, 0.064], [0.3, 0.058], [0.42, 0.05], [0.65, 0.038], [0.95, 0.023], [1.2, 0.013], [1.34, 0.0]],
+  wingEnd: 1.34,
+  // The point of its wing: its feathers lie closed on each other nearly to
+  // their ends, each a step shorter than the one before it.
+  fingers: [
+    [[0.214, 1.22], [0.14, 1.22], [0.07, 1.5], [0.015, 1.5], [0.04, 1.545]],
+    [[0.162, 1.22], [0.08, 1.22], [0.034, 1.5], [-0.03, 1.498], [-0.005, 1.551]],
+    [[0.102, 1.22], [0.02, 1.22], [0.022, 1.44], [-0.056, 1.437], [-0.027, 1.495]],
+    [[0.043, 1.22], [-0.036, 1.22], [0.012, 1.36], [-0.068, 1.356], [-0.038, 1.415]],
+    [[-0.016, 1.22], [-0.082, 1.22], [-0.015, 1.27], [-0.082, 1.267], [-0.055, 1.33]],
+  ],
+  bend: 0.035,
+  tailFront: [
+    [0, -0.21],
+    [0.07, -0.21],
+    [0.092, -0.34],
+    [0.15, -0.66],
+  ],
+  // Its feathers' ends, no two quite level.
+  tailEnd: [
+    [0, -0.735],
+    [0.026, -0.728],
+    [0.052, -0.73],
+    [0.077, -0.717],
+    [0.102, -0.712],
+    [0.127, -0.692],
+    [0.15, -0.66],
+  ],
+  tailHalf: 0.15,
+  tailRoot: -0.25,
+  tailLength: 0.485,
+  tailFan: 0.15,
+  // Its crown high and round, highest behind its eye, its forehead steep; its
+  // eye large in a small face; its beak short and deep, hooked from its root.
+  face: {
+    x: 0.46, z: 0.02, size: 0.153,
+    rings: [
+      [0.53, 0.0, -0.09, -0.09], // inside its beak
+      [0.52, 0.075, -0.015, -0.3],
+      [0.485, 0.125, 0.045, -0.39],
+      [0.41, 0.18, 0.13, -0.45],
+      [0.33, 0.24, 0.195, -0.5],
+      [0.235, 0.305, 0.25, -0.56],
+      [0.12, 0.365, 0.3, -0.615],
+      [0.0, 0.41, 0.332, -0.66],
+      [-0.23, 0.465, 0.357, -0.715],
+      [-0.4, 0.495, 0.363, -0.745],
+      [-0.55, 0.525, 0.36, -0.77],
+    ],
+    brow: 0.025,
+    shelf: [[0.33, 0.075], [0.2, 0.11], [0.07, 0.127], [-0.06, 0.125], [-0.2, 0.1]],
+    shelfThick: 0.03,
+    eye: 0.122,
+    culmen: [[0.44, 0.02], [0.5, -0.06], [0.564, -0.127], [0.615, -0.2], [0.646, -0.305], [0.65, -0.38], [0.628, -0.455], [0.585, -0.514]],
+    edge: [[0.28, -0.282], [0.4, -0.316], [0.48, -0.34], [0.525, -0.362], [0.55, -0.4], [0.57, -0.425], [0.582, -0.46], [0.584, -0.513]],
+    wide: [0.16, 0.15, 0.132, 0.108, 0.08, 0.055, 0.03, 0.0],
+    lowerTop: [[0.28, -0.25], [0.38, -0.28], [0.45, -0.3], [0.52, -0.335], [0.55, -0.385]], // shut up inside the upper half
+    lowerBottom: [[0.28, -0.39], [0.38, -0.408], [0.45, -0.418], [0.52, -0.432], [0.55, -0.412]],
+  },
+  wingRoot: 0.13,
+  wingArch: 0.05,
+  tailClose: 0.6,
+  // Its legs are short and thin, its toes long and slender.
+  leg: { hip: [-0.07, -0.065], hipY: 0.045, holds: 0.3, length: 0.24, toe: 0.14, claw: 0.045, thick: 0.014 },
+  tuckedFeet: [-0.06, 0.045],
 };
 
 // Where the finely drawn head gives way to the body, in the face's units.

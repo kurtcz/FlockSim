@@ -615,7 +615,7 @@ A new predator is worth it only if it **flies differently**.
 | --- | --- | --- | --- |
 | Peregrine | sokol stěhovavý | highest, fastest dive; wide turns | have it |
 | Eurasian goshawk | jestřáb lesní | ambush and short burst, strong, tires soon | **done**, beside the hawk |
-| Eurasian hobby | ostříž lesní | light and agile; chases swifts, swallows and dragonflies [12] | **yes, first new one** |
+| Eurasian hobby | ostříž lesní | light and agile; chases swifts, swallows and dragonflies [12] | **done** as a bird; its chapter is not |
 | Eurasian sparrowhawk | krahujec obecný | small, low, hedge-hopping, surprise | **yes** |
 | Merlin | dřemlík tundrový | long low chase, follows every turn | **yes** |
 | Golden eagle | orel skalní | huge, soars for free, slow to turn; long slanting attack | yes, for its feel; needs prey such as ptarmigan |
@@ -657,6 +657,15 @@ the same photographs. No bird is to be made from memory. How it flies is our
 judgement of what is written about it: the tightest turns, the slowest dive, and
 soon tired. Its call is a recording of a real one. Left: goshawks among the
 rivals.
+
+The hobby (done) is the second. It was measured and painted from
+photographs in the same way, and opened to the published span, about 79 cm. No
+published figures were found for its tail, legs or beak, nor for its speed or
+wingbeat: the first were read off the photographs, and how it flies is judged. It is
+nearly as fast as the falcon on the level, turns nearly as tightly as the hawk
+and is slowest to tire. Its call is a recording of a
+real one, under CC BY-SA 4.0, so our trimmed copy is too. It is open to everyone for now, as nothing is unlocked yet. Left:
+the swift chapter, unlocking, and trying its flight against swifts.
 
 Each new kind needs its record, a `Shape` in `raptor-mesh.ts`, plumage in
 `birds.wgsl`, a call that we may legally use, and tuning (M each). The falcon's
@@ -760,7 +769,8 @@ see the soaring idea already set aside for Falcon 3D.
 3. **Room for more predators in the code** (M), then **the goshawk** (M). Done,
    see section 6.
 4. **Autumn** (M). Done, see section 3, and spring after it.
-5. **Hobby and the swift chapter** (M): the first unlocked bird.
+5. **Hobby and the swift chapter** (M): the first unlocked bird. The hobby itself
+   is done, see section 6; the chapter and unlocking are left.
 6. **Photorealism of the land** (L in all, in steps that stand alone): measure,
    real trees in the woods, with larch as a new kind in the Mountains, the blurry
    patches, colours, shadows. The plan is in

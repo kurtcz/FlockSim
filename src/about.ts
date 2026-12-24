@@ -35,7 +35,7 @@ const HTML = `
   <h3>Falcon 3D</h3>
   <p>
     The game: be the bird of prey just off the coast at sunset. Fly a hawk,
-    a falcon or a goshawk; the arrows or the mouse steer, and Space dives. A short
+    a falcon, a goshawk or a hobby; the arrows or the mouse steer, and Space dives. A short
     tutorial teaches the rest. <kbd>Tab</kbd> changes the camera,
     <kbd>T</kbd> the time of day, <kbd>W</kbd> the clouds and, in free flight,
     <kbd>Y</kbd> the season; drag with the
@@ -61,8 +61,8 @@ const HTML = `
 
   <h3>Birds of prey</h3>
   <p>
-    Add up to five in the settings: brown hawks, falcons and grey goshawks,
-    by turns. A hawk, as we call them all here, does not bother with a straggler or a small party: it circles high over the
+    Add up to five in the settings: brown hawks, falcons, grey goshawks
+    and small hobbies, by turns. A hawk, as we call them all here, does not bother with a straggler or a small party: it circles high over the
     flock, gliding, and waits for the birds to crowd together. Then it goes
     for one in the thick of them, flapping hard, or in 3D, more often, climbs
     over it, folds its wings and stoops on it from above, and swings back up.
@@ -113,7 +113,7 @@ const HTML = `
     plays. Pigeons take off with a clatter of wings now and then, and when
     the flock takes fright, when the hawk cries too. In the 3D rain you hear it
     fall, harder in a storm. The recordings, here trimmed, levelled and
-    looped, are shared on Freesound, but for the falcon’s:
+    looped, are shared on Freesound, but for the falcon’s and the hobby’s:
   </p>
   <ul class="about-sounds">
     ${credit('523896', 'steffcaffrey', 'One Thousand Birds', 'starlings')}
@@ -126,6 +126,9 @@ const HTML = `
     <li>The falcon: <a href="https://commons.wikimedia.org/wiki/File:%EB%A7%A4(Falco_peregrinus_Tunstall).ogg" target="_blank" rel="noopener">매 (Falco peregrinus Tunstall)</a>
       by the National Institute of Biological Resources, Korea (국립생물자원관), from Wikimedia Commons (<a href="https://www.mcst.go.kr/site/s_open/kogl/koglType.jsp" target="_blank" rel="noopener">KOGL Type 1</a>)</li>
     ${credit('866204', 'MichiJung', 'Birds of Prey: Eurasian Goshawk, medium loud alert calls', 'goshawk', 'CC BY 4.0')}
+    <li>The hobby: <a href="https://commons.wikimedia.org/wiki/File:Falco_subbuteo_-_Eurasian_Hobby_XC469763.mp3" target="_blank" rel="noopener">Falco subbuteo - Eurasian Hobby XC469763</a>
+      by Rafael Suleimanov, from <a href="https://www.xeno-canto.org/469763" target="_blank" rel="noopener">xeno-canto</a> by way of Wikimedia Commons (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>);
+      <a href="/sounds/hobby.mp3">our version</a>, trimmed, filtered and levelled, is under the same licence</li>
     ${credit('454146', 'kyles', 'rain porch light medium heavy', 'rain')}
   </ul>
 
