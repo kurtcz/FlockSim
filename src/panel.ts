@@ -3,8 +3,8 @@
 import { DETAILS, LANDSCAPES, OFFERED_LANDSCAPES, type FlockSettings } from './flock';
 import { BIRD_COLOURS } from './species-mesh';
 import { createControlsPage, resetControlOptions } from './controls';
-import { CLOUDS, CLOUD_ORDER, PRESETS, WINDS, clockHour, formatHour, rgbToHex, skyAt } from './sky';
-import { SEASONS, SEASON_MENU, seasonDrawn } from './season';
+import { CLOUD_ORDER, PRESETS, WINDS, clockHour, cloudsName, formatHour, rgbToHex, skyAt } from './sky';
+import { SEASONS, SEASON_MENU, seasonDrawn, winterIn } from './season';
 
 type Key = keyof FlockSettings;
 
@@ -207,7 +207,7 @@ export function createPanel(settings: FlockSettings, handlers: PanelHandlers): P
   }
   const mode = createModeControl(settings, handlers);
   const landscape = createLandscapeControl(settings, handlers);
-  const season = createSeasonControl(settings, handlers);
+  const season = createSeasonControl(settings, handlers, () => clouds.refresh()); // (Rain is Snow in winter)
   const clouds = createCloudsControl(settings, handlers);
   const wind = createWindControl(settings, handlers);
   const detail = createDetailControl(settings, handlers);
@@ -389,8 +389,8 @@ function createModeControl(settings: FlockSettings, handlers: PanelHandlers) {
 }
 
 // What lies round the horizon in 3D.
-function createSeasonControl(settings: FlockSettings, handlers: PanelHandlers) {
-  const row = el('label', { title: 'The season over the hills and mountains: the leaves, the fields, the mist and how high the sun climbs (Y)' });
+function createSeasonControl(settings: FlockSettings, handlers: PanelHandlers, changed: () => void) {
+  const row = el('label', { title: 'The season over the hills and mountains: the leaves, the fields, the snow, the mist and how high the sun climbs (Y)' });
   row.classList.add('wide');
   const name = el('span');
   name.textContent = 'Season';
@@ -404,6 +404,7 @@ function createSeasonControl(settings: FlockSettings, handlers: PanelHandlers) {
   row.append(name, menu);
   menu.addEventListener('change', () => {
     settings.season = +menu.value;
+    changed();
     handlers.onChange('season');
   });
   return {
@@ -559,7 +560,7 @@ function createDetailControl(settings: FlockSettings, handlers: PanelHandlers) {
 
 // How cloudy the 3D sky is.
 function createCloudsControl(settings: FlockSettings, handlers: PanelHandlers) {
-  const row = el('label', { title: 'A clear sky, a few clouds, many, overcast, rain, or a storm; the more cloud, the more wind (W)' });
+  const row = el('label', { title: 'A clear sky, a few clouds, many, overcast, rain (in winter, snow), or a storm; the more cloud, the more wind (W)' });
   row.classList.add('wide');
   const name = el('span');
   name.textContent = 'Clouds';
@@ -567,7 +568,6 @@ function createCloudsControl(settings: FlockSettings, handlers: PanelHandlers) {
   menu.setAttribute('aria-label', 'Clouds');
   CLOUD_ORDER.forEach((i) => {
     const o = el('option', { value: String(i) });
-    o.textContent = CLOUDS[i];
     menu.append(o);
   });
   row.append(name, menu);
@@ -578,6 +578,10 @@ function createCloudsControl(settings: FlockSettings, handlers: PanelHandlers) {
   return {
     row,
     refresh() {
+      const winter = winterIn(settings.season) > 0.5;
+      CLOUD_ORDER.forEach((c, n) => {
+        menu.options[n].textContent = cloudsName(c, winter);
+      });
       menu.value = String(settings.clouds);
     },
   };

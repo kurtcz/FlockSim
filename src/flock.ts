@@ -16,22 +16,22 @@ import { RAPTOR_FLOATS, raptorMesh } from './raptor-mesh';
 import { RAPTORS, raptorNumber, raptorTable, type RaptorId } from './raptors';
 import { BIRD_COLOURS, SPECIES_LODS, speciesMeshes, speciesOf } from './species-mesh';
 import type { Light, SkyColours } from './sky';
-import { autumnIn, springIn } from './season';
+import { autumnIn, springIn, winterIn } from './season';
 import { flatView, type View } from './camera';
 import { TREE_HIGH, TREE_LEVELS, TREE_WIDE, type TreeAtlas } from './trees';
 
-// The lone trees' atlas (trees.ts), baked once for the page, in a worker.
-let treeAtlas: Promise<TreeAtlas> | null = null;
-function bakedTrees(): Promise<TreeAtlas> {
-  treeAtlas ??= new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./trees-worker.ts', import.meta.url), { type: 'module' });
+// The lone trees' atlas (trees.ts), baked in a worker, once for the page in
+// leaf ([0]) and once bare ([1]), each when it is first wanted.
+const treeAtlases: (Promise<TreeAtlas> | undefined)[] = [];
+function bakedTrees(bare: boolean): Promise<TreeAtlas> {
+  return (treeAtlases[+bare] ??= new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./trees-worker.ts', import.meta.url), { type: 'module', name: bare ? 'bare' : 'leafy' });
     worker.onmessage = (e: MessageEvent<TreeAtlas>) => {
       resolve(e.data);
       worker.terminate();
     };
     worker.onerror = (e) => reject(e);
-  });
-  return treeAtlas;
+  }));
 }
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
@@ -42,7 +42,7 @@ const WARM_STEP = 1 / 30; // seconds to each step of warmUp, as a frame at 30 fp
 const WARM_STEPS = 30; // steps of it to each frame
 const WARM_TIME = 2; // seconds it may take at most, on a slow GPU
 const PREDATOR_BYTES = 80; // see Predator in common.wgsl
-const LOOK_BYTES = 272; // 17 vec4f, see Look in birds.wgsl
+const LOOK_BYTES = 288; // 18 vec4f, see Look in birds.wgsl
 const NOISE_SIDE = 512; // the ground's noise table's, as in birds.wgsl; the land's rough heights, as many again for each landscape, lie below it
 const TREE_ROWS = NOISE_SIDE * 4 + 256; // and below those the places of its trees (see bake_trees)
 const CREST_BYTES = 5 * 32768 * 4;
@@ -1026,6 +1026,7 @@ export class Flock {
   // The atlas still to go up, a band each frame, and the textures it goes into first.
   private treeUploads: (() => void)[] = [];
   private treeStaging: GPUTexture[] = [];
+  private treesBare: boolean | null = null; // which atlas is in place, or on its way (see loadTrees)
 
   // `settings` is read every frame, so changes to it apply live (except count).
   constructor(
@@ -1102,15 +1103,8 @@ export class Flock {
     this.listenPipeline = pipelines.compute.listen;
 
     // Empty, so without trees, until the atlas is baked.
-    const atlas = (usage: number = GPUTextureUsage.TEXTURE_BINDING) =>
-      device.createTexture({
-        size: [TREE_WIDE, TREE_HIGH],
-        format: 'rgba8unorm',
-        mipLevelCount: TREE_LEVELS,
-        usage: usage | GPUTextureUsage.COPY_DST,
-      });
-    this.treeLook = atlas();
-    this.treeMore = atlas();
+    this.treeLook = this.atlas();
+    this.treeMore = this.atlas();
     // The ground's noise (see noise) and the mountain ranges' crests (see
     // range_height), baked now.
     const noise = device.createTexture({
@@ -1175,44 +1169,6 @@ export class Flock {
       seen(16, crests, 4),
       { binding: 20, resource: noise.createView() },
     ];
-    // The baked atlas goes up to the GPU a band at a time, one each frame (see
-    // frame): all at once, its tens of megabytes held up the frames for a second
-    // or two. The bands fill a texture of their own, copied over whole at the end,
-    // so the trees come in all together rather than a strip at a time.
-    void bakedTrees().then((baked) => {
-      if (this.destroyed) return;
-      const staging = [atlas(GPUTextureUsage.COPY_SRC), atlas(GPUTextureUsage.COPY_SRC)];
-      this.treeStaging = staging;
-      for (let level = 0; level < TREE_LEVELS; level++) {
-        const wide = TREE_WIDE >> level;
-        const high = TREE_HIGH >> level;
-        const band = Math.max(1, Math.floor(TREE_BAND_BYTES / (wide * 4)));
-        [baked.look[level], baked.more[level]].forEach((data, i) => {
-          for (let y = 0; y < high; y += band) {
-            const rows = Math.min(band, high - y);
-            this.treeUploads.push(() =>
-              device.queue.writeTexture(
-                { texture: staging[i], mipLevel: level, origin: [0, y] },
-                data,
-                { offset: y * wide * 4, bytesPerRow: wide * 4 },
-                [wide, rows],
-              ),
-            );
-          }
-        });
-      }
-      this.treeUploads.push(() => {
-        const encoder = device.createCommandEncoder();
-        for (let level = 0; level < TREE_LEVELS; level++) {
-          const size = [TREE_WIDE >> level, TREE_HIGH >> level];
-          encoder.copyTextureToTexture({ texture: staging[0], mipLevel: level }, { texture: this.treeLook, mipLevel: level }, size);
-          encoder.copyTextureToTexture({ texture: staging[1], mipLevel: level }, { texture: this.treeMore, mipLevel: level }, size);
-        }
-        device.queue.submit([encoder.finish()]);
-        for (const texture of staging) texture.destroy(); // once the copy is done
-        this.treeStaging = [];
-      });
-    });
     this.drawPipeline = pipelines.render.draw;
     const shape = device.createBuffer({ size: BIRD_SHAPE.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(shape, 0, BIRD_SHAPE);
@@ -1372,6 +1328,8 @@ export class Flock {
   // `camera` is used in 3D only.
   frame(dt: number, sky: SkyColours, camera: View): void {
     const { device, context } = this.gpu;
+    const bare = this.is3d && winterIn(this.settings.season) > 0.5;
+    if (bare !== this.treesBare) void this.loadTrees(bare);
     this.treeUploads.shift()?.();
     const warming = this.warming > 0;
     if (warming) {
@@ -1632,6 +1590,62 @@ export class Flock {
     return this.cloudClock;
   }
 
+  private atlas(usage: number = GPUTextureUsage.TEXTURE_BINDING): GPUTexture {
+    return this.gpu.device.createTexture({
+      size: [TREE_WIDE, TREE_HIGH],
+      format: 'rgba8unorm',
+      mipLevelCount: TREE_LEVELS,
+      usage: usage | GPUTextureUsage.COPY_DST,
+    });
+  }
+
+  // Puts the lone trees' atlas in place, in leaf or bare. The baked atlas goes
+  // up to the GPU a band at a time, one each frame (see frame): all at once, its
+  // tens of megabytes held up the frames for a second or two. The bands fill a
+  // texture of their own, copied over whole at the end, so the trees come in all
+  // together rather than a strip at a time.
+  private async loadTrees(bare: boolean): Promise<void> {
+    this.treesBare = bare;
+    // Whatever was still on its way up is no longer wanted.
+    this.treeUploads = [];
+    for (const texture of this.treeStaging) texture.destroy();
+    this.treeStaging = [];
+    const baked = await bakedTrees(bare);
+    if (this.destroyed || this.treesBare !== bare || this.treeStaging.length) return;
+    const { device } = this.gpu;
+    const staging = [this.atlas(GPUTextureUsage.COPY_SRC), this.atlas(GPUTextureUsage.COPY_SRC)];
+    this.treeStaging = staging;
+    for (let level = 0; level < TREE_LEVELS; level++) {
+      const wide = TREE_WIDE >> level;
+      const high = TREE_HIGH >> level;
+      const band = Math.max(1, Math.floor(TREE_BAND_BYTES / (wide * 4)));
+      [baked.look[level], baked.more[level]].forEach((data, i) => {
+        for (let y = 0; y < high; y += band) {
+          const rows = Math.min(band, high - y);
+          this.treeUploads.push(() =>
+            device.queue.writeTexture(
+              { texture: staging[i], mipLevel: level, origin: [0, y] },
+              data,
+              { offset: y * wide * 4, bytesPerRow: wide * 4 },
+              [wide, rows],
+            ),
+          );
+        }
+      });
+    }
+    this.treeUploads.push(() => {
+      const encoder = device.createCommandEncoder();
+      for (let level = 0; level < TREE_LEVELS; level++) {
+        const size = [TREE_WIDE >> level, TREE_HIGH >> level];
+        encoder.copyTextureToTexture({ texture: staging[0], mipLevel: level }, { texture: this.treeLook, mipLevel: level }, size);
+        encoder.copyTextureToTexture({ texture: staging[1], mipLevel: level }, { texture: this.treeMore, mipLevel: level }, size);
+      }
+      device.queue.submit([encoder.finish()]);
+      for (const texture of staging) texture.destroy(); // once the copy is done
+      this.treeStaging = [];
+    });
+  }
+
   private writeLook(sky: SkyColours, camera: View): void {
     const { light } = sky;
     this.raining = this.is3d ? sky.rain : 0;
@@ -1663,6 +1677,7 @@ export class Flock {
       this.eased, this.kind + 1, this.gpu.canvas.height, this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].base : 0,
       ...this.cumulus,
       ...this.rainLean(sky.wind), autumnIn(this.settings.season), springIn(this.settings.season),
+      winterIn(this.settings.season), 0, 0, 0,
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }

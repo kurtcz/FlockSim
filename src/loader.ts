@@ -21,7 +21,9 @@ const CACHED = 1; // seconds: one ready sooner may have been cached, which says 
 const TIMES_KEY = 'flocksim-compile-times';
 
 // Kept once this browser has failed to compile the shaders: its user agent,
-// so that they are tried in full again after an update.
+// so that they are tried in full again after an update. Not on the development
+// server: there a shader half edited would leave the browser without any land
+// long after it is mended.
 const PLAIN_KEY = 'flocksim-plain';
 
 const element = (name: string) => document.querySelector<HTMLElement>(name);
@@ -128,6 +130,7 @@ class CompileBar implements Watcher {
 }
 
 function plain(): boolean {
+  if (import.meta.env.DEV) return false;
   try {
     return localStorage.getItem(PLAIN_KEY) === navigator.userAgent;
   } catch {
@@ -137,6 +140,7 @@ function plain(): boolean {
 
 // Whether it could be kept.
 function keepPlain(): boolean {
+  if (import.meta.env.DEV) return false;
   try {
     localStorage.setItem(PLAIN_KEY, navigator.userAgent);
   } catch {

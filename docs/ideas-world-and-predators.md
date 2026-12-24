@@ -209,7 +209,7 @@ what exists (M, done), then larch and dwarf pine (M).
 
 ## 3. Four seasons
 
-Spring, summer and autumn are drawn so far. A season setting, with "Today's date" as one choice, would change the look of all lands.
+All four are drawn. A season setting, with "Today's date" as one choice, would change the look of all lands.
 
 | | Look | Birds and hunters |
 | --- | --- | --- |
@@ -232,12 +232,10 @@ and frost on the city can wait.
 swifts, autumn a stream of migrants, winter weak lift but huge flocks.
 
 **Recommendation:** autumn first, as mostly colour (M). Then winter, with snow
-and bare trees (L). (Autumn and spring are done, below.)
+and bare trees (L). (All are done, below.)
 
 **Autumn** (done). The Season menu in the Scene tab or the Y key, and a Season row in Falcon
-3D's free flight, offer spring, summer, autumn and today's date. The menu also lists
-winter, greyed out until it is drawn; till then today's date shows
-autumn from November to early March. The levels stay in
+3D's free flight, offer spring, summer, autumn, winter and today's date. The levels stay in
 summer. `autumn()` in `src/shaders/birds.wgsl` says how far the leaves have
 turned, `src/season.ts` when.
 
@@ -271,6 +269,39 @@ Colours, from photographs on Wikimedia Commons, by page id: stubble (2833603,
 air, 5 November 2025 (177922614, 177922661, 177922687, 177922713), Dülmen, 27
 September 2025 (175676265), Münster, 1 November 2014 (38122043), and Hochrindl
 in Austria, 21 October 2013 (29145602, 29144616).
+
+**Winter** (done). By today's date it comes from 25 November to 15 December and
+goes in the first half of March. `winter()` in the shader says how far it has come.
+
+- The broad-leaved trees are bare, from a second set of tree pictures baked
+  when winter is first shown. Many of the oaks keep ragged clumps of dead,
+  russet leaves, low and inside the crown, as in a photograph of one; the old
+  oaks and some in the woods are bare. Pine and spruce stay green.
+- Snow lies smooth over fields, meadows, forests and mountains, with fine plough
+  lines and only the steepest rock bare, and the roads are cleared. Conifers carry it in
+  clumps from top to foot. The lakes are frozen under a sheet of snow, thin and grey
+  in places; the mountains' larger ones keep a stretch of dark open water. These
+  were compared with photographs of winter mountains, farmland and frozen lakes.
+- In the sun the snow dazzles, the most toward the sun, and close by single
+  crystals flash. In shadow, under cloud and while it snows it is matt. It throws
+  light up at the trees, so their shaded sides are not black.
+- After a clear night there is hoarfrost on the trees, which melts through the morning.
+- It snows instead of raining, with Rain (called Snow in winter) and in storms, and
+  no rain is heard. While it snows the trees are laden white; under other skies they
+  carry little.
+- In the City snow lies on the roofs, squares, yards and parks; the streets are
+  cleared to slush and the river stays open.
+- The noon sun is low and the thermals are weak.
+
+In a window of 878 by 1434 on a Mac, at High, winter takes 45 ms of the graphics
+chip's time a frame over the Hills where summer takes 39, 33 for 30 in the
+Mountains, and the same in the City. Summer costs what it did before, or nearly.
+
+A later round, with the glare, the light from the snow and the hoarfrost, was timed in
+Firefox against the winter before it: no difference beyond the noise.
+
+The twigs' colours, the dates and how much snow lies where are guesses. Left out:
+the merlin and shorter days. Close by, the bare trees' twigs are still thicker than real ones.
 
 **Spring** (done). It shows about the first of May. By today's date it comes in the
 first half of March, as autumn goes, and turns to summer from 20 May to the
@@ -649,7 +680,7 @@ see the soaring idea already set aside for Falcon 3D.
 5. **Autumn** (M). Done, see section 3, and spring after it.
 6. **Hobby and the swift chapter** (M): the first unlocked bird.
 7. **Coast** (L).
-8. **Winter** (L), with the merlin.
+8. **Winter** (L), done; the merlin is not.
 9. **Landed flocks** (M to L), with the sparrowhawk.
 10. **New city plan** (L), then the night chapter.
 11. Golden eagle, lakes, kestrel prototype, desert.

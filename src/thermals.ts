@@ -82,10 +82,11 @@ export class Thermals {
   }
 
   // How much the sun warms the ground under this sky.
-  // `autumn`, how far autumn has come: the ground warms less under a low sun.
-  weather(sky: SkyColours, autumn = 0) {
+  // `autumn` and `winter`, how far each has come: the ground warms less under a
+  // low sun, and least of all under snow.
+  weather(sky: SkyColours, autumn = 0, winter = 0) {
     const sun = sky.light.moon ? 0 : smooth(sky.light.dir[1] / 0.45);
-    this.power = sun * (1 - 0.75 * sky.cover) * (1 - sky.rain) * (1 - 0.6 * sky.wind) * (1 - 0.4 * autumn);
+    this.power = sun * (1 - 0.75 * sky.cover) * (1 - sky.rain) * (1 - 0.6 * sky.wind) * (1 - 0.4 * autumn - 0.75 * winter);
     this.wind = sky.wind;
     this.cloudy = smooth(sky.cover / 0.25) * (1 - smooth((sky.cover - 0.75) / 0.15)) * (1 - sky.rain);
   }

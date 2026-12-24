@@ -9,8 +9,8 @@ import { Head } from './raptor-camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
 import { RAPTORS, raptor, type RaptorId } from './raptors';
 import { speciesOf } from './species-mesh';
-import { CLOUDS, CLOUD_ORDER, PRESETS, WINDS, clockHour, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
-import { SEASONS, SEASONS_DRAWN, autumnIn, nextSeason, seasonDrawn, springIn } from './season';
+import { CLOUD_ORDER, PRESETS, WINDS, clockHour, cloudsName, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
+import { SEASONS, SEASONS_DRAWN, autumnIn, nextSeason, seasonDrawn, springIn, winterIn } from './season';
 import { FlockSound } from './sound';
 import { Thermals } from './thermals';
 
@@ -597,7 +597,7 @@ async function start(): Promise<void> {
 
   const placeFalcon = () => {
     // In from the side away from the sun, toward the flock with the sun beyond it.
-    const sun = skyAt(hour, autumnIn(settings.season), springIn(settings.season)).light.dir;
+    const sun = skyAt(hour, autumnIn(settings.season), springIn(settings.season), winterIn(settings.season)).light.dir;
     const toSun = Math.atan2(sun[2], sun[0]);
     yaw = toSun + (Math.random() - 0.5) * 0.6;
     falcon.pos = [-Math.cos(yaw) * 2.3, 0.5, -Math.sin(yaw) * 2.3];
@@ -717,7 +717,7 @@ async function start(): Promise<void> {
   // the side the light falls on.
   const startCinema = () => {
     const [x, , z] = heading();
-    const sun = skyAt(skyNow(), autumnIn(settings.season), springIn(settings.season)).light.dir;
+    const sun = skyAt(skyNow(), autumnIn(settings.season), springIn(settings.season), winterIn(settings.season)).light.dir;
     const lit = (sun[0] * z - sun[2] * x) / Math.hypot(x, z);
     cinema = { t: 0, side: Math.abs(lit) > 0.1 ? Math.sign(lit) : grabSide < 0 ? -1 : 1, dir: heading() };
     from = { ...pose };
@@ -1272,7 +1272,7 @@ async function start(): Promise<void> {
       menu('Time of day', skies, skyAtNow(), (i) => {
         skyHour = i === 0 ? null : i === skies.length - 1 ? 'clock' : PRESETS[i - 1].hour;
       }, 'The sky of the level, or another (T)'),
-      menu('Weather', cloudOrder.map((c) => CLOUDS[c]), cloudOrder.indexOf(cloudsNow()), (i) => setClouds(cloudOrder[i]), 'The clouds, and rain (W)'),
+      menu('Weather', cloudOrder.map((c) => cloudsName(c, winterIn(settings.season) > 0.5)), cloudOrder.indexOf(cloudsNow()), (i) => setClouds(cloudOrder[i]), 'The clouds, and rain or snow (W)'),
       menu('Wind', WINDS, windNow(), (i) => setWind(i), 'How hard the wind blows: as the weather has it, or as strong as you choose'),
       menu('Detail', DETAILS, settings.detail, (i) => setDetail(i), 'How much is drawn: less for a smoother flight, more for a finer view'),
     );
@@ -1606,7 +1606,7 @@ async function start(): Promise<void> {
       showToast(`Sky: ${skyHour === null ? "The level's own" : skyHour === 'clock' ? 'Clock' : PRESETS[next].name}`);
     } else if (key === 'w') {
       setClouds(nextClouds(cloudsNow()));
-      showToast(`Clouds: ${CLOUDS[settings.clouds]}`);
+      showToast(`Clouds: ${cloudsName(settings.clouds, winterIn(settings.season) > 0.5)}`);
     } else if (key === 'y' && free && !learning) { // the levels keep to summer
       settings.season = freeChoice.season = nextSeason(freeChoice.season);
       if (flock) flock.settings.season = settings.season;
@@ -1985,15 +1985,15 @@ async function start(): Promise<void> {
       else if (left <= 0) lost();
     }
     // The flock flies on behind the cards, and the falcon glides about.
-    const sky = underClouds(skyAt(skyNow(), autumnIn(settings.season), springIn(settings.season)), cloudsNow(), windNow());
-    thermals.weather(!free && L.land ? underClouds(skyAt(hour), L.clouds ?? 1, L.wind) : sky, autumnIn(settings.season));
+    const sky = underClouds(skyAt(skyNow(), autumnIn(settings.season), springIn(settings.season), winterIn(settings.season)), cloudsNow(), windNow());
+    thermals.weather(!free && L.land ? underClouds(skyAt(hour), L.clouds ?? 1, L.wind) : sky, autumnIn(settings.season), winterIn(settings.season));
     thermals.step(dt);
     fly(dt);
     moveCamera(dt, real);
     if (flock) {
     // A real bird of the Kind menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
     if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
-      sound.setWeather(sky.wind, sky.rain);
+      sound.setWeather(sky.wind, sky.rain * (1 - winterIn(settings.season)));
       flock.frame(dt, sky, rig);
     }
   };

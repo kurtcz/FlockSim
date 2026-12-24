@@ -75,13 +75,15 @@ interface Kind {
   leafFrom?: number; // the least depth at which a bud's tip is in leaf (2 if not given)
   alongToo?: boolean; // leaves along the branches as well as at their tips (true if not given)
   pad?: number; // leaves in a flat pad round each tip, as a pine's (one if not given)
+  evergreen?: boolean; // in leaf in winter too
+  keepsDead?: boolean; // many of its leaves stay on it, dead and dry, all winter
   whorled?: 'cone' | 'column'; // grown whorl by whorl from a leader instead (see whorled)
 }
 
 // Tree kinds, in the order the atlas and birds.wgsl (lone_tree_kind) have them.
 const KINDS: Kind[] = [
   // A broad oak, its trunk massive, its crown great and rounded.
-  { seed: 11, steps: 9, pitch: 40, roll: 27, shorter: 0.8, thinner: 0.68, droop: 0.04, trunk: 0.85, leaf: 0.85, pairs: 0.3, leader: 0.1, girth: 1.9, leafFrom: 3 },
+  { seed: 11, steps: 9, pitch: 40, roll: 27, shorter: 0.8, thinner: 0.68, droop: 0.04, trunk: 0.85, leaf: 0.85, pairs: 0.3, leader: 0.1, girth: 1.9, leafFrom: 3, keepsDead: true },
   // A taller lime, its leader going on up through the crown.
   { seed: 23, steps: 8, pitch: 30, roll: 25, shorter: 0.8, thinner: 0.62, droop: 0.02, trunk: 1.1, leaf: 0.72, pairs: 0.2, leader: 0.45 },
   // A spreading field maple, its crown low and wide.
@@ -92,10 +94,10 @@ const KINDS: Kind[] = [
   // and a crown wider than it is tall.
   { seed: 61, steps: 9, pitch: 47, roll: 31, shorter: 0.8, thinner: 0.7, droop: 0.03, trunk: 0.95, leaf: 0.8, pairs: 0.35, leader: 0, girth: 2.4, leafFrom: 3 },
   // A Norway spruce, a dark spire.
-  { seed: 71, steps: 0, pitch: 0, roll: 0, shorter: 0, thinner: 0, droop: 0.12, trunk: 0, leaf: 0.42, pairs: 0, leader: 0, whorled: 'cone' },
+  { seed: 71, steps: 0, pitch: 0, roll: 0, shorter: 0, thinner: 0, droop: 0.12, trunk: 0, leaf: 0.42, pairs: 0, leader: 0, evergreen: true, whorled: 'cone' },
   // An old Scots pine: a tall, bare trunk, and a few limbs, curving up, holding
   // flat pads of needles at the top.
-  { seed: 83, steps: 6, pitch: 42, roll: 33, shorter: 0.82, thinner: 0.62, droop: -0.05, trunk: 2.6, leaf: 0.85, pairs: 0.45, leader: 0.2, girth: 0.9, leafFrom: 3, alongToo: false, pad: 6 },
+  { seed: 83, steps: 6, pitch: 42, roll: 33, shorter: 0.82, thinner: 0.62, droop: -0.05, trunk: 2.6, leaf: 0.85, pairs: 0.45, leader: 0.2, girth: 0.9, leafFrom: 3, alongToo: false, pad: 6, evergreen: true },
   // A Lombardy poplar: every branch turning up, a narrow column.
   { seed: 97, steps: 0, pitch: 0, roll: 0, shorter: 0, thinner: 0, droop: 0, trunk: 0, leaf: 0.62, pairs: 0, leader: 0, whorled: 'column' },
   // A birch: slender, its crown light and open, its twigs hanging.
@@ -300,8 +302,28 @@ interface Tree {
   height: number; // its trunk and branches' top, above its foot
 }
 
+// The leaves an oak keeps in winter: ragged small bunches, most of them low
+// and inside the crown, the twigs at its top and its edge standing bare.
+function deadLeaves(leaves: Leaf[], crown: V3, reach: V3, rnd: () => number): Leaf[] {
+  const kept: Leaf[] = [];
+  for (const l of leaves) {
+    const out = len([0, 1, 2].map((i) => (l.at[i] - crown[i]) / reach[i]) as V3);
+    const high = (l.at[1] - crown[1]) / reach[1];
+    if (rnd() > 0.72 - 0.5 * smooth(0.5, 0.95, out) - 0.5 * smooth(0, 0.7, high)) continue;
+    for (let n = 0; n < 2; n++) {
+      const off: V3 = [rnd() - 0.5, rnd() - 0.6, rnd() - 0.5];
+      kept.push({ at: add(l.at, mul(off, l.size * 1.4)), size: l.size * (0.14 + 0.13 * rnd()), tint: rnd() });
+    }
+  }
+  return kept;
+}
+
+const TWIGS = 0.012; // a bare tree's thinnest twigs, as a share of its trunk's width
+
 // A tree of `kind`, scaled to stand in the unit sphere, its foot at -TREE_HALF.
-function tree(kind: Kind): Tree {
+// `bare`, with its twigs, and without its leaves (but for an oak's dead ones): it stands as large as in
+// leaf, and its crown is where the leaves were.
+function tree(kind: Kind, bare: boolean): Tree {
   const rnd = random(kind.seed);
   let { branches, leaves } = kind.whorled ? whorled(kind, rnd) : walk(grow(kind, rnd), kind, rnd);
   // Too many clumps to draw each: keep enough, a little larger.
@@ -312,6 +334,7 @@ function tree(kind: Kind): Tree {
   }
   // Twigs are hidden by the leaves, and too fine to draw.
   const thickest = Math.max(...branches.map((b) => b.width));
+  const twigs = bare ? branches.filter((b) => b.width <= thickest * 0.06 && b.width > thickest * TWIGS) : [];
   branches = branches.filter((b) => b.width > thickest * 0.06);
 
   let top = 0;
@@ -332,7 +355,7 @@ function tree(kind: Kind): Tree {
     k = lo;
   }
   const place = (p: V3): V3 => [p[0] * k, p[1] * k - TREE_HALF, p[2] * k];
-  branches = branches.map((b) => ({ a: place(b.a), b: place(b.b), width: b.width * k }));
+  branches = [...branches, ...twigs].map((b) => ({ a: place(b.a), b: place(b.b), width: b.width * k }));
   leaves = leaves.map((l) => ({ at: place(l.at), size: l.size * k, tint: l.tint }));
 
   let crown: V3 = [0, 0, 0];
@@ -344,6 +367,7 @@ function tree(kind: Kind): Tree {
   }
   let height = 0;
   for (const b of branches) height = Math.max(height, b.b[1] + TREE_HALF);
+  if (bare) leaves = kind.keepsDead ? deadLeaves(leaves, crown, reach, rnd) : [];
   return { branches, leaves, crown, reach, height };
 }
 
@@ -372,7 +396,9 @@ export interface TreeAtlas {
 
 const SS = 2; // drawn this many times finer, then averaged
 
-export function bakeTrees(): TreeAtlas {
+// `bare`, the broad-leaved kinds stand without their leaves, as in winter,
+// but for the one oak that keeps many of them, dead.
+export function bakeTrees(bare = false): TreeAtlas {
   const size = TREE_WIDE;
   const look = new Uint8Array(TREE_WIDE * TREE_HIGH * 4);
   const more = new Uint8Array(TREE_WIDE * TREE_HIGH * 4);
@@ -381,7 +407,7 @@ export function bakeTrees(): TreeAtlas {
   const nrm = new Float32Array(fine * fine * 3);
   const extra = new Float32Array(fine * fine * 3); // sky, bark, tint
   for (let kind = 0; kind < TREE_KINDS; kind++) {
-    const t = tree(KINDS[kind]);
+    const t = tree(KINDS[kind], bare && !KINDS[kind].evergreen);
     // What a view draws: spheres, for the leaf clumps and along the branches.
     interface Ball {
       c: V3;

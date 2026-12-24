@@ -6,8 +6,8 @@ import { WheelKind, controlOptions, dragSign } from './controls';
 import { RaptorCameras } from './raptor-camera';
 import { BIRD_COLOURS, createPanel, loadSettings, saveSettings } from './panel';
 import { speciesOf } from './species-mesh';
-import { CLOUDS, PRESETS, clockHour, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
-import { SEASONS, autumnIn, nextSeason, springIn } from './season';
+import { PRESETS, clockHour, cloudsName, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
+import { SEASONS, autumnIn, nextSeason, springIn, winterIn } from './season';
 import { createAbout } from './about';
 import { FlockSound } from './sound';
 
@@ -372,7 +372,7 @@ async function start(): Promise<void> {
       settings.clouds = nextClouds(settings.clouds);
       panel.refresh();
       saveSettings(settings, STORAGE_KEY);
-      showToast(`Clouds: ${CLOUDS[settings.clouds]}`);
+      showToast(`Clouds: ${cloudsName(settings.clouds, winterIn(settings.season) > 0.5)}`);
     } else if (e.key === 'b' || e.key === 'B') {
       // The plain bird in the sky's colour, then each real bird in the
       // menu's order, then the plain bird again; a colour of the user's own
@@ -413,10 +413,10 @@ async function start(): Promise<void> {
     camera.world = flock.worldScale;
     const view = flock.is3d ? cameras.view(paused ? 0 : dt, flock) : camera;
     // Clouds are drawn in 3D only; in 2D the sky stays clear.
-    const sky = underClouds(skyAt(hour, flock.is3d ? autumnIn(settings.season) : 0, flock.is3d ? springIn(settings.season) : 0), flock.is3d ? settings.clouds : 0, flock.is3d ? settings.wind : 0);
+    const sky = underClouds(skyAt(hour, flock.is3d ? autumnIn(settings.season) : 0, flock.is3d ? springIn(settings.season) : 0, flock.is3d ? winterIn(settings.season) : 0), flock.is3d ? settings.clouds : 0, flock.is3d ? settings.wind : 0);
     // A real bird of the Kind menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
     if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
-    sound.setWeather(sky.wind, sky.rain);
+    sound.setWeather(sky.wind, sky.rain * (1 - winterIn(settings.season)));
     flock.frame(paused ? 0 : dt, sky, view);
 
     frames++;

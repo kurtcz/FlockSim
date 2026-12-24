@@ -103,7 +103,16 @@ is in `src/shaders/birds.wgsl`.
   In autumn the fields are harvested, green, brown and yellow; broadleaved trees
   turn yellow, red or brown; most plants fade, but pine and spruce stay green. In
   spring there are greener fields, blossom in several colours and meadows in flower.
-  Winter is not drawn yet.
+  In winter the broad-leaved trees are bare, but for the oaks that keep dead brown
+  leaves, snow lies on the land and the lakes are frozen. New ground needs snow in
+  its painting and in its relief: `lay_snow()` lays it on both.
+- **Snow lights everything on it.** Without the light it throws up (`snow_light()`), trees
+  and trunks turned from the sun are black against it. Its glare (`snow_glare()`) needs
+  direct sun: none in shadow or under cloud. Snow in shade is about as pale as the sky.
+- **A bare tree does not cast a solid crown's shadow.** Orchards once left hard-edged
+  dark patches on the snow. Twigs, clumps of snow and other patterns are fixed to the
+  land or the tree, not to the eye, or they swim as it moves.
+- **Compare a new look with photographs**, side by side, before calling it done.
 
 ## Near and far, horizon and light
 
@@ -221,6 +230,8 @@ is in `src/shaders/birds.wgsl`.
 ## Before calling it done
 
 - [ ] `npm run build` passes, and all eight versions of the shader compile
+- [ ] Looked at in Firefox too, which reads shaders with other rules than Chrome. If there is
+  only a plain grey ground, the browser fell back to the lightest shader: its console says why
 - [ ] Pictures looked at: every land touched, every season, shores close up
 - [ ] And at dawn, noon, dusk, night and in a storm, all the way round, low and from high up
 - [ ] Flown toward a wood, a hedge and a shore: nothing pops in or changes place

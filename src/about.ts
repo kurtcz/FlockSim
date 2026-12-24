@@ -151,9 +151,9 @@ const HTML = `
     <dt><kbd>Tab</kbd></dt><dd>Change the camera (3D): the whole flock, or behind each bird of prey</dd>
     <dt><kbd>M</kbd></dt><dd>Sound on or off (mute)</dd>
     <dt><kbd>L</kbd></dt><dd>Change the landscape round the horizon (3D)</dd>
-    <dt><kbd>Y</kbd></dt><dd>Change the season (3D): spring, summer, autumn, or today's date</dd>
+    <dt><kbd>Y</kbd></dt><dd>Change the season (3D): spring, summer, autumn, winter, or today's date</dd>
     <dt><kbd>D</kbd></dt><dd>Change the detail of the ground close by (3D, following a bird of prey over hills or mountains): auto, low, medium or high</dd>
-    <dt><kbd>W</kbd></dt><dd>Change the weather: a few clouds, many, overcast, rain, a windy storm, or clear (3D). The cloudier, the windier, unless the Wind menu says otherwise</dd>
+    <dt><kbd>W</kbd></dt><dd>Change the weather: a few clouds, many, overcast, rain (in winter, snow), a windy storm, or clear (3D). The cloudier, the windier, unless the Wind menu says otherwise</dd>
     <dt><kbd>B</kbd></dt><dd>Change the bird: the plain one in the sky's colour, or a starling, rook, jackdaw, swift, sparrow, pigeon or gull, each in its own shape, plumage and size</dd>
     <dt><kbd>T</kbd></dt><dd>Change the time of day: your clock, dawn, day, sunset, dusk or night</dd>
     <dt><kbd>G</kbd></dt><dd>Play Falcon 3D</dd>
