@@ -418,6 +418,45 @@ at low detail about 10 instead of 12. The same trees stand in the same places,
 but the edges of far trees in the mountains can differ by about a pixel. Not
 tried on a phone.
 
+**The landing page's own camera** (done). All those times were taken behind a bird
+of prey, where the land is drawn smaller than the picture and spread over it. The
+landing page's own camera drew it at every pixel of the screen, and was far slower.
+Over Hills and Mountains it is now drawn smaller there too, with no more than 1.3
+million pixels at high detail and 1 million at medium, and the steps along crests and
+treetops are smoothed as it is spread. The birds stay at full sharpness. With 7,200
+birds, 3456 by 1728 on the same Mac, in Chrome, before and after:
+
+| View | Before | After |
+| --- | --- | --- |
+| Mountains, high | 47 ms | 13 to 17 ms |
+| Mountains, medium | 32 ms | 8 to 11 ms |
+| Hills, high | not taken | 12 to 17 ms |
+| Hills, medium | not taken | 8 to 11 ms |
+
+With fewer birds, Hills at high detail took 41 ms before and 10 after. On a large or
+sharp screen the far land is a little softer than it was; a small window at high
+detail is drawn as before. Not timed in Firefox, nor
+tried on a phone.
+
+**Tree places worked out beforehand** (done). Where each lone tree and each tree of
+the mountain stands grows, how tall it is, of which kind and how it leans is worked
+out once at the start and looked up. The trees stand where they stood. From the
+landing page's own camera the difference is too small to measure, but low behind a
+bird in the mountains a frame takes about 13 % less at high detail and 22 % less at
+medium.
+
+**A rough first pass** (tried and left out). The distance at which each block of 8 by
+8 pixels first comes near the ground was found first, so that the full picture could
+start from there. Done rightly, it gained at most 3 to 4 % from the landing page's
+camera, no more than the times scatter, and cost 10 to 16 % low over the mountains. A
+first version looked quicker, but only because it left out the tops of near trees. It
+did show one fault: at low detail, a far lake can be seen through its bank, as the
+steps along the ray are longer than the bank is wide.
+
+**Round treetops** (done). The trees along the crests of far woods, and the woods of
+the hills seen near, no longer end in smooth round tops: their outlines are uneven,
+with boughs, gaps and mottled leaves.
+
 ## 5. The city
 
 **Why it looks too regular:** streets lie on a square grid (`BLOCK`), hardly
