@@ -152,7 +152,7 @@ at sea did turn up. FlockSim itself keeps allowing everything.
 **The first chapter stays at sea**, though it is the weakest landscape: it is
 now "just off the coast", where peregrines do hunt starlings, and rivals over
 the sea are falcons, not hawks. The player may still fly the hawk there; the
-briefing says that a falcon is more at home. The coast (step 7) can take the
+briefing says that a falcon is more at home. The coast (step 8) can take the
 chapter over when it is built.
 
 ### What the game already has right
@@ -759,11 +759,14 @@ see the soaring idea already set aside for Falcon 3D.
    see section 6.
 5. **Autumn** (M). Done, see section 3, and spring after it.
 6. **Hobby and the swift chapter** (M): the first unlocked bird.
-7. **Coast** (L).
-8. **Winter** (L), done; the merlin is not. Section 3 lists what is still to mend.
-9. **Landed flocks** (M to L), with the sparrowhawk.
-10. **New city plan** (L), then the night chapter.
-11. Golden eagle, lakes, kestrel prototype, desert.
+7. **Photorealism of the land** (L in all, in steps that stand alone): measure,
+   real trees in the woods, the blurry patches, colours, shadows. The plan is in
+   [photorealism-plan.md](photorealism-plan.md).
+8. **Coast** (L).
+9. **Winter** (L), done; the merlin is not. Section 3 lists what is still to mend.
+10. **Landed flocks** (M to L), with the sparrowhawk.
+11. **New city plan** (L), then the night chapter.
+12. Golden eagle, lakes, kestrel prototype, desert.
 
 The lake banks, the hills and valleys, the woods round the lakes and ranges, and
 the large fields and roads (section 4) are done.
@@ -775,6 +778,14 @@ game exists, and watching a few of them play its first two minutes.
 
 Steps 1 to 3 do not depend on each other. Step 4 must come before any new
 predator.
+
+Step 7 comes before the coast because a new landscape would use the same ground,
+colours and shadows: mended first, they need not be done twice. It also shows how
+many milliseconds are left for new land. It comes after the hobby because that
+gives players something new to do, and does not depend on it. Its measurements
+are small and can be done at any time. If real trees cost too much, the patches,
+colours and shadows go first. Its smaller gains, such as clouds and water, need
+not hold up the coast.
 
 ## 11. The box, a bigger sky, or an open world?
 
