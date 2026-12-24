@@ -6383,9 +6383,9 @@ fn hawk_vertex(shape: HawkVertex, bird: Raptor, pos: vec3f, vel: vec3f, w: vec3f
   // Its thickness turns with the wing, eased in past the root so the wing
   // does not crease where it meets the body. Folded, its wings lie close to
   // its sides and do not beat.
-  // Folded, raised a little in a shallow V; braking, thrown up high, the
-  // hand cupped higher still.
-  let angle = mix(mix(mix(0.12, 0.18, tuck), flap, beating * (1.0 - tuck)), STRIKE_RAISE * (0.85 + 0.25 * smoothstep(0.4, 1.2, out_from)), brake);
+  // Gliding, held as its kind holds them; folded, raised a little in a
+  // shallow V; braking, thrown up high, the hand cupped higher still.
+  let angle = mix(mix(mix(bird.glide, 0.18, tuck), flap, beating * (1.0 - tuck)), STRIKE_RAISE * (0.85 + 0.25 * smoothstep(0.4, 1.2, out_from)), brake);
   // The arch of a hawk's wing, and its slope there; folded or braking, none.
   let arched = 4.0 * bird.wing_arch * beats * (1.0 - tuck) * (1.0 - brake);
   let at_span = from_root / ARCH_SPAN;

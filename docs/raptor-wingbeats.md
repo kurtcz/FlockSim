@@ -2,7 +2,7 @@
 
 How far up and down each bird of prey's wings go, and how often: for those in the
 games, and for those still to come (see `ideas-world-and-predators.md`). The games
-take theirs from `beat` in `src/raptors.ts`; to add a bird, start from its row here.
+take theirs from `beat` and `glide` in `src/raptors.ts`; to add a bird, start from its row here.
 The birds of the flock are in [flock-wingbeats.md](flock-wingbeats.md).
 
 Angles are in degrees from level, on a line from the shoulder to the wing tip. The
@@ -127,12 +127,21 @@ sites refused to be read. So it says which way, not how far.
 | Buzzards (Buteo), as a group | a slight V; the red-tailed hawk is called both flat and slightly raised | | [16], [10] |
 | Wedge-tailed eagle | 21° up in one photograph, probably gliding (see above) | | |
 
-In the games all four glide alike: 0.12 radians, about 7°, above level, with a slight
-arch at the wrist (`hawk_vertex` in `birds.wgsl`). By the table that V suits none of
-the four as they glide; it is right for harriers and, soaring, for buzzards. Not
-changed yet. If it is: about level for the falcon and the hobby, a little below level
-for the goshawk, and level with drooping tips for the hawk, with the few degrees
-judged. A harrier, when one comes, should have more than 7°.
+In the games each kind has its own, `glide` in `src/raptors.ts`: degrees above level
+on a line from the shoulder to the wing tip, below 0 under it. The way each goes is
+from the table; how many degrees is an estimate (**e**).
+
+| Bird | Glide |
+|---|---|
+| Hawk | -2 |
+| Falcon | 0 |
+| Goshawk | -4 |
+| Hobby | 0, from its soaring |
+
+A slight arch (`wingArch` in `raptor-mesh.ts`) lifts the wrists above that line, so
+the tips droop from there; that is the hawk's bow. The games do not tell soaring from
+gliding: a bird circling holds its wings the same. For the birds to come, a harrier
+should have a clear V, 10 or more, and a common buzzard a slight one, about 5 (both e).
 
 Worth reading for real angles: [13], which is open access.
 
