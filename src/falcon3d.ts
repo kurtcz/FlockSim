@@ -1021,7 +1021,7 @@ async function start(): Promise<void> {
   };
   const showCameraLabel = () => {
     // The key only where there is likely one to press (see falcon.css).
-    cameraLabel.replaceChildren(el('span', 'falcon-key', 'Tab · '), CAMERAS[cameraIndex].name.replace('the falcon', `the ${bird}`));
+    cameraLabel.replaceChildren(el('span', 'falcon-key', 'Tab · '), CAMERAS[cameraIndex].name.replace('the falcon', `the ${raptor(bird).name}`));
   };
   cameraLabel.addEventListener('click', () => {
     switchCamera();
@@ -1438,7 +1438,7 @@ async function start(): Promise<void> {
     const skyAtNow = () => (skyHour === null ? 0 : skyHour === 'clock' ? skies.length - 1 : 1 + PRESETS.findIndex((p) => p.hour === skyHour));
     const cloudOrder = CLOUD_ORDER;
     scenePage.append(
-      menu('Camera', CAMERAS.map((c) => c.name.replace('the falcon', `the ${bird}`)), cameraIndex, (i) => setCamera(i), 'Which camera to fly with (Tab)'),
+      menu('Camera', CAMERAS.map((c) => c.name.replace('the falcon', `the ${raptor(bird).name}`)), cameraIndex, (i) => setCamera(i), 'Which camera to fly with (Tab)'),
       menu('Time of day', skies, skyAtNow(), (i) => {
         skyHour = i === 0 ? null : i === skies.length - 1 ? 'clock' : PRESETS[i - 1].hour;
       }, 'The sky of the level, or another (T)'),

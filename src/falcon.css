@@ -134,7 +134,7 @@ body.falcon-touching .falcon-key { display: none; }
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  flex: 0 1 96px; /* three abreast on a phone */
+  flex: 0 1 96px;
   min-width: 0;
   padding: 8px 4px 7px;
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -143,6 +143,10 @@ body.falcon-touching .falcon-key { display: none; }
   color: rgba(230, 233, 240, 0.75);
   font: 600 0.85rem system-ui, sans-serif;
   cursor: pointer;
+}
+@media (max-width: 480px) {
+  .falcon-birds { gap: 8px; }
+  .falcon-birds button { flex-basis: calc((100% - 16px) / 3); } /* three abreast */
 }
 .falcon-birds button svg { width: 84px; max-width: 100%; height: 64px; fill: currentColor; }
 .falcon-birds button:hover:enabled { background: rgba(255, 255, 255, 0.12); color: #e6e9f0; }
