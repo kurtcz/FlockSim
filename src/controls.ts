@@ -194,10 +194,11 @@ export type Section = 'watch' | 'falcon';
 
 const WATCH: Record<Device, [string, string][]> = {
   keyboard: [
-    ['← → ↑ ↓', 'Turn the 3D view; following a bird of prey, look around'],
+    ['← → ↑ ↓', 'Turn the 3D view; following a bird of prey, look around or circle it'],
     ['+ −', 'Come closer or stand back (3D)'],
     ['Home', 'Back to the first view, spinning again (3D)'],
-    ['Tab', 'Change the camera (3D): the whole flock, or behind each bird of prey'],
+    ['Tab', 'Change the camera (3D): the whole flock, or with each bird of prey'],
+    ['C', 'Change the angle on a bird of prey (3D): behind, through its eyes, side, front, below, flyby'],
     ['Space', 'Pause or resume'],
     ['R', 'Start the birds again'],
     ['S', 'Show or hide the settings'],
@@ -250,7 +251,8 @@ function watchGestures(d: Device): Row[] {
   for (const [gesture, name] of Object.entries(VIEW_GESTURE_NAMES[d]) as [Gesture, string][]) out.push([name, viewMenu(gesture)]);
   if (d === 'keyboard') return out;
   if (d !== 'touch' && g.move === 'turn') out.splice(1, 0, ['Press', 'Hunt, at once']);
-  out.push([`${d === 'trackpad' && g.swipe === 'turn' ? 'Drag or swipe' : 'Drag'}, behind a bird of prey`, 'Look around']);
+  out.push([`${d === 'trackpad' && g.swipe === 'turn' ? 'Drag or swipe' : 'Drag'}, following a bird of prey`, 'Look around or circle it']);
+  if (d === 'touch') out.push(['Bird and angle buttons', 'Follow a bird of prey (3D), and change the angle on it']);
   out.push([d === 'touch' ? 'Touch, in 2D' : 'Press, in 2D', 'Hunt']);
   out.push([d === 'touch' ? 'Double-tap' : 'Double-click', 'Back to the first view, spinning again (3D)']);
   return out;

@@ -491,9 +491,15 @@ interface PipelineDescriptors {
 const prepared = new WeakMap<GPUDevice, Pipelines>();
 const preparing = new WeakMap<GPUDevice, Promise<Pipelines>>();
 
-// For what needs only the haze behind it: compiled without the ground in
-// relief, the longest part by far (see RELIEF in birds.wgsl).
+// For the glare, which asks only whether the sun stands behind the land: compiled
+// without the ground in relief, the longest part by far (see RELIEF in birds.wgsl).
 const FAR_ONLY = { RELIEF: 0 };
+
+// The far birds fade into the sky and the land drawn before them (see fogged in birds.wgsl).
+const FADING: GPUBlendState = {
+  color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
+  alpha: { srcFactor: 'zero', dstFactor: 'one' },
+};
 
 // The drawing shaders are very large, and the drivers of some phones fail to
 // compile them. Such a pipeline is then made from a lighter shader, leaving
@@ -635,21 +641,21 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
       draw: {
         layout: layouts.draw,
         vertex: { module: draw, entryPoint: 'vs' },
-        fragment: { module: draw, entryPoint: 'fs', constants: FAR_ONLY, targets: [{ format }] },
+        fragment: { module: draw, entryPoint: 'fs', targets: [{ format, blend: FADING }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
       },
       species: {
         layout: layouts.species,
         vertex: { module: draw, entryPoint: 'vs_species' },
-        fragment: { module: draw, entryPoint: 'fs_species', constants: FAR_ONLY, targets: [{ format }] },
+        fragment: { module: draw, entryPoint: 'fs_species', targets: [{ format, blend: FADING }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
       },
       predator: {
         layout: layouts.predator,
         vertex: { module: draw, entryPoint: 'vs_predator' },
-        fragment: { module: draw, entryPoint: 'fs_predator', constants: FAR_ONLY, targets: [{ format }] },
+        fragment: { module: draw, entryPoint: 'fs_predator', targets: [{ format, blend: FADING }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
       },
@@ -1082,6 +1088,8 @@ export class Flock {
   private soarGroups: GPUBindGroup[] = [];
   // Falcon 3D: seen through its own eyes, so predator 0 is not drawn.
   hideFalcon = false;
+  // The landing page: the bird of prey seen through its own eyes, which is not drawn; -1 for none.
+  hideRaptor = -1;
   // The kind of the player's bird (predator 0, when `falcon` is set).
   playerKind: RaptorId = 'hawk';
 
@@ -1993,7 +2001,7 @@ export class Flock {
         this.shadeRow = 0;
       }
     }
-    if (hilly && this.level > 1) this.shrubsMoved(land);
+    if (hilly) this.shrubsMoved(land);
     this.raining = this.is3d ? sky.rain : 0;
     const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
     const [x, y, ahead] = this.is3d ? camera.viewRays(aspect) : [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
@@ -2017,7 +2025,7 @@ export class Flock {
       ...x, light.moon ? 1 : 0,
       ...y, (performance.now() / 1000) % 1000,
       ...ahead, this.settings.landscape,
-      ...this.sea, (this.hideFalcon ? 1 : 0) + (this.paleOverSea ? 2 : 0),
+      ...this.sea, (this.hideFalcon ? 1 : 0) + (this.paleOverSea ? 2 : 0) + 4 * (this.hideRaptor + 1),
       // The real bird drawn, if one is: which (1 for the first), the canvas's
       // height for its levels of detail, and where its shape begins.
       this.eased, this.kind + 1, this.gpu.canvas.height, this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].base : 0,

@@ -155,7 +155,8 @@ const HTML = `
     <dt><kbd>Space</kbd></dt><dd>Pause or resume</dd>
     <dt><kbd>R</kbd></dt><dd>Start the birds again</dd>
     <dt><kbd>S</kbd></dt><dd>Show or hide the settings</dd>
-    <dt><kbd>Tab</kbd></dt><dd>Change the camera (3D): the whole flock, or behind each bird of prey</dd>
+    <dt><kbd>Tab</kbd></dt><dd>Change the camera (3D): the whole flock, or with each bird of prey</dd>
+    <dt><kbd>C</kbd></dt><dd>Change the angle on a bird of prey (3D)</dd>
     <dt><kbd>M</kbd></dt><dd>Sound on or off (mute)</dd>
     <dt><kbd>L</kbd></dt><dd>Change the landscape round the horizon (3D)</dd>
     <dt><kbd>Y</kbd></dt><dd>Change the season (3D): spring, summer, autumn, winter, or today's date</dd>

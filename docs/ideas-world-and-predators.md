@@ -866,12 +866,9 @@ say so; and typing "unlock" still opens everything. The hobby follows these rule
 4. **Autumn** (M). Done, see section 3, and spring after it.
 5. **Hobby and the swift chapter** (M): the first unlocked bird. Done, see
    section 6.
-6. **Photorealism of the land** (L in all, in steps that stand alone): measure,
-   real trees in the woods, with larch as a new kind in the Mountains, the blurry
-   patches, colours, shadows. Begun on the branch `land-photorealism`: the Hills' woods,
-   the patches, colours, shadows, larch, the Mountains' forests, clouds, sea, haze, and
-   hedges, scrub and fields close up, grass, shrubs and dwarf pine are done. The plan, and where it stands, is in
-   [photorealism-plan.md](photorealism-plan.md).
+6. **Photorealism of the land** (L in all, in steps that stand alone). All steps but real blades of grass are done:
+   woods, larch, meadows, fields, hedges, shores, rock, clouds, light and haze. What is
+   still wrong or too slow is listed in [photorealism-plan.md](photorealism-plan.md).
 7. **Coast** (L).
 8. **Winter** (L), done, and the merlin. Section 3 lists what is still to mend.
 9. **Landed flocks** (M to L). The sparrowhawk is done.
