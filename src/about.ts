@@ -115,9 +115,10 @@ const HTML = `
     and clearer the nearer the flock, and soft gusts of wind made up as it
     plays. Pigeons take off with a clatter of wings now and then, and when
     the flock takes fright, when the hawk cries too. In the 3D rain you hear it
-    fall, harder in a storm. The recordings, here trimmed, levelled and
-    looped, are shared on Freesound, but for the falcon’s and the hobby’s.
-    The newest birds of prey have no recording of their own yet and borrow a relative’s:
+    fall, harder in a storm. The recordings, here trimmed, filtered,
+    levelled and looped, are shared on Freesound or Wikimedia Commons. Four
+    birds have no recording of their own yet: the bald and the white-tailed
+    eagle borrow the hawk’s, the saker and the lanner the gyrfalcon’s:
   </p>
   <ul class="about-sounds">
     ${credit('523896', 'steffcaffrey', 'One Thousand Birds', 'starlings')}
@@ -133,6 +134,16 @@ const HTML = `
     <li>The hobby: <a href="https://commons.wikimedia.org/wiki/File:Falco_subbuteo_-_Eurasian_Hobby_XC469763.mp3" target="_blank" rel="noopener">Falco subbuteo - Eurasian Hobby XC469763</a>
       by Rafael Suleimanov, from <a href="https://www.xeno-canto.org/469763" target="_blank" rel="noopener">xeno-canto</a> by way of Wikimedia Commons (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>);
       <a href="/sounds/hobby.mp3">our version</a>, trimmed, filtered and levelled, is under the same licence</li>
+    <li>The merlin: <a href="https://commons.wikimedia.org/wiki/File:Falco_columbarius_-_Merlin_XC77877.mp3" target="_blank" rel="noopener">Falco columbarius - Merlin XC77877</a>
+      by Jonathon Jongsma, from <a href="https://www.xeno-canto.org/77877" target="_blank" rel="noopener">xeno-canto</a> by way of Wikimedia Commons (<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>);
+      <a href="/sounds/merlin.mp3">our version</a>, trimmed, filtered and levelled, is under the same licence</li>
+    <li>The sparrowhawk: <a href="https://commons.wikimedia.org/wiki/File:Accipiter_nisus_-_Eurasian_Sparrowhawk_XC467097.mp3" target="_blank" rel="noopener">Accipiter nisus - Eurasian Sparrowhawk XC467097</a>
+      by Alvaro Ortiz Troncoso, from <a href="https://www.xeno-canto.org/467097" target="_blank" rel="noopener">xeno-canto</a> by way of Wikimedia Commons (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>);
+      <a href="/sounds/sparrowhawk.mp3">our version</a>, trimmed, filtered and levelled, is under the same licence</li>
+    <li>The golden eagle: <a href="https://commons.wikimedia.org/wiki/File:Golden_eagle.ogg" target="_blank" rel="noopener">Golden eagle</a>
+      by Bubulcus, from Wikimedia Commons (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)</li>
+    <li>The gyrfalcon: <a href="https://commons.wikimedia.org/wiki/File:Falco_rusticolus.ogg" target="_blank" rel="noopener">Falco rusticolus</a>
+      by Bubulcus, from Wikimedia Commons (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)</li>
     ${credit('454146', 'kyles', 'rain porch light medium heavy', 'rain')}
   </ul>
 

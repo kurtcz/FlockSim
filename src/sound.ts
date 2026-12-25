@@ -7,8 +7,8 @@
 // clearer the more of the flock is near, and lean to its side; the wind blows
 // while the flock flies. Both die down when it is paused. When the flock takes
 // fright, the hawk cries (a recording of a red-tailed hawk, one of its cries
-// at random); a player who flies a falcon, a goshawk, a hobby, a merlin or a sparrowhawk has that bird's own
-// call. Wings, calls and a hawk made from noise were tried and set
+// at random); the other birds of prey have calls of their own, but for four
+// that borrow another's (see CRIES). Wings, calls and a hawk made from noise were tried and set
 // aside: they crackled or sounded like a gale. An early version is in the git
 // history (644cdd4).
 
@@ -61,8 +61,11 @@ const TAKE_OFF_FRIGHT = 0.25; // Hearing.alarm above which the flock takes frigh
 // hawk screams once; a goshawk chatters, so three of its calls are played in a
 // row, from any of the first four; a falcon chatters faster and harsher, and six
 // notes of it are played; a hobby's notes are clear and quick, and eight are
-// played. One is played, at random, when the flock
-// takes fright, at most every CRY_REST seconds.
+// played. The merlin, sparrowhawk, golden eagle and gyrfalcon have their calls
+// cut out one by one, with silence between: a merlin's fast, shrill series, a
+// sparrowhawk's chatter, one yelp of a golden eagle, three or four harsh notes
+// of a gyrfalcon. One is played, at random, when the flock takes fright, at
+// most every CRY_REST seconds.
 interface Cries {
   recording: string;
   starts: number[];
@@ -78,14 +81,14 @@ const HAWK_CRIES: Cries = {
 const GOSHAWK_CRIES: Cries = { recording: 'goshawk', starts: [0.28, 0.92, 1.45, 2.05], length: 1.75, fade: 1.6 };
 const FALCON_CRIES: Cries = { recording: 'falcon', starts: [0.59, 0.84, 3.0, 3.23, 4.79], length: 1.56, fade: 1.52 };
 const HOBBY_CRIES: Cries = { recording: 'hobby', starts: [0.82, 1.27, 1.75, 2.25, 2.72], length: 1.34, fade: 1.24 };
-const MERLIN_CRIES: Cries = HOBBY_CRIES; // TODO: its own recording
-const SPARROWHAWK_CRIES: Cries = GOSHAWK_CRIES; // TODO: its own recording
-const EAGLE_CRIES: Cries = HAWK_CRIES; // TODO: its own recording
+const MERLIN_CRIES: Cries = { recording: 'merlin', starts: [0.38, 1.9, 3.43], length: 1.25, fade: 1.2 };
+const SPARROWHAWK_CRIES: Cries = { recording: 'sparrowhawk', starts: [0.38, 2.23, 4.09], length: 1.5, fade: 1.45 };
+const EAGLE_CRIES: Cries = { recording: 'eagle', starts: [0.38, 1.56, 2.73, 3.79], length: 0.82, fade: 0.78 };
+const BALD_CRIES: Cries = HAWK_CRIES; // TODO: its own recording; the one tried was faint and hissed
 const SEA_EAGLE_CRIES: Cries = HAWK_CRIES; // TODO: its own recording
-const BALD_CRIES: Cries = HAWK_CRIES; // TODO: its own recording
-const GYRFALCON_CRIES: Cries = FALCON_CRIES; // TODO: its own recording
-const SAKER_CRIES: Cries = FALCON_CRIES; // TODO: its own recording
-const LANNER_CRIES: Cries = FALCON_CRIES; // TODO: its own recording
+const GYRFALCON_CRIES: Cries = { recording: 'gyrfalcon', starts: [0.38, 2.1, 3.88, 5.84], length: 1.59, fade: 1.54 };
+const SAKER_CRIES: Cries = GYRFALCON_CRIES; // TODO: its own recording
+const LANNER_CRIES: Cries = GYRFALCON_CRIES; // TODO: its own recording
 const CRIES: Record<RaptorId, Cries> = { hawk: HAWK_CRIES, falcon: FALCON_CRIES, goshawk: GOSHAWK_CRIES, hobby: HOBBY_CRIES, merlin: MERLIN_CRIES, sparrowhawk: SPARROWHAWK_CRIES, eagle: EAGLE_CRIES, seaeagle: SEA_EAGLE_CRIES, bald: BALD_CRIES, gyrfalcon: GYRFALCON_CRIES, saker: SAKER_CRIES, lanner: LANNER_CRIES };
 const CRY_PEAK = 0.12; // each cry is levelled to this peak
 const CRY_REST = 5;

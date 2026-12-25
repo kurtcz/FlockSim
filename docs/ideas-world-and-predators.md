@@ -760,12 +760,14 @@ A bot flew them, mostly once each:
 | 46 to 49 | white-tailed eagle, gyrfalcon, saker, lanner | all | 35, 54, 39, 40 |
 | 50 | bald eagle | yes | 65 |
 
-**Calls still to come.** Until then each borrows a relative's. Recordings we may
-use were found on Wikimedia Commons, not yet downloaded or heard, for the merlin
-(XC77877), sparrowhawk (XC467097), golden eagle (*Golden eagle.ogg*), bald eagle
-(*Yellowstone sound library - Bald Eagle - 003*, public domain) and gyrfalcon
-(*Falco rusticolus.ogg*). None was found there for the white-tailed eagle, saker
-and lanner.
+**Calls.** The merlin, sparrowhawk, golden eagle and gyrfalcon have their own,
+from Wikimedia Commons (credited in the About box). Still to come: the bald and
+white-tailed eagles, which borrow the hawk's, and the saker and lanner, which
+borrow the gyrfalcon's. For the bald eagle, *Yellowstone sound library - Bald
+Eagle - 003* (Commons, public domain) was tried and set aside: it is faint, over
+a lake, and hisses once made loud enough. Pixabay's *an eagle squawking - type
+01* is tagged as made by AI, so it is no real eagle. For the other three, Commons
+had nothing we may use.
 
 ## 7. Hunting animals on the ground
 
