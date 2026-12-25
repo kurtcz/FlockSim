@@ -156,26 +156,36 @@ So most of them raise their wings more soaring than gliding. Of the eagles, the 
 and the wedge-tailed have the V; the white-tailed and the bald are planks. A
 general guide [16] has eagles flat and *Buteo* in a slight V, as groups.
 
-In the games each kind has its own, `glide` in `src/raptors.ts`: degrees above level
-on a line from the shoulder to the wing tip, below 0 under it. The way each goes is
-from the table; how many degrees is an estimate (**e**).
+In the games each kind has its own of both, `glide` and `soar` in `src/raptors.ts`:
+degrees above level on a line from the shoulder to the wing tip, below 0 under it. The
+way each goes is from the table; how many degrees is an estimate (**e**).
 
-| Bird | Glide |
-|---|---|
-| Hawk | -2 |
-| Falcon | 2, with the wrists under that line and the tips turned up (`glideArch`) |
-| Goshawk | -4 |
-| Hobby | 0, from its soaring |
+| Bird | Soaring | Gliding | Hands drawn back, gliding |
+|---|---|---|---|
+| Hawk | 1 | -2 | 0.6 |
+| Falcon | 4, tips turned up | 2, with the wrists under that line and the tips turned up | 0.9 |
+| Goshawk | 1 | -4 | 0.6 |
+| Hobby | 0 | 0, from its soaring | 1.2 |
 
 A slight arch (`wingArch` in `raptor-mesh.ts`) lifts the wrists above that line, so
 the tips droop from there; that is the hawk's bow. The falcon's arch is turned over
-while it glides (`glideArch`), and as the others' while it beats its wings. Its
-sources differ on the glide; the tips up of [11], and of [18] when it soars, were
-chosen. The games do not tell soaring from gliding: a bird circling holds its wings
-the same.
+while it glides (`glideArch`) and soars, and as the others' while it beats its wings.
+Its sources differ on the glide; the tips up of [11], and of [18] when it soars, were
+chosen. The other three soar flatter than they glide (`soarArch`).
 
-For the birds to come, all **e** but for the way each goes. The golden eagle and the
-buzzards are the ones for which telling the two apart would show.
+Soaring, the wings and tail are as wide as they are built. Gliding, the hands are
+drawn back at the wrist (`drawn`, a share of how far they are at the top of a beat,
+**e**: most in the hobby, which has its wings back like a swift's) and the tail is
+partly closed, as it also is beating the wings. The hawk's wings pushed forward when
+it soars are not drawn. In 2D the wings and tail stay spread, as they were.
+
+The player's bird soars in rising air, or circling; the others soar while they wait
+over the flock, on their circle or wheeling round to it (`soaring` in `flock.wgsl`).
+They wait only a few seconds between attacks, so with a crowd to hunt they soar but
+briefly: about 4% of the time, counted over a minute of flight with four of them.
+
+For the birds to come, all **e** but for the way each goes. Between the two, the
+golden eagle and the buzzards will change the most.
 
 | Bird | Soaring | Gliding |
 |---|---|---|

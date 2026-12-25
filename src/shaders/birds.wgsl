@@ -6319,6 +6319,7 @@ const WING_BENDS = vec2f(0.2, 1.4); // it bends from here to here, out from the 
 const WRIST = 0.4; // from its root
 const WRIST_BACK = 0.35; // how far back its hand goes on the way up, of its length
 const WRIST_IN = 0.2; // and how far in
+const TAIL_GLIDES = 0.2; // gliding, its tail is as closed as with its wings folded this far
 fn wing_raised(out: f32, w: vec3f, stroke: vec2f) -> f32 {
   let along = smoothstep(WING_BENDS.x, WING_BENDS.y, out);
   let lag = WING_LAG * along;
@@ -6360,12 +6361,15 @@ fn hawk_vertex(shape: HawkVertex, bird: Raptor, pos: vec3f, vel: vec3f, w: vec3f
   // Its wings fold back as steep dives do, and in an attack dive (see fold),
   // and open again to brake as it strikes.
   let tuck = max(dive(vel, is3d), fold) * (1.0 - strike);
+  // Soaring, its wings and tail are spread as wide as they are built; gliding
+  // or beating its wings, its tail is partly closed. In 2D they stay spread.
+  let spread = select(1.0, clamp(-fold, 0.0, 1.0), is3d);
   let brake = smoothstep(0.0, 0.6, strike);
   let part = u32(m.part + 0.5);
   let piece = part % RAPTOR_PARTS;
   let left = select(-1.0, 1.0, m.pos.y >= 0.0);
   // Gathering speed, its tail soon closes from a fan to a narrow wedge.
-  let closing = mix(TAIL_CLOSE_ROOT, bird.tail_close, smoothstep(0.0, 0.8, m.at)) * (1.0 - pow(1.0 - tuck, 2.5));
+  let closing = mix(TAIL_CLOSE_ROOT, bird.tail_close, smoothstep(0.0, 0.8, m.at)) * (1.0 - pow(1.0 - max(tuck, TAIL_GLIDES * (1.0 - spread) * (1.0 - brake)), 2.5));
   let out_from = abs(m.pos.y) * select(1.0, (1.0 - closing) * (1.0 + STRIKE_FAN * brake), piece == HAWK_TAIL);
   let root = bird.wing_root;
   let beats = select(0.0, 1.0, piece == HAWK_WING || piece == HAWK_FINGER);
@@ -6383,12 +6387,12 @@ fn hawk_vertex(shape: HawkVertex, bird: Raptor, pos: vec3f, vel: vec3f, w: vec3f
   // Its thickness turns with the wing, eased in past the root so the wing
   // does not crease where it meets the body. Folded, its wings lie close to
   // its sides and do not beat.
-  // Gliding, held as its kind holds them; folded, raised a little in a
+  // Gliding or soaring, held as its kind holds them; folded, raised a little in a
   // shallow V; braking, thrown up high, the hand cupped higher still.
-  let angle = mix(mix(mix(bird.glide, 0.18, tuck), flap, beating * (1.0 - tuck)), STRIKE_RAISE * (0.85 + 0.25 * smoothstep(0.4, 1.2, out_from)), brake);
-  // The arch of a hawk's wing, gliding or beating, and its slope there; folded
+  let angle = mix(mix(mix(mix(bird.glide, bird.soar, spread), 0.18, tuck), flap, beating * (1.0 - tuck)), STRIKE_RAISE * (0.85 + 0.25 * smoothstep(0.4, 1.2, out_from)), brake);
+  // The arch of a hawk's wing, gliding, soaring or beating, and its slope there; folded
   // or braking, none.
-  let arched = 4.0 * mix(bird.glide_arch, bird.wing_arch, beating) * beats * (1.0 - tuck) * (1.0 - brake);
+  let arched = 4.0 * mix(mix(bird.glide_arch, bird.soar_arch, spread), bird.wing_arch, beating) * beats * (1.0 - tuck) * (1.0 - brake);
   let at_span = from_root / ARCH_SPAN;
   let arch = arched * at_span * (1.0 - at_span);
   let slope = arched * (1.0 - 2.0 * at_span) / ARCH_SPAN;
@@ -6398,8 +6402,9 @@ fn hawk_vertex(shape: HawkVertex, bird: Raptor, pos: vec3f, vel: vec3f, w: vec3f
   let c = cos(turn);
   let s = sin(turn);
   // A little forward on the way down; braking, swept well forward. On the way
-  // up it bends its wrist, drawing its hand in and back.
-  let hand = max(from_root - WRIST, 0.0) * max(w.y, 0.0) * beating * (1.0 - tuck);
+  // up it bends its wrist, drawing its hand in and back; and gliding, less.
+  let bent = mix(bird.drawn * (1.0 - spread) * (1.0 - brake), max(w.y, 0.0), beating);
+  let hand = max(from_root - WRIST, 0.0) * bent * (1.0 - tuck);
   let sweep = -from_root * 0.1 * w.y * beating * (1.0 - tuck) + from_root * 0.3 * brake - hand * WRIST_BACK;
   let drawn = reach - hand * WRIST_IN;
   // Out to its root as built, and from there turned; its body and tail, which

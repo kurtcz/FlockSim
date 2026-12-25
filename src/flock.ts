@@ -391,7 +391,7 @@ export interface Falcon {
   reach: number; // how close it catches a bird, world units
   crowd: number; // the most neighbours a bird it catches may have
   cooldown: number; // seconds between catches
-  fold?: number; // Falcon 3D: how far its wings are folded back for a dive, 0 to 1
+  fold?: number; // Falcon 3D: how far its wings are folded back for a dive, 0 to 1; below 0, spread to soar (see Predator in common.wgsl)
   bank?: number; // Falcon 3D: its roll into a turn, radians, positive dropping its left wing (see bank_into in flock.wgsl)
   caught?: number; // Falcon 3D: when it last caught a bird, on Flock.flown's clock; 0 if never
   strike?: number; // Falcon 3D: how far it has thrown its feet forward to take a bird, 0 to 1
@@ -1038,7 +1038,7 @@ export class Flock {
       pos: [f[o] + vel[0] * t, f[o + 1] + vel[1] * t, f[o + 2] + vel[2] * t],
       vel,
       bank: f[o + 16],
-      fold: f[o + 17],
+      fold: Math.max(f[o + 17], 0), // (below 0 it soars)
       kind: (RAPTORS[u[o + 18]] ?? RAPTORS[0]).id,
       caught: f[o + 19],
     };

@@ -1448,7 +1448,11 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
   // again as it pulls up or gives up.
   let down = -h.vel.y / max(length(h.vel), 1e-6);
   let fold = select(0.0, smoothstep(0.05, 0.3, down), is3d && h.state == ATTACKING && h.style == STOOP);
-  h.fold = mix(h.fold, fold, min(FOLD_EASE * p.dt, 1.0));
+  if (fold > 0.0 || h.fold > 0.0 || h.state == ATTACKING) {
+    h.fold = mix(h.fold, fold, min(FOLD_EASE * p.dt, 1.0));
+  } else {
+    h.fold = mix(h.fold, -soaring(h, speed, down), min(SOAR_EASE * p.dt, 1.0));
+  }
   predators[k] = h;
 }
 
@@ -1460,6 +1464,7 @@ const BANK_G = 0.6;
 const BANK_MAX = 1.1;
 const BANK_EASE = 5.0;
 const FOLD_EASE = 4.0; // a second, how quickly a bird of prey folds its wings to stoop, or opens them
+const SOAR_EASE = 2.5; // a second, how quickly it spreads them to soar, or draws them in again
 
 fn bank_into(bank: f32, was: vec3f, vel: vec3f) -> f32 {
   let a = vec2f(was.x, was.z);
@@ -1471,6 +1476,24 @@ fn bank_into(bank: f32, was: vec3f, vel: vec3f) -> f32 {
   let turn = atan2(a.y * b.x - a.x * b.y, dot(a, b)) / p.dt;
   let want = clamp(atan(length(vel) * turn / BANK_G), -BANK_MAX, BANK_MAX);
   return mix(bank, want, min(BANK_EASE * p.dt, 1.0));
+}
+
+// How far a cruising bird of prey is soaring, 0 to 1: waiting over the flock,
+// on its circle or wheeling round to it, and neither sinking nor still fast
+// from a dive. Straight on its way there, setting out to hunt, or hanging in a
+// wind, it glides. It waits only a few seconds between attacks, so with a
+// crowd to hunt it soars but briefly.
+fn soaring(h: Predator, speed: f32, down: f32) -> f32 {
+  if (p.extent.z == 0.0 || h.timer < 0.0) {
+    return 0.0;
+  }
+  // (circle_over aims a little way on round the circle, within its radius.)
+  let off = length((h.aim - h.pos).xz) / (CIRCLE_RADIUS * p.extent.y);
+  let wheeling = smoothstep(0.15, 0.4, abs(h.bank));
+  return max(1.0 - smoothstep(1.2, 2.0, off), wheeling)
+    * (1.0 - smoothstep(0.1, 0.25, down))
+    * (1.0 - smoothstep(1.8, 2.8, length(h.vel) / max(speed, 1e-6)))
+    * (1.0 - smoothstep(0.15, 0.6, windiness()));
 }
 
 // How much a predator ready to stoop wants the bird at `at`: lower is better,

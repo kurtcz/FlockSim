@@ -81,6 +81,13 @@ export interface Raptor {
   // line and the tips turn up. From the same document.
   glide: number;
   glideArch?: number;
+  // The same soaring: circling, its wings and tail spread wide. Its arch is as
+  // it glides, unless `soarArch` has it otherwise.
+  soar: number;
+  soarArch?: number;
+  // How far it draws its hands back at the wrist to glide, as a share of how
+  // far it does at the top of a beat (WRIST_BACK in birds.wgsl).
+  drawn: number;
   hunt: Hunt;
   flight: Flight;
   // Where the real bird hunts flying birds, and which: from the tables in
@@ -118,6 +125,9 @@ export const RAPTORS: Raptor[] = [
     size: 1,
     beat: { level: { up: 27, down: 40, rate: 4 }, hard: { up: 42, down: 70, rate: 4.9 } },
     glide: -2,
+    soar: 1,
+    soarArch: 0.03,
+    drawn: 0.6,
     hunt: { cruiseSpeed: 0.3, cruiseTurn: 1.3, attackTurn: 3.2, stoopSpeed: 1.9, stoopTurn: 2.0, stoopChance: 1 },
     flight: { cruise: 0.38, dive: 0.78, drop: 0.4, turn: 2.2, diveTurn: 1.6, climb: 0.7, climbLoss: 0.22, climbTime: 7, levelRest: 14, glideRest: 6, swoop: false },
     lands: { Hills: 'rare', Mountains: 'rare', City: 'rare' },
@@ -139,6 +149,8 @@ export const RAPTORS: Raptor[] = [
     beat: { level: { up: 28, down: 44, rate: 5.1 }, hard: { up: 45, down: 62, rate: 5.9 } },
     glide: 2,
     glideArch: -0.04,
+    soar: 4,
+    drawn: 0.9,
     hunt: { cruiseSpeed: 0.37, cruiseTurn: 1.0, attackTurn: 2.4, stoopSpeed: 2.6, stoopTurn: 1.5, stoopChance: 0.9 },
     flight: { cruise: 0.44, dive: 0.9, drop: 0.65, turn: 1.7, diveTurn: 1.1, climb: 0.55, climbLoss: 0.35, climbTime: 6, levelRest: 12, glideRest: 5, sprint: { speed: 0.68, gather: 1.8, time: 3.5, up: 0.15 }, swoop: true },
     lands: { Hills: 'real', Sea: 'real', Mountains: 'real', City: 'real' },
@@ -159,6 +171,9 @@ export const RAPTORS: Raptor[] = [
     size: 1,
     beat: { level: { up: 26, down: 39, rate: 5.3 }, hard: { up: 48, down: 65, rate: 6 } },
     glide: -4,
+    soar: 1,
+    soarArch: 0.03,
+    drawn: 0.6,
     hunt: { cruiseSpeed: 0.31, cruiseTurn: 1.5, attackTurn: 3.9, stoopSpeed: 1.7, stoopTurn: 2.4, stoopChance: 0.3 },
     flight: { cruise: 0.4, dive: 0.72, drop: 0.3, turn: 2.6, diveTurn: 1.9, climb: 0.7, climbLoss: 0.24, climbTime: 4.5, levelRest: 14, glideRest: 6, sprint: { speed: 0.64, gather: 3.5, time: 2.6, up: 0.15 }, swoop: true },
     lands: { Hills: 'real', Mountains: 'real', City: 'real' },
@@ -180,6 +195,9 @@ export const RAPTORS: Raptor[] = [
     size: 0.77, // a unit of its Shape is 25.5 cm, of the falcon's 33
     beat: { level: { up: 28, down: 43, rate: 5.2 }, hard: { up: 47, down: 60, rate: 5.8 } },
     glide: 0,
+    soar: 0,
+    soarArch: 0.02,
+    drawn: 1.2,
     hunt: { cruiseSpeed: 0.36, cruiseTurn: 1.3, attackTurn: 3.3, stoopSpeed: 2.2, stoopTurn: 2.0, stoopChance: 0.6 },
     flight: { cruise: 0.43, dive: 0.84, drop: 0.5, turn: 2.15, diveTurn: 1.55, climb: 0.68, climbLoss: 0.25, climbTime: 8, levelRest: 11, glideRest: 5, sprint: { speed: 0.66, gather: 2.2, time: 6, up: 0.15 }, swoop: true },
     lands: { Hills: 'real', Mountains: 'rare', City: 'rare' },
@@ -204,12 +222,13 @@ export const beatRate = (id: RaptorId, work: number): number => {
 export function raptorTable(vertices: number[]): string {
   let first = 0;
   const wings = ({ up, down, rate }: Beat): string => `vec3f(${(up * Math.PI) / 180}, ${(-down * Math.PI) / 180}, ${rate})`;
-  const rows = RAPTORS.map(({ shape, size, hunt, beat, glide, glideArch }, k) => {
+  const rows = RAPTORS.map(({ shape, size, hunt, beat, glide, glideArch, soar, soarArch, drawn }, k) => {
     const row = [
       first, vertices[k], size,
       hunt.cruiseSpeed, hunt.cruiseTurn, hunt.attackTurn, hunt.stoopSpeed, hunt.stoopTurn, hunt.stoopChance,
       shape.wingRoot, shape.wingArch, shape.tailClose, `vec2f(${shape.leg.hip.join(', ')})`, shape.leg.holds,
       wings(beat.level), wings(beat.hard), (glide * Math.PI) / 180, glideArch ?? shape.wingArch,
+      (soar * Math.PI) / 180, soarArch ?? glideArch ?? shape.wingArch, drawn,
     ];
     first += vertices[k];
     return `  Raptor(${row.join(', ')}),\n`;
@@ -234,6 +253,9 @@ struct Raptor {
   beat_hard: vec3f,
   glide: f32, // and as Raptor.glide there, in radians
   glide_arch: f32,
+  soar: f32, // and soaring
+  soar_arch: f32,
+  drawn: f32, // how far its hands are drawn back gliding
 }
 const RAPTOR_COUNT = ${RAPTORS.length}u;
 const RAPTORS = array<Raptor, RAPTOR_COUNT>(

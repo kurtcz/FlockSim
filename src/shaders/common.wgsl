@@ -31,7 +31,9 @@ struct Predator {
   style: u32, // CHASE or STOOP: how it will attack next, or is attacking
   crowd: f32, // the share of the flock about its prey, as near as it can tell
   bank: f32, // its roll into a turn (3D), radians: positive drops its left wing
-  fold: f32, // how far its wings are folded back for an attack dive (3D), 0 to 1
+  // How far its wings are folded back for an attack dive (3D), 0 to 1; below 0,
+  // how far they and its tail are spread to soar, -1 all the way. At 0 it glides.
+  fold: f32,
   kind: u32, // its place in RAPTORS: how it is drawn and how it flies
   caught: f32, // when it last caught a bird (Falcon 3D), on p.time's clock; 0 if never
 }

@@ -1912,7 +1912,12 @@ async function start(): Promise<void> {
     falcon.vel = heading().map((v) => v * speed);
     falcon.stoop = diving && pitch < -0.15;
     // Stooping, its wings fold back (as the hawks' do; see fold in flock.wgsl).
-    falcon.fold = (falcon.fold ?? 0) + ((falcon.stoop ? 1 : 0) - (falcon.fold ?? 0)) * Math.min(4 * dt, 1);
+    // Soaring, in rising air or circling, it spreads them and its tail wide,
+    // slower; straight on, sinking, fast or attacking, it glides.
+    const circling = smooth((Math.abs(bank) / BANK - 0.4) / 0.4);
+    const spread = attacking || sprinting ? 0 : Math.max(soaring ? 1 : 0, circling) * (1 - zoom) * (1 - smooth((-rise - 0.1) / 0.15));
+    const was = falcon.fold ?? 0;
+    falcon.fold = was + ((falcon.stoop ? 1 : -spread) - was) * Math.min((falcon.stoop || attacking || sprinting || was > 0 ? 4 : 2.5) * dt, 1);
     const since = flown - grabbed;
     falcon.strike = smooth(since / STRIKE_OUT) * (1 - smooth((since - STRIKE_HOLDS) / STRIKE_IN));
     falcon.bank = bank + swerving + STRIKE_LEAN * grabSide * falcon.strike;
