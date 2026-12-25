@@ -1,0 +1,185 @@
+# A stormy sea with real waves: what it would cost
+
+As of 25 December 2026. An evaluation only: nothing of this is in the app. The question was whether FlockSim can have a
+rough, stormy sea like the four photographs below, something like *Three.js Water Pro*, without losing its frame rate,
+and what the later coast needs so that waves break at the shore.
+
+## In short
+
+- **Yes, it can be done.** A test page of our own draws a storm with waves about 8 m high in **1.6 ms** of GPU time for
+  the whole picture at 1280×800 on a MacBook Air M4, waves and a simple sky together. 60 frames a second allow 16.7 ms.
+- **It would probably cost about what today's flat sea costs, for the same number of pixels.** In a storm today's sky and
+  sea take 4 ms at High when the sea fills much of the view. The new one is put at 3 to 4.5 ms: about 2.2 rests on
+  measurements, the rest is a guess for what the test page leaves out. The catch is the number of pixels, see "The picture's
+  size" below.
+- **Water Pro itself cannot be used**, but its method is public knowledge and we can write it ourselves.
+- **Waves breaking at the shore are a second piece of work.** The open-sea method does not make them. A first, crude
+  version cost about 0.9 ms more at 1280×800, in a view full of breakers.
+- **It needs one exception to a rule:** the sea would be drawn as a mesh, a second renderer, where the photorealism plan
+  says that everything stays one ray-marched shader.
+- **From the landing page little of it would be seen.** The eye is about 95 m up there and the sea is a strip at the bottom.
+  The storm shows when flying low: behind a bird of prey, and in Falcon 3D's chapter "The storm".
+
+## What it should look like
+
+Four photographs, in `docs/reference-images/` on this computer only (they are other people's, and the repository is public):
+
+| Picture | What to take from it |
+| --- | --- |
+| `sea-1-breaking-crest-dark-sky.png` | one big crest breaking, blue-white foam, nearly black clouds with a bright gap |
+| `sea-2-dark-swell-flecks-of-foam.webp` | dark grey-green swell, flecks and threads of foam everywhere |
+| `sea-3-steep-crests-at-eye-level.png` | steep crests that hide what is behind them, the eye close to the water |
+| `sea-4-gale-with-spindrift.png` | spray blown off the crests, pale haze, hardly a horizon |
+
+All four look as if taken from some 2 to 10 m above the water.
+
+## What we have
+
+The sea in `birds.wgsl` (`sea()`) is a flat plane. Up to 39 sine waves tilt only its reflection, so no wave stands up,
+hides anything or has an outline. From 12 m up it looks like a flat sheet with soft white dabs. There is no way to
+tune this into the photographs: it lacks the shape.
+
+## Water Pro
+
+| | |
+| --- | --- |
+| Method | waves worked out on the GPU by a Fourier transform (FFT) from a measured sea spectrum (JONSWAP), in up to three sizes laid over one another; a mesh that follows the camera; foam that stays behind on broken crests; spray |
+| Its presets | from one table of 256×256 (Low) to three of 512×512 (Max) |
+| Its cost | no frame times with the hardware named were found |
+| Why not use it | it needs three.js, which we do not have; and its licence forbids putting its source in a public repository or an open-source project, which FlockSim is |
+
+Two free examples of the same method in plain WebGPU: *web-ocean* (MIT; its author gives 6 to 8 ms at 2560×1440 on an
+RTX 5070 Ti, with six tables and post-processing) and *WebTide* (MIT, no timings). They can be read for ideas.
+
+## What was measured
+
+A test page written for this: FFT waves in three sizes (patches of 500, 97 and 17 m), foam where the crests fold over,
+which then fades slowly, a mesh of about 246,000 points in view, reflection of a simple cloudy sky, haze and blown spray.
+Wind 19 m/s, waves 8.4 m high (significant height), 12 s apart. GPU time a frame, the middle value of about 100 frames,
+the same in two runs in opposite order; a plain clock over 150 frames agreed within 6%.
+
+| What | 1280×800 | 2560×1600 |
+| --- | --- | --- |
+| Working out the waves alone, 3 tables of 256² | 0.46 ms | 0.46 ms |
+| Waves and simple sky, no sea drawn | 0.7 ms | 1.6 ms |
+| **Whole picture, sea as a mesh, eye at 12 m** | **1.6 ms** | **3.7 ms** |
+| The same from 95 m | 1.8 ms | |
+| The same waves ray-marched in a full-screen shader | 2.9 ms (4.4 from 95 m) | 8.0 ms |
+| With breakers at a beach | 2.6 ms | 6.4 ms |
+| That same view without breakers | 1.6 ms | 3.8 ms |
+
+Cheaper and dearer, whole picture at 1280×800:
+
+| Change | Whole picture |
+| --- | --- |
+| 1 or 2 tables instead of 3 | 1.3 or 1.4 ms |
+| Tables of 128² instead of 256² (waves alone: 0.07 ms) | 1.3 ms |
+| 2 tables of 128² and a quarter of the mesh | 0.9 ms |
+| Tables of 512² (waves alone: 2.2 ms) | 3.5 ms |
+
+So the mesh beats ray-marching, 256² is the size to take, and Low has somewhere to go. The page's shaders compiled in
+about a quarter of a second.
+
+### Today's sea on the same computer
+
+Sky and sea of the app itself, all 1280×800 pixels, the eye tilted 7° down so that sea fills about 60% of the picture. Middle
+value of 16 rounds, the second of two runs; the first gave the same to within 5%.
+
+| View | Low | Medium | High |
+| --- | --- | --- | --- |
+| Few clouds, 12 m up | 2.0 ms | 2.7 ms | 3.5 ms |
+| Storm, 12 m up | 2.4 ms | 3.2 ms | 4.0 ms |
+| Few clouds, 95 m up | 2.2 ms | 2.9 ms | 3.6 ms |
+| Storm, 95 m up | 2.5 ms | 3.3 ms | 4.1 ms |
+| Only sky, few clouds / storm | 0.5 / 0.8 ms | 0.5 / 0.8 ms | 0.5 / 0.8 ms |
+
+So the flat sea is not cheap: up to 36 sines with noise for every pixel. The new sea reads tables instead. The test
+page's waves and sea come to about 1.4 ms without its sky; with the app's stormy sky that makes about 2.2.
+
+### How like the photographs is it?
+
+With the eye at 12 m and the haze up, it is plainly a storm at sea: hills of water one behind another, crests hiding what is
+behind, threads of foam. It comes near `sea-2` and `sea-4`. Not there yet: crests that curl over and break as in
+`sea-1`, thick foam and spray thrown up from them, and steep enough crests for `sea-3`. A curling crest cannot come from
+this method, on whose tables Water Pro also rests; it has to be suggested with foam and spray. The page and two
+pictures of it are kept beside the photographs (`sea-prototype*`), also on this computer only.
+
+## What it would cost in the app
+
+The test page does less than the app has to. Still to come on top, **guessed, not measured**:
+
+| Addition | Guess at High, 1280×800 |
+| --- | --- |
+| Real clouds in the reflection, cloud shadows, sun and moon glints, rain rings | 0.5 to 1.5 ms |
+| Spray thrown from crests, as particles | 0.3 to 0.8 ms |
+| Birds hidden by crests | about nothing: the depth buffer does it |
+
+### Detail levels
+
+| Level | Waves | Mesh |
+| --- | --- | --- |
+| High | 3 tables of 256² | full, spray |
+| Medium | 2 of 256² | half |
+| Low, phones | 2 of 128² | a quarter, no spray |
+
+Phones were not tried. Tables are read as textures, not storage buffers, in the vertex shader, because many phones
+offer no storage buffers there.
+
+## How it would fit in
+
+1. **The sea leaves the big shader.** It gets its own small one, drawn after the sky with the depth buffer, before the birds.
+   That is the second renderer. It stays at sea: Hills and Mountains keep theirs.
+2. **Wind sets the waves.** The weather and wind settings we have choose the sea state: calm, breeze, gale. A calm sea uses
+   the same method with little wind, so there is one sea, not two. Changing the wind means new tables, faded over.
+3. **Birds and cameras must keep clear of the waves.** Falcon 3D lets the falcon down to about 2 m above a flat sea;
+   crests of 8 m would swallow it. The CPU has to know the height of the water, from the few biggest waves or read back
+   from the GPU a frame or two late. This touches the games' rules and is the riskiest part.
+4. **The picture's size.** In low flight the app draws sky and sea smaller, never more than 650,000 pixels, and enlarges
+   them. On a 2560×1600 screen that is a sixth of the pixels, so today's sea is cheaper there than the table says. Crests
+   have sharp outlines and would like full size, but at 2560×1600 that could take 6 to 12 ms (a guess; 3.7 measured on
+   the bare page). So the sea needs a limit too, perhaps a higher one, and how soft the crests then look must be tried.
+5. **Auto detail** does not judge the sea today. It would have to.
+
+## Waves breaking at the shore
+
+Open-sea waves know nothing of the bottom, so for the coast they are not enough. What goes on top:
+
+1. **A map of the distance to the shore and the depth**, worked out once per landscape.
+2. **The open sea dies down** toward the land, by depth.
+3. **Rows of breakers of their own**, which follow the shoreline: they rise and steepen as it gets shallow, tip
+   forward, collapse into a rolling white front, and run up the beach as a thin sheet that slides back.
+4. **Foam lace** left behind, wet sand, and spray where waves hit rock.
+
+The test page has a crude form of 1 to 3 with a made-up shoreline: about 0.9 ms at 1280×800 and 2.6 ms at 2560×1600 more than
+the same view without. It works that shoreline out for every pixel several times, which a ready-made map would save. It looks like
+bands of foam rolling in, not yet like surf: too even, and no wave tips over.
+
+This is why the mesh is the right choice for the open sea too: breakers need water whose shape can be pushed about, and
+rocks and beach standing in it. The beach and cliffs would come from the hills' ray-marched land, which must then write its
+depth so that sea and land meet cleanly. Today it does not have to, and what that costs was not measured.
+
+## Steps, if we build it
+
+| Step | Size | Done when |
+| --- | --- | --- |
+| 1. Waves, mesh, foam, in the app's light; the wind setting drives them | L | it stands beside `sea-2` and passes the frame times |
+| 2. Water height for birds and cameras, in FlockSim and Falcon 3D | M | no bird or camera goes through a crest |
+| 3. Storm: spray, blown haze, darker sky | M | it stands beside `sea-1` and `sea-4` |
+| 4. Low, Medium, Auto, phones, Firefox | M | all levels keep their frame rate |
+| 5. Coast: shore map and breakers | L, with the coast | it stands beside photographs of surf, still to be found |
+
+After step 1 one can stop: it already is a better sea in every weather.
+
+## Not checked
+
+- Firefox, Safari, phones, a weak computer, or any graphics chip other than the M4's.
+- The new sea within the app: birds over the waves, the games, Auto detail.
+- What a second sea shader adds to the first load; on the page it was a quarter of a second in Chromium.
+- Whether the waves' repeat, every 500 m, shows from 95 m up.
+
+## Sources
+
+- Water Pro: [method and versions](https://docs.threejswaterpro.com/changelog.html),
+  [quality levels](https://docs.threejswaterpro.com/guide/quality-levels.html),
+  [licence, 3.2.1 and 3.2.2](https://docs.threejswaterpro.com/license.html)
+- [web-ocean](https://github.com/Noniv/web-ocean), [WebTide](https://barthpaleologue.github.io/Blog/posts/ocean-simulation-webgpu)
