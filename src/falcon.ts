@@ -515,7 +515,7 @@ async function start(): Promise<void> {
     heading = Math.atan2(vy, vx);
     falcon.pos = [Math.max(-a, Math.min(a, px)), Math.max(-1, Math.min(1, py))];
     falcon.vel = [vx, vy];
-    falcon.phase = (falcon.phase + Math.PI * 2 * beatRate(flock?.playerKind ?? 'hawk', diving ? 1 : 0) * dt) % (Math.PI * 2);
+    falcon.phase = (falcon.phase + Math.PI * 2 * beatRate(flock?.playerKind ?? 'hawk', vy / Math.max(Math.hypot(vx, vy), 1e-6)) * dt) % (Math.PI * 2);
   };
 
   const step = (dt: number) => {

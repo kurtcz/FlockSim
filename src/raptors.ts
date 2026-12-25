@@ -33,7 +33,7 @@ export interface Flight {
   glideRest: number; // and gliding down or diving
   // Its attacks, besides the dive every kind makes: only those the real bird
   // is known for (docs/ideas-world-and-predators.md, section 6).
-  // Chasing a bird about level with it on hard beating wings, if it does.
+  // Chasing a bird about level with it, faster than it cruises, if it does.
   sprint?: {
     speed: number; // faster than a fleeing bird, slower than a dive
     gather: number; // how quickly it gets up to it (a second)
@@ -71,10 +71,15 @@ export interface Raptor {
   picture: { box: string; tip: string; path: string };
   shape: Shape;
   size: number; // its length, of a bird of prey's as each mode has it (PREDATOR_SIZE in flock.ts)
-  // How it beats its wings flying level, and at its hardest: climbing steeply
-  // or chasing. Between the two, by how hard it works. From the table in
+  // How the real bird beats its wings flying level, and at its hardest, climbing
+  // steeply. The games show it beating them in steep climbs, between the two
+  // by how steep, and slower (BEAT_PACE). From the table in
   // docs/raptor-wingbeats.md, which has the birds still to come too.
   beat: { level: Beat; hard: Beat };
+  // Cruising on the level most kinds only glide in the games. One that beats its
+  // wings there too, in short bursts between long glides, does so once in this
+  // many seconds (cruise_flapping in common.wgsl).
+  cruiseBeats?: number;
   // How far above level it holds its wings gliding, in degrees, from the
   // shoulder to the tip; below 0, under it. Its wrists stand a little higher
   // (Shape.wingArch), so the tips droop from there. From the same document.
@@ -168,7 +173,8 @@ export const RAPTORS: Raptor[] = [
     },
     shape: GOSHAWK,
     size: 1,
-    beat: { level: { up: 26, down: 39, rate: 5.3 }, hard: { up: 48, down: 65, rate: 6 } },
+    beat: { level: { up: 37, down: 52, rate: 4.5 }, hard: { up: 48, down: 65, rate: 6 } },
+    cruiseBeats: 8,
     glide: -4,
     soar: 1,
     soarArch: 0.03,
@@ -208,11 +214,33 @@ export const RAPTORS: Raptor[] = [
 export const raptorNumber = (id: RaptorId): number => RAPTORS.findIndex((r) => r.id === id);
 export const raptor = (id: RaptorId): Raptor => RAPTORS[raptorNumber(id)];
 
-// How many times a second a kind beats its wings, working as hard as `work`: 0
-// flying level to 1. As raptor_beat in common.wgsl.
-export const beatRate = (id: RaptorId, work: number): number => {
+// The games show every kind's wings beating this much of the real bird's rate.
+// Birds here fly far fewer of their own lengths a second than real ones, so at
+// the full rate their wings whirr. Judged by eye.
+const BEAT_PACE = 0.5;
+
+// How hard a bird of prey works its wings climbing at this slope, its sine: 0 to
+// 1. As raptor_work in common.wgsl.
+const climbWork = (rise: number): number => {
+  const x = Math.min(Math.max((rise - 0.35) / 0.35, 0), 1);
+  return x * x * (3 - 2 * x);
+};
+
+// How far it rests its wings `t` seconds into a steep climb, 0 to 1, beating them
+// in bursts between. As climb_rest in common.wgsl.
+export const climbRest = (t: number): number => {
+  const ease = (from: number, x: number) => {
+    const y = Math.min(Math.max((x - from) / 0.4, 0), 1);
+    return y * y * (3 - 2 * y);
+  };
+  return ease(1.6, t % 4) * (1 - ease(3.6, t % 4));
+};
+
+// How many times a second a kind is shown beating its wings, climbing at this
+// slope, its sine. As raptor_beat in common.wgsl.
+export const beatRate = (id: RaptorId, rise: number): number => {
   const { level, hard } = raptor(id).beat;
-  return level.rate + (hard.rate - level.rate) * work;
+  return BEAT_PACE * (level.rate + (hard.rate - level.rate) * climbWork(rise));
 };
 
 // The fields of the shaders' Raptor, in the order raptorTable writes them.
@@ -237,6 +265,7 @@ const RAPTOR_FIELDS: [name: string, type: 'u32' | 'f32' | 'vec2f' | 'vec3f'][] =
   ['soar', 'f32'], // and soaring
   ['soar_arch', 'f32'],
   ['drawn', 'f32'], // how far its hands are drawn back gliding
+  ['cruise_beats', 'f32'], // seconds from one burst of beats to the next, cruising on the level; 0, it only glides
 ];
 
 // The kinds as the shaders have them: each one's number, as HAWK_KIND, and
@@ -248,14 +277,14 @@ const RAPTOR_FIELDS: [name: string, type: 'u32' | 'f32' | 'vec2f' | 'vec3f'][] =
 // size, does not compile ("cannot have global constructors").
 export function raptorTable(vertices: number[]): string {
   let first = 0;
-  const wings = ({ up, down, rate }: Beat): number[] => [(up * Math.PI) / 180, (-down * Math.PI) / 180, rate];
-  const rows = RAPTORS.map(({ shape, size, hunt, beat, glide, soar, soarArch, drawn }, k) => {
+  const wings = ({ up, down, rate }: Beat): number[] => [(up * Math.PI) / 180, (-down * Math.PI) / 180, rate * BEAT_PACE];
+  const rows = RAPTORS.map(({ shape, size, hunt, beat, glide, soar, soarArch, drawn, cruiseBeats }, k) => {
     const row = [
       first, vertices[k], size,
       hunt.cruiseSpeed, hunt.cruiseTurn, hunt.attackTurn, hunt.stoopSpeed, hunt.stoopTurn, hunt.stoopChance,
       shape.wingRoot, shape.wingArch, shape.tailClose, ...shape.leg.hip, shape.leg.holds,
       ...wings(beat.level), ...wings(beat.hard), (glide * Math.PI) / 180,
-      (soar * Math.PI) / 180, soarArch ?? shape.wingArch, drawn,
+      (soar * Math.PI) / 180, soarArch ?? shape.wingArch, drawn, cruiseBeats ?? 0,
     ];
     first += vertices[k];
     return row;

@@ -6267,16 +6267,7 @@ fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -
   let h = predator_at(k);
   let size = p.predator_size * bird.size;
   var w = wing_beat(h.vel, h.phase, k + 7919u, p.time, p.extent.z > 0.0);
-  if (h.state == CRUISING) {
-    // It mostly glides, wings out; now and then, or climbing, it flaps.
-    let now_and_then = smoothstep(0.6, 0.85, sin(p.time * 0.35 + f32(k) * 2.3));
-    let climbing = smoothstep(0.05, 0.2, h.vel.y / max(length(h.vel), 1e-6));
-    w.z = max(now_and_then, climbing) * (1.0 - dive(h.vel, p.extent.z > 0.0));
-  } else if (h.style == STOOP) {
-    w.z = 0.0; // stooping, it holds its wings still, folding them as it dives
-  } else {
-    w.z = 1.0; // chasing, it flaps hard
-  }
+  w.z = raptor_flapping(h, k);
   // How far it has thrown its feet forward to strike, 0 to 1: it stoops with
   // its wings folded until a split second before it hits (as in flock.wgsl,
   // at 1.5 of its lengths), then flings them open and its feet forward.
@@ -6293,7 +6284,7 @@ fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -
     let seconds = gap / max(length(h.vel), 1e-6); // till it hits
     strike = smoothstep(STRIKE_SECONDS, 0.05, seconds);
   }
-  let stroke = raptor_beat(bird, raptor_work(h.state, h.style, h.vel, p.extent.z > 0.0)).xy;
+  let stroke = raptor_beat(bird, raptor_work(h.vel)).xy;
   return hawk_vertex(hawk_at(bird.first + v), bird, h.pos, h.vel, w, stroke, size, h.bank, h.fold, strike, select(0.0, grips(since), holding));
 }
 

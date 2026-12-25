@@ -28,7 +28,9 @@ struct Predator {
   // to strike, 0 to 1, and 10 more when seen through its own eyes.
   prey: u32,
   seed: u32, // for its random choices
-  style: u32, // CHASE or STOOP: how it will attack next, or is attacking
+  // CHASE or STOOP: how it will attack next, or is attacking. The player's: the
+  // bits of an f32, how far its wings are held still in a climb, 0 to 1.
+  style: u32,
   crowd: f32, // the share of the flock about its prey, as near as it can tell
   bank: f32, // its roll into a turn (3D), radians: positive drops its left wing
   // How far its wings are folded back for an attack dive (3D), 0 to 1; below 0,
@@ -362,16 +364,71 @@ fn wing_pace(speed: f32, size: f32, i: u32, work: f32) -> f32 {
   return 6.28318 * beats * (0.92 + f32(i % 5u) * 0.04);
 }
 
-// How hard a bird of prey works its wings, 0 flying level to 1: chasing, its
-// hardest; otherwise the harder the steeper it climbs.
-fn raptor_work(state: f32, style: u32, vel: vec3f, is3d: bool) -> f32 {
-  if (state == ATTACKING && style != STOOP) {
-    return 1.0;
-  }
-  return select(0.0, smoothstep(0.05, 0.5, vel.y / max(length(vel), 1e-6)), is3d);
+// A bird of prey beats its wings to climb steeply, and holds them still
+// otherwise, chasing on the level too, unless it is of a kind that beats them
+// now and then as it cruises (see cruise_flapping): from STEEP.x, the sine of its climb, it
+// begins to, and from STEEP.y (30 degrees) it does fully.
+const STEEP = vec2f(0.35, 0.5);
+// Swinging up out of a dive on its speed it holds them still as well, however
+// steep: cruising, but this much of hunt_speed fast or more.
+const RAPTOR_ZOOMS = vec2f(0.85, 1.0);
+
+// Climbing, it beats them in bursts of some two seconds, with rests as long
+// between: how far it rests them at `t` seconds, 0 to 1. The times are judged by
+// eye. As climbRest in raptors.ts.
+fn climb_rest(t: f32) -> f32 {
+  let x = t % 4.0;
+  return smoothstep(1.6, 2.0, x) * (1.0 - smoothstep(3.6, 4.0, x));
 }
 
-// Its wingbeat then: the wings' top and bottom, in radians, and beats a second.
+// Cruising, a kind with cruise_beats (the goshawk) beats them in short bursts of
+// some 3 to 6 strokes, at the pace shown, with a long glide after each: whether
+// it does at `t` seconds, 0 to 1.
+fn cruise_flapping(every: f32, t: f32) -> f32 {
+  if (every <= 0.0) {
+    return 0.0;
+  }
+  let x = t % every;
+  let lasts = 1.5 + 1.0 * fract(floor(t / every) * 0.618); // seconds, each burst its own
+  return smoothstep(0.0, 0.3, x) * (1.0 - smoothstep(lasts, lasts + 0.3, x));
+}
+
+// Whether bird of prey k is beating them, 0 to 1.
+fn raptor_flapping(h: Predator, k: u32) -> f32 {
+  let speed = length(h.vel);
+  let rise = h.vel.y / max(speed, 1e-6);
+  let steep = smoothstep(STEEP.x, STEEP.y, rise);
+  let t = p.time + f32(k) * 1.3; // each at its own times
+  let player = k == 0u && p.player.x > 0.0;
+  var fast = smoothstep(RAPTOR_ZOOMS.x, RAPTOR_ZOOMS.y, speed / max(p.hunt_speed, 1e-6));
+  if (player) {
+    fast = bitcast<f32>(h.style); // as falcon3d.ts has it, with its rests in a climb
+  }
+  // On the level or climbing gently: not sinking, soaring, or fast from a dive.
+  var cruise = 0.0;
+  if (h.state == CRUISING) {
+    cruise = cruise_flapping(raptor_of(h.kind).cruise_beats, t)
+      * smoothstep(-0.25, -0.1, rise) * (1.0 - smoothstep(0.1, 0.5, -h.fold)) * (1.0 - fast);
+  }
+  var still = climb_rest(t);
+  if (player) {
+    still = fast;
+  } else if (h.state == CRUISING) {
+    still = max(still, fast);
+  } else if (h.style == STOOP) {
+    still = 1.0;
+  }
+  return mix(cruise, 1.0 - still, steep);
+}
+
+// How hard it works them then, 0 to 1: the harder the steeper it climbs. As
+// climbWork in raptors.ts.
+fn raptor_work(vel: vec3f) -> f32 {
+  return smoothstep(STEEP.x, 0.7, vel.y / max(length(vel), 1e-6));
+}
+
+// Its wingbeat then: the wings' top and bottom, in radians, and beats a second
+// as the games show them (BEAT_PACE in raptors.ts).
 fn raptor_beat(bird: Raptor, work: f32) -> vec3f {
   return mix(bird.beat_level, bird.beat_hard, work);
 }

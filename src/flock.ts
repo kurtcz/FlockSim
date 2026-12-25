@@ -379,15 +379,15 @@ export const WAITING_PHASE = 300;
 
 // The player's falcon (Falcon, and Falcon 3D): predator 0, flown from the
 // page rather than by the GPU. pos and vel are x, y in 2D and x, y, z in 3D.
-// `diving` draws it flapping hard instead of gliding, or with `stoop`, its
-// wings held still and folding as it drops.
+// It is drawn flapping in a steep climb and gliding otherwise.
 export interface Falcon {
   pos: number[];
   vel: number[];
   phase: number;
   diving: boolean;
-  sprinting?: boolean; // Falcon 3D: after a bird on the level, drawn flapping hard as when diving
+  sprinting?: boolean; // Falcon 3D: after a bird on the level
   stoop?: boolean;
+  still?: number; // Falcon 3D: how far its wings are held still, 0 to 1, however steeply it climbs: going up on a dive's speed
   reach: number; // how close it catches a bird, world units
   crowd: number; // the most neighbours a bird it catches may have
   cooldown: number; // seconds between catches
@@ -1620,10 +1620,10 @@ export class Flock {
     const u = new Uint32Array(this.falconData);
     const z = this.is3d ? fa.pos[2] ?? 0 : 0;
     f.set([fa.pos[0], fa.pos[1], z, fa.phase, fa.vel[0], fa.vel[1], this.is3d ? fa.vel[2] ?? 0 : 0, fa.aim ?? 0, ...(this.is3d ? fa.lock ?? [1e3, 1e3, 1e3] : [fa.pos[0], fa.pos[1], z])]);
-    f[11] = fa.diving || fa.sprinting ? 0 : 1; // ATTACKING (drawn flapping hard) or CRUISING (mostly gliding, but flapping to climb)
+    f[11] = fa.diving || fa.sprinting ? 0 : 1; // ATTACKING or CRUISING
     f[12] = this.is3d ? (fa.strike ?? 0) + (fa.ownEyes ? 10 : 0) : 0; // (prey: as it never hunts by itself)
     f[13] = fa.range ?? PREY_RANGE; // how far it looks for prey (seed: as it never hunts by itself)
-    u[14] = fa.stoop && this.is3d ? 1 : 0; // STOOP or CHASE
+    f[14] = this.is3d ? fa.still ?? 0 : 0; // (style: as it never hunts by itself)
     f[15] = this.is3d ? fa.jink ?? 0 : 0; // Falcon 3D: how hard the bird it dives on jinks (crowd: the GPU's hunt skips predator 0)
     f[16] = this.is3d ? fa.bank ?? 0 : 0;
     f[17] = this.is3d ? fa.fold ?? 0 : 0;

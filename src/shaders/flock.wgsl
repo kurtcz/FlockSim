@@ -1440,8 +1440,9 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
   keep_out(&hp, &hv);
   h.pos = hp;
   h.vel = hv;
-  // It beats its wings as often as the real bird, each a little faster or slower.
-  let beats = raptor_beat(kind, raptor_work(h.state, h.style, h.vel, is3d)).z * (0.92 + f32(k % 5u) * 0.04);
+  // How often it beats its wings goes by its kind and how hard it works them,
+  // each bird a little faster or slower.
+  let beats = raptor_beat(kind, raptor_work(h.vel)).z * (0.92 + f32(k % 5u) * 0.04);
   h.phase = (h.phase + 6.28318 * beats * p.dt) % 6.28318;
   h.bank = bank_into(h.bank, was, h.vel);
   // Stooping, it folds its wings back once it is going down, easing them out

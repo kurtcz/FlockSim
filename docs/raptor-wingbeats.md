@@ -23,7 +23,7 @@ a chase. How far a figure can be trusted:
 |---|---|---|---|---|
 | Hawk (red-shouldered) | 27 / 40 r | 4.0 e | 42 p / 70 p, judged | 4.9 e |
 | Falcon (peregrine) | 28 / 44, total 72 m | 5.1 m [1][2] | 45 p / 62 p, judged | 5.9 m [3] |
-| Goshawk | 26 / 39 r | 5.3 m [1], 2 birds | 48 / 65 e | 6.0 e |
+| Goshawk | 37 / 52 e | 4.5, see below; 5.3 m [1], 2 birds | 48 / 65 e | 6.0 e |
 | Hobby | 28 / 43 r | 5.2 m [1] | 47 p / 60 p | 5.8 m [1], film, 1 bird |
 
 - *Hawk*: no measured rate was found. 4.0 lies between the common buzzard's 3.5 and
@@ -32,7 +32,10 @@ a chase. How far a figure can be trusted:
 - *Falcon*: photos show one wing 46 up, and 65 to 90 down from the side, which
   makes it look steeper than it is.
 - *Goshawk*: the photos found are all from the side or aslant. They show a deep beat
-  both ways, but no angle can be read off them.
+  both ways, but no angle can be read off them. Cruising, by a
+  description given without its source, it makes 3 to 6 deep, powerful strokes at roughly 4 to 5 beats
+  a second, then a long glide. The games take 4.5, although [1] measured 5.3 by radar.
+  How deep in degrees is an estimate, midway between the rule's 26 / 39 and hard.
 
 ## The birds still to come
 
@@ -247,10 +250,24 @@ Worth reading for real angles: [13], which is open access.
 
 ## In the games
 
-- Between level and hard they go by how hard the bird works: chasing it is all the
-  way hard; otherwise it grows with the climb, from about 3° to 30° (`raptor_work`
-  in `common.wgsl`, and in `falcon3d.ts` for the player's beats). In 2D only a chase
-  or a dive is hard.
+- **When**: in steep climbs, and the goshawk now and then as it cruises. From about
+  20° up they begin to beat and from 30° they do fully, in bursts of about two seconds
+  with rests as long between; swinging up out of a dive on their speed they hold their
+  wings still (`raptor_flapping` in `common.wgsl`). Level flight, chases on the level
+  and gentle climbs are glided.
+- **The goshawk cruising**: on the level or climbing gently it also beats them in
+  short bursts of some 3 to 6 strokes, one every 8 seconds (`cruiseBeats` in
+  `raptors.ts`, `cruise_flapping` in `common.wgsl`), and glides between; not sinking,
+  soaring, chasing or fast from a dive. The 8 seconds are judged. Hunting by itself it
+  seldom flies level for long, so there its bursts are often cut short.
+- Apart from the goshawk's bursts this is a choice for how it looks, not from a
+  source: real ones also beat their wings on the level, above all when chasing.
+- **How fast**: half the real rates above, the same for every kind (`BEAT_PACE` in
+  `raptors.ts`), so they still differ by kind. The birds of the games fly far fewer of
+  their own lengths a second than real ones, and at the full rate the wings whirred.
+  Half is judged by eye.
+- Between level and hard they go by how steeply the bird climbs, from about 20° to
+  45° (`raptor_work` in `common.wgsl`, `climbWork` in `raptors.ts`).
 - The arm swings 0.65 as far as the tip, and the tip follows a little behind. On the
   way up the wrist bends, drawing the hand in and back (`wing_raised` and
   `hawk_vertex` in `birds.wgsl`). These amounts are judged, not measured.

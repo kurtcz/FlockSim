@@ -7,7 +7,7 @@ import { WheelKind, allowTilt, canTilt, createControlsPage, dragSign, falconOpti
 import { OrbitCamera, Rig, type Vec3 } from './camera';
 import { Head } from './raptor-camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
-import { RAPTORS, beatRate, raptor, type RaptorId } from './raptors';
+import { RAPTORS, beatRate, climbRest, raptor, type RaptorId } from './raptors';
 import { speciesOf } from './species-mesh';
 import { CLOUD_ORDER, PRESETS, WINDS, clockHour, cloudsName, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
 import { SEASONS, SEASONS_DRAWN, autumnIn, nextSeason, seasonDrawn, springIn, winterIn } from './season';
@@ -236,7 +236,7 @@ const DIVE_SLOPE = 0.3; // the sine of the slope from which a dive reaches its s
 const DIVE_FALLS = 0.1; // falling at least this steeply, it is diving
 const DIVE_COASTS = 1.25; // or while still this much faster than it cruises
 const RESTED = 0.3; // its wings, tired out, climb again only from here
-const CLIMBING = 0.05; // the sine of the slope from which it flaps to climb
+const CLIMBING = 0.05; // the sine of the slope from which climbing tires its wings (it is drawn flapping only in a steep climb: STEEP in common.wgsl)
 // The zoom climb: pulling up out of a dive, it swings its speed back into
 // height, steeply and without a wingbeat, as a real falcon throws up. Climbing
 // slows it as gravity would; flying level, the air slows it more gently.
@@ -244,7 +244,7 @@ const ZOOM_PITCH = 1.0; // the steepest it zooms up, in radians (some 57 degrees
 const ZOOM_FULL = 0.35; // of its cruising speed above it: from here it zooms freely
 const GRAVITY = 1.0; // speed lost each second climbing straight up
 const DRAG = 0.3; // of its speed above cruising, lost each second
-// The sprint: hard flapping after a bird about level with it (Flight.sprint).
+// The sprint: a burst after a bird about level with it (Flight.sprint).
 const SPRINT_ENDS = 0.3; // radians below it the bird must be for it to dive instead
 const SPRINT_RUSH = 0.4; // how much of a dive's rush the cameras give it
 const PREY_FLEES = 0.3; // how fast the bird it chases gets away, usually
@@ -579,6 +579,7 @@ async function start(): Promise<void> {
   let steered = [0, 0]; // the steer and climb of the step before
   let hand = 0; // how much the player has steered this dive, of late, 0 to 1: it brings the homing
   let sprinting = false; // chasing a bird on the level
+  let steepFor = 0; // seconds it has been climbing steeply on its wings
   let sprintSpent = 0; // the strength this attack's sprint has cost
   let chasedAt = -Infinity; // when the bird it sprints after was last seen
   let tired = false; // tired out: it can't climb until they are RESTED
@@ -1911,6 +1912,9 @@ async function start(): Promise<void> {
     falcon.pos = pos;
     falcon.vel = heading().map((v) => v * speed);
     falcon.stoop = diving && pitch < -0.15;
+    // Swinging up on its speed it does not beat its wings; climbing, it rests them between bursts.
+    steepFor = rise > 0.35 && zoom < 0.5 ? steepFor + dt : 0;
+    falcon.still = Math.max(zoom, climbRest(steepFor));
     // Stooping, its wings fold back (as the hawks' do; see fold in flock.wgsl).
     // Soaring, in rising air or circling, it spreads them and its tail wide,
     // slower; straight on, sinking, fast or attacking, it glides.
@@ -1943,7 +1947,7 @@ async function start(): Promise<void> {
       f.at = add(f.at, f.vel, dt);
     }
     while (plumes.length && plumes[0].age > PLUME_LASTS) plumes.shift();
-    falcon.phase = (falcon.phase + Math.PI * 2 * beatRate(bird, diving || sprinting ? 1 : smooth((Math.sin(pitch) - 0.05) / 0.45)) * dt) % (Math.PI * 2);
+    falcon.phase = (falcon.phase + Math.PI * 2 * beatRate(bird, Math.sin(pitch)) * dt) % (Math.PI * 2);
   };
 
   // A few feathers, knocked out of a bird as it is taken, left in the air.
