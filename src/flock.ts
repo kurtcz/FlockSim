@@ -6,6 +6,7 @@ import { BIRD_SHAPE } from './bird-shape';
 import { ROADS } from './roads';
 import { LIE_LANDS, LIE_SIDE, Updraught } from './updraught';
 import { setRenderScale, type Gpu } from './gpu';
+import { Sea, SEA_SHADERS } from './sea';
 import commonCode from './shaders/common.wgsl?raw';
 import flockCode from './shaders/flock.wgsl?raw';
 import birdsCode from './shaders/birds.wgsl?raw';
@@ -238,6 +239,10 @@ const LOW_SCALE = 0.7; // Low draws the 3D picture at this share of the screen's
 // Over Hills and Mountains, Medium and High go by STEADY_SCALES instead.
 const SKY_SCALES = [0.4, 0.5, 0.4, 0.7];
 const SKY_PIXELS = 650_000; // and of no more pixels than this, so a large window isn't slower than one of 1500 by 900
+// The sea with waves (see sea.ts), from any camera: less is saved by drawing it
+// smaller, and its crests want to be sharp.
+const WAVE_SCALES = [0.8, 1, 0.8, 1];
+const WAVE_PIXELS = [900_000, 500_000, 900_000, 1_600_000];
 // The landing page's own camera, over Hills or Mountains: the land there is
 // mostly far ranges, dearer to paint than the sky, so on a large or sharp
 // screen it too is drawn smaller than the picture, though less so. Each: the
@@ -521,7 +526,7 @@ function drawCode(compat: boolean, without: string[]): string {
 // A short mark of the shaders' whole text, another whenever any of it changes (FNV-1a).
 export function shadersMark(): string {
   let mark = 0x811c9dc5;
-  for (const code of [common, flockCode, listenCode, birdsCode, speciesCode, storedCode, texturedCode, steadyCode]) {
+  for (const code of [common, flockCode, listenCode, birdsCode, speciesCode, storedCode, texturedCode, steadyCode, ...SEA_SHADERS]) {
     for (let i = 0; i < code.length; i++) mark = Math.imul(mark ^ code.charCodeAt(i), 0x01000193);
   }
   return (mark >>> 0).toString(16);
@@ -1075,6 +1080,7 @@ export class Flock {
   // The 3D wind: the way it blows (radians, about up), veering slowly, and
   // where its gusts are up to.
   private windWay = Math.random() * Math.PI * 2;
+  private waves?: Sea; // (see wavy)
   private gustClock = Math.random() * 100;
   // The clouds' clock (seconds), run faster in a wind, and when it last moved on.
   private cloudClock = (performance.now() / 1000) % CLOUD_PERIOD;
@@ -1596,6 +1602,11 @@ export class Flock {
     if (!steady) this.dropSteady();
     // Timed while Auto judges (see judgeDetail): from the start of the first pass to the end of the last.
     const timer = this.judgedAt && this.timer && this.timer.free.length ? this.timer : undefined;
+    const waves = this.wavy;
+    waves?.update(encoder, {
+      wind: sky.wind, way: this.windWay, storm: sky.storm, rain: this.raining,
+      eye: this.sea, rays: camera.viewRays(this.gpu.canvas.width / this.gpu.canvas.height || 1),
+    });
     if (low) {
       const pass = encoder.beginRenderPass({
         colorAttachments: [{ view: low.texture.createView(), loadOp: 'clear', storeOp: 'store' }],
@@ -1605,6 +1616,7 @@ export class Flock {
       pass.setPipeline(this.skyPipeline);
       pass.setBindGroup(0, this.skyGroup);
       pass.draw(3);
+      waves?.draw(pass);
       pass.end();
     }
     if (steady) {
@@ -2032,7 +2044,7 @@ export class Flock {
       ...this.cumulus,
       ...this.rainLean(sky.wind), autumnIn(this.settings.season), springIn(this.settings.season),
       winterIn(this.settings.season), this.shadeIn === land ? 1 : 0, this.shadeRow, this.shrubRow,
-      0, 0, 0, 0, // (see steadied)
+      0, 0, 0, this.wavy?.whole ? 1 : 0, // (see steadied)
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }
@@ -2072,6 +2084,7 @@ export class Flock {
   // smaller than the picture (see SKY_SCALES and HOME_SCALES); null, straight
   // into the picture.
   private skySmaller(lowEye: boolean): SmallSky | null {
+    if (this.wavy) return this.skyLowTarget(WAVE_SCALES[this.level], WAVE_PIXELS[this.level]);
     if (this.steadies) {
       return lowEye
         ? this.skyLowTarget(STEADY_SCALES[this.level], STEADY_PIXELS[this.level])
@@ -2148,6 +2161,15 @@ export class Flock {
     this.steady = undefined;
   }
 
+  // The sea with waves, if it is ready to be drawn in this frame: made when the sea
+  // is first shown. Without all of WebGPU, it stays the flat one of birds.wgsl.
+  private get wavy(): Sea | null {
+    if (!this.is3d || this.gpu.compat || LANDSCAPES[this.settings.landscape] !== 'Sea') return null;
+    this.waves ??= new Sea(this.gpu, this.look, this.noise, drawCode(false, ['relief', 'trees']), DEPTH_FORMAT);
+    this.waves.level = this.level;
+    return this.waves.ready ? this.waves : null;
+  }
+
   // Whether the land has hills and valleys near the eye.
   private get hilly(): boolean {
     const land = LANDSCAPES[this.settings.landscape];
@@ -2207,6 +2229,7 @@ export class Flock {
     this.skyLow?.depth.destroy();
     this.dropSteady();
     this.steadyData.destroy();
+    this.waves?.destroy();
     this.land?.texture.destroy();
     this.rock.destroy();
     this.treeLook.destroy();

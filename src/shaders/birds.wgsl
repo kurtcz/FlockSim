@@ -33,6 +33,7 @@ struct Look {
   season: vec4f,
   // xy: how far to one side the 3D sky's pixels look, on a screen from -1 to 1
   // (see steady.wgsl); z: 1 to note in its alpha how far off each looks.
+  // w: 1 while the sea is drawn over it with waves (see sea.wgsl).
   aside: vec4f,
 }
 
@@ -739,6 +740,11 @@ fn with_cumuli(c: vec3f, d: vec3f) -> vec3f {
 }
 
 fn dry_sky_seen(d: vec3f) -> vec3f {
+  let waves_over = look.aside.w > 0.5;
+  if (waves_over && d.y < 0.0) {
+    // The waves cover it, all but a sliver along the horizon.
+    return open_sky(normalize(vec3f(d.x, 0.003, d.z)), false);
+  }
   var c = open_sky(d, true);
   //<clouds>
   c = clouds_over(c, d);
@@ -769,6 +775,9 @@ fn dry_sky_seen(d: vec3f) -> vec3f {
   let land = mix(mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.6) * 0.32, LAND_BY_DAY, day) + look.light.rgb * look.light.w * 0.12 * facing;
   // The air between, lit as the sky just above the horizon.
   let air = open_sky(normalize(vec3f(flat_d.x, 0.06, flat_d.z)), false);
+  if (kind == SEA && waves_over) {
+    return c;
+  }
   if (kind == SEA) {
     // The sea fades into the sky right at the horizon, so they meet in a haze.
     return sea(c, d, elevation, open_sky(normalize(vec3f(flat_d.x, 0.003, flat_d.z)), false));

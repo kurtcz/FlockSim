@@ -1,8 +1,72 @@
-# A stormy sea with real waves: what it would cost
+# A stormy sea with real waves
 
-As of 25 December 2026. An evaluation only: nothing of this is in the app. The question was whether FlockSim can have a
-rough, stormy sea like the four photographs below, something like *Three.js Water Pro*, without losing its frame rate,
-and what the later coast needs so that waves break at the shore.
+As of 26 December 2026. **Step 1 is built**: waves and foam, driven by the wind. The question before was whether FlockSim
+can have a rough, stormy sea like the four photographs below, something like *Three.js Water Pro*, without losing its
+frame rate, and what the later coast needs so that waves break at the shore. The next section is what was built; the
+rest is the evaluation it rests on, as written the day before.
+
+## What is built (step 1)
+
+| Part | Where |
+| --- | --- |
+| The waves: spectrum, Fourier transform, foam | `src/shaders/waves.wgsl`, `waves-smaller.wgsl` (the same, coarser, for far off) |
+| The mesh, the water's look, the small mirrored sky | `src/shaders/sea.wgsl` |
+| Setting it up, wind to waves, detail levels | `src/sea.ts` |
+
+- **The wind setting drives it.** Height is that of the highest third of the waves, trough to crest:
+
+  | Wind | Calm | Breeze | Windy | Gale |
+  | --- | --- | --- | --- | --- |
+  | Wind over the sea | 2.5 m/s | 5 m/s | 11.5 m/s | 22 m/s |
+  | Waves | 0.6 m | 0.9 m | 3.6 m | 6.4 m |
+
+  Foam starts at Windy; in a gale it also lies in streaks along the wind. The sea follows a new wind within some 15 seconds.
+- **Three sizes of waves** laid over one another, in squares of 700, 113 and 17.3 m, which do not divide evenly, so the
+  repeat is hard to see.
+- **No wave rises above the level of the old flat sea.** The birds, cameras and games still know only that level, so the
+  waves are sunk below it by 1.1 times their height and 0.4 m. That keeps step 1 from breaking the games, but a low bird
+  flies higher over the troughs than it should: in a gale 7.4 m over the middle of the waves. Step 2 is to mend that. Before
+  the 0.4 m was added, 26 million places looked at in each wind had crests up to 0.2 m too high, in all but the gale.
+- **The flat sea stays** for a device without all of WebGPU, and until the waves are ready.
+
+### What it costs
+
+GPU time a frame, whole frames of the app with 100 birds, on a MacBook Air M4, the eye tilted 7° down. New and old sea by turns
+in one page, middle value of 8 rounds, most of which lay within 10% of one another. 1280×800, Low at 0.7 of that:
+
+| View | Low, flat → waves | Medium | High |
+| --- | --- | --- | --- |
+| Windy, few clouds, 12 m up | 0.4 → 0.8 ms | 0.6 → 1.3 ms | 1.7 → 2.2 ms |
+| Storm, 12 m up | 0.5 → 1.1 ms | 0.8 → 1.8 ms | 2.0 → 2.9 ms |
+| Windy, few clouds, 95 m up | 1.1 → 0.9 ms | 2.7 → 1.5 ms | 3.3 → 2.5 ms |
+| Storm, 95 m up | 1.4 → 1.2 ms | 3.3 → 2.0 ms | 4.0 → 3.2 ms |
+
+At 2560×1600, High, in a gale with few clouds: 2.3 → 3.1 ms from 12 m, and 12.7 → 3.4 ms from 95 m (6 rounds). The old sea is drawn
+at full size from 95 m and small low down (see "The picture's size"); the new one never at more than 1.6 million pixels.
+
+So **the dearest view is cheaper than before at every level**, and flying low is up to 1 ms dearer. That breaks the rule of
+at most 0.5 ms more at High, by 0.4 ms in a storm low down, in a view that was among the cheapest.
+
+The first load in Firefox, with nothing kept from before, took 34 and 42 s with the waves and 40 and 81 s without, by turns
+on a machine that was also busy with other things: no slowdown that shows. An earlier load, with a second browser drawing
+at the same time, had not finished after 104 s.
+
+**Looked at:** Chromium, all three levels, all four winds, by day, at sunset and by moonlight; Firefox, High, in a gale; Falcon 3D's
+level 1 over the sea with a gale and a storm, down to the lowest the falcon can fly, from all three cameras. The mountains and the 2D
+falcon game are as before.
+
+**Not looked at:** phones, other graphics chips, the sun's glitter from low down facing the sun, each level of Falcon 3D over
+the sea. While FlockSim is paused the waves should go on moving, as the clouds do; that is from the code, not tried.
+
+### How like the photographs is it?
+
+In a gale under a grey sky it comes near `sea-2`: dark grey-green swell, crests breaking here and there, threads of foam.
+What still lacks: spray, blown haze and a darker sky (step 3), and the steepness of `sea-3`. In the app's own Storm
+the rain and haze hide much of the waves from 95 m up.
+
+# The evaluation
+
+As of 25 December 2026, before anything was built.
 
 ## In short
 
@@ -96,7 +160,7 @@ value of 16 rounds, the second of two runs; the first gave the same to within 5%
 So the flat sea is not cheap: up to 36 sines with noise for every pixel. The new sea reads tables instead. The test
 page's waves and sea come to about 1.4 ms without its sky; with the app's stormy sky that makes about 2.2.
 
-### How like the photographs is it?
+### How like the photographs is the test page?
 
 With the eye at 12 m and the haze up, it is plainly a storm at sea: hills of water one behind another, crests hiding what is
 behind, threads of foam. It comes near `sea-2` and `sea-4`. Not there yet: crests that curl over and break as in
@@ -162,7 +226,7 @@ depth so that sea and land meet cleanly. Today it does not have to, and what tha
 
 | Step | Size | Done when |
 | --- | --- | --- |
-| 1. Waves, mesh, foam, in the app's light; the wind setting drives them | L | it stands beside `sea-2` and passes the frame times |
+| 1. Waves, mesh, foam, in the app's light; the wind setting drives them (**built**) | L | it stands beside `sea-2` and passes the frame times |
 | 2. Water height for birds and cameras, in FlockSim and Falcon 3D | M | no bird or camera goes through a crest |
 | 3. Storm: spray, blown haze, darker sky | M | it stands beside `sea-1` and `sea-4` |
 | 4. Low, Medium, Auto, phones, Firefox | M | all levels keep their frame rate |
