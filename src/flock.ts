@@ -409,7 +409,7 @@ export interface Falcon {
   diving: boolean;
   sprinting?: boolean; // Falcon 3D: after a bird on the level
   stoop?: boolean;
-  still?: number; // Falcon 3D: how far its wings are held still, 0 to 1, however steeply it climbs: going up on a dive's speed
+  still?: number; // Falcon 3D: how far its wings are held still, 0 to 1, however steeply it climbs: going up on a dive's speed; below 0, how far it beats them sprinting or carrying a bird off
   reach: number; // how close it catches a bird, world units
   crowd: number; // the most neighbours a bird it catches may have
   cooldown: number; // seconds between catches

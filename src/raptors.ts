@@ -72,8 +72,8 @@ export interface Raptor {
   shape: Shape;
   size: number; // its length, of a bird of prey's as each mode has it (PREDATOR_SIZE in flock.ts)
   // How the real bird beats its wings flying level, and at its hardest, climbing
-  // steeply. The games show it beating them in steep climbs, between the two
-  // by how steep, and slower (BEAT_PACE). From the table in
+  // steeply or chasing. The games show it beating them in steep climbs, between
+  // the two by how steep, and sprinting or carrying a bird off at its hardest, and slower (BEAT_PACE). From the table in
   // docs/raptor-wingbeats.md, which has the birds still to come too.
   beat: { level: Beat; hard: Beat };
   // Cruising on the level most kinds only glide in the games. One that beats its
@@ -237,10 +237,10 @@ export const climbRest = (t: number): number => {
 };
 
 // How many times a second a kind is shown beating its wings, climbing at this
-// slope, its sine. As raptor_beat in common.wgsl.
-export const beatRate = (id: RaptorId, rise: number): number => {
+// slope, its sine, or sprinting or carrying a bird off (`sprint`, 0 to 1). As raptor_beat in common.wgsl.
+export const beatRate = (id: RaptorId, rise: number, sprint = 0): number => {
   const { level, hard } = raptor(id).beat;
-  return BEAT_PACE * (level.rate + (hard.rate - level.rate) * climbWork(rise));
+  return BEAT_PACE * (level.rate + (hard.rate - level.rate) * Math.max(climbWork(rise), sprint));
 };
 
 // The fields of the shaders' Raptor, in the order raptorTable writes them.

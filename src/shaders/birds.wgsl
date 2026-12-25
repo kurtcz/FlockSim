@@ -7840,8 +7840,9 @@ fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -
     let seconds = gap / max(length(h.vel), 1e-6); // till it hits
     strike = smoothstep(STRIKE_SECONDS, 0.05, seconds);
   }
-  let stroke = raptor_beat(bird, raptor_work(h.vel)).xy;
-  return hawk_vertex(hawk_at(bird.first + v), bird, h.pos, h.vel, w, stroke, size, h.bank, h.fold, strike, select(0.0, grips(since), holding));
+  let flung = strike * select(1.0, wings_up(since), holding);
+  let stroke = raptor_beat(bird, raptor_work(h, k)).xy;
+  return hawk_vertex(hawk_at(bird.first + v), bird, h.pos, h.vel, w, stroke, size, h.bank, h.fold, strike, flung, select(0.0, grips(since), holding));
 }
 
 // A bird's frame flying along `vel`: forward, its left and its up. A bird's
@@ -7878,7 +7879,7 @@ fn wing_raised(out: f32, w: vec3f, stroke: vec2f) -> f32 {
 // (see wing_beat), `size` long. Its wings beat between the angles of `stroke`,
 // top and bottom (see raptor_beat), bending along their length (see
 // wing_raised), their thickness and their normals with them.
-fn hawk_vertex(shape: HawkVertex, bird: Raptor, pos: vec3f, vel: vec3f, w: vec3f, stroke: vec2f, size: f32, bank: f32, fold: f32, strike: f32, grip: f32) -> VOut {
+fn hawk_vertex(shape: HawkVertex, bird: Raptor, pos: vec3f, vel: vec3f, w: vec3f, stroke: vec2f, size: f32, bank: f32, fold: f32, strike: f32, flung: f32, grip: f32) -> VOut {
   var m = shape;
   let piece_of = u32(m.part + 0.5) % RAPTOR_PARTS;
   if (piece_of == HAWK_LEG) {
@@ -7911,7 +7912,7 @@ fn hawk_vertex(shape: HawkVertex, bird: Raptor, pos: vec3f, vel: vec3f, w: vec3f
   // Soaring, its wings and tail are spread as wide as they are built; gliding
   // or beating its wings, its tail is partly closed. In 2D they stay spread.
   let spread = select(1.0, clamp(-fold, 0.0, 1.0), is3d);
-  let brake = smoothstep(0.0, 0.6, strike);
+  let brake = smoothstep(0.0, 0.6, flung); // its wings let go before its feet do
   let part = u32(m.part + 0.5);
   let piece = part % RAPTOR_PARTS;
   let left = select(-1.0, 1.0, m.pos.y >= 0.0);
