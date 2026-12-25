@@ -4,7 +4,7 @@
 // seconds; later the browser has them cached and it is all but instant.
 
 import { initGpu, type Gpu } from './gpu';
-import { preparePipelines, preparePlainly, type Flock, type Watcher } from './flock';
+import { preparePipelines, preparePlainly, shadersMark, type Flock, type Watcher } from './flock';
 import { winterIn } from './season';
 import { bakedTrees } from './tree-baking';
 
@@ -25,8 +25,10 @@ const ALONE = 0.55; // of that time, when only one or two are compiled, the rest
 const CACHED = 1; // seconds: one ready sooner may have been cached, which says nothing of how long it takes
 const TIMES_KEY = 'flocksim-compile-times';
 
-// Kept once this browser has failed to compile the shaders: its user agent,
-// so that they are tried in full again after an update. Not on the development
+// Kept once this browser has failed to compile the shaders: its user agent
+// and which shaders they were, so that they are tried in full again after an
+// update of either. With the browser alone, a mistake in a shader left those who
+// had met it without any land after it was mended. Not on the development
 // server: there a shader half edited would leave the browser without any land
 // long after it is mended.
 const PLAIN_KEY = 'flocksim-plain';
@@ -174,10 +176,13 @@ function drawn(): Promise<void> {
   });
 }
 
+// What is kept under PLAIN_KEY: this browser, with these shaders.
+const failing = () => `${navigator.userAgent} ${shadersMark()}`;
+
 function plain(): boolean {
   if (import.meta.env.DEV) return false;
   try {
-    return localStorage.getItem(PLAIN_KEY) === navigator.userAgent;
+    return localStorage.getItem(PLAIN_KEY) === failing();
   } catch {
     return false;
   }
@@ -187,7 +192,7 @@ function plain(): boolean {
 function keepPlain(): boolean {
   if (import.meta.env.DEV) return false;
   try {
-    localStorage.setItem(PLAIN_KEY, navigator.userAgent);
+    localStorage.setItem(PLAIN_KEY, failing());
   } catch {
     // Storage blocked.
   }

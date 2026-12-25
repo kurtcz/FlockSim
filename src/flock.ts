@@ -474,6 +474,15 @@ function drawCode(compat: boolean, without: string[]): string {
   return compat ? code.replaceAll('@interpolate(flat)', '@interpolate(flat, either)') : code;
 }
 
+// A short mark of the shaders' whole text, another whenever any of it changes (FNV-1a).
+export function shadersMark(): string {
+  let mark = 0x811c9dc5;
+  for (const code of [common, flockCode, listenCode, birdsCode, speciesCode, storedCode, texturedCode]) {
+    for (let i = 0; i < code.length; i++) mark = Math.imul(mark ^ code.charCodeAt(i), 0x01000193);
+  }
+  return (mark >>> 0).toString(16);
+}
+
 // What each drawing pipeline is bound to: spelled out, since a lighter shader
 // uses less of it than the whole one.
 function drawLayouts(device: GPUDevice, compat: boolean) {
