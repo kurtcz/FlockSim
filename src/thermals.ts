@@ -13,7 +13,11 @@
 // day of scattered cloud a cumulus tops each one, growing as it does and
 // lingering a little once the air under it has stopped rising; under a
 // clear sky the air is too dry for one, overcast the sun can't raise one.
+// Hawks circle in it too, as soaring birds do wherever air rises: the sign
+// real glider pilots look for. The pale wisps are the game's own: they rise
+// as fast as the air does, and can be turned off.
 
+import type { SoaringGroup } from './flock';
 import type { SkyColours } from './sky';
 
 const COUNT = 5; // thermals rising at a time, at most
@@ -30,6 +34,36 @@ const SPECK_SEEN = 4.5; // world units off, past which its specks fade out
 const LINGER = 8; // seconds its cloud outlasts it
 const CLOUD_WIDE = 2.6; // its cloud's width, in its own: a cumulus spreads wider than the air feeding it
 
+const WISPS = 16; // pale streaks winding up each one
+const WISP_SEEN = 6; // world units off, past which they have faded out
+const WISP_POINTS = 9;
+const WISP_LONG = 0.34; // world units from its head down to its tail
+const WISP_WINDS = 1.5; // radians it winds round the middle in that
+// The hawks that circle in each: up slowly on the rising air, near its
+// middle, then down again round the outside of it, over and over.
+const HAWKS = 3;
+const HAWK_SPEED = 0.22; // world units a second
+const HAWK_ROUND = 50; // seconds from the bottom to the top and back
+const HAWK_UP = 0.74; // the share of them it climbs for
+const HAWK_LOW = 0.42; // of the way from the ground to the ceiling
+const HAWK_HIGH = 0.9;
+const HAWK_BANK = 0.45; // radians it leans into its circle
+const HAWK_COMES = 2; // world units off, from where they come as it builds, and to where they go
+
+type At = [number, number, number];
+
+interface Wisp {
+  angle: number;
+  out: number;
+  height: number;
+}
+
+interface Hawk {
+  angle: number;
+  out: number; // of the radius
+  round: number; // where in its round it began, 0 to 1
+}
+
 interface Speck {
   angle: number;
   out: number; // of the radius, from the middle
@@ -45,6 +79,9 @@ interface Thermal {
   age: number;
   life: number;
   specks: Speck[];
+  wisps: Wisp[];
+  hawks: Hawk[];
+  turn: 1 | -1; // the way the wisps wind and the hawks circle
 }
 
 const between = ([a, b]: [number, number]) => a + Math.random() * (b - a);
@@ -75,6 +112,11 @@ export class Thermals {
       t.age = Math.random() * t.life * 0.8;
       this.list.push(t);
     }
+  }
+
+  // One more, strong and long-lived, at (x, z): the tutorial's.
+  raise(x: number, z: number) {
+    this.list.push({ ...this.born(), x, z, radius: RADIUS[1], lift: LIFT, age: SWELL, life: 180 });
   }
 
   get active() {
@@ -109,6 +151,15 @@ export class Thermals {
         // Up with the air, faster in the middle; round again from the ground.
         s.height += ((0.25 + lift / LIFT) * (1 - 0.6 * s.out) * 0.12 * dt) / tall * 3;
         if (s.height > 1) s.height -= 1;
+      }
+      for (const w of t.wisps) {
+        const up = (Math.max(lift, 0.08) * (1 - 0.6 * w.out * w.out) * dt);
+        w.height += up / tall;
+        w.angle += t.turn * ((up / WISP_LONG) * WISP_WINDS + 0.25 * dt);
+        if (w.height > 1.15) {
+          w.height -= 1.15;
+          w.angle = Math.random() * Math.PI * 2;
+        }
       }
     }
   }
@@ -167,6 +218,60 @@ export class Thermals {
     }
   }
 
+  // The wisps to draw: each its points, from its head down to its tail, and
+  // how strongly it shows (0 to 1), most where the air rises fastest.
+  *wisps(eye: At): Generator<[At[], number]> {
+    if (this.power <= 0.02) return;
+    const tall = this.ceiling - this.floor;
+    for (const t of this.list) {
+      const shows = this.strength(t) / LIFT;
+      const off = Math.hypot(t.x - eye[0], t.z - eye[2]);
+      if (shows < 0.02 || off > WISP_SEEN) continue;
+      const far = 1 - smooth((off - WISP_SEEN + 2) / 2);
+      for (const w of t.wisps) {
+        const points: At[] = [];
+        for (let i = 0; i < WISP_POINTS; i++) {
+          const back = i / (WISP_POINTS - 1);
+          const angle = w.angle - t.turn * WISP_WINDS * back;
+          const r = t.radius * w.out * (1 + 0.12 * Math.sin(5 * back + 7 * w.out));
+          points.push([t.x + Math.cos(angle) * r, this.floor + w.height * tall - WISP_LONG * back, t.z + Math.sin(angle) * r]);
+        }
+        const ends = smooth((w.height - 0.08) / 0.15) * smooth((1 - w.height) / 0.15);
+        const at = Math.sqrt(shows) * ends * far * (1 - 0.6 * w.out * w.out);
+        if (at > 0.01) yield [points, at];
+      }
+    }
+  }
+
+  // The hawks circling in each, for Flock.soaring: they come in from round
+  // about as it builds, and scatter as it dies away. `lowest`: how low they may fly at (x, z).
+  soarers(lowest: (x: number, z: number) => number): SoaringGroup[] {
+    const sunny = smooth((this.power - 0.05) / 0.08);
+    const tall = this.ceiling - this.floor;
+    return this.list.map((t) => {
+      const here = smooth(t.age / SWELL) * smooth((t.life - t.age) / SWELL);
+      const place = (h: Hawk, age: number): At => {
+        const u = (h.round + age / HAWK_ROUND) % 1;
+        const up = u < HAWK_UP ? smooth(u / HAWK_UP) : 1 - smooth((u - HAWK_UP) / (1 - HAWK_UP));
+        const down = u < HAWK_UP ? 0 : Math.sin(((u - HAWK_UP) / (1 - HAWK_UP)) * Math.PI);
+        const near = smooth(age / SWELL) * smooth((t.life - age) / SWELL);
+        const r = t.radius * h.out * (1 + 0.8 * down) + HAWK_COMES * (1 - near);
+        const angle = h.angle + (t.turn * HAWK_SPEED * age) / (t.radius * h.out);
+        return [t.x + Math.cos(angle) * r, this.floor + (HAWK_LOW + (HAWK_HIGH - HAWK_LOW) * up) * tall, t.z + Math.sin(angle) * r];
+      };
+      return {
+        size: sunny * smooth(here / 0.4),
+        birds: t.hawks.map((h) => {
+          const pos = place(h, t.age);
+          const next = place(h, t.age + 0.05);
+          const vel = next.map((v, i) => (v - pos[i]) / 0.05) as At;
+          pos[1] = Math.max(pos[1], lowest(pos[0], pos[2]) + 0.25);
+          return { pos, vel, bank: -t.turn * HAWK_BANK };
+        }),
+      };
+    });
+  }
+
   // The cloud atop each, while it has one: where it is, how wide, and how
   // far it has grown (0 to 1). It forms once the thermal is rising well,
   // and thins away after it.
@@ -193,6 +298,9 @@ export class Thermals {
     for (let i = 0; i < SPECKS; i++) {
       specks.push({ angle: Math.random() * Math.PI * 2, out: Math.sqrt(Math.random()) * 0.9, height: Math.random(), spin: (0.5 + Math.random()) * (Math.random() < 0.85 ? 1 : -1) });
     }
+    // Spread evenly, so that they never fly as one.
+    const spread = <T>(n: number, make: (share: number) => T) => Array.from({ length: n }, (_, i) => make((i + Math.random() * 0.6) / n));
+    const angled = Math.random() * Math.PI * 2;
     return {
       x: Math.cos(a) * r - DRIFT_DIR[0] * 0.6,
       z: Math.sin(a) * r - DRIFT_DIR[1] * 0.6,
@@ -202,6 +310,9 @@ export class Thermals {
       age: 0,
       life: between(LIFE),
       specks,
+      wisps: spread(WISPS, (share) => ({ angle: Math.random() * Math.PI * 2, out: 0.15 + 0.75 * Math.sqrt(Math.random()), height: share })),
+      hawks: spread(HAWKS, (share) => ({ angle: angled + share * Math.PI * 2, out: 0.45 + 0.15 * Math.random(), round: share })),
+      turn: Math.random() < 0.5 ? 1 : -1,
     };
   }
 }

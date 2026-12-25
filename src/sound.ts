@@ -41,6 +41,11 @@ const RAIN_FULL = 0.5;
 // A dive's rush of air, over the wind: a hiss, brighter the faster it goes.
 const RUSH_FULL = 6; // its gain at full speed: about three times as loud as the strongest gust, so a dive roars over the wind
 const RUSH_TONE = [500, 2600]; // Hz, its band at rest and at full speed
+// Climbing on rising air (Falcon 3D): soft swishes of wind, one after another,
+// louder, brighter and closer together the faster it climbs.
+const SWISH_GAIN = [2.2, 5]; // climbing slowly, and at its fastest; as RUSH_FULL
+const SWISH_EVERY = [1.15, 0.5]; // seconds from one to the next
+const SWISH_TONE = [[380, 800], [700, 1900]]; // Hz, from and to which each sweeps up
 
 const MASTER = 0.9;
 const STORAGE_KEY = 'flocksim.sound';
@@ -112,6 +117,8 @@ export class FlockSound {
   stealthy = false;
   // Whose cry it is: the player's bird in Falcon 3D, or a hawk.
   private raptor: RaptorId = 'hawk';
+  private nextSwish = 0; // audio time of the next swish of a climb; 0 when not climbing
+  private swishSide = 1;
   private birdVolume = 0; // gains, from the volume settings
   private windVolume = 0;
   private weather = 0;
@@ -233,6 +240,36 @@ export class FlockSound {
     const t = this.ctx.currentTime;
     this.nodes.rush.gain.setTargetAtTime(RUSH_FULL * a ** 1.5, t, 0.12);
     this.nodes.rushTone.frequency.setTargetAtTime(RUSH_TONE[0] + (RUSH_TONE[1] - RUSH_TONE[0]) * Math.min(a, 1.3), t, 0.12);
+  }
+
+  // How fast it climbs on rising air (Falcon 3D), 0 (not at all) to 1.
+  climb(amount: number): void {
+    if (!this.ctx || !this.nodes || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const { swish, swishTone, swishPan } = this.nodes;
+    const a = Math.min(Math.max(amount, 0), 1);
+    if (a <= 0) {
+      // The last one is let go, and the next climb begins with one at once.
+      if (this.nextSwish > 0) {
+        swish.gain.cancelScheduledValues(t);
+        swish.gain.setTargetAtTime(0, t, 0.15);
+      }
+      this.nextSwish = 0;
+      return;
+    }
+    if (t < this.nextSwish) return;
+    const between = (pair: number[]) => pair[0] + (pair[1] - pair[0]) * a;
+    const every = between(SWISH_EVERY) * (0.92 + 0.16 * Math.random());
+    const rise = 0.4 * every;
+    swish.gain.cancelScheduledValues(t);
+    swish.gain.setTargetAtTime(between(SWISH_GAIN), t, rise / 2);
+    swish.gain.setTargetAtTime(0.12 * between(SWISH_GAIN), t + rise, every * 0.2);
+    swishTone.frequency.cancelScheduledValues(t);
+    swishTone.frequency.setTargetAtTime(between(SWISH_TONE.map((s) => s[1])), t, rise / 1.5);
+    swishTone.frequency.setTargetAtTime(between(SWISH_TONE.map((s) => s[0])), t + rise, every * 0.25);
+    this.swishSide = -this.swishSide; // from one wing to the other
+    swishPan.pan.setTargetAtTime(0.35 * this.swishSide, t, rise);
+    this.nextSwish = t + every;
   }
 
   // The flock stopped (paused): the wind dies down.
@@ -423,6 +460,12 @@ function buildGraph(ctx: AudioContext) {
   const rush = new GainNode(ctx, { gain: 0 });
   rumbleCut.connect(rushTone).connect(rush).connect(windVolume);
 
+  // The swishes of a climb (see climb): the same air through a narrower band.
+  const swishTone = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: SWISH_TONE[0][0], Q: 1.1 });
+  const swish = new GainNode(ctx, { gain: 0 });
+  const swishPan = new StereoPannerNode(ctx);
+  rumbleCut.connect(swishTone).connect(swish).connect(swishPan).connect(windVolume);
+
   // The rain: its layers (see loadRain), panned not at all.
   const rain = new GainNode(ctx, { gain: 0 });
   const rainVolume = new GainNode(ctx, { gain: 1 });
@@ -434,7 +477,7 @@ function buildGraph(ctx: AudioContext) {
   const birdPan = new StereoPannerNode(ctx);
   birds.connect(birdTone).connect(birdPan).connect(master);
 
-  return { master, tone, wind, windVolume, pan, rush, rushTone, rain, rainVolume, birds, birdTone, birdPan };
+  return { master, tone, wind, windVolume, pan, rush, rushTone, swish, swishTone, swishPan, rain, rainVolume, birds, birdTone, birdPan };
 }
 
 // The recording with its last `fade` seconds crossfaded (at equal power) into

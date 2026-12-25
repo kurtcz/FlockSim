@@ -189,8 +189,10 @@ const WORD_COMES = 0.4; // seconds after a dive by which word of a catch has com
 const GUST = 0.16; // world units a second the hardest gust carries the falcon
 
 // The tutorial's flight: a smaller flock, and birds easier to aim at and catch.
+// Over the hills at noon, where there is ground to see on the height line and
+// rising air to soar in.
 const PRACTICE: Level = {
-  goal: 1, seconds: 0, prey: 'Starling', birds: 1000, crowd: 6, stars: [0, 0], hour: 19.2, aim: { cone: 0.28, range: 0.8, homing: 1.9 }, jink: 1.2,
+  goal: 1, seconds: 0, prey: 'Starling', birds: 1000, crowd: 6, stars: [0, 0], hour: 12, land: 'Hills', clouds: 1, wind: 0, aim: { cone: 0.28, range: 0.8, homing: 1.9 }, jink: 1.2,
 };
 const PRAISE = 1.2; // seconds each lesson's tick shows before the next
 
@@ -309,6 +311,12 @@ const CAMERAS: { mode: CameraMode; name: string }[] = [
 ];
 const SWITCH_TIME = 0.7; // seconds to move from one camera to the next
 const DEG = Math.PI / 180;
+// Rising air lifting the falcon, the camera behind it lags below, then eases
+// back and up and tilts to the ground, which is seen dropping away.
+const LIFT_LAG = 0.08; // how far the camera stays below, world units
+const LIFT_BACK = 0.275; // how far it eases back
+const LIFT_UP = 0.16; // and up
+const LIFT_TILT = 0.27; // how far it tilts down, radians
 
 const STORAGE_KEY = 'flocksim.settings';
 const BEST_KEY = 'flocksim.falcon3d.level';
@@ -319,6 +327,8 @@ const LEARNT_KEY = 'flocksim.falcon3d.tutorial'; // the tutorial has been flown 
 const BIRD_KEY = 'flocksim.falcon3d.bird'; // which bird the player flies
 const BIRDS_KEY = 'flocksim.falcon3d.birds'; // '1' once the cheat has opened every bird
 const SLOW_KEY = 'flocksim.falcon3d.slow-motion'; // '1' or '0', once chosen
+const WISPS_KEY = 'flocksim.falcon3d.wisps'; // '0' once turned off: the pale streaks in rising air
+const SWISH_KEY = 'flocksim.falcon3d.climb-sound'; // '0' once turned off: the swishing wind of a climb
 const SETTINGS_TAB_KEY = 'flocksim.falcon3d.settings-tab'; // the settings' page last open
 
 const starsFor = (L: Level, time: number) => (time <= L.stars[0] ? 3 : time <= L.stars[1] ? 2 : 1);
@@ -427,6 +437,7 @@ async function start(): Promise<void> {
   // Over land, rising air to soar in (none over the sea).
   const thermals = new Thermals(FLOOR, CEILING);
   let soaring = false; // in rising air, this frame
+  let climbRate = 0; // how fast it gains height, world units a second, smoothed
   let toldOfLift = false; // the toast that says so, once a flight
   let overLand = false;
   let levelClouds: number | null = null; // the level's own sky, until the player picks another
@@ -488,9 +499,11 @@ async function start(): Promise<void> {
   const heightLine = el('div', 'falcon-height-line');
   const heightGround = el('div', 'falcon-height-ground');
   const heightFlock = el('div', 'falcon-height-flock');
+  // While it climbs, the height just gained, below the bird.
+  const heightGain = el('div', 'falcon-height-gain');
   const heightBird = el('div', 'falcon-height-bird');
   heightBird.innerHTML = '<svg viewBox="-15 -8 30 15"><path d="M-14 -5Q-7 -7 -2 -1Q0 -3 2 -1Q7 -7 14 -5Q7 -3 3 3L0 5L-3 3Q-7 -3 -14 -5Z"/></svg>';
-  heightBar.append(heightFlock, heightLine, heightGround, heightBird);
+  heightBar.append(heightFlock, heightLine, heightGround, heightGain, heightBird);
   heightBar.hidden = true;
   const lessonBox = el('div', 'falcon-lesson'); // what the tutorial asks for now
   lessonBox.setAttribute('role', 'status');
@@ -555,6 +568,8 @@ async function start(): Promise<void> {
   let grabSide = 0; // and to which side of it the bird was: 1 its left, -1 its right
   let onContact: (() => void) | null = null; // what shows once that bird is in its feet
   // Slow motion at a catch, off to begin with where the device asks for less motion.
+  let wisps = localStorage.getItem(WISPS_KEY) !== '0';
+  let swishes = localStorage.getItem(SWISH_KEY) !== '0';
   const slowChosen = localStorage.getItem(SLOW_KEY);
   let slowMotion = slowChosen ? slowChosen === '1' : !matchMedia('(prefers-reduced-motion: reduce)').matches;
   let sinceCatch = Infinity; // real seconds
@@ -623,6 +638,9 @@ async function start(): Promise<void> {
   let turning = 0;
   let bank = 0;
   let dived = 0; // 0 to 1, eased, for the cameras
+  let liftLag = 0; // how fast rising air lifts it, 0 to 1, eased quickly, for the camera's lag
+  let liftView = 0; // and slowly, for its easing back and tilting
+  const calm = matchMedia('(prefers-reduced-motion: reduce)'); // the camera does not react to lift then
   // Motes in the air about the falcon, still in the world: flying past them
   // they streak by, the faster the longer.
   const motes: Vec3[] = [];
@@ -702,12 +720,12 @@ async function start(): Promise<void> {
     settings.roost = 1; // starlings gather over their roost (the others have none, see flock.ts): one flock, not strays all over the sky
     sound.setBird(L.prey);
     floor = land === 'Sea' ? FLOOR : SEA + TREES_TALL * eyeHeight + 0.05;
-    thermals.reset(land !== 'Sea', floor);
-    toldOfLift = false;
+    thermals.reset(land !== 'Sea' && !learning, floor); // the tutorial raises its own, when it comes to it
+    toldOfLift = learning; // a lesson has it soar
     overLand = land !== 'Sea';
     toldOfSlope = false;
     toldOfStamina = learning; // a lesson tells of it
-    toldOfTired = false;
+    toldOfTired = learning;
     endCinema();
     from = null;
     sinceCatch = Infinity;
@@ -730,6 +748,7 @@ async function start(): Promise<void> {
     sprinting = false;
     chasing = 0;
     borne = 0;
+    climbRate = liftLag = liftView = 0;
     laden = 0;
     levelFor = 0;
     pulledUp = false;
@@ -794,6 +813,7 @@ async function start(): Promise<void> {
     hint.hidden = true;
     lessonBox.hidden = true;
     hud.classList.remove('stamina');
+    heightBar.classList.remove('lesson');
     hudLevelText.data = learning ? 'Tutorial' : free ? 'Free flight' : `Level ${level + 1}`;
     hud.classList.toggle('free', free);
     hud.classList.toggle('learning', learning);
@@ -854,9 +874,12 @@ async function start(): Promise<void> {
   });
 
   // Where a point in the world is on the page, or null behind the camera.
-  const onPage = (at: Vec3): [number, number] | null => {
+  const pageView = () => {
     const r = canvas.getBoundingClientRect();
-    const m = rig.viewProj(r.width / r.height || 1);
+    return { r, m: rig.viewProj(r.width / r.height || 1) };
+  };
+  // `view`: for many points in one frame, worked out once.
+  const onPage = (at: Vec3, { r, m } = pageView()): [number, number] | null => {
     const x = m[0] * at[0] + m[4] * at[1] + m[8] * at[2] + m[12];
     const y = m[1] * at[0] + m[5] * at[1] + m[9] * at[2] + m[13];
     const w = m[3] * at[0] + m[7] * at[1] + m[11] * at[2] + m[15];
@@ -1345,10 +1368,18 @@ async function start(): Promise<void> {
       sound.setVolumes(settings.birdVolume, settings.windVolume);
       saveSettings({ ...loadSettings(defaultsFor(MODE_3D), STORAGE_KEY), birdVolume: settings.birdVolume, windVolume: settings.windVolume }, STORAGE_KEY);
     };
+    const swishBox = el('input', '');
+    swishBox.type = 'checkbox';
+    swishBox.checked = swishes;
+    swishBox.addEventListener('change', () => {
+      swishes = swishBox.checked;
+      store(SWISH_KEY, swishes ? '1' : '0');
+    });
     soundPage.append(
       option('Sound on', soundBox, 'The birds\' calls, the wind and the rush of a dive (M)', 'check'),
       slider('Bird calls', settings.birdVolume, (v) => { settings.birdVolume = v; saveVolumes(); }, 'How loud the birds are'),
       slider('Wind', settings.windVolume, (v) => { settings.windVolume = v; saveVolumes(); }, 'How loud the wind and a dive\'s rush are'),
+      option('Swishing wind in rising air', swishBox, 'Wind swishes past as rising air lifts you, quicker and louder the faster you climb; as loud as Wind above', 'check'),
     );
 
     // The scene: the camera, the sky and the clouds.
@@ -1375,6 +1406,15 @@ async function start(): Promise<void> {
       store(SLOW_KEY, slowMotion ? '1' : '0');
     });
     scenePage.append(option('Slow motion at a catch', slowBox, 'Time slows for a moment at each catch, and the one that wins a level is seen from the side', 'check'));
+
+    const wispBox = el('input', '');
+    wispBox.type = 'checkbox';
+    wispBox.checked = wisps;
+    wispBox.addEventListener('change', () => {
+      wisps = wispBox.checked;
+      store(WISPS_KEY, wisps ? '1' : '0');
+    });
+    scenePage.append(option('Wisps in rising air', wispBox, 'Pale streaks wind up where the air rises; the circling hawks and specks show it too', 'check'));
 
     const tabs = new Map<SettingsTab, HTMLButtonElement>();
     const showTab = (t: SettingsTab) => {
@@ -1539,38 +1579,83 @@ async function start(): Promise<void> {
   let rested = 0; // seconds gliding, this lesson
   let ringed = 0; // seconds with a bird in the ring, this lesson
   let caughtBefore = 0; // the birds caught before this lesson
-  const LESSONS: { text: () => string; done: () => boolean; stamina?: boolean }[] = [
+  let shown = 0; // seconds this lesson has been up
+  const READ = 4; // seconds to read a lesson, for one who has done it already
+  let lowest = Infinity; // the lowest ground it has flown over, this lesson
+  let soared = 0; // seconds in a thermal, this lesson
+  const LESSONS: { text: () => string; done: () => boolean; praise: string; stamina?: boolean; height?: boolean; heat?: number; begin?: () => void }[] = [
     {
       text: () => (touching() ? 'Steer: slide your thumb left, then right.' : 'Steer: move the mouse left, then right. Or press ← and →.'),
       done: () => turnedLeft > 0.4 && turnedRight > 0.4,
+      praise: 'Well steered',
+    },
+    // Down first: from there the climb is long enough to run out of stamina, and
+    // the rising air after it brings the bird up to the top again.
+    {
+      text: () => 'The line at the right is your height: you are the white bird, and the green at its foot is the ground. Fly down until the foot turns yellow.',
+      done: () => falcon.pos[1] < floorAt(falcon.pos[0], falcon.pos[2]) + NEAR_GROUND,
+      praise: 'Yellow: near the ground',
+      height: true,
     },
     {
-      text: () => `Climb: ${touching() ? 'slide your thumb' : 'move the mouse'} ${falconOptions.invertClimb ? 'down' : 'up'}${touching() ? '' : ', or press ↑'}. It uses up stamina, the green bar.`,
-      done: () => wings < 0.65 || falcon.pos[1] > CEILING - 0.45,
+      text: () => 'Stay low and fly on over higher ground, and watch the green rise with it.',
+      done: () => shown > READ && floorAt(falcon.pos[0], falcon.pos[2]) > lowest + 0.12,
+      praise: 'The ground has risen',
+      height: true,
+    },
+    {
+      text: () => `Climb until the green bar at the top, your stamina, runs out: ${touching() ? 'slide your thumb' : 'move the mouse'} ${falconOptions.invertClimb ? 'down' : 'up'}${touching() ? '' : ', or press ↑'}.`,
+      done: () => tired,
+      praise: 'Worn out: no more climbing until you rest',
       stamina: true,
+      heat: 2, // so that it runs out well below the ceiling, whichever bird it is
     },
     {
       text: () => 'Glide: fly level, or gently down, and the stamina comes back.',
-      done: () => rested > 2 && wings > 0.85,
+      done: () => rested > 2 && wings > 0.5,
+      praise: 'Rested',
       stamina: true,
+    },
+    {
+      text: () => 'Rising air: fly in under the circling hawks ahead, and circle there too. The bird on the height line turns green as you rise.',
+      done: () => soared > 4,
+      praise: 'Lifted for free',
+      stamina: true,
+      begin: () => {
+        // Ahead of it, but not out where the flight ends.
+        const [x, , z] = add(falcon.pos as Vec3, heading(), 1.4);
+        const inside = Math.min(1, 1.8 / Math.hypot(x, z));
+        thermals.raise(x * inside, z * inside);
+      },
+    },
+    {
+      text: () => 'Climb until the top of the line turns yellow: near the highest you can go. The pale band is where most of the flock flies.',
+      done: () => shown > READ && falcon.pos[1] > CEILING - NEAR_CEILING,
+      praise: 'Yellow: near the top',
+      height: true,
     },
     {
       text: () => 'Aim: from above the flock (the pale band on the line at the right), point at a bird on its own until a gold ring marks it.',
       done: () => ringed > 0.5,
+      praise: 'On target',
     },
     {
       text: () => `Catch it: ${touching() ? 'hold Attack' : falconOptions.gestures.press === 'dive' ? 'hold the mouse button or Space' : 'hold Space'} to dive on a bird below${flight().sprint ? ', or sprint after one level with you' : ''}, and keep steering after it as it dodges.`,
       done: () => caught > caughtBefore,
+      praise: 'Caught!',
     },
   ];
   const showLesson = () => {
-    turnedLeft = turnedRight = rested = ringed = praised = 0;
+    turnedLeft = turnedRight = rested = ringed = praised = shown = soared = 0;
+    lowest = Infinity;
     caughtBefore = caught;
     const L = LESSONS[lesson];
     lessonBox.textContent = L.text();
     lessonBox.classList.remove('done');
     lessonBox.hidden = false;
     hud.classList.toggle('stamina', !!L.stamina);
+    heightBar.classList.toggle('lesson', !!L.height);
+    L.begin?.();
   };
   const tutorial = () => {
     free = learning = true;
@@ -1592,13 +1677,17 @@ async function start(): Promise<void> {
       else taught();
       return;
     }
+    shown += dt;
+    const [x, y, z] = falcon.pos;
+    lowest = Math.min(lowest, floorAt(x, z));
+    if (thermals.liftAt(x, y, z) > 0.03) soared += dt;
     if (turning < 0) turnedLeft -= turning * dt;
     else turnedRight += turning * dt;
     if (Math.sin(pitch) < CLIMBING) rested += dt;
     if (sighted()) ringed += dt;
     if (!LESSONS[lesson].done()) return;
     praised = PRAISE;
-    lessonBox.textContent = `✓ ${['Well steered', 'Good climb', 'Rested', 'On target', 'Caught!'][lesson]}`;
+    lessonBox.textContent = `✓ ${LESSONS[lesson].praise}`;
     lessonBox.classList.add('done');
   };
   const taught = () => {
@@ -1880,7 +1969,7 @@ async function start(): Promise<void> {
     if (flapping) {
       const effort = sprinting && sprint ? dt / sprint.time : (dt / f.climbTime) * (rise / Math.sin(f.climb)) * (1 - zoom);
       const before = wings;
-      wings = Math.max(wings - effort * (current().heat ?? 1), 0);
+      wings = Math.max(wings - effort * ((learning ? LESSONS[lesson]?.heat : current().heat) ?? 1), 0);
       if (sprinting) sprintSpent += before - wings;
       if (wings === 0) tired = true;
       if (tired && !toldOfTired) {
@@ -1938,6 +2027,11 @@ async function start(): Promise<void> {
     }
     const r = Math.hypot(pos[0], pos[2]);
     if (r > ROAM) pos = [pos[0] / r * ROAM, pos[1], pos[2] / r * ROAM];
+    if (dt > 0) climbRate += ((pos[1] - y) / dt - climbRate) * Math.min(4 * dt, 1);
+    // An attack takes the camera back at once, to aim by.
+    const lifted = soaring && !attacking && !calm.matches ? Math.min(Math.max(climbRate / CLIMB_FULL, 0), 1) : 0;
+    liftLag += (lifted - liftLag) * Math.min(3.5 * dt, 1);
+    liftView += (lifted - liftView) * Math.min((attacking ? 4 : lifted > liftView ? 1.6 : 0.9) * dt, 1);
     falcon.pos = pos;
     falcon.vel = heading().map((v) => v * speed);
     falcon.stoop = diving && pitch < -0.15;
@@ -2060,8 +2154,12 @@ async function start(): Promise<void> {
         behindDir = norm(mixV(behindDir, dir, 1 - Math.exp(-3.5 * dt)));
         const back = 0.55 - 0.15 * dived;
         const eye = add(add(at, behindDir, -back), [0, 1, 0], 0.13 - 0.04 * dived);
-        const ahead = head.turned(norm(add(add(at, behindDir, 0.6), eye, -1)));
-        return { eye: add(eye, buffet(), 0.004), ahead, up: banked(ahead, bank * 0.5 * head.lean + 0.012 * buffet()[0]), fov: (56 + 24 * dived) * DEG };
+        const level = norm(add(add(at, behindDir, 0.6), eye, -1));
+        const down = norm(add([0, -1, 0], level, level[1])); // down, square to level
+        const tilt = LIFT_TILT * liftView;
+        const ahead = head.turned(add(level.map((v) => v * Math.cos(tilt)) as Vec3, down, Math.sin(tilt)));
+        const lifting = add(add(eye, behindDir, -LIFT_BACK * liftView), [0, 1, 0], LIFT_UP * liftView - LIFT_LAG * liftLag);
+        return { eye: add(lifting, buffet(), 0.004), ahead, up: banked(ahead, bank * 0.5 * head.lean + 0.012 * buffet()[0]), fov: (56 + 24 * dived) * DEG };
       }
       case 'eye': {
         eyeDir = norm(mixV(eyeDir, dir, 1 - Math.exp(-10 * dt)));
@@ -2121,6 +2219,7 @@ async function start(): Promise<void> {
         n++;
       }
       cu[1] = n;
+      flock.soaring = overLand ? thermals.soarers(floorAt) : [];
     }
   };
 
@@ -2156,7 +2255,7 @@ async function start(): Promise<void> {
     }
     // The flock flies on behind the cards, and the falcon glides about.
     const sky = underClouds(skyAt(skyNow(), autumnIn(settings.season), springIn(settings.season), winterIn(settings.season)), cloudsNow(), windNow());
-    thermals.weather(!free && L.land ? underClouds(skyAt(hour), L.clouds ?? 1, L.wind) : sky, autumnIn(settings.season), winterIn(settings.season));
+    thermals.weather((learning || !free) && L.land ? underClouds(skyAt(hour), L.clouds ?? 1, L.wind) : sky, autumnIn(settings.season), winterIn(settings.season));
     thermals.step(dt);
     fly(dt);
     moveCamera(dt, real);
@@ -2165,6 +2264,38 @@ async function start(): Promise<void> {
     if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
       sound.setWeather(sky.wind, sky.rain * (1 - winterIn(settings.season)));
       flock.frame(dt, sky, rig);
+    }
+  };
+
+  // The air rising in the thermals, as pale streaks winding up them: each soft,
+  // a wide faint stroke under a narrow one, thinning toward its ends.
+  const WISP_WIDE = 0.028; // world units
+  const drawWisps = (pen: CanvasRenderingContext2D, w: number, h: number, view: ReturnType<typeof pageView>) => {
+    const eye = pose.eye;
+    pen.lineCap = 'butt';
+    for (const [points, shows] of thermals.wisps(eye)) {
+      const seen = points.map((at) => onPage(at, view));
+      for (let i = 1; i < seen.length; i++) {
+        const a = seen[i - 1];
+        const b = seen[i];
+        if (!a || !b) continue;
+        if (Math.max(a[0], b[0]) < 0 || Math.min(a[0], b[0]) > w || Math.max(a[1], b[1]) < 0 || Math.min(a[1], b[1]) > h) continue;
+        const at = points[i];
+        const off = Math.hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]);
+        const taper = Math.sin(((i - 0.5) / (seen.length - 1)) * Math.PI);
+        const alpha = shows * taper * smooth((off - 0.45) / 0.9);
+        if (alpha < 0.02) continue;
+        const wide = Math.min(Math.max((WISP_WIDE * h) / off, 2), 11) * (0.4 + 0.6 * taper);
+        pen.beginPath();
+        pen.moveTo(a[0], a[1]);
+        pen.lineTo(b[0], b[1]);
+        pen.strokeStyle = `rgba(255, 252, 244, ${(0.16 * alpha).toFixed(3)})`;
+        pen.lineWidth = wide;
+        pen.stroke();
+        pen.strokeStyle = `rgba(255, 252, 244, ${(0.34 * alpha).toFixed(3)})`;
+        pen.lineWidth = wide * 0.35;
+        pen.stroke();
+      }
     }
   };
 
@@ -2183,8 +2314,10 @@ async function start(): Promise<void> {
     // What the thermals carry up, circling.
     if (thermals.active) {
       const eye = pose.eye;
+      const view = pageView();
+      if (wisps) drawWisps(rushPen, w, h, view);
       for (const [at, shows] of thermals.specks(eye)) {
-        const p = onPage(at);
+        const p = onPage(at, view);
         if (!p || p[0] < -4 || p[1] < -4 || p[0] > w + 4 || p[1] > h + 4) continue;
         const off = Math.hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]);
         const a = shows * 0.8 * (1 - smooth((off - 2.8) / 1.7)) * smooth(off / 0.08);
@@ -2199,6 +2332,8 @@ async function start(): Promise<void> {
     const strength = mode() === 'overview' || !playing || cinema ? 0 : dived * Math.min(speed / DIVE, 1.3);
     rush.style.setProperty('--rush', strength.toFixed(3));
     sound.rush(strength);
+    // Only on air that lifts it: beating its way up is heard as ever.
+    sound.climb(swishes && playing && !cinema && soaring && climbRate > CLIMBS ? climbRate / CLIMB_FULL : 0);
     if (strength < 0.02) return;
     const eye = pose.eye;
     const ahead = pose.ahead;
@@ -2253,13 +2388,32 @@ async function start(): Promise<void> {
   };
 
   // Faint while there is room, and bright near the ceiling or the ground.
+  const CLIMBS = 0.04; // world units a second, from which it counts as climbing, and sinking
+  const CLIMB_FULL = 0.5; // and climbing its fastest on rising air
+  let going: 'up' | 'down' | null = null;
+  let gainedFrom = 0; // the height this climb began at
   const drawHeight = () => {
     heightBar.hidden = !playing || !!cinema || mode() === 'overview';
-    if (heightBar.hidden) return;
+    if (heightBar.hidden) {
+      going = null;
+      return;
+    }
+    // Once climbing or sinking, it is till it has clearly stopped, so the colours don't flicker.
+    const was = going;
+    if (climbRate > CLIMBS) going = 'up';
+    else if (climbRate < -CLIMBS) going = 'down';
+    else if (Math.abs(climbRate) < CLIMBS / 2) going = null;
+    if (going === 'up' && was !== 'up') gainedFrom = falcon.pos[1];
+    heightBar.classList.toggle('up', going === 'up');
+    heightBar.classList.toggle('down', going === 'down');
     const [x, y, z] = falcon.pos;
     const ground = floorAt(x, z);
     const up = (h: number) => `${(Math.max(0, Math.min(1, (h - floor) / (CEILING - floor))) * 100).toFixed(2)}%`;
     heightBird.style.bottom = up(y);
+    if (going === 'up') {
+      heightGain.style.bottom = up(gainedFrom);
+      heightGain.style.top = `calc(100% - ${up(Math.max(y, gainedFrom))})`;
+    }
     heightGround.style.height = up(ground);
     heightLine.style.bottom = up(ground);
     heightBar.classList.toggle('high', y > CEILING - NEAR_CEILING);

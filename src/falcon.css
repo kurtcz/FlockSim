@@ -68,7 +68,7 @@
 }
 .falcon-lesson.done { color: #a8dca0; }
 .falcon-lesson[hidden] { display: none; }
-.falcon-lesson:not([hidden]) + .falcon-hint { top: calc(env(safe-area-inset-top) + 156px); }
+.falcon-lesson:not([hidden]) + .falcon-hint { top: calc(env(safe-area-inset-top) + 176px); }
 .herd-hud.stamina .falcon-wings { outline: 2px solid #ffd76a; outline-offset: 2px; }
 
 /* Falcon 3D: the camera, and the key that changes it. */
@@ -305,7 +305,7 @@ body.falcon-touching #view { touch-action: none; }
 @media (max-width: 560px) {
   .falcon-settings, .falcon-pause { top: calc(env(safe-area-inset-top) + 112px); }
   .falcon-lesson { top: calc(env(safe-area-inset-top) + 164px); }
-  .falcon-lesson:not([hidden]) + .falcon-hint { top: calc(env(safe-area-inset-top) + 252px); }
+  .falcon-lesson:not([hidden]) + .falcon-hint { top: calc(env(safe-area-inset-top) + 278px); }
 }
 
 /* Falcon 3D's free flight: its button on the levels page, the choices on its
@@ -426,15 +426,15 @@ body.falcon-touching #view { touch-action: none; }
   pointer-events: none;
 }
 .falcon-air[hidden], .falcon-air-arrow[hidden] { display: none; }
-.falcon-lesson:not([hidden]) ~ .falcon-air { top: calc(env(safe-area-inset-top) + 156px); }
+.falcon-lesson:not([hidden]) ~ .falcon-air { top: calc(env(safe-area-inset-top) + 176px); }
 .falcon-hint:not([hidden]) + .falcon-air { top: calc(env(safe-area-inset-top) + 156px); }
-.falcon-lesson:not([hidden]) + .falcon-hint:not([hidden]) + .falcon-air { top: calc(env(safe-area-inset-top) + 198px); }
+.falcon-lesson:not([hidden]) + .falcon-hint:not([hidden]) + .falcon-air { top: calc(env(safe-area-inset-top) + 218px); }
 /* Below the pause and settings buttons. */
 @media (max-width: 560px) {
   .falcon-air { top: calc(env(safe-area-inset-top) + 164px); }
   .falcon-hint:not([hidden]) + .falcon-air { top: calc(env(safe-area-inset-top) + 206px); }
-  .falcon-lesson:not([hidden]) ~ .falcon-air { top: calc(env(safe-area-inset-top) + 252px); }
-  .falcon-lesson:not([hidden]) + .falcon-hint:not([hidden]) + .falcon-air { top: calc(env(safe-area-inset-top) + 294px); }
+  .falcon-lesson:not([hidden]) ~ .falcon-air { top: calc(env(safe-area-inset-top) + 278px); }
+  .falcon-lesson:not([hidden]) + .falcon-hint:not([hidden]) + .falcon-air { top: calc(env(safe-area-inset-top) + 320px); }
 }
 .falcon-air-arrow { font-size: 20px; line-height: 1; }
 .falcon-air .herd-meter { width: 72px; height: 6px; margin: 0; border-radius: 3px; }
@@ -455,6 +455,8 @@ body.falcon-touching #view { touch-action: none; }
   pointer-events: none;
 }
 .falcon-height[hidden], .falcon-height-flock[hidden] { display: none; }
+/* The tutorial tells of it: outlined, as the stamina bar is. */
+.falcon-height.lesson { outline: 2px solid #ffd76a; outline-offset: 18px; border-radius: 1px; }
 .falcon-height > div { position: absolute; }
 .falcon-height-flock { left: -5px; width: 10px; min-height: 6px; border-radius: 5px; background: rgba(255, 217, 194, 0.45); }
 .falcon-height-line {
@@ -482,6 +484,26 @@ body.falcon-touching #view { touch-action: none; }
 .falcon-height.high .falcon-height-line::before, .falcon-height.low .falcon-height-line::after { left: -13px; width: 28px; height: 3px; background: #ffcc4d; }
 .falcon-height-bird { left: -11px; width: 22px; height: 11px; margin-bottom: -5.5px; }
 .falcon-height-bird svg { display: block; width: 100%; height: 100%; fill: #fff; stroke: #0b1020; stroke-width: 1.2; paint-order: stroke; }
+/* Climbing: the bird green, with an arrow, and the height just gained. Sinking: red. */
+.falcon-height-bird svg { transition: fill 0.2s; }
+.falcon-height-bird::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  border: 6px solid transparent;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.falcon-height.up .falcon-height-bird::before { bottom: 15px; border-top: 0; border-bottom: 8px solid #4dff9a; opacity: 1; animation: falcon-rising 0.8s ease-out infinite; }
+.falcon-height.down .falcon-height-bird::before { top: 14px; border-bottom: 0; border-top: 7px solid #ff7a66; opacity: 1; }
+.falcon-height.up .falcon-height-bird svg { fill: #4dff9a; filter: drop-shadow(0 0 5px #4dff9a); }
+.falcon-height.down .falcon-height-bird svg { fill: #ff7a66; }
+.falcon-height-gain { left: -3px; width: 6px; border-radius: 3px; background: linear-gradient(rgba(77, 255, 154, 0.95), rgba(77, 255, 154, 0.25)); opacity: 0; transition: opacity 0.8s; }
+.falcon-height.up .falcon-height-gain { opacity: 1; transition: opacity 0.2s; }
+@keyframes falcon-rising { from { transform: translateY(3px); } to { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .falcon-height.up .falcon-height-bird::before { animation: none; }
+}
 body.falcon-touching .falcon-height { bottom: calc(env(safe-area-inset-bottom) + 164px); }
 /* Below the buttons, and below a lesson, which is as wide as the screen. */
 @media (max-width: 560px) {

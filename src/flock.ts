@@ -399,6 +399,22 @@ export const RUN_SHAPE = 3;
 // The bird states carried on the wing phase (see common.wgsl).
 export const WAITING_PHASE = 300;
 
+// Birds of prey that only circle in rising air (Falcon 3D): drawn, but no part
+// of the flight. Neither the flock nor the player's bird takes notice of them.
+export interface Soarer {
+  pos: [number, number, number];
+  vel: [number, number, number];
+  bank: number; // radians, positive dropping its left wing
+}
+export interface SoaringGroup {
+  size: number; // of a hunting one, 0 to 1
+  birds: Soarer[]; // at most SOARERS
+}
+// Each group is drawn as birds of prey 1 and up, with buffers of its own:
+// number 0 is the player's bird, which the shader treats apart.
+const SOARING_GROUPS = 6;
+export const SOARERS = MAX_PREDATORS - 1;
+
 // The player's falcon (Falcon, and Falcon 3D): predator 0, flown from the
 // page rather than by the GPU. pos and vel are x, y in 2D and x, y, z in 3D.
 // It is drawn flapping in a steep climb and gliding otherwise.
@@ -1059,6 +1075,11 @@ export class Flock {
   private cloudAt = performance.now();
   // The player's falcon (Falcon), written into predator 0 each frame; null leaves predator 0 to the GPU.
   falcon: Falcon | null = null;
+  // Falcon 3D: the hawks that circle in each column of rising air.
+  soaring: SoaringGroup[] = [];
+  private readonly soarParams: GPUBuffer[] = [];
+  private readonly soarBirds: GPUBuffer[] = [];
+  private soarGroups: GPUBindGroup[] = [];
   // Falcon 3D: seen through its own eyes, so predator 0 is not drawn.
   hideFalcon = false;
   // The kind of the player's bird (predator 0, when `falcon` is set).
@@ -1193,7 +1214,11 @@ export class Flock {
     }
     this.predatorBuffer = predators;
     this.birdBuffer = birds;
-    this.buffers = [this.params, this.look, birds, sorted, cellCount, cellStart, slots, predators, this.stats];
+    for (let k = 0; k < SOARING_GROUPS; k++) {
+      this.soarParams.push(device.createBuffer({ size: PARAMS_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+      this.soarBirds.push(device.createBuffer({ size: MAX_PREDATORS * PREDATOR_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
+    }
+    this.buffers = [this.params, this.look, birds, sorted, cellCount, cellStart, slots, predators, this.stats, ...this.soarParams, ...this.soarBirds];
     device.queue.writeBuffer(birds, 0, randomBirds(count, this.extent(), this.settings, start));
     device.queue.writeBuffer(predators, 0, randomPredators(this.extent()));
 
@@ -1385,6 +1410,17 @@ export class Flock {
           ...trees(),
         ],
       });
+      this.soarGroups = this.soarParams.map((params, k) => device.createBindGroup({
+        layout: this.predatorPipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: params } },
+          seen(1, birds),
+          { binding: 2, resource: { buffer: this.look } },
+          seen(3, this.soarBirds[k]),
+          seen(6, hawk),
+          ...trees(),
+        ],
+      }));
       this.speciesGroup = device.createBindGroup({
         layout: this.speciesPipeline.getBindGroupLayout(0),
         entries: [
@@ -1421,7 +1457,7 @@ export class Flock {
       ],
     });
     if (gpu.compat) {
-      this.changing = [birds, predators, lodBirds].map((buffer) => mirrors.get(buffer)!);
+      this.changing = [birds, predators, lodBirds, ...this.soarBirds].map((buffer) => mirrors.get(buffer)!);
       const copying = device.createCommandEncoder();
       for (const mirror of this.mirrors) mirror.copy(copying);
       device.queue.submit([copying.finish()]);
@@ -1502,6 +1538,7 @@ export class Flock {
     this.writeParams(dt, camera, sky.light);
     this.writeLook(sky, camera);
     if (this.falcon) this.writeFalcon(this.falcon);
+    this.writeSoaring();
 
     const encoder = device.createCommandEncoder();
     if (this.falcon && this.is3d) encoder.clearBuffer(this.stats, PREY_SLOT * 4, 4);
@@ -1618,6 +1655,14 @@ export class Flock {
       render.setBindGroup(0, this.predatorGroup);
       // Each drawn as the kind it is, hawk or falcon: enough vertices for either shape.
       render.draw(Math.max(...RAPTOR_VERTICES), MAX_PREDATORS);
+    }
+    if (!warming) {
+      this.soaring.slice(0, SOARING_GROUPS).forEach(({ size, birds }, k) => {
+        if (!(size > 0.01) || !birds.length) return;
+        render.setPipeline(this.predatorPipeline);
+        render.setBindGroup(0, this.soarGroups[k]);
+        render.draw(RAPTOR_VERTICES[raptorNumber('hawk')], Math.min(birds.length, SOARERS), 0, 1);
+      });
     }
     if (this.showBox) {
       render.setPipeline(this.boxPipeline);
@@ -1739,6 +1784,32 @@ export class Flock {
   // (pos, wing phase, vel, alarm). Migration's strays, and its leader each frame.
   writeBirds(first: number, data: Float32Array): void {
     this.gpu.device.queue.writeBuffer(this.birdBuffer, first * BIRD_BYTES, data);
+  }
+
+  // The hawks circling in rising air: each group as birds of prey cruising
+  // with their wings and tails spread (see Predator in common.wgsl), and the
+  // frame's Params with their size.
+  private writeSoaring(): void {
+    this.soaring.slice(0, SOARING_GROUPS).forEach(({ size, birds }, g) => {
+      if (!(size > 0.01) || !birds.length) return;
+      const data = new ArrayBuffer(MAX_PREDATORS * PREDATOR_BYTES);
+      const f = new Float32Array(data);
+      const u = new Uint32Array(data);
+      birds.slice(0, SOARERS).forEach(({ pos, vel, bank }, k) => {
+        const o = ((k + 1) * PREDATOR_BYTES) / 4;
+        f.set([...pos, 0, ...vel], o);
+        f[o + 11] = 1; // CRUISING
+        f[o + 16] = bank;
+        f[o + 17] = -1; // spread to soar
+        u[o + 18] = raptorNumber('hawk');
+      });
+      const params = this.paramData.slice(0);
+      const v = new DataView(params);
+      v.setUint32(47 * 4, MAX_PREDATORS, true); // as in writeParams
+      v.setFloat32(55 * 4, v.getFloat32(55 * 4, true) * size, true);
+      this.gpu.device.queue.writeBuffer(this.soarBirds[g], 0, data);
+      this.gpu.device.queue.writeBuffer(this.soarParams[g], 0, params);
+    });
   }
 
   // Predator 0 as the player flies it; field order as Predator in common.wgsl.
