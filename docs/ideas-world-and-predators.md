@@ -414,7 +414,7 @@ reeds 107718403; alpine meadow 149232702; crocuses 40496431.
 
 | Land | Why | Birds and hunters | Effort |
 | --- | --- | --- | --- |
-| **Coast** | joins the sea and hill renderers we have; cliffs give lift; mends the odd birds at sea | gulls, jackdaws, pigeons, starlings; peregrine, merlin, white-tailed eagle | L, best value |
+| **Coast** | joins the sea and hill renderers we have; waves breaking at the shore are extra work, see [dynamic-sea.md](dynamic-sea.md); cliffs give lift; mends the odd birds at sea | gulls, jackdaws, pigeons, starlings; peregrine, merlin, white-tailed eagle | L, best value |
 | **Big lakes** | the mountains and hills already have small ones; reed beds are real starling roosts | starlings, gulls, later ducks; marsh harrier, hobby, white-tailed eagle | M |
 | **Rivers** | a line to follow through any land; a flight path for levels | as the land around | M, as part of Hills, not a land of its own |
 | **Dense forest** | a new way to fly: gaps, clearings, ambush | pigeons; goshawk, sparrowhawk | L; needs collisions with trees |
