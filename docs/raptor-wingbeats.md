@@ -250,18 +250,28 @@ Worth reading for real angles: [13], which is open access.
 
 ## In the games
 
-- **When**: in steep climbs, and the goshawk now and then as it cruises. From about
+- **When**: sprinting after a bird, carrying one off, in steep climbs, and the goshawk now and then as it cruises. From about
   20° up they begin to beat and from 30° they do fully, in bursts of about two seconds
   with rests as long between; swinging up out of a dive on their speed they hold their
-  wings still (`raptor_flapping` in `common.wgsl`). Level flight, chases on the level
-  and gentle climbs are glided.
+  wings still (`raptor_flapping` in `common.wgsl`). Level flight and gentle climbs are
+  glided.
+- **Sprinting**: chasing a bird on the wing, not stooping, they beat them all the while,
+  as deep and as often as the *hard* figures (`raptor_effort` in `common.wgsl`).
+- **After a catch** (Falcon 3D): the wings, thrown up to brake, come down after about a
+  quarter of a second, straight into the same hard beats, which last till the bird is
+  gone, some 2.5 seconds after the catch. Heading steeply down with it they are held
+  still, and also while the bird is fast from a stoop, till it has slowed; the
+  player's bird, once settled on the level, begins again while still faster (`raptor_laden`
+  in `common.wgsl`, `laden` in `falcon3d.ts`). That a load makes a bird beat harder is
+  from kestrels carrying weights (Videler and others, 1988, read only as a search
+  summary); the times and speeds are judged.
 - **The goshawk cruising**: on the level or climbing gently it also beats them in
   short bursts of some 3 to 6 strokes, one every 8 seconds (`cruiseBeats` in
   `raptors.ts`, `cruise_flapping` in `common.wgsl`), and glides between; not sinking,
   soaring, chasing or fast from a dive. The 8 seconds are judged. Hunting by itself it
   seldom flies level for long, so there its bursts are often cut short.
 - Apart from the goshawk's bursts this is a choice for how it looks, not from a
-  source: real ones also beat their wings on the level, above all when chasing.
+  source: real ones also beat their wings on the level when they are not chasing.
 - **How fast**: half the real rates above, the same for every kind (`BEAT_PACE` in
   `raptors.ts`), so they still differ by kind. The birds of the games fly far fewer of
   their own lengths a second than real ones, and at the full rate the wings whirred.

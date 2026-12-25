@@ -29,7 +29,8 @@ struct Predator {
   prey: u32,
   seed: u32, // for its random choices
   // CHASE or STOOP: how it will attack next, or is attacking. The player's: the
-  // bits of an f32, how far its wings are held still in a climb, 0 to 1.
+  // bits of an f32, how far its wings are held still in a climb, 0 to 1; below 0,
+  // how far it beats them sprinting or carrying a bird off.
   style: u32,
   crowd: f32, // the share of the flock about its prey, as near as it can tell
   bank: f32, // its roll into a turn (3D), radians: positive drops its left wing
@@ -212,6 +213,14 @@ fn grips(since: f32) -> f32 {
   return smoothstep(0.0, 0.1, since) * (1.0 - smoothstep(CARRY * (1.0 - TAKEN_SHRINKS), CARRY, since));
 }
 
+// Its wings, thrown up to brake as it strikes, are let go sooner than its feet, straight
+// into a downstroke: how far they still are up, `since` seconds after the catch.
+const STRIKE_BEATS = 0.09; // seconds after it, its wings up, from which its beat runs on from
+const STRIKE_PHASE = 0.7; // here, so that they come down from the top of it
+fn wings_up(since: f32) -> f32 {
+  return 1.0 - smoothstep(0.12, 0.27, since);
+}
+
 // A bird of prey's legs swing from its hips (Raptor.hip: x, z, inside its belly,
 // in its lengths). In flight they are tucked up into its belly feathers, out of sight but for a hawk's
 // feet, under its tail; in the last moment
@@ -364,10 +373,10 @@ fn wing_pace(speed: f32, size: f32, i: u32, work: f32) -> f32 {
   return 6.28318 * beats * (0.92 + f32(i % 5u) * 0.04);
 }
 
-// A bird of prey beats its wings to climb steeply, and holds them still
-// otherwise, chasing on the level too, unless it is of a kind that beats them
-// now and then as it cruises (see cruise_flapping): from STEEP.x, the sine of its climb, it
-// begins to, and from STEEP.y (30 degrees) it does fully.
+// A bird of prey beats its wings sprinting after a bird or carrying one off (see
+// raptor_effort) and to climb steeply, and holds them still otherwise, unless it is of a kind that
+// beats them now and then as it cruises (see cruise_flapping): from STEEP.x, the
+// sine of its climb, it begins to, and from STEEP.y (30 degrees) it does fully.
 const STEEP = vec2f(0.35, 0.5);
 // Swinging up out of a dive on its speed it holds them still as well, however
 // steep: cruising, but this much of hunt_speed fast or more.
@@ -393,6 +402,42 @@ fn cruise_flapping(every: f32, t: f32) -> f32 {
   return smoothstep(0.0, 0.3, x) * (1.0 - smoothstep(lasts, lasts + 0.3, x));
 }
 
+// With a bird in its feet it beats them as hard as sprinting, till the bird is gone,
+// but not on the way steeply down, nor while it is fast from a stoop: from LADEN_FAST.x
+// of hunt_speed flying level, or LADEN_FAST.y climbing, falling off over LADEN_EASE.
+// falcon3d.ts has the player's.
+const LADEN_FAST = vec2f(2.0, 1.8);
+const LADEN_EASE = 0.3;
+fn raptor_laden(h: Predator) -> f32 {
+  let since = p.time - h.caught;
+  if (h.caught <= 0.0 || since < 0.0 || since > CARRY + 0.4) {
+    return 0.0;
+  }
+  let speed = length(h.vel);
+  let rise = h.vel.y / max(speed, 1e-6);
+  let limit = mix(LADEN_FAST.x, LADEN_FAST.y, smoothstep(0.0, 0.3, rise));
+  return smoothstep(0.0, 0.1, since) * (1.0 - smoothstep(CARRY, CARRY + 0.4, since)) * (1.0 - smoothstep(0.35, 0.55, -rise))
+    * (1.0 - smoothstep(limit - LADEN_EASE, limit, speed / max(p.hunt_speed, 1e-6)));
+}
+
+// How hard bird of prey k works its wings sprinting after a bird, 0 to 1: attacking, but
+// not stooping; or carrying one off (see raptor_laden). The player's is as falcon3d.ts has it. The others begin to beat their
+// wings as they pick up speed from SPRINTS.x of hunt_speed, fully from SPRINTS.y,
+// and ease off as they give up; in 3D not on the way steeply down.
+const SPRINTS = vec2f(0.6, 0.9);
+fn raptor_effort(h: Predator, k: u32) -> f32 {
+  if (k == 0u && p.player.x > 0.0) {
+    return clamp(-bitcast<f32>(h.style), 0.0, 1.0);
+  }
+  if (h.state != ATTACKING || h.style == STOOP) {
+    return raptor_laden(h);
+  }
+  let speed = length(h.vel);
+  let down = -h.vel.y / max(speed, 1e-6);
+  return smoothstep(SPRINTS.x, SPRINTS.y, speed / max(p.hunt_speed, 1e-6)) * smoothstep(0.0, 0.3, h.timer)
+    * select(1.0, 1.0 - smoothstep(0.35, 0.55, down), p.extent.z > 0.0);
+}
+
 // Whether bird of prey k is beating them, 0 to 1.
 fn raptor_flapping(h: Predator, k: u32) -> f32 {
   let speed = length(h.vel);
@@ -402,7 +447,7 @@ fn raptor_flapping(h: Predator, k: u32) -> f32 {
   let player = k == 0u && p.player.x > 0.0;
   var fast = smoothstep(RAPTOR_ZOOMS.x, RAPTOR_ZOOMS.y, speed / max(p.hunt_speed, 1e-6));
   if (player) {
-    fast = bitcast<f32>(h.style); // as falcon3d.ts has it, with its rests in a climb
+    fast = max(bitcast<f32>(h.style), 0.0); // as falcon3d.ts has it, with its rests in a climb
   }
   // On the level or climbing gently: not sinking, soaring, or fast from a dive.
   var cruise = 0.0;
@@ -418,13 +463,13 @@ fn raptor_flapping(h: Predator, k: u32) -> f32 {
   } else if (h.style == STOOP) {
     still = 1.0;
   }
-  return mix(cruise, 1.0 - still, steep);
+  return max(mix(cruise, 1.0 - still, steep), raptor_effort(h, k));
 }
 
-// How hard it works them then, 0 to 1: the harder the steeper it climbs. As
-// climbWork in raptors.ts.
-fn raptor_work(vel: vec3f) -> f32 {
-  return smoothstep(STEEP.x, 0.7, vel.y / max(length(vel), 1e-6));
+// How hard it works them then, 0 to 1: the harder the steeper it climbs, and its
+// hardest sprinting or carrying a bird. As beatRate in raptors.ts.
+fn raptor_work(h: Predator, k: u32) -> f32 {
+  return max(smoothstep(STEEP.x, 0.7, h.vel.y / max(length(h.vel), 1e-6)), raptor_effort(h, k));
 }
 
 // Its wingbeat then: the wings' top and bottom, in radians, and beats a second

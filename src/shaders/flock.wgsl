@@ -1442,8 +1442,12 @@ fn hunt(@builtin(global_invocation_id) id: vec3u) {
   h.vel = hv;
   // How often it beats its wings goes by its kind and how hard it works them,
   // each bird a little faster or slower.
-  let beats = raptor_beat(kind, raptor_work(h.vel)).z * (0.92 + f32(k % 5u) * 0.04);
+  let beats = raptor_beat(kind, raptor_work(h, k)).z * (0.92 + f32(k % 5u) * 0.04);
   h.phase = (h.phase + 6.28318 * beats * p.dt) % 6.28318;
+  let since = p.time - h.caught;
+  if (h.caught > 0.0 && since >= STRIKE_BEATS && since - p.dt < STRIKE_BEATS) {
+    h.phase = STRIKE_PHASE;
+  }
   h.bank = bank_into(h.bank, was, h.vel);
   // Stooping, it folds its wings back once it is going down, easing them out
   // again as it pulls up or gives up.
