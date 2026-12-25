@@ -113,8 +113,8 @@ The photos are on Wikimedia Commons:
 How the wings are held with no beat, seen from the front. It differs by kind, and
 between soaring (circling, wings and tail spread) and gliding (going somewhere, wings
 partly drawn in). Only words were found, for no bird an angle in degrees: they say
-which way, not how far. 17 to 26 were read in the sources themselves; 9 to 16 only
-as search summaries, as those sites refused to be read.
+which way, not how far. 17 to 26 were read in the sources themselves; 9 to 16 and
+27 only as search summaries, as those sites refused to be read.
 
 A *modified V* has the arms raised and the hands level. *Bowed* or *drooped* wings
 have their tips below the wrists.
@@ -163,15 +163,49 @@ way each goes is from the table; how many degrees is an estimate (**e**).
 | Bird | Soaring | Gliding | Hands drawn back, gliding |
 |---|---|---|---|
 | Hawk | 1 | -2 | 0.6 |
-| Falcon | 4, tips turned up | 2, with the wrists under that line and the tips turned up | 0.9 |
+| Falcon | 4, tips turned up | -2 | 0.9 |
 | Goshawk | 1 | -4 | 0.6 |
 | Hobby | 0 | 0, from its soaring | 1.2 |
 
 A slight arch (`wingArch` in `raptor-mesh.ts`) lifts the wrists above that line, so
-the tips droop from there; that is the hawk's bow. The falcon's arch is turned over
-while it glides (`glideArch`) and soars, and as the others' while it beats its wings.
-Its sources differ on the glide; the tips up of [11], and of [18] when it soars, were
-chosen. The other three soar flatter than they glide (`soarArch`).
+the tips droop from there; that is the hawk's bow, and the falcon's gliding. The
+falcon's arch is turned over while it soars (`soarArch`), for the tips curling up of
+[18]. Its sources differ on the glide: slightly drooped in [18] and [27], level or
+tips up in [11]. It had the tips up at first; the two that agree were then followed.
+The other three soar flatter than they glide.
+
+Checked against photographs (December 2026); no angle was changed for them. Nearly all
+near head-on photographs are taken from well below, where a tip that is swept back
+looks as if it drooped. So our birds were drawn from as far below as the photograph,
+judged by how long the body looks against the span, and the same thing was read off
+both: how far the tips lie under the front of the shoulders, as an angle, the mean of
+both wings. This is an angle in the picture, not the wing's own. It is good to about
+3° either way, and a single frame does not say whether the bird was beating.
+
+| Bird | In photographs | Ours, soaring | Ours, gliding |
+|---|---|---|---|
+| Hawk | 3, 2, and 2 above | 4 | 10 |
+| Falcon | 2; 12 with the hands swept back | 2 | about 17; 12 to 14 before its tips were lowered |
+| Goshawk | 0, seen steeply from below | 3 | not compared |
+| Hobby | 6, 7, 10 | 6 | 17 to 18 |
+
+Soaring, ours fit the photographs, the falcon's best; one hawk and the goshawk hold
+their wings a few degrees higher. Gliding, the larger figures of ours are mostly the
+hands drawn back. Only one falcon photograph looks like that, and its tail was
+spread, so the gliding angles could not be checked and stay estimates. A hobby seen
+nearly level, from slightly above, had its tips about 6° under its shoulders, against
+about 2° for ours: one frame, so it was left. The falcon's glide was lowered for the
+words of [18] and [27], not for its photograph, which it fitted a little better before.
+
+The photographs, on Wikimedia Commons:
+
+- Hawk: *Red-shouldered Hawk - 52551316640*, *52551389868*, and *51934820347*, above.
+- Falcon: *Peregrine Falcon in flight*; swept back *Peregrine falcon (Falco
+  peregrinus) in flight, Cape Baily, Kamay Botany Bay NSW Jun 2022*.
+- Goshawk: *Accipiter gentilis 265902467*.
+- Hobby: *Eurasian Hobby (Falco subbuteo) (50123144878)*, *(51170351272)*, *Hobby
+  (Falco subbuteo) (10)*; nearly level *Eurasian Hobby (Falco subbuteo)
+  (50791590513)*.
 
 Soaring, the wings and tail are as wide as they are built. Gliding, the hands are
 drawn back at the wrist (`drawn`, a share of how far they are at the top of a beat,
@@ -267,7 +301,8 @@ rising to about 5.8 [8].
 8. Van Walsum et al. (2019), *Flapping flight and accelerometers*, at
    hawk-conservancy.org.
 
-9 to 26 are for gliding. 9 to 16 were seen only as search summaries, the rest read.
+9 to 27 are for gliding. 9 to 16 and 27 were seen only as search summaries, the rest
+read.
 
 9. USGS Patuxent, *Red-shouldered hawk*, mbr-pwrc.usgs.gov/id/htmid/h3390id.html.
 10. Cornell Lab, All About Birds: *Red-shouldered hawk* and *ID tips for
@@ -294,3 +329,4 @@ rising to about 5.8 [8].
 24. RSPB, *Buzzard*, rspb.org.uk/birds-and-wildlife/buzzard.
 25. Wikipedia, *Common buzzard*, under similar species.
 26. Wikipedia, *European honey buzzard*.
+27. Hawk Mountain, *Peregrine falcon*, hawkmountain.org/raptors/peregrine-falcon.

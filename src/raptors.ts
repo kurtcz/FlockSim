@@ -77,12 +77,11 @@ export interface Raptor {
   beat: { level: Beat; hard: Beat };
   // How far above level it holds its wings gliding, in degrees, from the
   // shoulder to the tip; below 0, under it. Its wrists stand a little higher
-  // (Shape.wingArch), or as `glideArch` has them: below 0 they hang under that
-  // line and the tips turn up. From the same document.
+  // (Shape.wingArch), so the tips droop from there. From the same document.
   glide: number;
-  glideArch?: number;
   // The same soaring: circling, its wings and tail spread wide. Its arch is as
-  // it glides, unless `soarArch` has it otherwise.
+  // it glides, unless `soarArch` has it otherwise: below 0 its wrists hang under
+  // that line and the tips turn up.
   soar: number;
   soarArch?: number;
   // How far it draws its hands back at the wrist to glide, as a share of how
@@ -147,9 +146,9 @@ export const RAPTORS: Raptor[] = [
     shape: FALCON,
     size: 1,
     beat: { level: { up: 28, down: 44, rate: 5.1 }, hard: { up: 45, down: 62, rate: 5.9 } },
-    glide: 2,
-    glideArch: -0.04,
+    glide: -2,
     soar: 4,
+    soarArch: -0.04,
     drawn: 0.9,
     hunt: { cruiseSpeed: 0.37, cruiseTurn: 1.0, attackTurn: 2.4, stoopSpeed: 2.6, stoopTurn: 1.5, stoopChance: 0.9 },
     flight: { cruise: 0.44, dive: 0.9, drop: 0.65, turn: 1.7, diveTurn: 1.1, climb: 0.55, climbLoss: 0.35, climbTime: 6, levelRest: 12, glideRest: 5, sprint: { speed: 0.68, gather: 1.8, time: 3.5, up: 0.15 }, swoop: true },
@@ -216,49 +215,71 @@ export const beatRate = (id: RaptorId, work: number): number => {
   return level.rate + (hard.rate - level.rate) * work;
 };
 
+// The fields of the shaders' Raptor, in the order raptorTable writes them.
+const RAPTOR_FIELDS: [name: string, type: 'u32' | 'f32' | 'vec2f' | 'vec3f'][] = [
+  ['first', 'u32'], // where its solid begins in the buffer of them, and how many vertices it has
+  ['vertices', 'u32'],
+  ['size', 'f32'], // times predator_size
+  ['cruise_speed', 'f32'], // these as Hunt in raptors.ts
+  ['cruise_turn', 'f32'],
+  ['attack_turn', 'f32'],
+  ['stoop_speed', 'f32'],
+  ['stoop_turn', 'f32'],
+  ['stoop_chance', 'f32'],
+  ['wing_root', 'f32'], // and these as Shape in raptor-mesh.ts
+  ['wing_arch', 'f32'],
+  ['tail_close', 'f32'],
+  ['hip', 'vec2f'],
+  ['holds', 'f32'],
+  ['beat_level', 'vec3f'], // and these as Beat in raptors.ts: its wings' top and bottom, in radians, and beats a second
+  ['beat_hard', 'vec3f'],
+  ['glide', 'f32'], // and as Raptor.glide there, in radians
+  ['soar', 'f32'], // and soaring
+  ['soar_arch', 'f32'],
+  ['drawn', 'f32'], // how far its hands are drawn back gliding
+];
+
 // The kinds as the shaders have them: each one's number, as HAWK_KIND, and
-// RAPTORS, the figures of each. `vertices` is how many each one's solid has;
-// they lie one after another in the buffer.
+// raptor_figures, the figures of each. `vertices` is how many each one's solid
+// has; they lie one after another in the buffer.
+//
+// The figures lie in one plain list of numbers, not a list of Raptors: Firefox
+// on a Mac hands a constant list of structs to Metal in a way that, past some
+// size, does not compile ("cannot have global constructors").
 export function raptorTable(vertices: number[]): string {
   let first = 0;
-  const wings = ({ up, down, rate }: Beat): string => `vec3f(${(up * Math.PI) / 180}, ${(-down * Math.PI) / 180}, ${rate})`;
-  const rows = RAPTORS.map(({ shape, size, hunt, beat, glide, glideArch, soar, soarArch, drawn }, k) => {
+  const wings = ({ up, down, rate }: Beat): number[] => [(up * Math.PI) / 180, (-down * Math.PI) / 180, rate];
+  const rows = RAPTORS.map(({ shape, size, hunt, beat, glide, soar, soarArch, drawn }, k) => {
     const row = [
       first, vertices[k], size,
       hunt.cruiseSpeed, hunt.cruiseTurn, hunt.attackTurn, hunt.stoopSpeed, hunt.stoopTurn, hunt.stoopChance,
-      shape.wingRoot, shape.wingArch, shape.tailClose, `vec2f(${shape.leg.hip.join(', ')})`, shape.leg.holds,
-      wings(beat.level), wings(beat.hard), (glide * Math.PI) / 180, glideArch ?? shape.wingArch,
-      (soar * Math.PI) / 180, soarArch ?? glideArch ?? shape.wingArch, drawn,
+      shape.wingRoot, shape.wingArch, shape.tailClose, ...shape.leg.hip, shape.leg.holds,
+      ...wings(beat.level), ...wings(beat.hard), (glide * Math.PI) / 180,
+      (soar * Math.PI) / 180, soarArch ?? shape.wingArch, drawn,
     ];
     first += vertices[k];
-    return `  Raptor(${row.join(', ')}),\n`;
+    return row;
   });
+  const each = rows[0].length;
+  // The fields of Raptor in order, each from its place in a kind's row.
+  let at = 0;
+  const next = (): string => `RAPTOR_FIGURES[i + ${at++}u]`;
+  const fields = RAPTOR_FIELDS.map(([, type]) => {
+    if (type === 'u32') return `u32(${next()})`;
+    if (type === 'vec2f') return `vec2f(${next()}, ${next()})`;
+    if (type === 'vec3f') return `vec3f(${next()}, ${next()}, ${next()})`;
+    return next();
+  });
+  if (at !== each) throw new Error(`Raptor has ${at} figures, its rows ${each}`);
   return `${RAPTORS.map(({ id }, k) => `const ${id.toUpperCase()}_KIND = ${k}u;\n`).join('')}
 struct Raptor {
-  first: u32, // where its solid begins in the buffer of them, and how many vertices it has
-  vertices: u32,
-  size: f32, // times predator_size
-  cruise_speed: f32, // these as Hunt in raptors.ts
-  cruise_turn: f32,
-  attack_turn: f32,
-  stoop_speed: f32,
-  stoop_turn: f32,
-  stoop_chance: f32,
-  wing_root: f32, // and these as Shape in raptor-mesh.ts
-  wing_arch: f32,
-  tail_close: f32,
-  hip: vec2f,
-  holds: f32,
-  beat_level: vec3f, // and these as Beat in raptors.ts: its wings' top and bottom, in radians, and beats a second
-  beat_hard: vec3f,
-  glide: f32, // and as Raptor.glide there, in radians
-  glide_arch: f32,
-  soar: f32, // and soaring
-  soar_arch: f32,
-  drawn: f32, // how far its hands are drawn back gliding
-}
+${RAPTOR_FIELDS.map(([name, type]) => `  ${name}: ${type},\n`).join('')}}
 const RAPTOR_COUNT = ${RAPTORS.length}u;
-const RAPTORS = array<Raptor, RAPTOR_COUNT>(
-${rows.join('')});
+const RAPTOR_FIGURES = array<f32, ${each * RAPTORS.length}>(
+${rows.map((row) => `  ${row.map((x) => `f32(${x})`).join(', ')},\n`).join('')});
+fn raptor_figures(kind: u32) -> Raptor {
+  let i = min(kind, RAPTOR_COUNT - 1u) * ${each}u;
+  return Raptor(${fields.join(', ')});
+}
 `;
 }

@@ -37,9 +37,9 @@ struct Predator {
   kind: u32, // its place in RAPTORS: how it is drawn and how it flies
   caught: f32, // when it last caught a bird (Falcon 3D), on p.time's clock; 0 if never
 }
-// What tells one kind from another: RAPTORS, written by raptors.ts.
+// What tells one kind from another: its figures, written by raptors.ts.
 fn raptor_of(kind: u32) -> Raptor {
-  return RAPTORS[min(kind, RAPTOR_COUNT - 1u)];
+  return raptor_figures(kind);
 }
 
 // Mirrors writeParams() in flock.ts, field for field.

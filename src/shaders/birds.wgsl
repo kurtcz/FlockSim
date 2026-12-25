@@ -6392,7 +6392,7 @@ fn hawk_vertex(shape: HawkVertex, bird: Raptor, pos: vec3f, vel: vec3f, w: vec3f
   let angle = mix(mix(mix(mix(bird.glide, bird.soar, spread), 0.18, tuck), flap, beating * (1.0 - tuck)), STRIKE_RAISE * (0.85 + 0.25 * smoothstep(0.4, 1.2, out_from)), brake);
   // The arch of a hawk's wing, gliding, soaring or beating, and its slope there; folded
   // or braking, none.
-  let arched = 4.0 * mix(mix(bird.glide_arch, bird.soar_arch, spread), bird.wing_arch, beating) * beats * (1.0 - tuck) * (1.0 - brake);
+  let arched = 4.0 * mix(mix(bird.wing_arch, bird.soar_arch, spread), bird.wing_arch, beating) * beats * (1.0 - tuck) * (1.0 - brake);
   let at_span = from_root / ARCH_SPAN;
   let arch = arched * at_span * (1.0 - at_span);
   let slope = arched * (1.0 - 2.0 * at_span) / ARCH_SPAN;
