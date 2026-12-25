@@ -53,7 +53,8 @@ Medium took about 6–10 ms in earlier timings of other views. So anything dear 
 
 ## What to do, in order
 
-Costs are guesses until timed.
+Costs are guesses until timed. The list that is kept up to date, with the state of each step, is in
+[photorealism-plan.md](photorealism-plan.md).
 
 | | Step | Guessed cost | Gain |
 |---|---|---|---|

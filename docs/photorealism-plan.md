@@ -24,7 +24,7 @@ it was written before; where the two differ, this section holds.
 | 3. Colours | Fields, woods and lakes set after photographs, blossom, a roll-off for highlights | |
 | 4. Shadows | Darker shade beside woods and hedges, the hills' long shadows (`hill_sun`), dark spots at trees' feet at Medium, dappled shade under an orchard's trees | The ranges' own evening shadow over the valley |
 | 5. Smaller gains | Heaped clouds, birds' backs, ripples and glints on lakes, bluer sea in wave groups, treetops on the ranges, more haze over the Hills | |
-| The savings | | All of them: no frame reuse, no step between Medium and High |
+| The savings | Earlier frames reused, and a smaller picture enlarged (step 7 of the later list, below) | No step between Medium and High |
 
 ### Where the milliseconds went before
 
@@ -130,7 +130,7 @@ swapped, so they are noise, and pictures of eight levels were the same but for 1
 Added last, as the meadows were flat, the shrubs had no detail and the trees were lumps that let no light
 through. Done in this order, each timed before the next:
 
-- **Broadleaf trees** (not yet spruce and pine): crowns of separate sprays of leaves with gaps, light through them, and a finer atlas near the eye
+- **Broadleaf trees** (spruce, pine and larch came later, as step 1 below): crowns of separate sprays of leaves with gaps, light through them, and a finer atlas near the eye
   (`TREE_FINE`, about 226 MB, at Medium and High, in leaf, not on phones; the other takes about 77 MB).
 - **Grass and corn:** blades, tufts, flowers and ears in relief.
 - **Shrubs:** hedges, scrub, lone bushes and dwarf pine are baked pictures too, four new kinds. Where each stands
@@ -209,30 +209,145 @@ More, from the later steps (tenth, middle and brightest values where there are t
 
 Found by looking at some twenty views at High, 1280×800. Worst first.
 
-1. **Spruces and pines are still smooth lumps close up.** Only broadleaf trees and shrubs, in leaf, got
-   separate sprays of leaves; evergreens are still built of balls (`evergreen` in `src/trees.ts`). They fill the Mountains.
+1. Mended in step 1 below: spruces, pines and larches have separate boughs and needles. Left: the nearest are
+   blurred at a distance of a few metres, and at Low they are still lumps.
 2. **Just above the ground, detail runs out.** Corn and grass turn into flat ovals of one colour, with
    hard edges (over a field, evening, an eye at 0.4). The finest pattern there is larger than a stalk.
 3. **Grass is a pattern, not blades.** It does not stand up against what is behind it, nor move in the wind,
    and some metres off it turns into blurred streaks along the slope.
 4. **Hedges are too even**: equal height, straight sides, blunt ends, with a visible step where a square of the grid ends.
-5. **Shadows from the old domes**: angular at a wood's edge and in the groves by the lakes; a hedge's is flecked
-   but the same shape. Faint round discs are left beside bushes in the Mountains, and one smooth dome stands in
-   the meadow there. Dwarf pines hardly shade the ground.
-6. **Too dark in the woods**: low inside one (h4), the near forest in the Mountains, and evenings there.
-7. **Mountains' rock is smooth, creased paper**: no ledges, cracks or loose rock, and the ranges look like a backdrop.
-8. **Clouds are smeared** into streaks, too white and too flat, with no crisp heaped tops.
-9. **Fields and meadows are one flat colour from the air**: ploughed land has no visible furrows, daisies are equal white dots.
-10. **Shores are a hard line**: no shingle, reeds or shallows close up. The turquoise lake is too even and too bright.
-11. **Haze is weak in the Hills**; the middle distance is as clear as the foreground.
+5. Mended (see "Four faults mended" below): the see-through discs beside bushes. Left: in winter soft, darker rounds at the feet
+   of the Mountains' trees; and where a mountain wood ends, its smooth floor meets the grass in a sharp edge (r7, m5).
+6. Mostly mended below: low inside a wood (h4) it is light and green. Left: the forest floor there is a blur without
+   detail, trunks close by are ribbed, and an eye inside a crown sees large blurred leaves.
+7. Mostly mended in step 5: rock has ledges, joints and loose stones. Left: the furthest ranges still look like a backdrop.
+8. Mended in step 6: clouds are lit heaps with crisp tops. The shadows on the ground now come from the same clouds (below).
+9. Mostly mended in steps 3 and 6. Left: ploughed land close by is lumpy, like asphalt; at sunset, low over a field (r5),
+   the patches look like camouflage.
+10. Mostly mended in step 4. Left: reeds are greenish clumps, not stalks.
+11. **Haze is weak in the Hills**: step 2 below made it paler and takes colour out of what is behind it, but no thicker,
+    so the middle distance is still nearly as clear as the foreground.
 12. **Winter hedges are too red-brown**, and bare far crowns are flat grey.
 13. Orchard trees no longer shade one another. At Low, trees are balls and hedges only painted.
-14. The first load takes about 45 s in Firefox with nothing cached.
+14. The first load takes about 45 s in Firefox with nothing cached; 60 s in the last test, with two of them loading at once.
+15. Mended below: spring flowers were large coloured dots. At Low they are still rather coarse.
+16. **Hedges and some orchard trees are cut off straight** at the edge of their strip or plot (k8).
+
+### What comes next: the present renderer, improved in steps
+
+Decided on 25 December 2026: the land stays one ray-marched shader, and no second renderer is built.
+Costs are guesses until timed. The reasons and the limits are in [realism-comparison.md](realism-comparison.md);
+the numbers in brackets are the faults above that a step mends.
+
+| | Step | Guessed cost | State |
+|---|---|---|---|
+| 1 | Needles and separate branches for spruce, pine and larch, baked like the broadleaf crowns (1) | 0–0.7 ms | done |
+| 2 | Light and air: one tone curve for land, water and sky, with brighter highlights; calmer greens; haze that takes colour and contrast away with distance, bluish away from the sun and warm towards it (11) | under 0.3 ms | done for the land; water and sky keep their own light |
+| 3 | Shade where things touch the ground, and inside crowns; lighter forest floors; crowns of more varied size; patches of other colour in fields and meadows (5, 6, 9) | 0–0.5 ms | done |
+| 4 | Shores with shingle, reeds and a wet edge; water that darkens with its depth (10) | under 0.3 ms | done |
+| 5 | Rock with ledges, cracks and loose stones, baked into a texture (7) | 0.3–1 ms | done |
+| 6 | Clouds with lit, heaped tops (8); tracks, fences and bales | 0.3–1 ms | done |
+| 7 | Reuse of the previous frame, or drawing at a lower resolution and enlarging | saves perhaps 30–50% | done: both at once, for Hills and Mountains at Medium and High; saves 30–41% at High, 7–15% at Medium |
+| 8 | Grass as real blades close to the eye (2, 3); a faint bloom round the sun and its glitter, if there is time to spare | 1–3 ms | only after 7 |
+
+Rule for every step: at High no view more than 0.5 ms dearer, or the step pays for itself elsewhere.
+
+**Steps 1 and 2 as built.** The curve is `as_filmed`, the haze `through_air`, both in `birds.wgsl`; the conifers are
+`whorled` and `pined` in `trees.ts`. Timed together against the version before them, GPU time at 1280×800 without birds,
+each version once first and once second, as the second one reads up to 0.4 ms too dear (a version timed against
+itself does, and more, up to 0.9, on a hot chip). Averages of the two orders, good to some 0.3 ms:
+
+| View | High | Medium |
+|---|---|---|
+| Mountains, over the forest (m1) | +0.2 | +0.1 |
+| Mountains, meadow and dwarf pine (r7) | +0.5 | +0.4 |
+| Hills, lake and wood (h5) | +0.5 | +0.1 |
+| Hills, orchard and field (h1) | +0.4 | +0.1 |
+
+The middle brightness of the pictures rose from 30–99 to 48–130 of 255 (m1, m2, r1, r2, r7, h1, h5), and the colour in
+their lower halves fell from .43–.60 to .38–.57. The brightest 5% now begin at 130–220, in the references at 175–243:
+the dark forest views still fall short. The furthest ranges are paler but still darker than in photographs.
+
+**Steps 3 to 7 as built.** Each was timed against the version before it, in the same way; new minus old, in ms:
+
+| Step | High | Medium |
+|---|---|---|
+| 3 Shade, floors, crowns, patches | m1 −2.6, m2 −1.1, m5 −1.5, r7 −0.6, h1 0, h5 +0.2 | −0.05 to +0.2 |
+| 4 Shores and water | −0.3 to −0.5 (four views) | −0.1 |
+| 5 Rock | m1 −0.1, r1 −0.1, g8 +0.06 | −0.05 to +0.1 |
+| 6 Clouds and farm things | s1 −0.27, h1 −0.1, s3 (sea) +0.26, k8 +0.3 | +0.12 to +0.13; s3 +0.44, a cheap view |
+| 7 Smaller picture, earlier frames | h1 −10.1, m1 −9.6, r7 −8.2, k8 −10.4, landing page −5.5 | h1 −1.0, m1 −1.3, r7 −1.3, k8 −0.5, landing page −0.9 |
+
+After step 7 the low views at High take about 17 to 22 ms where they took 25 to 32, and the landing page's 8
+where it took 13: at High the dearest are still over the 16.7 ms that 60 frames a second allow.
+In step 3 the views r7, m5, h1 and h5 were not timed again after its last changes. The saving of step 3 comes from
+leaving off early under trees.
+
+- **Step 3**: a tree darkens the ground at its foot and its own crown low down; a fifth of the trees are young; fields and
+  meadows have `patchwork`, ploughed strips and moss, litter and herbs under trees.
+- **Step 4**: `shingle` and `strand` on the shore, reeds, and a lake bed that shows less the deeper the water (`bed_shows`).
+- **Step 5**: `rock.ts` bakes two pictures of 512 by 512, cliff and loose stones, in a worker, in about 0.16 s.
+- **Step 6**: fair-weather clouds are heaps of their own (`cloud_heaps`); the old deck is kept for overcast skies. Round bales
+  in summer and autumn, post-and-rail fences round pastures, cattle paths, and vines in closer rows.
+- **Step 7**: `steady.wgsl`. The land is drawn at 36% of the picture's width and height at Medium and 55% at High (60 and 70% on
+  the landing page), each frame looking a little to one side, and joined to the frame before, moved to where it is seen now by how
+  far off it is. Birds, glare and rain are drawn over it at full size and leave no trails. Low, the Sea, the City and devices
+  of the compatibility level keep the old way.
+
+How near step 7 comes to a picture drawn at full size and averaged over 16 looks, as the root of the mean square error, of 255,
+flying and turning (old → new). At High: h1 13.2 → 12.4 and 11.7 → 10.5, m1 8.2 → 7.9 and 7.5 → 7.1, k8 4.9 → 5.6 and 6.2 → 5.7.
+At Medium: h1 10.1 → 8.3 and 9.8 → 7.7, r7 11.7 → 12.6 and 11.7 → 11.6. So it is as near as before or nearer, but for k8 at High and
+r7 at Medium in flight. With the eye still it shimmers a little more (0.6 to 0.8 of 255 instead of 0.4).
+
+**Four faults mended after step 7** (5, 6, 8 and 15 above):
+
+- **Woods**: the eye gets used to the shade there (`eye_in_wood`): leaves and floor are up to 45% lighter, and leaves let more light
+  through. How much is judged by eye. It is worked out once a picture, in `vs_seen`; for every pixel it cost up to 1.3 ms.
+- **Discs**: they were the shade of plain domes and cones that stand for the shrubs and trees but were not drawn. Shrubs now shade the
+  ground by the table they are drawn from (`shrubs_shade`), and the mountains' trees by theirs, with uneven edges.
+- **Clouds**: `cloud_mass` says how much cloud stands over each place of the land, for the clouds in the sky and their shade alike;
+  the wind carries both. In one still view the gaps in the shade were compared with those in the sky: they fitted for the
+  nearest clouds, less well for the row behind.
+- **Flowers**: tufts about 40 cm apart instead of 1.3 to 1.5 m, softer, and a tint instead of dots from nearer on.
+
+New minus old, in ms, averages of the two orders: at High h1 +0.2, m1 +0.15, r7 +0.3, k8 +0.25, h4 +0.25, landing page 0;
+at Medium +0.05 to +0.2, so there the dearest view, m1, is 0.2 dearer.
+
+### Gemini's second assessment, checked
+
+Gemini was shown our pictures again on 25 December. It praises the composition, the fields with their hedges,
+orchards and lakes, and the long views. Its criticism was held against the shader. Mostly it sees the right
+symptom and names a remedy made for another kind of renderer.
+
+| It says | Verdict | What the code says, and what we take from it |
+|---|---|---|
+| Light is flat, no contact shadows, foliage looks pasted on | Right about the look | Shade in the crowns is baked, and High looks at three points round about for what hides the sky, but both are too weak to see. Taken into step 3 |
+| Use SSAO or GTAO | Not as such | They need a depth picture of the scene, which we do not keep. The ray and the ground's height already say what stands near |
+| Distant mountains keep the contrast and colour of the foreground | Right, most of all in the Hills | Haze is there, but it is a fixed share for each ridge plus a little with distance. Taken into step 2 |
+| Rayleigh and Mie scattering, exponential height fog | The effect, not the full physics | A formula by distance, height and the angle to the sun gives most of it almost free |
+| Terrain textures tile visibly; use triplanar mapping | Wrong | There are no ground textures to tile: it is all computed from noise, in the world's own coordinates. The *uniform patches* it sees are real; variation over larger distances goes into step 3 |
+| 3D grass and rocks | Right, but dear | Steps 5 and 8; blades only after frames are reused |
+| Water has no Fresnel nor depth | Wrong, with a point | Fresnel, a lake bed in the shallows and mirrored sky and banks are there. But only the outermost rim shows depth; the rest is one colour. Taken into step 4 |
+| No foam on the shore | Not for lakes | Small lakes have next to none. The sea has foam |
+| Screen-space reflections | Not needed | The sky and the banks are already mirrored along the ray |
+| The sky is a flat picture; use volumetric clouds | Wrong about the cause | The clouds are already marched through as a volume. They do look smeared: step 6 |
+| Greens too strong, shadows murky | Right | Measured: the brightest 5% of our pictures begin at 105–227 of 255, the references' at 175–243. Step 2 |
+| ACES tone mapping | A curve yes, ACES no | Done in step 2, for the land. ACES also adds contrast and shifts hues, and would darken shadows that are too dark already; a mild curve of our own suits better |
+| A subtle bloom | Later | It needs further full-screen passes. Step 8, if there is time to spare |
+
+The rest of its review names four upgrades to do first: height fog, ACES with bloom, darker feet of trees and
+denser shade in forests, and Fresnel with soft shores. They are the points above again, and fall into steps 2, 3, 4
+and 8. The order stays: fog and tone come directly after the conifers, whose pictures change what the light falls on.
 
 ### What was not checked
 
-- Falcon 3D's birds in flight; Low, Auto and 2560×1280 with the last changes.
+- Falcon 3D's birds in flight, and Low. Of the last changes, 2560×1600 was timed at Medium only, before the last
+  touches to step 7.
 - No phone was tried and no whole game played.
+- The clouds' shade was not watched against the moving clouds in flight.
+- After steps 3 to 7, and again after the four faults (there without the flight behind a bird of prey): all ten shader versions compile, and FlockSim in the Hills and the Mountains, in all four seasons,
+  both Falcon games, Herding and the Migration pages opened in Firefox without errors, the games only as far as their menus.
+  Behind a bird of prey, with the window resized twice, it ran at 48 to 60 frames a second with 1,600 birds.
 - One of some 30 screenshots in Firefox, in winter, was all black. It did not come again in 137 more, nor in
   3,951 frames checked in the page one by one, with the season changed seven times. Most likely the
   screenshot failed, but that is not proved.
@@ -331,7 +446,7 @@ The weakest points, worst first:
   behind it. At a low sun, the hour of murmurations, long shadows are among the strongest cues of a
   real landscape.
 - **No picture is reused.** Every frame is worked out from nothing.
-- **No tone mapping was found.** Bright snow and glare seem simply to be cut off at white.
+- **No tone mapping was found** (since then the land's highlights are rolled off). Bright snow and glare seem simply to be cut off at white.
 
 ## Plan
 

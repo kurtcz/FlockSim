@@ -77,11 +77,9 @@ interface Kind {
   limbs?: number; // how many limbs leave the trunk, one above another, before it ends in a fork
   girth?: number; // the trunk's width, as a multiple of the usual
   leafFrom?: number; // the least depth at which a bud's tip is in leaf (2 if not given)
-  alongToo?: boolean; // leaves along the branches as well as at their tips (true if not given)
-  pad?: number; // leaves in a flat pad round each tip, as a pine's (one if not given)
   evergreen?: boolean; // in leaf in winter too
   keepsDead?: boolean; // many of its leaves stay on it, dead and dry, all winter
-  whorled?: 'cone' | 'column'; // grown whorl by whorl from a leader instead (see whorled)
+  whorled?: 'cone' | 'column' | 'pine'; // grown whorl by whorl from a leader instead (see whorled and pined)
   stems?: number; // a shrub: so many stems from the ground, leaning out all round, and no trunk
   needles?: boolean; // its leaves are tufts of needles, thin and with gaps between them
   airy?: boolean; // a cone open enough to see through, its boughs uneven
@@ -102,9 +100,9 @@ const KINDS: Kind[] = [
   { seed: 61, steps: 9, pitch: 47, roll: 31, shorter: 0.8, thinner: 0.7, droop: 0.03, trunk: 1.65, leaf: 0.8, pairs: 0.35, leader: 0, limbs: 3, girth: 2.4, leafFrom: 3 },
   // A Norway spruce, a dark spire.
   { seed: 71, steps: 0, pitch: 0, roll: 0, shorter: 0, thinner: 0, droop: 0.12, trunk: 0, leaf: 0.3, pairs: 0, leader: 0, evergreen: true, whorled: 'cone' },
-  // An old Scots pine: a tall, bare trunk, and a few limbs, curving up, holding
-  // flat pads of needles at the top.
-  { seed: 83, steps: 6, pitch: 38, roll: 33, shorter: 0.82, thinner: 0.62, droop: -0.05, trunk: 3.6, leaf: 0.85, pairs: 0.45, leader: 0.2, limbs: 3, girth: 0.9, leafFrom: 3, alongToo: false, pad: 6, evergreen: true },
+  // A Scots pine: a tall trunk, bare below and going on to the top, with uneven
+  // boughs, bare inside, holding separate pads of needles at their ends.
+  { seed: 83, steps: 0, pitch: 0, roll: 0, shorter: 0, thinner: 0, droop: 0, trunk: 0, leaf: 0.62, pairs: 0, leader: 0, evergreen: true, whorled: 'pine' },
   // A Lombardy poplar: every branch turning up, a narrow column.
   { seed: 97, steps: 0, pitch: 0, roll: 0, shorter: 0, thinner: 0, droop: 0, trunk: 0, leaf: 0.62, pairs: 0, leader: 0, whorled: 'column' },
   // A birch: slender, its crown light and open, its twigs hanging.
@@ -177,6 +175,8 @@ interface Leaf {
   at: V3;
   size: number;
   tint: number;
+  way?: V3; // on a whorled conifer: how its twigs lie, along the bough or out to its side
+  edge?: number; // and how far out along the bough: 0 at the trunk, 1 at its end
 }
 
 // The turtle walks the string: the branches it draws and the leaves it puts out.
@@ -256,16 +256,9 @@ function walk(s: string, kind: Kind, rnd: () => number): { branches: Branch[]; l
       case 'A': // the buds left at the end are the twigs' tips, in leaf
       case 'L': {
         const tip = ch === 'A';
-        if (tip ? t.depth < (kind.leafFrom ?? 2) : t.depth < 4 || kind.alongToo === false) break;
-        const pad = tip ? (kind.pad ?? 1) : 1;
-        const size = t.length * kind.leaf * (pad > 1 ? 0.55 : 1);
-        for (let n = 0; n < pad; n++) {
-          // A pad lies level, spread about the tip.
-          const r = pad > 1 ? t.length * kind.leaf * 0.9 * Math.sqrt(rnd()) : 0;
-          const a = rnd() * 2 * Math.PI;
-          const off: V3 = [r * Math.cos(a), pad > 1 ? t.length * 0.15 * (rnd() - 0.3) : 0, r * Math.sin(a)];
-          leaves.push({ at: add(add(t.p, off), mul([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], t.length * 0.6)), size: size * (0.7 + 0.6 * rnd()), tint: rnd() });
-        }
+        if (tip ? t.depth < (kind.leafFrom ?? 2) : t.depth < 4) break;
+        rnd(); // (one drawn and left, so that the trees keep the shapes they were judged by)
+        leaves.push({ at: add(t.p, mul([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], t.length * 0.6)), size: t.length * kind.leaf * (0.7 + 0.6 * rnd()), tint: rnd() });
         break;
       }
     }
@@ -292,7 +285,7 @@ function whorled(kind: Kind, rnd: () => number): { branches: Branch[]; leaves: L
     branches.push({ a: [0, y0, 0], b: [0, y1, 0], width: 0.42 * (1 - y0 / tall) + 0.03, tip: 0.42 * (1 - y1 / tall) + 0.03 });
   }
   let turned = rnd() * 2 * Math.PI;
-  for (let y = column ? 1.0 : 1.2; y < tall - 0.25; y += (column ? 0.4 : 0.36) + 0.12 * rnd()) {
+  for (let y = column ? 1.0 : 1.2; y < tall - 0.25; y += column ? 0.4 + 0.12 * rnd() : (0.34 + 0.2 * (1 - y / tall)) * (0.8 + 0.5 * rnd())) {
     const young = y / tall; // 0 at the foot, 1 at the top
     const reach = column ? 0.4 + 1.5 * Math.sin(Math.PI * Math.pow(young, 0.75)) : 0.08 + (kind.airy ? 2.1 : 2.55) * Math.pow(1 - young, kind.airy ? 0.8 : 0.9);
     const count = 5 + Math.floor(rnd() * 2);
@@ -301,10 +294,10 @@ function whorled(kind: Kind, rnd: () => number): { branches: Branch[]; leaves: L
       const way = turned + (b / count) * 2 * Math.PI + (rnd() - 0.5) * 0.5;
       const out: V3 = [Math.cos(way), 0, Math.sin(way)];
       // The young branches at the top reach up; the old ones below hang.
-      let rise = column ? 1.15 + (rnd() - 0.5) * 0.2 : 0.45 * young - 0.1 + (rnd() - 0.5) * 0.15;
-      let p: V3 = [0, y, 0];
+      let rise = column ? 1.15 + (rnd() - 0.5) * 0.2 : 0.45 * young - 0.1 + (rnd() - 0.5) * 0.3;
+      let p: V3 = [0, column ? y : y + 0.3 * (rnd() - 0.5), 0]; // (no two of a whorl quite level)
       const segs = 4;
-      const piece = (reach * (column ? 1 : kind.airy ? 0.55 + 0.6 * rnd() : 0.85 + 0.25 * rnd())) / segs;
+      const piece = (reach * (column ? 1 : kind.airy ? 0.55 + 0.6 * rnd() : 0.68 + 0.42 * rnd())) / segs;
       for (let s = 0; s < segs; s++) {
         const lift = column ? 0 : s === segs - 1 ? 0.35 : -kind.droop * (1 - young) * 2;
         rise += lift;
@@ -319,9 +312,9 @@ function whorled(kind: Kind, rnd: () => number): { branches: Branch[]; leaves: L
           const left = 1 - (s + k / 3) / segs; // how much branch is still to come
           const spread = piece * (0.3 + 0.5 * left);
           const size = kind.leaf * (0.45 + 0.55 * left) * (0.8 + 0.4 * rnd()) * (column ? 1 : 0.45 + 0.55 * smooth(1, 0.6, young));
-          leaves.push({ at: add(along, [0, -0.08, 0]), size, tint: rnd() });
-          leaves.push({ at: add(along, mul(side, spread)), size: size * 0.8, tint: rnd() });
-          leaves.push({ at: add(along, mul(side, -spread)), size: size * 0.8, tint: rnd() });
+          const edge = 1 - left;
+          leaves.push({ at: add(along, [0, -0.08, 0]), size, tint: rnd(), way: h, edge });
+          for (const to of [spread, -spread]) leaves.push({ at: add(along, mul(side, to)), size: size * 0.8, tint: rnd(), way: unit(add(mul(h, 0.8), mul(side, Math.sign(to) * 0.7))), edge });
           if (kind.airy) {
             // Its side shoots, thin and hanging, which show when it is bare.
             for (const way of [1, -1]) if (rnd() < 0.3) branches.push({ a: along, b: add(along, add(mul(side, way * spread), [0, -0.1 - 0.15 * rnd(), 0])), width: 0.02, tip: 0.012 });
@@ -332,7 +325,62 @@ function whorled(kind: Kind, rnd: () => number): { branches: Branch[]; leaves: L
     }
   }
   // The leader's tip, in needles.
-  for (let y = tall - 0.8; y <= tall; y += 0.2) leaves.push({ at: [0, y, 0], size: kind.leaf * (column ? 0.45 : 0.7 - 0.5 * smooth(tall - 0.8, tall, y)), tint: rnd() });
+  for (let y = tall - 0.8; y <= tall; y += 0.2) leaves.push({ at: [0, y, 0], size: kind.leaf * (column ? 0.45 : 0.7 - 0.5 * smooth(tall - 0.8, tall, y)), tint: rnd(), way: [0, 1, 0], edge: 1 });
+  return { branches, leaves };
+}
+
+// A Scots pine, from photographs: a trunk slightly bent, bare for the lower half,
+// boughs leaving it singly, of very uneven length, level below and rising above,
+// each forking near its end into shoots that carry a pad of needles. Units as whorled's.
+function pined(kind: Kind, rnd: () => number): { branches: Branch[]; leaves: Leaf[] } {
+  const branches: Branch[] = [];
+  const leaves: Leaf[] = [];
+  const tall = 10;
+  const bend = [rnd() * 6, rnd() * 6];
+  const trunk = (y: number): V3 => [0.16 * Math.sin(0.55 * y + bend[0]) * (y / tall), y, 0.16 * Math.sin(0.5 * y + bend[1]) * (y / tall)];
+  const thick = (y: number) => 0.44 * Math.pow(1 - y / tall, 0.8) + 0.05;
+  const pieces = 14;
+  for (let n = 0; n < pieces; n++) {
+    const y0 = (n / pieces) * tall;
+    const y1 = ((n + 1) / pieces) * tall;
+    branches.push({ a: trunk(y0), b: trunk(y1), width: thick(y0), tip: thick(y1) });
+  }
+  const pad = (at: V3, size: number) => {
+    for (let n = 0; n < 4; n++) {
+      const way = rnd() * 2 * Math.PI;
+      const far = n ? size * (0.5 + 0.5 * rnd()) : 0;
+      leaves.push({ at: add(at, [Math.cos(way) * far, 0.12 * rnd(), Math.sin(way) * far]), size: size * (0.75 + 0.35 * rnd()), tint: rnd() });
+    }
+  };
+  let way = rnd() * 2 * Math.PI;
+  for (let y = 4.4; y < tall - 0.3; y += 0.2 + 0.12 * rnd()) {
+    const high = (y - 4.4) / (tall - 4.4);
+    way += 2.4 + (rnd() - 0.5) * 0.9;
+    const reach = (0.5 + 2.1 * Math.pow(1 - high, 0.6) * smooth(-0.25, 0.25, high)) * (0.6 + 0.5 * rnd());
+    let rise = 0.1 + 0.6 * high + (rnd() - 0.5) * 0.4;
+    let turn = way;
+    let p = trunk(y);
+    const width = (0.07 + 0.05 * reach) * (1 - 0.4 * high);
+    const segs = 4;
+    for (let s = 0; s < segs; s++) {
+      turn += (rnd() - 0.5) * 0.6;
+      rise += (rnd() - 0.4) * 0.35;
+      const q = add(p, mul([Math.cos(turn) * Math.cos(rise), Math.sin(rise), Math.sin(turn) * Math.cos(rise)], reach / segs));
+      branches.push({ a: p, b: q, width: width * (1 - 0.8 * (s / segs)), tip: width * (1 - 0.8 * ((s + 1) / segs)) });
+      if (s >= 2) {
+        for (const to of [1, -1]) {
+          if (rnd() < 0.2) continue;
+          const off = turn + to * (0.7 + 0.5 * rnd());
+          const e = add(q, mul([Math.cos(off), 0.25 + 0.3 * rnd(), Math.sin(off)], reach * (0.16 + 0.12 * rnd())));
+          branches.push({ a: q, b: e, width: width * 0.4, tip: width * 0.2 });
+          pad(e, kind.leaf * (0.5 + 0.25 * rnd()));
+        }
+      }
+      p = q;
+    }
+    pad(p, kind.leaf * (0.6 + 0.3 * rnd()));
+  }
+  pad(trunk(tall), kind.leaf * 0.6);
   return { branches, leaves };
 }
 
@@ -374,7 +422,7 @@ const footOf = (kind: Kind): number => (kind.stems ? SHRUB_HALF : TREE_HALF);
 function tree(kind: Kind, bare: boolean): Tree {
   const rnd = random(kind.seed);
   const half = footOf(kind);
-  let { branches, leaves } = kind.whorled ? whorled(kind, rnd) : walk(grow(kind, rnd), kind, rnd);
+  let { branches, leaves } = kind.whorled === 'pine' ? pined(kind, rnd) : kind.whorled ? whorled(kind, rnd) : walk(grow(kind, rnd), kind, rnd);
   // Too many clumps to draw each: keep enough, a little larger.
   const most = 3500;
   if (leaves.length > most) {
@@ -406,7 +454,7 @@ function tree(kind: Kind, bare: boolean): Tree {
   const place = (p: V3): V3 => [p[0] * k, p[1] * k - half, p[2] * k];
   const thinned = (w: number) => (bare ? thickest * Math.pow(w / thickest, BARE_THINS) : w) * k;
   branches = [...branches, ...twigs].map((b) => ({ a: place(b.a), b: place(b.b), width: thinned(b.width), tip: thinned(b.tip) }));
-  leaves = leaves.map((l) => ({ at: place(l.at), size: l.size * k, tint: l.tint }));
+  leaves = leaves.map((l) => ({ ...l, at: place(l.at), size: l.size * k }));
 
   let crown: V3 = [0, 0, 0];
   for (const l of leaves) crown = add(crown, l.at);
@@ -450,6 +498,8 @@ const FINER = 2;
 const FINER_BARE = 4;
 const SPRAYS = 11; // of leaves, to a clump
 const SPRAYS_COARSE = 7; // and in the coarse atlas
+const TWIGS_FINE = 7; // of needles, to a clump on a conifer's bough
+const TWIGS_COARSE = 5;
 const SPRAY_LEAST = 0.02; // half a spray's length, in the tree's sphere's radii
 const SPRAY_MOST = 0.045;
 
@@ -476,8 +526,9 @@ export function bakeTree(kind: number, bare: boolean, tile: number): TreePicture
     tint: number;
     leaf?: [V3, V3, V3]; // for a flat spray of leaves: along it, across it, and its normal
   }
-  const spiky = KINDS[kind].whorled === 'cone';
-  const slim = KINDS[kind].needles ? 0.3 : 0.52; // half a spray's width, over half its length
+  const cone = KINDS[kind].whorled === 'cone';
+  const pine = KINDS[kind].whorled === 'pine';
+  const slim = cone ? 0.24 : KINDS[kind].needles || pine ? 0.3 : 0.52; // half a spray's width, over half its length
   const balls: Ball[] = [];
   const rnd = random(KINDS[kind].seed + 1);
   const inCrown = (p: V3) => len([(p[0] - t.crown[0]) / t.reach[0], (p[1] - t.crown[1]) / t.reach[1], (p[2] - t.crown[2]) / t.reach[2]]);
@@ -486,8 +537,39 @@ export function bakeTree(kind: number, bare: boolean, tile: number): TreePicture
     const rel = sub(l.at, t.crown);
     const out = unit([rel[0] / (t.reach[0] * t.reach[0]), rel[1] / (t.reach[1] * t.reach[1]), rel[2] / (t.reach[2] * t.reach[2])]);
     const sky = (0.3 + 0.7 * smooth(0.25, 1.0, e)) * (0.85 + 0.15 * out[1]);
-    if (!KINDS[kind].needles && (spiky || KINDS[kind].evergreen || bare)) {
+    if (bare && !KINDS[kind].evergreen) {
       balls.push({ c: l.at, r: l.size, out, sky, bark: 0, tint: l.tint });
+      continue;
+    }
+    const jumble = (): V3 => unit([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]);
+    if (l.way) {
+      // A spruce's or a larch's bough: twigs clothed in needles, some lying along
+      // it, some hanging from it as a curtain, with gaps between one bough and the next.
+      // Dark by the trunk, light at the ends.
+      const edge = l.edge ?? 1;
+      for (let n = 0; n < (tile === TREE_COARSE ? TWIGS_COARSE : TWIGS_FINE); n++) {
+        const hangs = n % 2 === 1 && l.way[1] < 0.9;
+        const along = unit(add(hangs ? add(mul(l.way, 0.45), [0, -1, 0]) : l.way, mul(jumble(), 0.45)));
+        const face0 = add(hangs ? out : add([0, 1, 0], mul(out, 0.4)), mul(jumble(), 0.6));
+        const across = unit(cross(face0, along));
+        const r = Math.min(Math.max(l.size * (0.55 + 0.35 * rnd()), SPRAY_LEAST), SPRAY_MOST);
+        const c = add(add(l.at, mul(l.way, l.size * (1.2 * rnd() - 0.4))), add(mul(jumble(), l.size * 0.55 * rnd()), mul(along, hangs ? r * 0.7 : 0)));
+        balls.push({ c, r, out, sky: (0.22 + 0.78 * smooth(0, 0.85, edge)) * (hangs ? 0.75 : 1), bark: 0, tint: 0.45 * l.tint + 0.25 * rnd() + 0.3 * edge, leaf: [along, across, cross(along, across)] });
+      }
+      continue;
+    }
+    if (pine) {
+      // Tufts of needles at the shoots' ends, standing up and out, in pads light above and dark below.
+      for (let n = 0; n < (tile === TREE_COARSE ? TWIGS_COARSE : SPRAYS); n++) {
+        const off = mul(jumble(), l.size * (0.15 + 0.65 * rnd()));
+        off[1] *= 0.55;
+        const c = add(l.at, off);
+        const along = unit(add(add(mul(off, 0.8 / l.size), [0, 0.45, 0]), mul(jumble(), 0.6)));
+        const across = unit(cross(add(out, jumble()), along));
+        const r = Math.min(Math.max(l.size * (0.5 + 0.3 * rnd()), SPRAY_LEAST), SPRAY_MOST);
+        const above = smooth(-0.3, 0.3, off[1] / l.size);
+        balls.push({ c, r, out, sky: Math.min(1, sky * 1.15) * (0.4 + 0.6 * above), bark: 0, tint: 0.4 * l.tint + 0.3 * rnd() + 0.3 * above, leaf: [along, across, cross(along, across)] });
+      }
       continue;
     }
     // A clump is sprays of leaves about its middle, lying every way but mostly
@@ -575,17 +657,7 @@ export function bakeTree(kind: number, bare: boolean, tile: number): TreePicture
             let nzz = right[2] * dx - up[2] * dy + f[2] * nz;
             let sky = ball.sky;
             const out = ball.out;
-            if (out && spiky) {
-              // Boughs that stand apart: each its own light and shade.
-              nx = nx * 0.75 + out[0] * 0.5;
-              ny = ny * 0.75 + out[1] * 0.5;
-              nzz = nzz * 0.75 + out[2] * 0.5;
-              const k = 1 / Math.sqrt(nx * nx + ny * ny + nzz * nzz);
-              nx *= k;
-              ny *= k;
-              nzz *= k;
-              sky *= 0.4 + 0.6 * nz;
-            } else if (out && flat) {
+            if (out && flat) {
               // Lit by the way it faces, and by the crown's side it is on.
               const s = fz < 0 ? -0.8 : 0.8;
               nx = flat[2][0] * s + out[0] * 0.5;

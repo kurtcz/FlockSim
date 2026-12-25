@@ -1,5 +1,5 @@
-// Bakes the lone trees' atlas (trees.ts) off the page's thread, its kinds side
-// by side in several workers: one after another they take seconds, and the land
+// Bakes the lone trees' atlas (trees.ts) and the rock (rock.ts) off the page's
+// thread, the trees' kinds side by side in several workers: one after another they take seconds, and the land
 // stands without its trees meanwhile.
 
 import { TREE_COARSE, TREE_FINE, TREE_KINDS, type TreePictures } from './trees';
@@ -54,4 +54,21 @@ function bakeAll(bare: boolean, tile: number): Promise<TreePictures[]> {
       next();
     }
   });
+}
+
+// The mountains' rock (rock.ts), its mip levels layer by layer, baked once for the page.
+let rock: Promise<Uint8Array<ArrayBuffer>[][]> | undefined;
+export function bakedRock(): Promise<Uint8Array<ArrayBuffer>[][]> {
+  return (rock ??= new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./rock-worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (e: MessageEvent<Uint8Array<ArrayBuffer>[][]>) => {
+      worker.terminate();
+      resolve(e.data);
+    };
+    worker.onerror = (e) => {
+      worker.terminate();
+      reject(e);
+    };
+    worker.postMessage(null);
+  }));
 }

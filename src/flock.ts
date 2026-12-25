@@ -12,6 +12,7 @@ import birdsCode from './shaders/birds.wgsl?raw';
 import listenCode from './shaders/listen.wgsl?raw';
 import speciesCode from './shaders/species.wgsl?raw';
 import storedCode from './shaders/stored.wgsl?raw';
+import steadyCode from './shaders/steady.wgsl?raw';
 import texturedCode from './shaders/textured.wgsl?raw';
 import { RAPTOR_FLOATS, raptorMesh } from './raptor-mesh';
 import { RAPTORS, raptorNumber, raptorTable, type RaptorId } from './raptors';
@@ -20,7 +21,8 @@ import type { Light, SkyColours } from './sky';
 import { autumnIn, springIn, winterIn } from './season';
 import { flatView, type View } from './camera';
 import { TREE_ACROSS, TREE_COARSE, TREE_DOWN, TREE_FINE, TREE_VIEWS, treeLevels, type TreePictures } from './trees';
-import { bakedFine, bakedTrees } from './tree-baking';
+import { bakedFine, bakedRock, bakedTrees } from './tree-baking';
+import { ROCK_LAYERS, ROCK_LEVELS, ROCK_SIDE } from './rock';
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
 const PARAMS_BYTES = 800; // see Params in common.wgsl
@@ -30,7 +32,8 @@ const WARM_STEP = 1 / 30; // seconds to each step of warmUp, as a frame at 30 fp
 const WARM_STEPS = 30; // steps of it to each frame
 const WARM_TIME = 2; // seconds it may take at most, on a slow GPU
 const PREDATOR_BYTES = 80; // see Predator in common.wgsl
-const LOOK_BYTES = 288; // 18 vec4f, see Look in birds.wgsl
+const LOOK_RAYS = 20; // where its ray_x, ray_y and ahead begin, in floats
+const LOOK_BYTES = 304; // 19 vec4f, see Look in birds.wgsl
 const NOISE_SIDE = 512; // the ground's noise table's, as in birds.wgsl; the land's rough heights, as many again for each landscape, lie below it
 const TREE_ROWS = NOISE_SIDE * 4 + 256; // and below those the places of its trees (see bake_trees)
 const ROAD_ROW = NOISE_SIDE * 3 + TREE_ROWS; // then, in one row, the roads (see road_off)
@@ -232,6 +235,7 @@ const LOW_SCALE = 0.7; // Low draws the 3D picture at this share of the screen's
 // share of the picture's size, across and down, for Low, Medium and High:
 // at full size, the ground near the eye costs High four times as much. (Low's
 // half is of its smaller picture, LOW_SCALE: smaller again than Medium's.)
+// Over Hills and Mountains, Medium and High go by STEADY_SCALES instead.
 const SKY_SCALES = [0.4, 0.5, 0.4, 0.7];
 const SKY_PIXELS = 650_000; // and of no more pixels than this, so a large window isn't slower than one of 1500 by 900
 // The landing page's own camera, over Hills or Mountains: the land there is
@@ -240,6 +244,16 @@ const SKY_PIXELS = 650_000; // and of no more pixels than this, so a large windo
 // share of the picture's size, across and down, and the most pixels.
 const HOME_SCALES = [0.7, 0.7, 0.7, 1];
 const HOME_PIXELS = [1_000_000, 650_000, 1_000_000, 1_300_000];
+// At Medium and High the hills and mountains are drawn smaller still, and
+// enlarged with what the frames before showed of them (see Steady): the share
+// of the picture's size and the most pixels, for a low eye and the landing page's.
+const STEADY_SCALES = [0.36, 0.5, 0.36, 0.55];
+const STEADY_PIXELS = [420_000, 420_000, 420_000, 420_000];
+const STEADY_HOME_SCALES = [0.6, 0.7, 0.6, 0.7];
+const STEADY_HOME_PIXELS = [650_000, 650_000, 650_000, 850_000];
+const STEADY_WAYS = 32; // frames until the small picture looks the same way again
+const STEADY_FORMAT: GPUTextureFormat = 'rgb10a2unorm'; // finer than the canvas, so slow changes aren't lost
+const STEADY_BYTES = 144; // see Steady in steady.wgsl
 export const MODE_KEYS = (Object.keys(defaultSettings) as (keyof FlockSettings)[]).filter(
   (k) => !SHARED_KEYS.includes(k),
 );
@@ -447,7 +461,7 @@ const COMPUTE_PASSES = [
   ['fly', 'birds'],
   ['hunt', 'one'],
 ] as const;
-const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyBlit', 'glare', 'rain', 'box', 'land'] as const;
+const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyBlit', 'steady', 'steadyShow', 'glare', 'rain', 'box', 'land'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
   compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie' | 'bakeNear' | 'bakeTrees' | 'bakeShade' | 'bakeShrubs', GPUComputePipeline>;
@@ -485,7 +499,7 @@ function drawCode(compat: boolean, without: string[]): string {
 // A short mark of the shaders' whole text, another whenever any of it changes (FNV-1a).
 export function shadersMark(): string {
   let mark = 0x811c9dc5;
-  for (const code of [common, flockCode, listenCode, birdsCode, speciesCode, storedCode, texturedCode]) {
+  for (const code of [common, flockCode, listenCode, birdsCode, speciesCode, storedCode, texturedCode, steadyCode]) {
     for (let i = 0; i < code.length; i++) mark = Math.imul(mark ^ code.charCodeAt(i), 0x01000193);
   }
   return (mark >>> 0).toString(16);
@@ -505,6 +519,7 @@ function drawLayouts(device: GPUDevice, compat: boolean) {
       : { binding, visibility, buffer: { type: 'read-only-storage' } };
   const ground = (visibility: number = F) => [
     texture(9, visibility), texture(10, visibility), sampler(11, visibility), data(16, visibility), texture(20, visibility),
+    { binding: 22, visibility, texture: { viewDimension: '2d-array' as const } },
   ];
   const layout = (...entries: GPUBindGroupLayoutEntry[]) =>
     device.createPipelineLayout({ bindGroupLayouts: [device.createBindGroupLayout({ entries })] });
@@ -512,7 +527,7 @@ function drawLayouts(device: GPUDevice, compat: boolean) {
     draw: layout(uniform(0), data(1), uniform(2), uniform(40), ...ground()),
     species: layout(uniform(0), data(1), uniform(2), data(13), data(14, V | F), ...ground()),
     predator: layout(uniform(0), data(1), uniform(2), data(3), data(6), ...ground()),
-    sky: layout(uniform(2), ...ground()),
+    sky: layout(uniform(2), ...ground(V | F)),
     skyBlit: layout(texture(7), sampler(8)),
     glare: layout(uniform(2), ...ground(V | F)),
     rain: layout(uniform(2)),
@@ -564,6 +579,7 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
   const computing = (entryPoint: string): GPUComputePipelineDescriptor => ({ layout, compute: { module, entryPoint } });
   const draw = device.createShaderModule({ code: drawCode(compat, without) });
   const layouts = drawLayouts(device, compat);
+  const steady = device.createShaderModule({ code: steadyCode });
   const sky = (name: keyof typeof layouts, entryPoint: string, depthStencil?: GPUDepthStencilState): GPURenderPipelineDescriptor => ({
     layout: layouts[name],
     vertex: { module: draw, entryPoint: 'vs_sky' },
@@ -625,8 +641,21 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
       // buffer only for this. A second pipeline without one was compiled at the
       // same time, and Chrome on a Mac then compiled the shader, the longest of
       // all, anew on one of the next few visits: some 15 seconds.
-      sky: sky('sky', 'fs_sky', behind),
+      sky: { ...sky('sky', 'fs_sky', behind), vertex: { module: draw, entryPoint: 'vs_seen' } },
       skyBlit: sky('skyBlit', 'fs_sky_low', behind),
+      steady: {
+        layout: 'auto',
+        vertex: { module: steady, entryPoint: 'steady_vs' },
+        fragment: { module: steady, entryPoint: 'steady_fs', targets: [{ format: STEADY_FORMAT }] },
+        primitive: { topology: 'triangle-list' },
+      },
+      steadyShow: {
+        layout: 'auto',
+        vertex: { module: steady, entryPoint: 'steady_vs' },
+        fragment: { module: steady, entryPoint: 'steady_show', targets: [{ format }] },
+        primitive: { topology: 'triangle-list' },
+        depthStencil: behind,
+      },
       glare: {
         ...sky('glare', 'fs_glare', behind),
         vertex: { module: draw, entryPoint: 'vs_glare', constants: FAR_ONLY },
@@ -815,11 +844,30 @@ const RETRY_FIRST = 10;
 const RETRY_LAST = 160;
 const RETRY_TRIAL = 15;
 
+// The nth of a row of numbers from 0 to 1 that never crowd (Halton's, in `base`).
+function halton(n: number, base: number): number {
+  let sum = 0;
+  for (let share = 1 / base; n > 0; share /= base, n = Math.floor(n / base)) sum += (n % base) * share;
+  return sum;
+}
+
 // The sky drawn smaller than the canvas (see skyLowTarget).
 interface SmallSky {
   texture: GPUTexture;
   depth: GPUTexture;
   group: GPUBindGroup;
+}
+
+// The land drawn small, enlarged with what the frames before showed of it (see
+// steady.wgsl): two pictures the size of the canvas, the last one and the next.
+interface Steady {
+  pictures: GPUTexture[];
+  joins: GPUBindGroup[]; // into each picture, from the other one and the small one
+  shows: GPUBindGroup[];
+  small: GPUTexture; // what `joins` read
+  at: number; // the picture last drawn into
+  land: string; // what it shows: another land or season starts anew
+  view: number[] | null; // from where, as in Steady of steady.wgsl
 }
 
 export class Flock {
@@ -838,6 +886,11 @@ export class Flock {
   private readonly skyBlitPipeline: GPURenderPipeline;
   private readonly skySampler: GPUSampler;
   private skyLow?: SmallSky;
+  private readonly steadyPipeline: GPURenderPipeline;
+  private readonly steadyShowPipeline: GPURenderPipeline;
+  private readonly steadyData: GPUBuffer;
+  private steady?: Steady;
+  private steadyTurn = 0;
   private readonly glarePipeline: GPURenderPipeline; // looking into the sun (3D)
   private glareGroup!: GPUBindGroup;
   private raining = 0; // how hard it rains (3D), as last written to the look
@@ -1084,6 +1137,7 @@ export class Flock {
   private readonly landPipeline: GPURenderPipeline;
   // The lone trees as they stand near the eye: pictures of them from all round (trees.ts).
   private readonly noise: GPUTexture;
+  private rock: GPUTexture; // smooth until it is baked (see loadRock)
   private treeLook: GPUTexture;
   private treeMore: GPUTexture;
   private readonly showTrees: () => void; // has all that draws look at them
@@ -1172,6 +1226,8 @@ export class Flock {
     // Empty, so without trees, until the atlas is baked.
     this.treeLook = this.atlas(TREE_COARSE);
     this.treeMore = this.atlas(TREE_COARSE);
+    this.rock = this.rockTexture(1, 1);
+    for (let layer = 0; layer < ROCK_LAYERS; layer++) device.queue.writeTexture({ texture: this.rock, origin: [0, 0, layer] }, new Uint8Array(4).fill(128), { bytesPerRow: 4 }, [1, 1]);
     // The ground's noise (see noise) and the mountain ranges' crests (see
     // range_height), baked now.
     const noise = device.createTexture({
@@ -1254,13 +1310,15 @@ export class Flock {
       entries: [{ binding: 2, resource: { buffer: this.look } }, { binding: 20, resource: noise.createView() }, { binding: 24, resource: { buffer: this.shrubTable } }],
     });
     // Everything that draws the 3D sky can see the ground, its trees and the mountains.
-    const smooth = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
+    // (Repeating, for the rock; the trees' pictures are clear at the atlas's edges.)
+    const smooth = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
     const trees = (): GPUBindGroupEntry[] => [
       { binding: 9, resource: this.treeLook.createView() },
       { binding: 10, resource: this.treeMore.createView() },
       { binding: 11, resource: smooth },
       seen(16, crests, 4),
       { binding: 20, resource: noise.createView() },
+      { binding: 22, resource: this.rock.createView({ dimension: '2d-array' }) },
     ];
     this.drawPipeline = pipelines.render.draw;
     const shape = device.createBuffer({ size: BIRD_SHAPE.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -1300,6 +1358,9 @@ export class Flock {
     this.speciesPipeline = pipelines.render.species;
     this.skyPipeline = pipelines.render.sky;
     this.skyBlitPipeline = pipelines.render.skyBlit;
+    this.steadyPipeline = pipelines.render.steady;
+    this.steadyShowPipeline = pipelines.render.steadyShow;
+    this.steadyData = device.createBuffer({ size: STEADY_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.skySampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.glarePipeline = pipelines.render.glare;
     this.showTrees = () => {
@@ -1345,6 +1406,7 @@ export class Flock {
       });
     };
     this.showTrees();
+    void this.loadRock();
     this.rainPipeline = pipelines.render.rain;
     this.rainGroup = device.createBindGroup({
       layout: this.rainPipeline.getBindGroupLayout(0),
@@ -1485,6 +1547,8 @@ export class Flock {
     this.eased += Math.max(-dt / DETAIL_EASE, Math.min(dt / DETAIL_EASE, this.level - this.eased));
     setRenderScale(this.gpu.canvas, this.is3d && this.level === 1 ? LOW_SCALE : 1);
     const low = this.skySmaller(lowEye);
+    const steady = low && this.steadies ? this.steadied(low) : null;
+    if (!steady) this.dropSteady();
     // Timed while Auto judges (see judgeDetail): from the start of the first pass to the end of the last.
     const timer = this.judgedAt && this.timer && this.timer.free.length ? this.timer : undefined;
     if (low) {
@@ -1495,6 +1559,15 @@ export class Flock {
       });
       pass.setPipeline(this.skyPipeline);
       pass.setBindGroup(0, this.skyGroup);
+      pass.draw(3);
+      pass.end();
+    }
+    if (steady) {
+      const pass = encoder.beginRenderPass({
+        colorAttachments: [{ view: steady.pictures[steady.at].createView(), loadOp: 'clear', storeOp: 'store' }],
+      });
+      pass.setPipeline(this.steadyPipeline);
+      pass.setBindGroup(0, steady.joins[steady.at]);
       pass.draw(3);
       pass.end();
     }
@@ -1518,6 +1591,9 @@ export class Flock {
     if (this.land && !this.is3d) {
       render.setPipeline(this.landPipeline);
       render.setBindGroup(0, this.land.group);
+    } else if (steady) {
+      render.setPipeline(this.steadyShowPipeline);
+      render.setBindGroup(0, steady.shows[steady.at]);
     } else if (low) {
       render.setPipeline(this.skyBlitPipeline);
       render.setBindGroup(0, low.group);
@@ -1703,6 +1779,38 @@ export class Flock {
     });
   }
 
+  private rockTexture(side: number, levels: number): GPUTexture {
+    return this.gpu.device.createTexture({
+      size: [side, side, ROCK_LAYERS],
+      format: 'rgba8unorm',
+      mipLevelCount: levels,
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+  }
+
+  // Puts the mountains' rock in place once it is baked (see rock.ts).
+  private async loadRock(): Promise<void> {
+    let layers;
+    try {
+      layers = await bakedRock();
+    } catch (e) {
+      console.warn('The rock stays smooth: it could not be baked.', e);
+      return;
+    }
+    if (this.destroyed) return;
+    const rock = this.rockTexture(ROCK_SIDE, ROCK_LEVELS);
+    layers.forEach((levels, layer) =>
+      levels.forEach((data, mipLevel) => {
+        const side = ROCK_SIDE >> mipLevel;
+        this.gpu.device.queue.writeTexture({ texture: rock, mipLevel, origin: [0, 0, layer] }, data, { bytesPerRow: side * 4 }, [side, side]);
+      }),
+    );
+    const smooth = this.rock;
+    this.rock = rock;
+    this.showTrees();
+    smooth.destroy();
+  }
+
   // Whether the land drawn has trees that are still to come.
   get awaitsTrees(): boolean {
     const land = LANDSCAPES[this.settings.landscape];
@@ -1845,6 +1953,7 @@ export class Flock {
       ...this.cumulus,
       ...this.rainLean(sky.wind), autumnIn(this.settings.season), springIn(this.settings.season),
       winterIn(this.settings.season), this.shadeIn === land ? 1 : 0, this.shadeRow, this.shrubRow,
+      0, 0, 0, 0, // (see steadied)
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }
@@ -1884,11 +1993,80 @@ export class Flock {
   // smaller than the picture (see SKY_SCALES and HOME_SCALES); null, straight
   // into the picture.
   private skySmaller(lowEye: boolean): SmallSky | null {
+    if (this.steadies) {
+      return lowEye
+        ? this.skyLowTarget(STEADY_SCALES[this.level], STEADY_PIXELS[this.level])
+        : this.skyLowTarget(STEADY_HOME_SCALES[this.level], STEADY_HOME_PIXELS[this.level]);
+    }
     if (lowEye) return this.skyLowTarget(SKY_SCALES[this.level], SKY_PIXELS);
     if (!this.is3d || !this.hilly) return null;
     const { width, height } = this.gpu.canvas;
     const [scale, most] = [HOME_SCALES[this.level], HOME_PIXELS[this.level]];
     return scale < 1 || width * height > most ? this.skyLowTarget(scale, most) : null;
+  }
+
+  // Whether the land is enlarged with what earlier frames showed of it. Not
+  // the sea, whose waves and glitter never look the same twice; nor at Low, nor
+  // on devices of the compatibility level, where it hasn't been tried.
+  private get steadies(): boolean {
+    return this.is3d && this.hilly && this.level > 1 && !this.gpu.compat;
+  }
+
+  // Sets the small picture to look to another side in this frame, and where
+  // the last one looked from; which pictures to join it to.
+  private steadied(low: SmallSky): Steady {
+    const { device, canvas } = this.gpu;
+    const { width, height } = canvas;
+    let s = this.steady;
+    if (!s || s.small !== low.texture || s.pictures[0].width !== width || s.pictures[0].height !== height) {
+      this.dropSteady();
+      const pictures = [0, 1].map(() =>
+        device.createTexture({
+          size: [width, height],
+          format: STEADY_FORMAT,
+          usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+        }),
+      );
+      const joins = [1, 0].map((other) =>
+        device.createBindGroup({
+          layout: this.steadyPipeline.getBindGroupLayout(0),
+          entries: [
+            { binding: 0, resource: { buffer: this.steadyData } },
+            { binding: 1, resource: low.texture.createView() },
+            { binding: 2, resource: pictures[other].createView() },
+            { binding: 3, resource: this.skySampler },
+          ],
+        }),
+      );
+      const shows = pictures.map((picture) =>
+        device.createBindGroup({
+          layout: this.steadyShowPipeline.getBindGroupLayout(0),
+          entries: [{ binding: 2, resource: picture.createView() }],
+        }),
+      );
+      s = this.steady = { pictures, joins, shows, small: low.texture, at: 0, land: '', view: null };
+    }
+    const land = `${this.settings.landscape} ${this.settings.season}`;
+    const rays = this.lookData.subarray(LOOK_RAYS, LOOK_RAYS + 12);
+    const [x, z, y] = this.sea;
+    const view = [...rays, x, Math.max(y, 1e-3), z, 0];
+    view[3] = view[7] = view[11] = 0;
+    const was = s.land === land ? s.view : null;
+    this.steadyTurn = (this.steadyTurn + 1) % STEADY_WAYS;
+    const aside = [halton(this.steadyTurn + 1, 2) - 0.5, halton(this.steadyTurn + 1, 3) - 0.5];
+    const jitter = [(aside[0] * 2) / low.texture.width, (aside[1] * 2) / low.texture.height];
+    view[15] = was ? 1 : 0;
+    device.queue.writeBuffer(this.steadyData, 0, new Float32Array([...view, ...(was ?? view), ...jitter, 0, 0]));
+    device.queue.writeBuffer(this.look, LOOK_BYTES - 16, new Float32Array([...jitter, 1, 0]));
+    s.view = view;
+    s.land = land;
+    s.at = 1 - s.at;
+    return s;
+  }
+
+  private dropSteady(): void {
+    for (const picture of this.steady?.pictures ?? []) picture.destroy();
+    this.steady = undefined;
   }
 
   // Whether the land has hills and valleys near the eye.
@@ -1948,7 +2126,10 @@ export class Flock {
     this.depth?.destroy();
     this.skyLow?.texture.destroy();
     this.skyLow?.depth.destroy();
+    this.dropSteady();
+    this.steadyData.destroy();
     this.land?.texture.destroy();
+    this.rock.destroy();
     this.treeLook.destroy();
     this.treeMore.destroy();
     for (const texture of this.treeStaging) texture.destroy();
