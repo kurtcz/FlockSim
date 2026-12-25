@@ -253,6 +253,8 @@ Found by looking at some twenty views at High, 1280×800. Worst first.
 
 ## What the screenshots show
 
+Newer scores, beside pictures from RDR2 and UE5, are in [realism-comparison.md](realism-comparison.md).
+
 Scored against a real aerial photograph at 100.
 
 | Picture | Score | What gives it away |
