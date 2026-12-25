@@ -19,7 +19,7 @@ match them, at High, 1280×800. **The scores are judged by eye**, not measured. 
 | Just above the ground | 20 | the ground breaks into flat ovals |
 | **Ours overall** | **about 50** | |
 
-The older scores in [photorealism-plan.md](photorealism-plan.md) (27 to 68) used the same scale but other views,
+The older scores (27 to 68, in the git history of `photorealism-plan.md`) used the same scale but other views,
 so the difference is only a rough sign of progress.
 
 ## Have we achieved it?
@@ -53,8 +53,8 @@ Medium took about 6–10 ms in earlier timings of other views. So anything dear 
 
 ## What to do, in order
 
-Costs are guesses until timed. The list that is kept up to date, with the state of each step, is in
-[photorealism-plan.md](photorealism-plan.md).
+Steps 1 to 7 are done since; what is still outstanding is in [photorealism-plan.md](photorealism-plan.md).
+The costs are the guesses made before.
 
 | | Step | Guessed cost | Gain |
 |---|---|---|---|

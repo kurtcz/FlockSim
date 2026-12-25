@@ -2001,7 +2001,7 @@ export class Flock {
         this.shadeRow = 0;
       }
     }
-    if (hilly && this.level > 1) this.shrubsMoved(land);
+    if (hilly) this.shrubsMoved(land);
     this.raining = this.is3d ? sky.rain : 0;
     const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
     const [x, y, ahead] = this.is3d ? camera.viewRays(aspect) : [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
