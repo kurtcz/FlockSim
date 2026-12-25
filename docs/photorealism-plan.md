@@ -1,6 +1,6 @@
 # Photorealism of the land: what is outstanding
 
-As of 25 December 2026. What is finished is only summed up here; the plan as it was first written, Gemini's
+As of 26 December 2026. What is finished is only summed up here; the plan as it was first written, Gemini's
 assessments and the older timings are in this file's git history (up to commit 44c6205). How we compare with RDR2 and
 UE5 is in [realism-comparison.md](realism-comparison.md), how the land is built in [new-landscape.md](new-landscape.md).
 
@@ -10,28 +10,36 @@ Worst first within each part. Names like `k1` are the test views, explained at t
 
 ### Visibly wrong
 
-1. **Grass and crops lie on the ground.** Blades are drawn on it, so they do not stand up against what is behind them.
-   Further off, a crop seen edge-on is a streaky green band (k4) and its flowers are plain discs. The remedy is real
-   blades near the eye, for a guessed 1–3 ms at High, so something must be saved first.
-2. **Plants right before the eye.** The nearest leaves are still soft (k1, at the bottom), and a bush close by can end in
-   a hard edge (n1).
-3. **Hedges from above** still have separate round tops (r3). From the side they are closed.
-4. **Too dark in the Mountains.** Spruce slopes, the forest in m1 and the furthest hills and ranges are darker than in
-   photographs (values below).
-5. **Clouds** are too pale and too blue by day. Their shade on the land fits the nearest row of clouds, the row behind less well.
-6. **The ranges** cast no evening shadow over the valley. The nearer grey range has lines like bedding.
-7. **At Low, long shadows on snow have hard edges** (k2w). The released version has them too.
-8. **At Medium the furthest trees of an orchard** end as low clumps behind a rise (k1).
-9. **Mown meadows** have faint upright lines (r3).
-10. **Spring snow patches** in the Mountains look pastel.
-11. **After a change to winter** thickets are sharply dotted until the pictures of bare trees are ready. For how long was
-    not measured.
-12. **Water and sky** keep their own light; the common tone curve and haze are for the land only.
-13. **Birds** have no spots and no gloss.
+1. **Water and sky** keep their own light; the common tone curve and haze are for the land only.
+2. **Birds** have no spots and no gloss. Every detail must come from photographs of the species.
+3. **The ranges of the Mountains** are still a little bluer and darker than in photographs (values below), and the nearer
+   grey one keeps faint lines like bedding (m1).
+4. **The clouds' shade on the land** fits the nearest row of clouds, the row behind less well.
+
+Done on 26 December 2026, and off the list:
+
+- Grass and crops stand up against what is behind them, vines and the flowers near the eye have leaves and petals (k4).
+  The green band in k4 was a row of vines.
+- Leaves right before the eye are sharp (k1), and a bush close by has no cut edge (n1).
+- Hedges from above are closed (r3).
+- The furthest hills and ranges are lighter; spruce slopes match the photographs.
+- Clouds by day are grey in their shade and white in the sun, no longer blue.
+- The ranges cast an evening shadow over the valley.
+- The long loose shadows on snow at Low (k2w) are gone. They were a painted copy of the hedges' shadow that had come away
+  from its hedge. Short bits are left beside some.
+- The furthest orchard trees stand whole at Medium (k1).
+- Mown meadows have no upright lines (r3).
+- Spring in the Mountains is less pastel. It was the flowers seen from afar, not the snow.
+- After a change to winter the land waits for the bare trees, 1.9 s in Firefox on a MacBook Air M4, and turns together
+  with them, so thickets are not dotted in between.
+
+What this cost, against commit 7205bcd at 1280×800: at High 0.1 to 0.7 ms (k4 +0.7, k2 and n1 +0.5, k1 +0.4, r3 and w3
++0.3, m1 +0.1), nearly all of it for the standing grass, so k4 is a little over the 0.5 allowed; at Medium up to 0.2
+(r3), at Low nothing. The land's shader takes 31.3 s to build in Chrome with nothing cached, against 29.7.
 
 ### Too slow
 
-1. **Low views at High miss 60 frames a second:** about 17 to 22 ms of GPU time, where 16.7 are allowed.
+1. **Low views at High miss 60 frames a second:** about 14 to 22 ms of GPU time, where 16.7 are allowed.
 2. **The first load** in Firefox with nothing cached takes 29 to 33 s. Most of it is the land's shader (27 s of it in Chrome).
 3. **Orchards and near leaves** cost more than the 0.5 ms allowed. Against commit 44c6205, at 1280×800: at High
    about 1.7 to 2.7 ms low in an orchard (k1), 0.9 at fly30 and 0.2 over an orchard (k7); at Medium about 0.5 in k1 and
@@ -70,7 +78,7 @@ A faint bloom round the sun and its glitter. It needs further full-screen passes
 | Woods and trees | Baked pictures of twelve kinds of tree in four seasons, with separate leaves, boughs and needles, and leaves of their own close by; at Low too | `trees.ts`, `leaves_near` |
 | Hedges, scrub, dwarf pine | Baked pictures, placed by a table that travels with the eye | `bake_shrubs`, `HEDGE_SUNK` |
 | Orchards | Each tree stands and shades by its own picture | `fields_hit`, `orchard_sun`, `orchard_known` |
-| Ground close up | Blades, clods, reeds, litter and moss, each faded out where finer than a pixel; wind in the grass | `blades`, `gusts` |
+| Ground close up | Grass and crops that stand up near the eye; blades, clods, reeds, litter and moss, each faded out where finer than a pixel; wind in the grass | `grass_before`, `blades`, `gusts` |
 | Fields | Patches of other colour, wheel tracks, balks, bales, fences, cattle paths | `patchwork` |
 | Rock and shores | Ledges, joints and stones from two baked textures; shingle, reeds, a lake bed that fades with depth | `rock.ts`, `shingle`, `bed_shows` |
 | Light and air | One tone curve and one haze for the land, long shadows of the hills, eyes that get used to a wood's shade | `as_filmed`, `through_air`, `hill_sun`, `eye_in_wood` |
@@ -83,14 +91,15 @@ sRGB means over patches of photographs from Wikimedia Commons. Few pictures, eac
 
 | What | Photographs | Ours |
 |---|---|---|
-| Spruce slope | 47,67,46 | 22,34,19 (m1) |
-| Furthest hills | 153,165,190 · 155,171,180 | 85,125,136, a strip that takes in nearer hills too |
-| Clouds, shaded base · middle · sunlit top | 85,92,98 · 124,141,157 · 197,197,197 and paler | 129,178,227 · 183,220,251 · 207,244,254, gaps of blue sky included |
+| Furthest hills | 153,165,190 · 155,171,180 | 125,160,185 (r3) |
+| Ranges | the same | 118,141,164 the far one, 108,134,158 the grey one (m1) |
+| Clouds, shaded base · middle · sunlit top | 85,92,98 · 124,141,157 · 197,197,197 and paler | 135,148,158 · 197,205,208 · 245,251,252 (r3) |
 | Open sea by day | 17,104,168 near; 104,129,151 from the air | 31,82,124 |
 | Turquoise lakes | 78,140,161 (Oeschinen) · 16,130,171 (Moiry) | 59,146,149 |
 
-Ours were measured before the last changes to light and haze, so measure again before setting anything. Fields, woods in
-leaf and autumn larches were set after photographs and are not listed.
+Hills, ranges and clouds were measured on 26 December 2026, sea and lakes before the last changes to light and haze, so
+measure those again before setting anything. Spruce slopes (50,67,51 for 47,67,46), fields, woods in leaf and autumn
+larches fit their photographs and are not listed.
 
 ## What not to do
 
@@ -110,8 +119,10 @@ All at 1280×800, one o'clock, without birds. Lengths are in eye heights of the 
 | View | Land, season | Place (east, north, height) | Compass | Pitch | Shows |
 |---|---|---|---|---|---|
 | k1 | Hills, summer | 0, 0, 0.45 | 90 | −22 | in an orchard |
+| k2 | Hills, summer | 12, 10, 0.5 | 250 | −22 | the same place as k2w, in leaf |
 | k2w | Hills, winter | 12, 10, 0.5 | 250 | −22 | hedges and thickets on snow |
 | k4 | Hills, summer | 6, 4, 0.4 | 200 | −22 | low over crops |
 | r3 | Hills, summer | 12, 10, 0.35 | 250 | −5 | meadows and hedges |
 | n1 | Mountains, summer | 6, −8, 0.4 | 200 | −4 | bushes close by |
+| w3 | Mountains, summer | −6.8, −14.5, 0.25 | −27 | −14 | low over the Mountains |
 | m1 | Mountains, summer | 0, 0, 1.2 | 0 | −12 | over the forest |

@@ -1174,6 +1174,8 @@ export class Flock {
   private treeUploads: (() => void)[] = [];
   private treeStaging: GPUTexture[] = [];
   private treesBare: boolean | null = null; // which atlas is in place, or on its way (see loadTrees)
+  private treesHere: boolean | null = null; // whether those in place are bare
+  private seasonShown = -1; // the season the land is in (see turnSeason)
   private treesIn = false; // an atlas is in place, or none will come
   private treesFine = false; // the fine one is in place, or on its way, or failed
   unseen = false; // the loading screen still hides the view (see whenDrawn): frames may be held up
@@ -1332,7 +1334,7 @@ export class Flock {
     this.shadePipeline = pipelines.compute.bakeShade;
     this.shadeGroup = device.createBindGroup({
       layout: this.shadePipeline.getBindGroupLayout(0),
-      entries: [{ binding: 2, resource: { buffer: this.look } }, { binding: 20, resource: noise.createView() }, { binding: 24, resource: { buffer: this.shadeBand } }],
+      entries: [{ binding: 2, resource: { buffer: this.look } }, seen(16, crests, 4), { binding: 20, resource: noise.createView() }, { binding: 24, resource: { buffer: this.shadeBand } }],
     });
     // So are the shrubs, as the eye goes over the land (see bakeShrubs).
     this.shrubTable = device.createBuffer({ size: NOISE_SIDE * NOISE_SIDE * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
@@ -1920,6 +1922,7 @@ export class Flock {
       baked = await (fine ? bakedFine() : bakedTrees(bare));
     } catch (e) {
       console.warn(fine ? 'The trees stay coarse: the fine ones could not be baked.' : 'No trees: they could not be baked.', e);
+      if (this.treesBare === bare) this.treesHere = bare; // (the season need not wait for them)
       this.treesIn = true;
       return;
     }
@@ -1947,8 +1950,17 @@ export class Flock {
       this.showTrees();
       for (const texture of old) texture.destroy(); // (once the frames that draw with them are done)
       this.treeStaging = [];
+      this.treesHere = bare;
       this.treesIn = true;
     });
+  }
+
+  // The land turns to another season only once its trees are there, bare or in leaf,
+  // a second or two later: with the old ones, thickets were dotted until then.
+  private turnSeason(): void {
+    const { season } = this.settings;
+    const waits = this.hilly && this.seasonShown >= 0 && this.treesHere !== null && this.treesHere !== winterIn(season) > 0.5;
+    if (!waits) this.seasonShown = season;
   }
 
   // Works out how high the hills' shadows reach, a band at a time, once the sun
@@ -1991,6 +2003,7 @@ export class Flock {
 
   private writeLook(sky: SkyColours, camera: View): void {
     const { light } = sky;
+    this.turnSeason();
     const land = this.settings.landscape;
     const hilly = this.is3d && (['Hills', 'Mountains'].includes(LANDSCAPES[land]));
     if (hilly && this.shadeRow >= NOISE_SIDE && light.dir[1] > 0) {
@@ -2030,8 +2043,8 @@ export class Flock {
       // height for its levels of detail, and where its shape begins.
       this.eased, this.kind + 1, this.gpu.canvas.height, this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].base : 0,
       ...this.cumulus,
-      ...this.rainLean(sky.wind), autumnIn(this.settings.season), springIn(this.settings.season),
-      winterIn(this.settings.season), this.shadeIn === land ? 1 : 0, this.shadeRow, this.shrubRow,
+      ...this.rainLean(sky.wind), autumnIn(this.seasonShown), springIn(this.seasonShown),
+      winterIn(this.seasonShown), this.shadeIn === land ? 1 : 0, this.shadeRow, this.shrubRow,
       0, 0, 0, 0, // (see steadied)
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
@@ -2125,7 +2138,7 @@ export class Flock {
       );
       s = this.steady = { pictures, joins, shows, small: low.texture, at: 0, land: '', view: null };
     }
-    const land = `${this.settings.landscape} ${this.settings.season}`;
+    const land = `${this.settings.landscape} ${this.seasonShown}`;
     const rays = this.lookData.subarray(LOOK_RAYS, LOOK_RAYS + 12);
     const [x, z, y] = this.sea;
     const view = [...rays, x, Math.max(y, 1e-3), z, 0];
