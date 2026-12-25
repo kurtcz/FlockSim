@@ -524,6 +524,7 @@ export function bakeTree(kind: number, bare: boolean, tile: number): TreePicture
     sky: number;
     bark: number;
     tint: number;
+    along?: V3; // for wood, the way its branch goes
     leaf?: [V3, V3, V3]; // for a flat spray of leaves: along it, across it, and its normal
   }
   const cone = KINDS[kind].whorled === 'cone';
@@ -591,10 +592,11 @@ export function bakeTree(kind: number, bare: boolean, tile: number): TreePicture
     // Low twigs have the colour of the high ones: bark, a birch's white, is on what is thick.
     const twiggy = bare && !KINDS[kind].evergreen ? smooth(0.4, 0.15, b.width / thickest) : 0;
     const n = Math.max(1, Math.ceil(span / (thin * (bare ? 1.1 : 0.6))));
+    const along = unit(sub(b.b, b.a));
     for (let s = 0; s <= n; s++) {
       const r = Math.max((b.width + (b.tip - b.width) * (s / n)) * 0.5, 1.2 / fine);
       const c = add(b.a, mul(sub(b.b, b.a), s / n));
-      balls.push({ c, r, out: null, sky: 0.35 + 0.4 * smooth(0.3, 1.1, inCrown(c)), bark: 1, tint: Math.max((c[1] + footOf(KINDS[kind])) / t.height, twiggy) });
+      balls.push({ c, r, out: null, sky: 0.35 + 0.4 * smooth(0.3, 1.1, inCrown(c)), bark: 1, tint: Math.max((c[1] + footOf(KINDS[kind])) / t.height, twiggy), along });
     }
   }
 
@@ -657,6 +659,17 @@ export function bakeTree(kind: number, bare: boolean, tile: number): TreePicture
             let nzz = right[2] * dx - up[2] * dy + f[2] * nz;
             let sky = ball.sky;
             const out = ball.out;
+            if (ball.along) {
+              // A branch is a row of balls but round only across: along it, it would be ribbed.
+              const s = nx * ball.along[0] + ny * ball.along[1] + nzz * ball.along[2];
+              nx -= s * ball.along[0];
+              ny -= s * ball.along[1];
+              nzz -= s * ball.along[2];
+              const k = 1 / Math.max(Math.sqrt(nx * nx + ny * ny + nzz * nzz), 0.05);
+              nx *= k;
+              ny *= k;
+              nzz *= k;
+            }
             if (out && flat) {
               // Lit by the way it faces, and by the crown's side it is on.
               const s = fz < 0 ? -0.8 : 0.8;

@@ -216,10 +216,10 @@ Found by looking at some twenty views at High, 1280×800. Worst first.
 3. **Grass is a pattern, not blades.** It does not stand up against what is behind it, nor move in the wind,
    and some metres off it turns into blurred streaks along the slope.
 4. **Hedges are too even**: equal height, straight sides, blunt ends, with a visible step where a square of the grid ends.
-5. Mended (see "Four faults mended" below): the see-through discs beside bushes. Left: in winter soft, darker rounds at the feet
-   of the Mountains' trees; and where a mountain wood ends, its smooth floor meets the grass in a sharp edge (r7, m5).
-6. Mostly mended below: low inside a wood (h4) it is light and green. Left: the forest floor there is a blur without
-   detail, trunks close by are ribbed, and an eye inside a crown sees large blurred leaves.
+5. Mended below: the see-through discs beside bushes, the dark rounds at the feet of the Mountains' trees in winter, and
+   the sharp edge where a mountain wood's floor met the grass (r7, m5).
+6. Mended below: low inside a wood (h4) it is light and green, its floor has detail, trunks are no longer ribbed, and large
+   blurred leaves no longer hang before an eye inside a crown.
 7. Mostly mended in step 5: rock has ledges, joints and loose stones. Left: the furthest ranges still look like a backdrop.
 8. Mended in step 6: clouds are lit heaps with crisp tops. The shadows on the ground now come from the same clouds (below).
 9. Mostly mended in steps 3 and 6. Left: ploughed land close by is lumpy, like asphalt; at sunset, low over a field (r5),
@@ -231,7 +231,7 @@ Found by looking at some twenty views at High, 1280×800. Worst first.
 13. Orchard trees no longer shade one another. At Low, trees are balls and hedges only painted.
 14. The first load takes about 45 s in Firefox with nothing cached; 60 s in the last test, with two of them loading at once.
 15. Mended below: spring flowers were large coloured dots. At Low they are still rather coarse.
-16. **Hedges and some orchard trees are cut off straight** at the edge of their strip or plot (k8).
+16. Mended below: hedges and some orchard trees were cut off straight at the edge of their strip or plot (k8).
 
 ### What comes next: the present renderer, improved in steps
 
@@ -313,6 +313,20 @@ r7 at Medium in flight. With the eye still it shimmers a little more (0.6 to 0.8
 New minus old, in ms, averages of the two orders: at High h1 +0.2, m1 +0.15, r7 +0.3, k8 +0.25, h4 +0.25, landing page 0;
 at Medium +0.05 to +0.2, so there the dearest view, m1, is 0.2 dearer.
 
+**Five more faults mended** (the rest of 5 and 6, and 16):
+
+- **Hedges and orchards** (k8): a ray now asks the shrub table itself how high the shrubs reach, instead of the strip the hedge
+  stands in, and an orchard's tree takes its size from the field it stands in, not from the one the ray is over.
+- **Edge of a mountain wood** (m5, r7): blades of grass and the wood's floor meet in ragged tufts.
+- **Winter rounds**: on snow the shade at a tree's foot is narrower and its rim frayed.
+- **Forest floor and trunks** (h4, i1, i3): dead leaves, moss, needles and twigs, each faded out where it is smaller than a pixel;
+  bark in the shader, and the ribs baked into trunks and branches are gone.
+- **Inside a crown**: leaves right before the eye are left out, bark is kept.
+
+New minus old, in ms, averages of the two orders, which differ by up to about 0.5 from run to run. At High: h4 +0.3, m1 +0.1,
+m1 in winter +0.6, m5 +0.5, r7 +0.15, k8 +0.15 to +0.6. So the dearest are at or just over the 0.5 allowed. At Medium: h4 +0.5,
+k8 +0.4, r7 +0.3, the others up to +0.15. i1 (+0.45 at High), h1 and the landing page were timed at High only before the last savings.
+
 ### Gemini's second assessment, checked
 
 Gemini was shown our pictures again on 25 December. It praises the composition, the fields with their hedges,
@@ -345,7 +359,7 @@ and 8. The order stays: fog and tone come directly after the conifers, whose pic
   touches to step 7.
 - No phone was tried and no whole game played.
 - The clouds' shade was not watched against the moving clouds in flight.
-- After steps 3 to 7, and again after the four faults (there without the flight behind a bird of prey): all ten shader versions compile, and FlockSim in the Hills and the Mountains, in all four seasons,
+- After steps 3 to 7, and again after the four faults and the five (there without the flight behind a bird of prey): all ten shader versions compile, and FlockSim in the Hills and the Mountains, in all four seasons,
   both Falcon games, Herding and the Migration pages opened in Firefox without errors, the games only as far as their menus.
   Behind a bird of prey, with the window resized twice, it ran at 48 to 60 frames a second with 1,600 birds.
 - One of some 30 screenshots in Firefox, in winter, was all black. It did not come again in 137 more, nor in
