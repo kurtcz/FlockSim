@@ -3,3 +3,5 @@ dist/
 release/
 src-tauri/target/
 .DS_Store
+# Other people's pictures, kept on this computer only: the repository is public
+docs/reference-images/

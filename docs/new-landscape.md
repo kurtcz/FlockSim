@@ -90,6 +90,10 @@ is in `src/shaders/birds.wgsl`.
   gaps where the water shows. A lake in the Mountains stood bare because its bank
   had been written for Hills only. Use `lake_bank`, `rough_grass` and
   `bank_plants` and give them the land's own widths.
+- **Shape that is looked up at every step of a ray belongs in a table.** Separate bushes worked out
+  from noise in the march cost 2.5 to 2.9 ms at High; their height is now read from rows baked into the
+  noise texture (`bake_near`, `BUSH_ROW`), and only the final look works them out in full. To tell
+  the cost of the work from that of the shape, time it once with all the work but a flat top.
 - **Bushes grow in thickets**, along borders, woods and water. Spread evenly
   they look like dots.
 - **Mind what a bush or tree stands on.** Thickets have rough grass at their foot, and
@@ -111,8 +115,10 @@ is in `src/shaders/birds.wgsl`.
   the baked pictures of grown trees (`tree_seen`), with uneven outlines, gaps and
   boughs. Look at crowns near, on a far crest and against the sky: each is drawn by
   other code, and mending one leaves the others.
-- **The tree atlas is nearly full**: one place is left (`TREE_KINDS` in
-  `src/trees.ts`). Colour a kind we have before baking another: the first willows and
+- **The tree atlas is full** with sixteen kinds, four of them shrubs (`TREE_KINDS` in `src/trees.ts`);
+  another kind needs a larger one. Every kind must also stand in `ORDER` in `src/tree-baking.ts`, or it
+  is never baked, and the pictures of a new season come a while after it is set: wait
+  before judging them. Colour a kind we have before baking another: the first willows and
   alders were maples and limes in other colours.
 - **Plan for the seasons.** Give grass, leaves and crops their colours in shared
   functions, so that `autumn()` and `spring()` reach them in one place.
@@ -151,6 +157,18 @@ is in `src/shaders/birds.wgsl`.
   in the shader without the relief (`plain_tree()`). Only a device that cannot compile that
   one either paints discs. The Hills had the same pebbles until their lone trees stood on
   too (`stands_on()`). Bushes also look like stones on snow: leave them under it.
+- **Let a tree shade the ground by its own picture.** One look at the picture from the sun's side
+  (`orchard_sun`) gives the crown's outline and gaps, for about what marching through a dome cost.
+  Don't make a shadow's edge ragged by shifting where the ground is looked up: on a slope that
+  draws dark spots in the sun and thin bright lines in the shade.
+- **What is found from the square of a grid it stands in must not reach past the squares searched**,
+  or it is cut off along straight lines (`shrubs_hit`).
+- **Time one thing at a time.** Two timing runs at once made the old version differ from itself by
+  over 1 ms; alone, by under 0.2. Always time the old version twice, to know the noise.
+- **Real trees in a wood are cheaper than domes.** Domes raised from the ground are marched
+  step by step; the baked pictures are met by walking the rows (`wood_hit`). It needs the
+  distance to the nearest wood baked in (`wood_made`), so that open land is skipped, and a
+  low, dark floor under the crowns that thins out in tufts at the edge, or it ends in a wall.
 - **Let the twigs make the gaps in a bare crown.** Gaps cut by a pattern looked ragged close
   by. Bake thin twigs instead (`FINER_BARE`), and take nearly all of the picture from the
   nearest view (`tree_seen`): mixed, the views of bare twigs blur into a clump.

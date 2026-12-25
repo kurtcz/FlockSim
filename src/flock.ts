@@ -19,8 +19,8 @@ import { BIRD_COLOURS, SPECIES, SPECIES_LODS, speciesMeshes, speciesOf } from '.
 import type { Light, SkyColours } from './sky';
 import { autumnIn, springIn, winterIn } from './season';
 import { flatView, type View } from './camera';
-import { TREE_ACROSS, TREE_HIGH, TREE_LEVELS, TREE_SIDE, TREE_WIDE, type TreePictures } from './trees';
-import { bakedTrees } from './tree-baking';
+import { TREE_ACROSS, TREE_COARSE, TREE_DOWN, TREE_FINE, TREE_VIEWS, treeLevels, type TreePictures } from './trees';
+import { bakedFine, bakedTrees } from './tree-baking';
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
 const PARAMS_BYTES = 800; // see Params in common.wgsl
@@ -34,7 +34,14 @@ const LOOK_BYTES = 288; // 18 vec4f, see Look in birds.wgsl
 const NOISE_SIDE = 512; // the ground's noise table's, as in birds.wgsl; the land's rough heights, as many again for each landscape, lie below it
 const TREE_ROWS = NOISE_SIDE * 4 + 256; // and below those the places of its trees (see bake_trees)
 const ROAD_ROW = NOISE_SIDE * 3 + TREE_ROWS; // then, in one row, the roads (see road_off)
-const FIELD_ROWS = 2; // and last, which way the rows of each field run (see field_rows)
+const FIELD_ROWS = 2 + NOISE_SIDE; // and last, which way the rows of each field run (see field_rows), and the trees of the hills' woods (see wood_made)
+const SHADE_ROW = ROAD_ROW + 1 + FIELD_ROWS; // and then how high the hills' shadows reach (see bake_shade)
+const BUSH_ROW = SHADE_ROW + NOISE_SIDE; // and how high the bushes of the hedges stand (see hedge_bushes)
+const SHRUB_ROW = BUSH_ROW + NOISE_SIDE; // and where each of the shrubs round about the eye stands (see bake_shrubs)
+const SHRUB_BAND = 64; // rows of those worked out at each frame
+const SHRUB_MOVE = 0.9; // how far the eye goes before they are worked out again, less than the table has to spare
+const SHADE_BAND = 32; // rows of those worked out at each frame
+const SHADE_TURN = 0.004; // radians the sun moves before they are worked out again
 // `x`, well within its range, as a 16-bit float.
 function half(x: number): number {
   const size = Math.abs(x);
@@ -44,6 +51,7 @@ function half(x: number): number {
   return (((power + 15) << 10) + Math.round((size / 2 ** power - 1) * 1024)) | (x < 0 ? 0x8000 : 0);
 }
 const CREST_BYTES = 5 * 32768 * 4; // five ranges, CREST_SAMPLES each (see range_height in birds.wgsl)
+const HANDHELD = matchMedia('(pointer: coarse)').matches; // a phone or a tablet, with less memory
 const TREE_HASTE = 4; // pieces of the trees' atlas sent up each frame while the loading screen hides the view, instead of one
 const CLOUD_PERIOD = 3600; // seconds: the clouds' clock starts again this often (as in birds.wgsl)
 // The wind in the 3D sky (SkyColours.wind, 0 to 1): at a gale, it blows
@@ -442,7 +450,7 @@ const COMPUTE_PASSES = [
 const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyBlit', 'glare', 'rain', 'box', 'land'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
-  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie' | 'bakeNear' | 'bakeTrees', GPUComputePipeline>;
+  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie' | 'bakeNear' | 'bakeTrees' | 'bakeShade' | 'bakeShrubs', GPUComputePipeline>;
   render: Record<(typeof RENDER_PIPELINES)[number], GPURenderPipeline>;
 }
 interface PipelineDescriptors {
@@ -587,6 +595,9 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
       bakeNear: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_near' } },
       // And where its trees stand (see bake_trees).
       bakeTrees: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_trees' } },
+      // And how high the shadows of its hills reach, as the sun goes (see hill_sun).
+      bakeShade: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_shade' } },
+      bakeShrubs: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_shrubs' } },
     },
     render: {
       draw: {
@@ -820,15 +831,15 @@ export class Flock {
   private readonly computeGroup: GPUBindGroup;
   private readonly passes: { pipeline: GPUComputePipeline; size: 'birds' | 'cells' | 'one' }[];
   private readonly drawPipeline: GPURenderPipeline;
-  private readonly drawGroup: GPUBindGroup;
+  private drawGroup!: GPUBindGroup;
   private readonly skyPipeline: GPURenderPipeline;
-  private readonly skyGroup: GPUBindGroup;
+  private skyGroup!: GPUBindGroup;
   // While the eye flies low, the 3D sky drawn smaller (SKY_SCALES) and spread over the canvas (see fs_sky_low).
   private readonly skyBlitPipeline: GPURenderPipeline;
   private readonly skySampler: GPUSampler;
   private skyLow?: SmallSky;
   private readonly glarePipeline: GPURenderPipeline; // looking into the sun (3D)
-  private readonly glareGroup: GPUBindGroup;
+  private glareGroup!: GPUBindGroup;
   private raining = 0; // how hard it rains (3D), as last written to the look
   private readonly rainPipeline: GPURenderPipeline; // rain falling (3D)
   private readonly rainGroup: GPUBindGroup;
@@ -945,13 +956,25 @@ export class Flock {
   // plain bird), their shapes, and the birds sorted by how near (see cull).
   private kind = -1;
   private readonly speciesPipeline: GPURenderPipeline;
-  private readonly speciesGroup: GPUBindGroup;
+  private speciesGroup!: GPUBindGroup;
   private readonly cullPipeline: GPUComputePipeline;
+  private readonly shadePipeline: GPUComputePipeline;
+  private readonly shrubTable: GPUBuffer;
+  private readonly shrubPipeline: GPUComputePipeline;
+  private readonly shrubGroup: GPUBindGroup;
+  private shrubsOf: [number, number, number] = [0, 0, -1]; // where the eye was, and over which land, when they were last worked out
+  private shrubRow = NOISE_SIDE; // the next of their rows to work out
+  private shrubRows = 0; // and how many at this frame
+  private readonly shadeGroup: GPUBindGroup;
+  private readonly shadeBand: GPUBuffer;
+  private shadeRow = NOISE_SIDE; // the next of the hills' shadows to work out; NOISE_SIDE, none
+  private shadeOf = [0, 0, 0, -1]; // the sun and the landscape they are for
+  private shadeIn = -1; // the landscape they are all there for
   private readonly cullGroup: GPUBindGroup;
   private readonly speciesIndices: GPUBuffer;
   private readonly lodDraws: GPUBuffer;
   private readonly lodData = new Uint32Array(SPECIES_LODS * INDIRECT_WORDS);
-  private readonly predatorGroup: GPUBindGroup;
+  private predatorGroup!: GPUBindGroup;
   private readonly stats: GPUBuffer;
   private readonly listenPipeline: GPUComputePipeline;
   private readonly readbacks: GPUBuffer[] = [];
@@ -1061,13 +1084,15 @@ export class Flock {
   private readonly landPipeline: GPURenderPipeline;
   // The lone trees as they stand near the eye: pictures of them from all round (trees.ts).
   private readonly noise: GPUTexture;
-  private readonly treeLook: GPUTexture;
-  private readonly treeMore: GPUTexture;
+  private treeLook: GPUTexture;
+  private treeMore: GPUTexture;
+  private readonly showTrees: () => void; // has all that draws look at them
   // The atlas still to go up, a piece each frame, and the textures it goes into first.
   private treeUploads: (() => void)[] = [];
   private treeStaging: GPUTexture[] = [];
   private treesBare: boolean | null = null; // which atlas is in place, or on its way (see loadTrees)
   private treesIn = false; // an atlas is in place, or none will come
+  private treesFine = false; // the fine one is in place, or on its way, or failed
   unseen = false; // the loading screen still hides the view (see whenDrawn): frames may be held up
 
   // `settings` is read every frame, so changes to it apply live (except count).
@@ -1145,12 +1170,12 @@ export class Flock {
     this.listenPipeline = pipelines.compute.listen;
 
     // Empty, so without trees, until the atlas is baked.
-    this.treeLook = this.atlas();
-    this.treeMore = this.atlas();
+    this.treeLook = this.atlas(TREE_COARSE);
+    this.treeMore = this.atlas(TREE_COARSE);
     // The ground's noise (see noise) and the mountain ranges' crests (see
     // range_height), baked now.
     const noise = device.createTexture({
-      size: [NOISE_SIDE, ROAD_ROW + 1 + FIELD_ROWS],
+      size: [NOISE_SIDE, SHRUB_ROW + NOISE_SIDE],
       format: 'rgba16float',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
@@ -1181,8 +1206,9 @@ export class Flock {
     pass.setPipeline(bakeLie);
     pass.setBindGroup(0, device.createBindGroup({ layout: bakeLie.getBindGroupLayout(0), entries: [{ binding: 18, resource: { buffer: lie } }, { binding: 20, resource: noise.createView() }] }));
     pass.dispatchWorkgroups(Math.ceil(lieBytes / 4 / 64));
-    // And its rough height, for the drawing to look up, which goes in below the noise.
-    const texels = NOISE_SIDE * NOISE_SIDE * 2;
+    // And its rough height, for the drawing to look up, which goes in below the noise,
+    // and the heights of its hedges' bushes.
+    const texels = NOISE_SIDE * NOISE_SIDE * 3;
     const near = device.createBuffer({ size: texels * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     const bakeNear = pipelines.compute.bakeNear;
     pass.setPipeline(bakeNear);
@@ -1197,6 +1223,7 @@ export class Flock {
     pass.end();
     encoder.copyBufferToBuffer(lie, 0, lieRead, 0, lieBytes);
     encoder.copyBufferToTexture({ buffer: near, bytesPerRow: NOISE_SIDE * 8 }, { texture: noise, origin: [0, NOISE_SIDE] }, [NOISE_SIDE, NOISE_SIDE * 2]);
+    encoder.copyBufferToTexture({ buffer: near, offset: NOISE_SIDE * NOISE_SIDE * 2 * 8, bytesPerRow: NOISE_SIDE * 8 }, { texture: noise, origin: [0, BUSH_ROW] }, [NOISE_SIDE, NOISE_SIDE]);
     encoder.copyBufferToTexture({ buffer: placed, bytesPerRow: NOISE_SIDE * 8 }, { texture: noise, origin: [0, NOISE_SIDE * 3] }, [NOISE_SIDE, TREE_ROWS]);
     encoder.copyBufferToTexture({ buffer: placed, offset: NOISE_SIDE * TREE_ROWS * 8, bytesPerRow: NOISE_SIDE * 8 }, { texture: noise, origin: [0, ROAD_ROW + 1] }, [NOISE_SIDE, FIELD_ROWS]);
     device.queue.submit([encoder.finish()]);
@@ -1210,27 +1237,34 @@ export class Flock {
       },
       () => {}, // the device was lost
     );
+    // The hills' shadows are worked out later, as the sun goes (see bakeShade).
+    this.shadeBand = device.createBuffer({ size: NOISE_SIDE * SHADE_BAND * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    this.buffers.push(this.shadeBand);
+    this.shadePipeline = pipelines.compute.bakeShade;
+    this.shadeGroup = device.createBindGroup({
+      layout: this.shadePipeline.getBindGroupLayout(0),
+      entries: [{ binding: 2, resource: { buffer: this.look } }, { binding: 20, resource: noise.createView() }, { binding: 24, resource: { buffer: this.shadeBand } }],
+    });
+    // So are the shrubs, as the eye goes over the land (see bakeShrubs).
+    this.shrubTable = device.createBuffer({ size: NOISE_SIDE * NOISE_SIDE * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    this.buffers.push(this.shrubTable);
+    this.shrubPipeline = pipelines.compute.bakeShrubs;
+    this.shrubGroup = device.createBindGroup({
+      layout: this.shrubPipeline.getBindGroupLayout(0),
+      entries: [{ binding: 2, resource: { buffer: this.look } }, { binding: 20, resource: noise.createView() }, { binding: 24, resource: { buffer: this.shrubTable } }],
+    });
     // Everything that draws the 3D sky can see the ground, its trees and the mountains.
-    const trees: GPUBindGroupEntry[] = [
+    const smooth = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
+    const trees = (): GPUBindGroupEntry[] => [
       { binding: 9, resource: this.treeLook.createView() },
       { binding: 10, resource: this.treeMore.createView() },
-      { binding: 11, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }) },
+      { binding: 11, resource: smooth },
       seen(16, crests, 4),
       { binding: 20, resource: noise.createView() },
     ];
     this.drawPipeline = pipelines.render.draw;
     const shape = device.createBuffer({ size: BIRD_SHAPE.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(shape, 0, BIRD_SHAPE);
-    this.drawGroup = device.createBindGroup({
-      layout: this.drawPipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.params } },
-        seen(1, birds),
-        { binding: 2, resource: { buffer: this.look } },
-        { binding: 40, resource: { buffer: shape } },
-        ...trees,
-      ],
-    });
     const hawk = device.createBuffer({
       size: RAPTOR_MESHES.reduce((sum, mesh) => sum + mesh.byteLength, 0),
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
@@ -1242,17 +1276,6 @@ export class Flock {
     }
     this.buffers.push(shape, hawk);
     this.predatorPipeline = pipelines.render.predator;
-    this.predatorGroup = device.createBindGroup({
-      layout: this.predatorPipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.params } },
-        seen(1, birds), // its prey, to reach for it (see vs_predator)
-        { binding: 2, resource: { buffer: this.look } },
-        seen(3, predators),
-        seen(6, hawk),
-        ...trees,
-      ],
-    });
     const speciesMesh = storage(SPECIES_MESHES.vertices.byteLength);
     device.queue.writeBuffer(speciesMesh, 0, SPECIES_MESHES.vertices);
     this.speciesIndices = device.createBuffer({ size: SPECIES_MESHES.indices.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
@@ -1275,29 +1298,53 @@ export class Flock {
       ],
     });
     this.speciesPipeline = pipelines.render.species;
-    this.speciesGroup = device.createBindGroup({
-      layout: this.speciesPipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.params } },
-        seen(1, birds),
-        { binding: 2, resource: { buffer: this.look } },
-        seen(13, lodBirds, 4),
-        seen(14, speciesMesh),
-        ...trees,
-      ],
-    });
     this.skyPipeline = pipelines.render.sky;
-    this.skyGroup = device.createBindGroup({
-      layout: this.skyPipeline.getBindGroupLayout(0),
-      entries: [{ binding: 2, resource: { buffer: this.look } }, ...trees],
-    });
     this.skyBlitPipeline = pipelines.render.skyBlit;
     this.skySampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.glarePipeline = pipelines.render.glare;
-    this.glareGroup = device.createBindGroup({
-      layout: this.glarePipeline.getBindGroupLayout(0),
-      entries: [{ binding: 2, resource: { buffer: this.look } }, ...trees],
-    });
+    this.showTrees = () => {
+      this.drawGroup = device.createBindGroup({
+        layout: this.drawPipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: this.params } },
+          seen(1, birds),
+          { binding: 2, resource: { buffer: this.look } },
+          { binding: 40, resource: { buffer: shape } },
+          ...trees(),
+        ],
+      });
+      this.predatorGroup = device.createBindGroup({
+        layout: this.predatorPipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: this.params } },
+          seen(1, birds), // its prey, to reach for it (see vs_predator)
+          { binding: 2, resource: { buffer: this.look } },
+          seen(3, predators),
+          seen(6, hawk),
+          ...trees(),
+        ],
+      });
+      this.speciesGroup = device.createBindGroup({
+        layout: this.speciesPipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: this.params } },
+          seen(1, birds),
+          { binding: 2, resource: { buffer: this.look } },
+          seen(13, lodBirds, 4),
+          seen(14, speciesMesh),
+          ...trees(),
+        ],
+      });
+      this.skyGroup = device.createBindGroup({
+        layout: this.skyPipeline.getBindGroupLayout(0),
+        entries: [{ binding: 2, resource: { buffer: this.look } }, ...trees()],
+      });
+      this.glareGroup = device.createBindGroup({
+        layout: this.glarePipeline.getBindGroupLayout(0),
+        entries: [{ binding: 2, resource: { buffer: this.look } }, ...trees()],
+      });
+    };
+    this.showTrees();
     this.rainPipeline = pipelines.render.rain;
     this.rainGroup = device.createBindGroup({
       layout: this.rainPipeline.getBindGroupLayout(0),
@@ -1373,7 +1420,9 @@ export class Flock {
   frame(dt: number, sky: SkyColours, camera: View): void {
     const { device, context } = this.gpu;
     const bare = winterIn(this.settings.season) > 0.5;
-    if (this.is3d && bare !== this.treesBare) void this.loadTrees(bare);
+    if (this.is3d && bare !== this.treesBare) void this.loadTrees(bare, false);
+    // The coarse trees first, soon there; then the fine ones.
+    else if (this.treesIn && !this.treesFine && !this.treeUploads.length && this.hilly && this.wantsFine) void this.loadTrees(bare, true);
     for (const upload of this.treeUploads.splice(0, this.unseen ? TREE_HASTE : 1)) upload();
     const warming = this.warming > 0;
     if (warming) {
@@ -1394,6 +1443,8 @@ export class Flock {
 
     const encoder = device.createCommandEncoder();
     if (this.falcon && this.is3d) encoder.clearBuffer(this.stats, PREY_SLOT * 4, 4);
+    if (this.is3d) this.bakeShade(encoder);
+    if (this.shrubRows) this.bakeShrubs(encoder);
     this.step(encoder);
     const species = this.kind >= 0 && !warming ? SPECIES_MESHES.kinds[this.kind] : undefined;
     if (species) {
@@ -1643,12 +1694,12 @@ export class Flock {
     return this.cloudClock;
   }
 
-  private atlas(usage: number = GPUTextureUsage.TEXTURE_BINDING): GPUTexture {
+  private atlas(tile: number): GPUTexture {
     return this.gpu.device.createTexture({
-      size: [TREE_WIDE, TREE_HIGH],
+      size: [tile * TREE_VIEWS * TREE_ACROSS, tile * TREE_VIEWS * TREE_DOWN],
       format: 'rgba8unorm',
-      mipLevelCount: TREE_LEVELS,
-      usage: usage | GPUTextureUsage.COPY_DST,
+      mipLevelCount: treeLevels(tile),
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
   }
 
@@ -1658,57 +1709,112 @@ export class Flock {
     return this.is3d && !this.treesIn && (land === 'Hills' || land === 'Mountains');
   }
 
-  // Puts the lone trees' atlas in place, in leaf or bare. The baked atlas goes
-  // up to the GPU a piece at a time, one each frame (see frame): all at once, its
-  // tens of megabytes held up the frames for a second or two. The pieces fill a
-  // texture of their own, copied over whole at the end, so the trees come in all
-  // together rather than a kind at a time.
-  private async loadTrees(bare: boolean): Promise<void> {
+  // Whether the trees should be drawn with their leaves fine: not on a phone,
+  // nor at Low, and bare ones have none.
+  private get wantsFine(): boolean {
+    const { device, compat } = this.gpu;
+    return !compat && !HANDHELD && this.level > 1 && !this.treesBare && device.limits.maxTextureDimension2D >= TREE_FINE * TREE_VIEWS * TREE_ACROSS;
+  }
+
+  // Puts the lone trees' atlas in place, in leaf or bare, and `fine` or not. The
+  // baked atlas goes up to the GPU a piece at a time, one each frame (see frame):
+  // all at once, its tens of megabytes held up the frames for a second or two.
+  // The pieces fill textures of their own, which take the old ones' place at the
+  // end, so the trees come in all together rather than a kind at a time.
+  private async loadTrees(bare: boolean, fine: boolean): Promise<void> {
     this.treesBare = bare;
+    this.treesFine = fine;
     // Whatever was still on its way up is no longer wanted.
     this.treeUploads = [];
     for (const texture of this.treeStaging) texture.destroy();
     this.treeStaging = [];
     let baked: TreePictures[];
     try {
-      baked = await bakedTrees(bare);
+      baked = await (fine ? bakedFine() : bakedTrees(bare));
     } catch (e) {
-      console.warn('No trees: they could not be baked.', e);
+      console.warn(fine ? 'The trees stay coarse: the fine ones could not be baked.' : 'No trees: they could not be baked.', e);
       this.treesIn = true;
       return;
     }
-    if (this.destroyed || this.treesBare !== bare || this.treeStaging.length) return;
+    if (this.destroyed || this.treesBare !== bare || this.treesFine !== fine || this.treeStaging.length) return;
     const { device } = this.gpu;
-    const staging = [this.atlas(GPUTextureUsage.COPY_SRC), this.atlas(GPUTextureUsage.COPY_SRC)];
+    const tile = fine ? TREE_FINE : TREE_COARSE;
+    const kindSide = tile * TREE_VIEWS;
+    const staging = [this.atlas(tile), this.atlas(tile)];
     this.treeStaging = staging;
     baked.forEach((pictures, kind) => {
-      const left = (kind % TREE_ACROSS) * TREE_SIDE;
-      const top = Math.floor(kind / TREE_ACROSS) * TREE_SIDE;
+      const left = (kind % TREE_ACROSS) * kindSide;
+      const top = Math.floor(kind / TREE_ACROSS) * kindSide;
       [pictures.look, pictures.more].forEach((levels, i) => {
         this.treeUploads.push(() =>
           levels.forEach((data, level) => {
-            const side = TREE_SIDE >> level;
+            const side = kindSide >> level;
             device.queue.writeTexture({ texture: staging[i], mipLevel: level, origin: [left >> level, top >> level] }, data, { bytesPerRow: side * 4 }, [side, side]);
           }),
         );
       });
     });
     this.treeUploads.push(() => {
-      const encoder = device.createCommandEncoder();
-      for (let level = 0; level < TREE_LEVELS; level++) {
-        const size = [TREE_WIDE >> level, TREE_HIGH >> level];
-        encoder.copyTextureToTexture({ texture: staging[0], mipLevel: level }, { texture: this.treeLook, mipLevel: level }, size);
-        encoder.copyTextureToTexture({ texture: staging[1], mipLevel: level }, { texture: this.treeMore, mipLevel: level }, size);
-      }
-      device.queue.submit([encoder.finish()]);
-      for (const texture of staging) texture.destroy(); // once the copy is done
+      const old = [this.treeLook, this.treeMore];
+      [this.treeLook, this.treeMore] = staging;
+      this.showTrees();
+      for (const texture of old) texture.destroy(); // (once the frames that draw with them are done)
       this.treeStaging = [];
       this.treesIn = true;
     });
   }
 
+  // Works out how high the hills' shadows reach, a band at a time, once the sun
+  // has moved a little or the land is another.
+  private bakeShade(encoder: GPUCommandEncoder): void {
+    if (this.shadeRow >= NOISE_SIDE) return;
+    const pass = encoder.beginComputePass();
+    pass.setPipeline(this.shadePipeline);
+    pass.setBindGroup(0, this.shadeGroup);
+    pass.dispatchWorkgroups((NOISE_SIDE * SHADE_BAND) / 64);
+    pass.end();
+    encoder.copyBufferToTexture({ buffer: this.shadeBand, bytesPerRow: NOISE_SIDE * 8 }, { texture: this.noise, origin: [0, SHADE_ROW + this.shadeRow] }, [NOISE_SIDE, SHADE_BAND]);
+    this.shadeRow += SHADE_BAND;
+    if (this.shadeRow >= NOISE_SIDE) this.shadeIn = this.shadeOf[3];
+  }
+
+  // Works out the shrubs that stand round about the eye (see shrubsMoved).
+  private bakeShrubs(encoder: GPUCommandEncoder): void {
+    const pass = encoder.beginComputePass();
+    pass.setPipeline(this.shrubPipeline);
+    pass.setBindGroup(0, this.shrubGroup);
+    pass.dispatchWorkgroups((NOISE_SIDE * this.shrubRows) / 64);
+    pass.end();
+    encoder.copyBufferToTexture({ buffer: this.shrubTable, bytesPerRow: NOISE_SIDE * 8 }, { texture: this.noise, origin: [0, SHRUB_ROW + this.shrubRow] }, [NOISE_SIDE, this.shrubRows]);
+    this.shrubRow += this.shrubRows;
+    this.shrubRows = 0;
+  }
+
+  // Whether the eye has gone far enough for the shrubs to be worked out again: a
+  // band at a time, or all at once on another land or a long way off.
+  private shrubsMoved(land: number): void {
+    const [x, y, of] = this.shrubsOf;
+    const moved = of === land ? Math.hypot(this.sea[0] - x, this.sea[1] - y) : Infinity;
+    if (moved > SHRUB_MOVE) {
+      this.shrubsOf = [this.sea[0], this.sea[1], land];
+      this.shrubRow = 0;
+    }
+    if (this.shrubRow < NOISE_SIDE) this.shrubRows = moved > 1.5 * SHRUB_MOVE ? NOISE_SIDE : SHRUB_BAND;
+  }
+
   private writeLook(sky: SkyColours, camera: View): void {
     const { light } = sky;
+    const land = this.settings.landscape;
+    const hilly = this.is3d && (['Hills', 'Mountains'].includes(LANDSCAPES[land]));
+    if (hilly && this.shadeRow >= NOISE_SIDE && light.dir[1] > 0) {
+      const [x, y, z, of] = this.shadeOf;
+      if (of !== land || Math.hypot(light.dir[0] - x, light.dir[1] - y, light.dir[2] - z) > SHADE_TURN) {
+        if (of !== land) this.shadeIn = -1;
+        this.shadeOf = [light.dir[0], light.dir[1], light.dir[2], land];
+        this.shadeRow = 0;
+      }
+    }
+    if (hilly && this.level > 1) this.shrubsMoved(land);
     this.raining = this.is3d ? sky.rain : 0;
     const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
     const [x, y, ahead] = this.is3d ? camera.viewRays(aspect) : [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
@@ -1738,7 +1844,7 @@ export class Flock {
       this.eased, this.kind + 1, this.gpu.canvas.height, this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].base : 0,
       ...this.cumulus,
       ...this.rainLean(sky.wind), autumnIn(this.settings.season), springIn(this.settings.season),
-      winterIn(this.settings.season), 0, 0, 0,
+      winterIn(this.settings.season), this.shadeIn === land ? 1 : 0, this.shadeRow, this.shrubRow,
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }

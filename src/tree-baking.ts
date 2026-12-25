@@ -2,25 +2,34 @@
 // by side in several workers: one after another they take seconds, and the land
 // stands without its trees meanwhile.
 
-import { TREE_KINDS, type TreePictures } from './trees';
+import { TREE_COARSE, TREE_FINE, TREE_KINDS, type TreePictures } from './trees';
 
 const WORKERS = 6; // at most
 const SPARE = 2; // cores left to the page and the browser, if there are more than a few
 // The kinds that take longest first, so that no long one is left for the end.
-const ORDER = [9, 0, 1, 4, 5, 2, 8, 6, 7, 3, 10];
+const ORDER = [9, 0, 1, 4, 5, 11, 2, 8, 6, 7, 3, 10, 12, 13, 14, 15];
 
 export interface TreeJob {
   kind: number;
   bare: boolean;
+  tile: number;
 }
 
-// In leaf ([0]) and bare ([1]), each baked once for the page, when first wanted.
+// Each baked once for the page, when first wanted: the coarse ones by whether they are bare. (The fine one
+// is the flock's own affair, and not kept: it is some 225 MB.)
 const atlases: (Promise<TreePictures[]> | undefined)[] = [];
 
 // The pictures of every kind, in the atlas's order. Call it as soon as it is
 // known which will be wanted: it goes on while the shaders are compiled.
 export function bakedTrees(bare: boolean): Promise<TreePictures[]> {
-  return (atlases[+bare] ??= new Promise((resolve, reject) => {
+  return (atlases[+bare] ??= bakeAll(bare, TREE_COARSE));
+}
+
+// And in leaf, with the leaves fine.
+export const bakedFine = (): Promise<TreePictures[]> => bakeAll(false, TREE_FINE);
+
+function bakeAll(bare: boolean, tile: number): Promise<TreePictures[]> {
+  return new Promise((resolve, reject) => {
     const baked: TreePictures[] = [];
     const waiting = [...ORDER];
     let left = TREE_KINDS;
@@ -31,7 +40,7 @@ export function bakedTrees(bare: boolean): Promise<TreePictures[]> {
       const next = () => {
         kind = waiting.shift();
         if (kind === undefined) worker.terminate();
-        else worker.postMessage({ kind, bare } satisfies TreeJob);
+        else worker.postMessage({ kind, bare, tile } satisfies TreeJob);
       };
       worker.onmessage = (e: MessageEvent<TreePictures>) => {
         baked[kind!] = e.data;
@@ -44,5 +53,5 @@ export function bakedTrees(bare: boolean): Promise<TreePictures[]> {
       };
       next();
     }
-  }));
+  });
 }

@@ -183,8 +183,8 @@ bent noise, so neighbours merge and no grid shows. Near trees use the baked
 pictures, far ones stay cones. The shape of the land is unchanged, so the
 rising air is too.
 
-**Left, the second step:** dwarf pine as a baked tree of its own. Larch has moved
-to the photorealism of the land (section 10, step 6).
+**The second step, done since:** dwarf pine as a baked shrub of its own. It and larch were
+built with the photorealism of the land (section 10, step 6).
 Also not done: the avalanche paths, fallen trunks, reeds and the hut below.
 
 **In nature** plants change with height. That gives variety with a reason:
@@ -192,23 +192,22 @@ Also not done: the avalanche paths, fallen trunks, reeds and the hut below.
 | Belt | What grows | How |
 | --- | --- | --- |
 | Valley | beech, birch, spruce, bushes by streams | existing tree pictures and bushes |
-| Forest | dense spruce, some pine and larch | existing spruce and pine; larch is new |
+| Forest | dense spruce, some pine and larch | existing spruce and pine; larch (built since) |
 | Tree line | small, crooked, scattered trees | same trees, smaller and sparser |
-| Above it | dwarf pine (kosodřevina), alpenrose | low dark lumps, like the bushes |
+| Above it | dwarf pine (kosodřevina), alpenrose | dwarf pine is a baked shrub (built since); alpenrose colours it |
 | High meadow | grass, flower patches, scree | ground colour |
 | Top | rock, lichen, snow patches | ground colour |
 
 Also: avalanche paths, bare strips down through the forest with young birches;
 fallen trunks and dead grey spruces; reeds around lakes; a clearing with a hut.
 
-**Watch out for:** the tree atlas has room for only one more kind, as the
-orchards' fruit tree took the other place. Baked trees cost more than cones, so keep cones far
+**Watch out for:** the tree atlas is full, with sixteen kinds; one more needs
+a larger one. Baked trees cost more than cones, so keep cones far
 away and use pictures near. Measure frame time before and after.
 
 **Recommendation:** do it in two steps. First belts, bushes and colours from
-what exists (M, done), then dwarf pine (M). Larch comes with the photorealism of
-the land, and takes the last place in the atlas; dwarf pine then needs a larger
-atlas, or stays the low dark lumps it is.
+what exists (M, done), then dwarf pine (M). Larch came with the photorealism of
+the land, and dwarf pine followed in a larger atlas.
 
 ## 3. Four seasons
 
@@ -254,8 +253,8 @@ turned, `src/season.ts` when.
   grass, and the alder, whose olive is a guess: real alders drop their leaves green.
 
 At the highest detail a frame took about 2 to 4 ms longer than in summer, of 40
-to 70, on a Mac; it is not tried on a phone. Left out: larch, which waits for
-the photorealism of the land (section 10, step 6), and shorter days, as sunrise and sunset keep their hours. No share of
+to 70, on a Mac; it is not tried on a phone. Larch came later, with
+the photorealism of the land (section 10, step 6). Left out: shorter days, as sunrise and sunset keep their hours. No share of
 ploughed land was found, so how many fields are bare is a guess.
 
 Sources. Turning of the trees:
@@ -841,7 +840,9 @@ say so; and typing "unlock" still opens everything. The hobby follows these rule
    section 6.
 6. **Photorealism of the land** (L in all, in steps that stand alone): measure,
    real trees in the woods, with larch as a new kind in the Mountains, the blurry
-   patches, colours, shadows. The plan is in
+   patches, colours, shadows. Begun on the branch `land-photorealism`: the Hills' woods,
+   the patches, colours, shadows, larch, the Mountains' forests, clouds, sea, haze, and
+   hedges, scrub and fields close up, grass, shrubs and dwarf pine are done. The plan, and where it stands, is in
    [photorealism-plan.md](photorealism-plan.md).
 7. **Coast** (L).
 8. **Winter** (L), done; the merlin is not. Section 3 lists what is still to mend.

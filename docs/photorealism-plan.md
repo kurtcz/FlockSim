@@ -9,6 +9,234 @@ estimates unless a timing is quoted, and the scores are one judgement by eye. Li
 out, as the shader changes daily: names in code are in `src/shaders/birds.wgsl` unless another file
 is named.
 
+## Where it stands (25 December 2026)
+
+Done on the branch `land-photorealism`: step 0 in part, and steps 1 to 5, with what is left in the
+table below. The rest of this document is the plan as
+it was written before; where the two differ, this section holds.
+
+| Step | Done | Left |
+|---|---|---|
+| 0. Measure | GPU time per part in ten views, at High and Medium | Auto's level, 2560×1280, floating trunks, the 20-minute run |
+| 1. Trees in the woods | The Hills' woods are the baked trees, over a low, dark floor; the Mountains' pictures stand further out, with treetops and shade in the painted forest beyond | Bare far crowns in winter are flat grey |
+| 1b. Larch | A twelfth kind of tree, from photographs in all four seasons; gold patches in the ranges' forests in autumn | |
+| 2. Blurry patches | Finer layers and tufts in `rough_grass`, ragged edges in the Mountains, the notches gone. In the Hills, hedges and scrub of separate bushes, and wheel tracks, swaths and furrows in the fields. Then grass, corn, shrubs and dwarf pine in detail (below) | |
+| 3. Colours | Fields, woods and lakes set after photographs, blossom, a roll-off for highlights | |
+| 4. Shadows | Darker shade beside woods and hedges, the hills' long shadows (`hill_sun`), dark spots at trees' feet at Medium, dappled shade under an orchard's trees | The ranges' own evening shadow over the valley |
+| 5. Smaller gains | Heaped clouds, birds' backs, ripples and glints on lakes, bluer sea in wave groups, treetops on the ranges, more haze over the Hills | |
+| The savings | | All of them: no frame reuse, no step between Medium and High |
+
+### Where the milliseconds went before
+
+GPU time of a frame without birds, 1280×800, in Chrome on a MacBook Air M4 on battery with other
+programs open: the whole, then what switching one part off changes. 16 frames each, so at High a
+difference under 1 to 3 ms means nothing. The views: `h` Hills, `m` Mountains, `home` the landing page.
+
+| View | High | relief | woods | tree pictures | `relief_sun` | Medium | relief | woods | tree pictures | `relief_sun` |
+|---|---|---|---|---|---|---|---|---|---|---|
+| home | 28.3 | -19.6 | -5.1 | +1.4 | -1.4 | 8.3 | -4.8 | -2.0 | -0.3 | +0.4 |
+| h1, spring from above | 35.0 | -19.2 | -0.8 | -4.0 | -2.8 | 8.0 | -2.9 | -0.2 | -0.2 | -0.9 |
+| h2, over a wood, winter | 49.2 | -33.3 | -7.9 | +2.1 | -6.0 | 21.1 | -12.8 | -4.2 | 0 | -1.7 |
+| h3, over a wood, autumn | 43.9 | -29.3 | -8.7 | +0.1 | -6.2 | 10.7 | -5.6 | -1.8 | -0.4 | -1.2 |
+| h4, low in a wood | 47.1 | -35.1 | -5.1 | -1.1 | -3.7 | 11.3 | -6.9 | -1.6 | -0.1 | -1.1 |
+| h5, at a wood's edge | 27.1 | -13.3 | -2.4 | -0.7 | -1.4 | 7.4 | -3.2 | -0.9 | -0.4 | -0.5 |
+| m1 | 36.2 | -17.4 | +2.8 | -1.9 | -5.5 | 10.8 | -4.5 | -0.1 | -0.1 | -1.5 |
+| m2, low | 22.1 | -6.3 | -0.1 | +0.9 | -1.8 | 6.7 | -1.7 | +0.2 | -0.3 | -0.5 |
+| m3, autumn | 27.5 | -11.2 | +0.6 | -3.2 | -3.3 | 7.4 | -2.1 | +0.1 | -0.2 | -0.9 |
+| sea | 2.9 | 0 | 0 | +0.1 | 0 | 2.3 | 0 | +0.1 | +0.1 | 0 |
+
+The march through the relief is by far the dearest part. The darkening samples (`ao`) cost 1 to 7 ms
+at High, clouds nothing that could be told from noise; both were timed in the first five views only.
+The pictures of trees are nearly free, which is why real trees in the woods made them cheaper.
+
+### Old against new
+
+Both versions in one page, frame about; median of the differences over 30 to 60 frames.
+
+| View | High, old | change | Medium, old | change |
+|---|---|---|---|---|
+| h2, over a wood, winter | 42.8 | -18.6 | 13.9 | -6.0 |
+| h4, low in a wood | 51.2 | -18.6 | 12.4 | -3.3 |
+| h3, over a wood, autumn | 41.9 | -24.8 | 9.4 | -3.8 |
+| home | 23.0 | -10.1 | 6.9 | -0.7 |
+| h7, over the hills | 28.5 | -5.8 | 7.3 | -0.5 |
+| h5, at a wood's edge | 22.7 | -4.5 | 6.9 | -1.6 |
+| h1, spring from above | 27.6 | +0.9 | 6.8 | +0.6 |
+| h6, open fields, low | 32.7 | +2.8 | 6.4 | +0.7 |
+| m1 | 32.5 | -0.1 | 10.7 | +0.1 |
+| m2, low | 17.0 | +0.5 | 6.3 | +0.1 |
+| m3, autumn | 22.1 | +0.1 | 6.5 | +0.1 |
+| sea | 2.6 | 0 | 2.1 | 0 |
+
+Repeats differ by a few ms at High: in an earlier run h2 fell from 69.5 by 37.5, and m3 rose by 1.6 once and 0.1 the next time.
+
+- **The dearest views got much cheaper**, as the marched domes are gone near the eye.
+- **Open fields with no wood close by got dearer**, by about 0.5 ms at Medium. At High the view h6 lost
+  1.5 to 3 ms (one run said 5). The search for trees in the woods costs that much in its first few
+  rows, even where it finds none; neither a shorter reach nor an earlier stop helped. It is not
+  one of the dearest views, so it keeps to the rule below, but it is the first place to save.
+- **The first load is as long as before**: 40 to 41 s in Firefox, both versions, with nothing cached.
+
+After steps 1 to 5, in the last runs on the same Mac (slower in most of them than in the table
+above, so compare within a row only; ml and the sea were timed before the last change to the haze):
+
+| View | High, old | change | Medium, old | change |
+|---|---|---|---|---|
+| h2, over a wood, winter | 46.1 | -21.7 | 12.2 | -4.0 |
+| h4, low in a wood | 44.4 | -19.3 | 9.7 | -2.3 |
+| h3, over a wood, autumn | 48.3 | -28.2 | | |
+| h1, spring from above | 36.7 | -0.9 | 6.9 | +0.7 |
+| h6, open fields, low | 35.4 | +1.4 | | |
+| m1 | 38.1 | -0.9 | 10.2 | +1.0 |
+| m1 in winter | 40.9 | +0.8 | | |
+| m4, forest and alp | 26.2 | +3.0 | 4.8 | +1.1 |
+| mh, the Mountains' landing page | 24.1 | +2.5 | 5.9 | +2.4 |
+| m5 | 27.2 | +0.1 | | |
+| ml, a lake | 18.8 | +1.7 | 6.1 | +0.8 |
+| sea | 6.1 | +0.7 | 3.9 | +0.9 |
+
+- **The Mountains and the sea got dearer**, by 1 to 3 ms in the middling views. m1 in winter, m4, mh,
+  ml and h6 are over the 0.5 ms allowed at High, and at Medium m1 is dearer too. Only the Hills' woods
+  paid for it. First places to save: how far the Mountains' tree pictures reach at Medium
+  (`trees_reach`), and the clouds' steps (`CLOUD_STEPS`).
+- **The first load** in Firefox with nothing cached: Falcon 3D 43 s, the old version 40 s, one run each.
+
+### Hedges, scrub and fields close up
+
+Added after the steps above, for the Hills only. The old version here is the one after steps 1 to 5.
+Change in ms, frame about; `k` are new views, low beside hedges and scrub.
+
+| View | High | Medium |
+|---|---|---|
+| home | -0.2 | |
+| h1, spring from above | +0.5 | +0.3 |
+| h2, over a wood, winter | | +0.4 |
+| h4, low in a wood | | +0.2 |
+| h6, open fields, low | +1.2 | +0.3 |
+| k2 | +2.5 | +0.6 |
+| k3 | +1.7 | |
+| k5 | +2.9 | +1.4 |
+| k6 | +3.2 | +0.6 |
+| k8 | +1.4 | |
+
+The old frames took 19 ms (home) and 36 to 49 ms (the rest) at High, and 8.5 to 13.4 ms at Medium.
+**This is over the 0.5 ms allowed at High wherever hedges are near.** Reading the height of the
+bushes from a table took away most of the work; what is left is mostly the uneven shape itself, which
+rays need more steps to pass. The Mountains were timed too: differences changed sign when the order was
+swapped, so they are noise, and pictures of eight levels were the same but for 14 to 133 pixels of a million.
+
+### Leaves, grass, shrubs and dappled shade
+
+Added last, as the meadows were flat, the shrubs had no detail and the trees were lumps that let no light
+through. Done in this order, each timed before the next:
+
+- **Broadleaf trees** (not yet spruce and pine): crowns of separate sprays of leaves with gaps, light through them, and a finer atlas near the eye
+  (`TREE_FINE`, about 226 MB, at Medium and High, in leaf, not on phones; the other takes about 77 MB).
+- **Grass and corn:** blades, tufts, flowers and ears in relief.
+- **Shrubs:** hedges, scrub, lone bushes and dwarf pine are baked pictures too, four new kinds. Where each stands
+  comes from a table that travels with the eye (`bake_shrubs`).
+- **Shade:** an orchard's tree shades the ground by its own picture as the sun sees it (`orchard_sun`), soft and with
+  gaps. The shade of hedges is flecked near the eye, and bare ones let more light through.
+
+Change in ms for all four together, against the version before them; in brackets the old version against itself.
+
+| View | High, old | change | Medium, old | change |
+|---|---|---|---|---|
+| k1, in an orchard | 26.2 | +0.2 (+0.2) | 7.3 | 0.0 (0.0) |
+| k7, over an orchard | 34.8 | +0.6 (0.0) | 10.4 | +0.5 (0.0) |
+| k2, hedges | 28.6 | -1.8 (0.0) | 7.9 | -0.3 (0.0) |
+| m4, forest and alp | | +0.7 (+0.3) | 5.8 | +0.5 (+0.1) |
+
+m4 at High was timed before the shade. k7, and m4 at both levels, are at or a little over the 0.5 ms allowed; the hedges are cheaper
+than they were, which pays back part of the table above. In Firefox, 60 frames a second in the Hills and the
+Mountains, no frame over 18 ms while the seasons changed or riding a bird. The first load with nothing cached:
+47 s, the old version 45 s, one run each.
+
+### What turned out
+
+- **The blurry patches** were `rough_grass` on the verges, as guessed.
+- **The white notches** came from a snowline with a nearly hard edge, moved in steps by the gullies.
+- **"Stop if it costs more than 2 ms"** in step 1 never came up: the low woods view at High fell by about 20 ms.
+- **Skipping is what makes it affordable.** For each place without a tree, the bake also stores how
+  far off the nearest wood is, and the walk jumps that far.
+
+### Colours measured
+
+sRGB means over patches of aerial photographs from Wikimedia Commons, mostly drone pictures of
+Westphalia and the Tauber valley in Germany. Few pictures, and each with its own light and camera.
+
+| What | Photographs | Before |
+|---|---|---|
+| Rape | 214,198,6 · 234,207,30 · 169,177,71 in haze | 242,245,66 |
+| Ploughed soil | 138,118,96 · 120,109,86 · 111,95,83 | 153,139,111 |
+| Stubble, ripe corn | 192,163,117 · 220,189,134 | 153,155,80 |
+| Grass | 116,144,66 · 98,134,99 · 115,127,49 | 140,195,107 |
+| Wheat, green | 114,133,71 | 111,156,85 |
+| Autumn-sown corn | 124,159,10 · 125,143,35 | 65,106,52 |
+| Summer woods | 55,76,41 · 46,66,36 · 42,47,39 · 72,72,63 | 34,61,23 |
+| Autumn wood | 130,85,29 | not measured |
+| Hedge | 38,72,23 | not measured |
+
+A tree's shade on soil had about 28 % of the brightness beside it, in one photograph.
+
+More, from the later steps (tenth, middle and brightest values where there are three):
+
+| What | Photographs | Ours now |
+|---|---|---|
+| Open sea by day | 17,104,168 near; 104,129,151 from the air | 31,82,124 |
+| Clouds, shaded base to sunlit top | 85,92,98 · 124,141,157 · 197,197,197 and paler | 129,178,227 · 183,220,251 · 207,244,254, blue sky in the gaps included: too pale and too blue |
+| Furthest hills | 153,165,190 · 155,171,180 | 85,125,136, a strip that takes in nearer hills too: still too dark |
+| Turquoise lakes | 78,140,161 (Oeschinen) · 16,130,171 (Moiry) | 59,146,149 |
+| Larch wood in autumn | 141,122,45 | set after it |
+| Spruce slope | 47,67,46 | 22,34,19 in m1, at the foot of the picture: too dark |
+
+### Against photographs, by eye
+
+- **Closest:** the lakes, the sea at noon, autumn larches, clouds at sunset.
+- **Clouds:** separate heaps with grey bases and pale edges, as in the photographs, but softer, and
+  without their crisp cauliflower tops. A first try with flat dark bases looked like melted wax.
+- **Birds:** dark against the sky, as starlings are in photographs, and brown-grey from above. They
+  have no spots and no gloss.
+- **Hills, close up:** hedges are now rows of separate round bushes of uneven height, as in "Fields and
+  hedgerows near Kensworth" (Geograph, on Wikimedia Commons); before, they were smooth walls. Fields have pairs of wheel tracks, swaths and furrows with
+  clods, after aerial and ground pictures there of tramlines, stubble and ploughed land. Hedges are now rows
+  of separate leafy crowns, whitish in spring, and tree shadows are soft with their shape kept, as in the same pictures.
+  This was judged by eye; no colour was measured again.
+- **Mountains:** forest in m1 is darker than in the photographs, spring snow patches look pastel.
+- **The hills' long shadows** are right but small, as the hills are gentle.
+
+### What still needs fixing
+
+Found by looking at some twenty views at High, 1280×800. Worst first.
+
+1. **Spruces and pines are still smooth lumps close up.** Only broadleaf trees and shrubs, in leaf, got
+   separate sprays of leaves; evergreens are still built of balls (`evergreen` in `src/trees.ts`). They fill the Mountains.
+2. **Just above the ground, detail runs out.** Corn and grass turn into flat ovals of one colour, with
+   hard edges (over a field, evening, an eye at 0.4). The finest pattern there is larger than a stalk.
+3. **Grass is a pattern, not blades.** It does not stand up against what is behind it, nor move in the wind,
+   and some metres off it turns into blurred streaks along the slope.
+4. **Hedges are too even**: equal height, straight sides, blunt ends, with a visible step where a square of the grid ends.
+5. **Shadows from the old domes**: angular at a wood's edge and in the groves by the lakes; a hedge's is flecked
+   but the same shape. Faint round discs are left beside bushes in the Mountains, and one smooth dome stands in
+   the meadow there. Dwarf pines hardly shade the ground.
+6. **Too dark in the woods**: low inside one (h4), the near forest in the Mountains, and evenings there.
+7. **Mountains' rock is smooth, creased paper**: no ledges, cracks or loose rock, and the ranges look like a backdrop.
+8. **Clouds are smeared** into streaks, too white and too flat, with no crisp heaped tops.
+9. **Fields and meadows are one flat colour from the air**: ploughed land has no visible furrows, daisies are equal white dots.
+10. **Shores are a hard line**: no shingle, reeds or shallows close up. The turquoise lake is too even and too bright.
+11. **Haze is weak in the Hills**; the middle distance is as clear as the foreground.
+12. **Winter hedges are too red-brown**, and bare far crowns are flat grey.
+13. Orchard trees no longer shade one another. At Low, trees are balls and hedges only painted.
+14. The first load takes about 45 s in Firefox with nothing cached.
+
+### What was not checked
+
+- Falcon 3D's birds in flight; Low, Auto and 2560×1280 with the last changes.
+- No phone was tried and no whole game played.
+- One of some 30 screenshots in Firefox, in winter, was all black. It did not come again in 137 more, nor in
+  3,951 frames checked in the page one by one, with the season changed seven times. Most likely the
+  screenshot failed, but that is not proved.
+
 ## In short
 
 - **Gemini is right about the symptom and wrong about the cause.** The screenshots show 31 and
