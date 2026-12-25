@@ -491,9 +491,15 @@ interface PipelineDescriptors {
 const prepared = new WeakMap<GPUDevice, Pipelines>();
 const preparing = new WeakMap<GPUDevice, Promise<Pipelines>>();
 
-// For what needs only the haze behind it: compiled without the ground in
-// relief, the longest part by far (see RELIEF in birds.wgsl).
+// For the glare, which asks only whether the sun stands behind the land: compiled
+// without the ground in relief, the longest part by far (see RELIEF in birds.wgsl).
 const FAR_ONLY = { RELIEF: 0 };
+
+// The far birds fade into the sky and the land drawn before them (see fogged in birds.wgsl).
+const FADING: GPUBlendState = {
+  color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
+  alpha: { srcFactor: 'zero', dstFactor: 'one' },
+};
 
 // The drawing shaders are very large, and the drivers of some phones fail to
 // compile them. Such a pipeline is then made from a lighter shader, leaving
@@ -635,21 +641,21 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
       draw: {
         layout: layouts.draw,
         vertex: { module: draw, entryPoint: 'vs' },
-        fragment: { module: draw, entryPoint: 'fs', constants: FAR_ONLY, targets: [{ format }] },
+        fragment: { module: draw, entryPoint: 'fs', targets: [{ format, blend: FADING }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
       },
       species: {
         layout: layouts.species,
         vertex: { module: draw, entryPoint: 'vs_species' },
-        fragment: { module: draw, entryPoint: 'fs_species', constants: FAR_ONLY, targets: [{ format }] },
+        fragment: { module: draw, entryPoint: 'fs_species', targets: [{ format, blend: FADING }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
       },
       predator: {
         layout: layouts.predator,
         vertex: { module: draw, entryPoint: 'vs_predator' },
-        fragment: { module: draw, entryPoint: 'fs_predator', constants: FAR_ONLY, targets: [{ format }] },
+        fragment: { module: draw, entryPoint: 'fs_predator', targets: [{ format, blend: FADING }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
       },

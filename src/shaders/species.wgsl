@@ -756,5 +756,5 @@ fn fs_species(in: VOut) -> @location(0) vec4f {
   } else if (in.alarm < -0.5) {
     colour = TAG_GOLD * mix(0.8, 1.0, in.shade);
   }
-  return vec4f(fogged(colour, in), 1.0);
+  return fogged(colour, in);
 }

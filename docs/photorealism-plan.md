@@ -209,29 +209,35 @@ More, from the later steps (tenth, middle and brightest values where there are t
 
 Found by looking at some twenty views at High, 1280×800. Worst first.
 
-1. Mended in step 1 below: spruces, pines and larches have separate boughs and needles. Left: the nearest are
-   blurred at a distance of a few metres, and at Low they are still lumps.
-2. **Just above the ground, detail runs out.** Corn and grass turn into flat ovals of one colour, with
-   hard edges (over a field, evening, an eye at 0.4). The finest pattern there is larger than a stalk.
-3. **Grass is a pattern, not blades.** It does not stand up against what is behind it, nor move in the wind,
-   and some metres off it turns into blurred streaks along the slope.
-4. **Hedges are too even**: equal height, straight sides, blunt ends, with a visible step where a square of the grid ends.
+Items 1–16 are the first list, kept in their order; what is left of each stands under "Left".
+
+1. Mended in step 1 below: spruces, pines and larches have separate boughs and needles, and the nearest have single needles
+   where the picture runs out. At Low they are the same trees now. Left: leaves and crowns right before the eye are blurred
+   (r8, k1), and a bush close by can end in a hard edge (n1).
+2. Mostly mended below: just above the ground there are stalks and blades instead of flat ovals. Left: a crop seen edge-on
+   in the middle distance is a streaky green band (k4), and flowers there are plain discs.
+3. Mostly mended below: grass has blades near the eye, which bend and overlap. Left: they are drawn on the ground, so they do
+   not stand up against what is behind them, nor move in the wind.
+4. Mostly mended below: hedges go up and down, and the step at a square of the grid is gone. Left: from the side they are
+   rows of rounded bushes, like stacked plates at Medium and Low (r3).
 5. Mended below: the see-through discs beside bushes, the dark rounds at the feet of the Mountains' trees in winter, and
    the sharp edge where a mountain wood's floor met the grass (r7, m5).
 6. Mended below: low inside a wood (h4) it is light and green, its floor has detail, trunks are no longer ribbed, and large
    blurred leaves no longer hang before an eye inside a crown.
-7. Mostly mended in step 5: rock has ledges, joints and loose stones. Left: the furthest ranges still look like a backdrop.
+7. Mostly mended in step 5 and below: rock has ledges, joints and loose stones, and the furthest ranges have relief.
+   Left: the nearer grey range shows lines like bedding.
 8. Mended in step 6: clouds are lit heaps with crisp tops. The shadows on the ground now come from the same clouds (below).
-9. Mostly mended in steps 3 and 6. Left: ploughed land close by is lumpy, like asphalt; at sunset, low over a field (r5),
-   the patches look like camouflage.
-10. Mostly mended in step 4. Left: reeds are greenish clumps, not stalks.
-11. **Haze is weak in the Hills**: step 2 below made it paler and takes colour out of what is behind it, but no thicker,
-    so the middle distance is still nearly as clear as the foreground.
-12. **Winter hedges are too red-brown**, and bare far crowns are flat grey.
-13. Orchard trees no longer shade one another. At Low, trees are balls and hedges only painted.
-14. The first load takes about 45 s in Firefox with nothing cached; 60 s in the last test, with two of them loading at once.
-15. Mended below: spring flowers were large coloured dots. At Low they are still rather coarse.
+9. Mended below: ploughed land close by is clods, and the patches in a field no longer look like camouflage at sunset (r5).
+10. Mended below: reeds are stalks.
+11. Mended below: haze in the Hills takes away contrast from the middle distance on.
+12. Mended below: winter hedges are grey-brown, bare far crowns are no longer flat grey.
+13. Mended below: orchard trees shade one another, and at Low trees, orchards and hedges stand up from the pictures.
+14. Improved below: the first load in Firefox with nothing cached takes 33 s instead of 45 to 47. Left: most of that is the
+    land's own shader, 27 s of it in Chrome.
+15. Mended below: spring flowers were large coloured dots. At Low they are finer now; in the Mountains they are small strokes.
 16. Mended below: hedges and some orchard trees were cut off straight at the edge of their strip or plot (k8).
+17. New: behind a rise, the furthest trees of an orchard end flat, top and bottom, like slabs (k1). They did before as well.
+18. New: thickets of shrubs in winter look sharply dotted (k2w), and mown meadows have faint upright lines (r3).
 
 ### What comes next: the present renderer, improved in steps
 
@@ -353,13 +359,45 @@ The rest of its review names four upgrades to do first: height fog, ACES with bl
 denser shade in forests, and Fresnel with soft shores. They are the points above again, and fall into steps 2, 3, 4
 and 8. The order stays: fog and tone come directly after the conifers, whose pictures change what the light falls on.
 
+### The ground close up, hedges, haze, loading and Low
+
+Faults 1–4 and 7–15 above. What was built:
+
+- Blades (`blades`), sward, clods and reeds near the eye. Each fades out where it is finer than a pixel.
+- Every field has a narrow balk of common grass at its border; before, two fields' verges met in square patches.
+- Birds are blended into what is behind them instead of working out the sky once more in their own shader (`fogged`,
+  `FADING`). Compile times in Chrome at High, seconds, before the work on Low: glare 41.6 → 1.8, birds of prey 39.1 → 1.2,
+  species 38.0 → 0.8, birds 32.6 → 0.5, land 58.6 → 27.5.
+- At Low the trees, orchards and hedges come from the pictures up to 7 eye heights away, on painted ground (`fields_hit`,
+  `close_ground`). The lighter shader versions without trees, for devices that cannot take the whole one, do not have this.
+
+GPU time at 1280×800 without birds, dearer than the version before by, in ms:
+
+| View | High, before | High | Medium | Low |
+|---|---|---|---|---|
+| Fields and hedges (r3) | 15–16 | +0.5 | +0.4 | +2.8 |
+| Orchard (k1) | 17–18 | +0.4 | +0.4 | +2.0 |
+| Mountain meadow (r7) | 15 | +0.6 | +0.3 | +0.5 |
+| Hills in winter (k2w) | 21 | +0.45 | +0.2 | not timed |
+| Vines and lake (w8) | 18 | +0.55 | not timed | not timed |
+
+High is the average of both orders, good to some 0.3 ms; Medium was timed in one order, so it reads a little too dear.
+Low is the average of both orders on battery, after it was made cheaper; two more views of the Hills are dearer by 2.8 (s1,
+fields) and 1.2 (k4). Timings at Low swing by a millisecond or more with the chip's clock. The Hills there take some 4 to 7 ms.
+
+Making Low cheaper saved 1.4 ms in the orchard, 0.8 in s1, 0.5 in k4 and nothing in r3, with the same picture; High and
+Medium stayed within 0.2 ms. `fields_hit` takes the ground's height from the table (`HILLS_OFF`: at most 0.012 off in the
+Hills), remembers the field and its rows, asks for lakes less often and drops trees the ray misses early; `shrubs_hit` does the
+same for shrubs. What is left is the trees and hedges themselves: without orchards, hedges and near ground Low would be 0.55 to
+1.2 ms cheaper, but flat again.
+
 ### What was not checked
 
-- Falcon 3D's birds in flight, and Low. Of the last changes, 2560×1600 was timed at Medium only, before the last
+- Falcon 3D's birds in flight, and Low on a weak computer. Of the last changes, 2560×1600 was timed at Medium only, before the last
   touches to step 7.
 - No phone was tried and no whole game played.
 - The clouds' shade was not watched against the moving clouds in flight.
-- After steps 3 to 7, and again after the four faults and the five (there without the flight behind a bird of prey): all ten shader versions compile, and FlockSim in the Hills and the Mountains, in all four seasons,
+- After steps 3 to 7, and again after the four faults, the five and the last ones (there without the flight behind a bird of prey): all ten shader versions compile, and FlockSim in the Hills and the Mountains, in all four seasons,
   both Falcon games, Herding and the Migration pages opened in Firefox without errors, the games only as far as their menus.
   Behind a bird of prey, with the window resized twice, it ran at 48 to 60 frames a second with 1,600 birds.
 - One of some 30 screenshots in Firefox, in winter, was all black. It did not come again in 137 more, nor in
