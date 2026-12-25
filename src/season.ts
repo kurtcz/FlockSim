@@ -2,7 +2,8 @@
 // greys out any not drawn yet (see seasonDrawn). Today's date follows the
 // calendar of the northern hemisphere.
 export const SEASONS = ['Summer', 'Autumn', 'Today’s date', 'Winter', 'Spring'];
-const WINTER = 3;
+export const AUTUMN = 1;
+export const WINTER = 3;
 const SPRING = 4;
 export const SEASON_MENU = [4, 0, 1, 3, 2]; // in the order of the year, then today's date
 

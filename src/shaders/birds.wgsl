@@ -7711,7 +7711,8 @@ const WING_ROOT = 0.10; // wings turn about the line this far either side of the
 // with each point's outward normal: a hawk, its long broad wings ending in five
 // splayed fingers, a heavy body and a broad fanned tail; a falcon, slimmer,
 // its long wings narrowing to a point; a goshawk, its wings short and its tail
-// long; or a hobby, a small slim falcon with a swift's narrow wings. Feathered in fs_predator.
+// long; a hobby, a small slim falcon with a swift's narrow wings; or a merlin,
+// the smallest, compact, its wings short and pointed. Feathered in fs_predator.
 struct HawkVertex {
   pos: vec3f,
   at: f32, // where on its part: across a wing (0 at its leading edge), along a finger or the tail
@@ -8238,6 +8239,12 @@ const HAWK_FACE = vec3f(0.415, 0.03, 0.165);
 const FALCON_FACE = vec3f(0.45, 0.03, 0.165);
 const GOSHAWK_FACE = vec3f(0.333, 0.005, 0.165);
 const HOBBY_FACE = vec3f(0.46, 0.02, 0.153);
+const MERLIN_FACE = vec3f(0.45, 0.015, 0.172);
+const SPARROWHAWK_FACE = vec3f(0.327, 0.025, 0.155);
+const EAGLE_FACE = vec3f(0.365, 0.012, 0.137);
+const SEA_EAGLE_FACE = vec3f(0.444, 0.012, 0.127);
+const BALD_FACE = vec3f(0.4, 0.012, 0.133);
+const LANNER_FACE = vec3f(0.45, 0.03, 0.158); // the gyrfalcon's and the saker's are the falcon's
 const FACE_YELLOW = vec3f(0.86, 0.62, 0.07); // the cere, gape and lids
 
 // Pointed feathers lying over one another like tiles, rows `u` apart, tips
@@ -9371,6 +9378,1145 @@ fn hobby_plumage(q: vec4f, part: u32, detail: f32, shade: f32, pixel: f32) -> Pl
   return Plumage(above, below);
 }
 
+// The merlin (Falco columbarius), an adult male, its colours sampled from
+// photographs of real ones, its breast after a painting, as no photograph of a
+// European male's was found: above, blue-grey, each feather with a thin black
+// line down its shaft and a hair-thin pale edge, its hand nearly black; its
+// tail blue-grey, with a broad black band before its narrow white end; its
+// crown grey, finely streaked, a thin white line over its eye, hardly a
+// moustache, and a broken rusty collar round its nape. Beneath, rusty buff with
+// narrow dark drops down it, its throat white; its wings dark beneath, in close
+// rows of buff ovals, its tail dark with narrow pale bars.
+const MERLIN_BLUE = vec3f(0.37, 0.425, 0.515); // its back
+const MERLIN_EDGE = vec3f(0.6, 0.62, 0.65); // round each feather above
+const MERLIN_SHAFT = vec3f(0.085, 0.085, 0.1); // the line down it
+const MERLIN_HAND = vec3f(0.16, 0.16, 0.18); // its long outer feathers above
+const MERLIN_WHITE = vec3f(0.9, 0.88, 0.82); // its throat
+const MERLIN_BUFF = vec3f(0.83, 0.68, 0.5); // its breast
+const MERLIN_RUST = vec3f(0.7, 0.465, 0.265); // the sides of it, its collar and trousers
+const MERLIN_STREAK = vec3f(0.24, 0.155, 0.11); // the drops down it
+const MERLIN_LINING = vec3f(0.24, 0.175, 0.14); // its wing linings
+const MERLIN_QUILL = vec3f(0.22, 0.185, 0.165); // its long feathers beneath
+const MERLIN_OVAL = vec3f(0.6, 0.49, 0.37); // the ovals on them
+const MERLIN_SPOT = vec3f(0.74, 0.64, 0.5); // the spots on its linings
+
+// A merlin's head, painted as a hobby's, but without its hood.
+fn merlin_head(q: vec4f, ang: f32, shade: f32, detail: f32, pixel: f32) -> vec3f {
+  let X = (q.x - MERLIN_FACE.x) / MERLIN_FACE.z;
+  let Z = (q.z - MERLIN_FACE.y) / MERLIN_FACE.z;
+  let fine = max(pixel / MERLIN_FACE.z, 0.008);
+  if (q.w > 4.5 && q.w < 5.5) { // its lids
+    return mix(FACE_YELLOW * vec3f(1.0, 1.02, 1.3), vec3f(0.07, 0.06, 0.05), 0.92 * smoothstep(0.09, 0.13, Z));
+  }
+  if (q.w > 2.5 && q.w < 4.5) {
+    return eyeball(q.w - 3.0, X, Z, vec3f(0.095, 0.06, 0.045), 0.62, 0.125, fine);
+  }
+  let form = mix(mix(0.76, 1.0, smoothstep(0.1, -0.9, X)), 1.0, shade);
+  let back = max(0.62 - X, 0.0);
+  let own_side = select(0.0, 11.9, q.y > 0.0); // its two sides are not alike
+  let flow = 0.45 * ang - 0.22 * max(X, -1.0) * smoothstep(0.5, -0.8, ang);
+  let strand = blotch(vec2f(X * 6.0 + own_side, flow * 56.0)) - 0.5;
+  let hair = blotch(vec2f(X * 14.0 + 3.0, flow * 150.0)) - 0.5;
+  let h = hackles(16.0 * log(1.0 + back), ang * 13.0);
+  let feather = mix(1.0, (0.86 + 0.2 * h.x) * (0.92 + 0.16 * h.z), detail);
+  let ragged = (0.09 * strand + 0.05 * hair) * mix(0.4, 1.0, detail);
+
+  // Its cheek pale buff, finely streaked down its feathers; its throat white.
+  let run = smoothstep(-0.06, 0.2, strand + 0.6 * hair);
+  let throat = smoothstep(-0.3, -0.42, Z + 0.6 * ragged) * smoothstep(-0.85, -1.05, ang + 0.5 * ragged);
+  var c = mix(mix(MERLIN_WHITE, MERLIN_BUFF, 0.55), MERLIN_WHITE, throat) * feather;
+  let cheek = smoothstep(-0.05, -0.2, X) * smoothstep(-0.75, -0.5, X) * smoothstep(0.02, -0.12, Z) * smoothstep(-0.62, -0.4, Z);
+  c = mix(c, vec3f(0.31, 0.27, 0.245), mix(0.45, 0.2 + 0.7 * run, detail) * mix(0.75, 1.0, cheek) * (1.0 - throat));
+  // Its moustache no more than a smudge of closer streaks beneath its eye.
+  let tash = smoothstep(0.13, 0.02, abs(X - 0.03 - 0.3 * (Z + 0.4)) + ragged) * smoothstep(-0.19, -0.25, Z) * smoothstep(-0.68, -0.5, Z + ragged);
+  c = mix(c, vec3f(0.23, 0.205, 0.195), tash * mix(0.45, 0.35 + 0.5 * run, detail));
+  // A dark line back from its eye, fraying as it goes, round behind its cheek.
+  let line = Z - 0.03 + 0.16 * smoothstep(-0.1, -0.7, X);
+  let behind = smoothstep(0.1, 0.05, abs(line) + 0.7 * ragged) * smoothstep(-0.08, -0.15, X) * smoothstep(-0.72, -0.5, X);
+  c = mix(c, vec3f(0.17, 0.15, 0.15), 0.9 * behind * (1.0 + 0.6 * hair * detail));
+  // Its crown blue-grey, a black line down each narrow feather.
+  let top = 0.19 - 0.09 * smoothstep(0.0, -0.6, X) - 0.45 * smoothstep(-0.55, -0.95, X);
+  // Between its eyes the crown runs down to its cere.
+  let middle = smoothstep(0.24, 0.13, abs(q.y) / MERLIN_FACE.z + ragged) * smoothstep(0.12, 0.24, X) * smoothstep(0.49, 0.4, X + 0.5 * ragged) * smoothstep(-0.06, 0.04, Z);
+  let crown = max(smoothstep(-0.03, 0.03, Z - top + ragged), 0.85 * middle);
+  let lines = drops(back * 7.0, flow * 40.0 + own_side, 0.92, 0.85, detail);
+  let grey = mix(MERLIN_BLUE * vec3f(0.92, 0.86, 0.82) * feather * (1.0 + 0.5 * hair * detail), MERLIN_SHAFT, max(0.85 * lines, 0.6 * detail * smoothstep(0.02, 0.2, strand)));
+  c = mix(c, grey, crown);
+  // Its collar, rusty, broken by dark streaks, across its nape and up its sides.
+  let nape = smoothstep(-0.62, -0.74, X + ragged) * smoothstep(-1.16, -1.02, X + 0.8 * ragged) * smoothstep(-0.75, -0.45, Z + ragged);
+  let broken = mix(0.35, max(lines, smoothstep(-0.02, 0.18, strand + 0.4 * hair)), detail);
+  c = mix(c, mix(MERLIN_RUST * vec3f(0.95, 0.98, 1.1) * feather, MERLIN_HAND * 1.4, 0.8 * broken), 0.8 * nape);
+  let shoulder = smoothstep(-1.04, -1.14, X + 0.8 * ragged) * smoothstep(-0.35, -0.15, Z + ragged);
+  c = mix(c, grey, shoulder);
+  // Its forehead and the line over its eye whitish, the line thin, frayed behind.
+  let sweep = (Z + 0.16) / (0.3 + max(0.55 - X, 0.0));
+  let bristle = blotch(vec2f(X * 6.0, sweep * 48.0)) * 0.6 + blotch(vec2f(X * 11.0, sweep * 110.0)) * 0.4 - 0.5;
+  let forehead = smoothstep(0.33, 0.47, X + 0.25 * strand) * smoothstep(-0.08, 0.02, Z) * (1.0 - 0.8 * middle);
+  c = mix(c, vec3f(0.76, 0.72, 0.64) * (1.0 + 1.0 * bristle * detail), 0.8 * forehead);
+  let lores = (1.0 - smoothstep(0.65, 1.1, length(vec2f((X - 0.32) / 0.13, (Z + 0.05) / 0.15)) + 0.45 * strand)) * step(q.w, 5.5);
+  c = mix(c, vec3f(0.62, 0.57, 0.49) * (1.0 + 1.3 * bristle * detail), 0.85 * lores);
+  let over = abs(Z - 0.175 + 0.12 * max(X, 0.0) + 0.09 * smoothstep(0.0, -0.6, X)) - 0.036 * smoothstep(-0.7, -0.3, X);
+  c = mix(c, MERLIN_WHITE * (1.0 + 0.5 * hair * detail), 0.85 * within(over + 0.6 * ragged, max(fine, 0.015)) * smoothstep(-0.68, -0.45, X) * smoothstep(0.4, 0.3, X) * (1.0 - middle));
+
+  // Bare yellow skin round its eye, a little broader toward its beak.
+  let ring = length(vec2f(X, Z / 0.94)) - 0.155;
+  let along = clamp((X - 0.05) / 0.08, 0.0, 1.0);
+  let drop = length(vec2f(X - 0.05 - 0.08 * along, Z + 0.02 - 0.01 * along)) - mix(0.125, 0.07, along);
+  let bare = min(ring + 0.04 * ragged, drop + 0.15 * ragged);
+  let skin = (1.0 - smoothstep(-0.01, 0.01 + fine, bare)) * (1.0 - smoothstep(0.115, 0.15, Z)) * step(q.w, 5.5);
+  let creases = 1.0 + detail * (0.16 * (blotch(vec2f(X + 0.4 * Z, Z - 0.3 * X) * 95.0) - 0.5) + 0.1 * (blotch(vec2f(X - 0.5 * Z, Z + 0.5 * X) * 34.0) - 0.5));
+  c = mix(c, vec3f(0.86, 0.7, 0.2) * creases * (1.0 - 0.25 * smoothstep(-0.02, 0.0, bare)), skin);
+
+  // Its cere, from its nostril down and back to the corner of its mouth.
+  let mouth = -0.229 - 0.29 * max(X - 0.317, 0.0) - 0.45 * max(X - 0.53, 0.0);
+  let lump = blotch(vec2f(X * 9.0, 3.0)) - 0.5;
+  let beak_part = step(0.5, q.w) * step(q.w, 2.5);
+  let rear_edge = 0.385 - 0.17 * smoothstep(-0.1, -0.21, Z) + 0.3 * max(Z + 0.07, 0.0);
+  let cere = smoothstep(-0.025, 0.02, X - rear_edge + 0.08 * bristle) * step(mouth, Z) * max(beak_part, smoothstep(-0.02, -0.05, Z + 0.06 * bristle));
+  c = mix(c, waxy(X, Z), cere);
+  let fold = 0.02 * smoothstep(0.12, 0.2, X) * (0.85 + 0.6 * lump);
+  let gape = within(abs(Z - mouth - 0.01 * lump) - fold, fine) * step(0.12, X) * (1.0 - smoothstep(0.36, 0.46, X));
+  c = mix(c, waxy(X, Z), gape);
+  if (beak_part > 0.5 || X > 0.3) {
+    let uneven = 0.022 * (blotch(vec2f(Z * 16.0, 1.0)) - 0.5);
+    let edge = 0.564 - 1.6 * max(-Z - 0.127, 0.0) + uneven;
+    let hook = step(0.6, X); // past its lower half, down to its point
+    let upper = smoothstep(-0.012 - fine, 0.012 + fine, X - edge) * max(step(mouth, Z), hook) * max(cere, beak_part);
+    let lower = beak_part * smoothstep(mouth + 0.004, mouth - 0.01, Z) * (1.0 - hook);
+    let tip = smoothstep(0.06, 0.25, length(vec2f(X - 0.48, 0.9 * (Z + 0.2))) + 0.05 * (blotch(vec2f(X, Z) * 15.0) - 0.5));
+    let horn = mix(vec3f(0.5, 0.54, 0.6), vec3f(0.08, 0.08, 0.09), tip);
+    c = mix(c, horn * (0.96 + 0.08 * blotch(vec2f(X * 40.0, Z * 12.0))), upper);
+    // Its lower half yellow at its root, then blue-grey, darker at its end.
+    let under = mix(vec3f(0.74, 0.67, 0.36), mix(vec3f(0.47, 0.49, 0.5), vec3f(0.2, 0.2, 0.22), smoothstep(0.48, 0.59, X)), smoothstep(0.34, 0.42, X + 0.1 * lump));
+    c = mix(c, under, lower);
+    // Its nostril, round, with the small cone inside it.
+    let hole = vec2f(X - 0.428, Z + 0.127);
+    c = mix(c, vec3f(0.09, 0.045, 0.03), within(length(hole) - 0.033 - 0.004 * sin(3.0 * atan2(hole.y, hole.x)), fine));
+    c = mix(c, vec3f(0.42, 0.25, 0.1), within(length(hole - vec2f(0.004, 0.006)) - 0.011, fine));
+  }
+  c = mix(c, vec3f(0.06, 0.045, 0.035), 0.8 * within(abs(Z - mouth) - 0.005, fine) * smoothstep(0.2, 0.3, X) * (1.0 - smoothstep(0.56, 0.6, X)));
+  return c * form;
+}
+
+// The long outer feathers of a merlin's hand, as hobby_finger.
+fn merlin_finger(q: vec4f, detail: f32) -> Plumage {
+  let side = abs(q.y);
+  let beyond = side - 1.08;
+  let f = (0.149 - 0.07 * beyond - q.x) / (0.06 + 0.05 * min(beyond, 0.0) - 0.02 * max(beyond, 0.0)) + 0.5;
+  let qu = quills(f);
+  let own = hawk_hash(vec2f(qu.z, 14.0));
+  let along = side * 19.0 - q.x * 8.0 + 0.7 * own + 0.2 * sin(q.x * 31.0 + side * 9.0);
+  let ends = 1.0 - smoothstep(1.17, 1.3, side + 0.1 * (own - 0.5)); // their ends plain
+  let spots = ovals(along, fract(f), own, 0.33) * ends;
+  let gap = qu.x * detail * (1.0 - smoothstep(1.06, 1.16, side));
+  let grey = MERLIN_HAND * (0.92 + 0.16 * own) + 0.035 * qu.y * detail;
+  let rim = qu.x * detail * smoothstep(1.06, 1.16, side); // the thin pale rims of their ends
+  return Plumage(
+    mix(mix(grey, MERLIN_HAND * 0.55, 0.55 * gap), MERLIN_EDGE, 0.2 * rim),
+    mix(mix(mix(MERLIN_QUILL * 0.9, MERLIN_OVAL, mix(0.35 * ends, 0.9 * spots, detail)), MERLIN_SHAFT, 0.5 * gap), MERLIN_SPOT, 0.12 * rim));
+}
+
+// A merlin's feathers, as hawk_plumage.
+fn merlin_plumage(q: vec4f, part: u32, detail: f32, shade: f32, pixel: f32) -> Plumage {
+  let side = abs(q.y);
+  var above = MERLIN_BLUE;
+  var below = MERLIN_BUFF;
+
+  switch part {
+    case 1u: { // a wing: coverts in front, flight feathers behind
+      let c = q.w; // 0 at its leading edge, 1 at its trailing edge
+      let edge_of = 0.05 * (blotch(vec2f(side * 21.0, 4.0)) - 0.5) + 0.07 * (blotch(vec2f(side * 60.0, c * 30.0)) - 0.5);
+      let coverts = 1.0 - smoothstep(0.5, 0.57, c + 0.6 * smoothstep(0.6, 1.02, side) + edge_of);
+      let over = 1.0 - smoothstep(0.62, 0.66, c + 0.72 * smoothstep(0.6, 1.02, side) + edge_of);
+      let hand = smoothstep(0.55, 0.9, side + 0.25 * (c - 0.5));
+      // One feather to each notch of its trailing edge.
+      let slant = 0.07 * (1.0 - c) + 0.012 * sin(c * 9.0 + side * 13.0);
+      let f = (side - 0.2 + slant) / 0.072;
+      let qu = quills(f);
+      let own = hawk_hash(vec2f(qu.z, 3.0));
+      let gap = qu.x * detail * (0.5 + 0.5 * hawk_hash(vec2f(qu.z, 5.0)));
+      // Above: blue-grey coverts in scales, a thin black line down most of them.
+      let ruffled = blotch(vec2f(side * 13.0, c * 5.0)) - 0.5;
+      let row = 14.0 * (c - 0.35 * c * c) + 0.25 * sin(side * 15.0 + 2.0 * sin(c * 6.0)) + 0.5 * ruffled; // longer behind
+      let place = side / 0.042 + 0.3 * sin(c * 10.0 + side * 6.0) + 0.8 * (blotch(vec2f(side * 9.0 + 40.0, c * 7.0)) - 0.5);
+      let worn = 0.3 + 0.7 * blotch(vec2f(side * 24.0, c * 11.0 + 9.0));
+      let sc = fringed(row, place);
+      let tone = mix(1.0, 0.88 + 0.24 * sc.z, detail);
+      let shafts = drops(row, place * 2.4, 0.42, 0.95, detail);
+      var covert_above = mix(mix(MERLIN_BLUE, MERLIN_HAND, 0.75 * hand) * tone, MERLIN_SHAFT, 0.3 * sc.y * detail);
+      covert_above = mix(covert_above, MERLIN_EDGE, mix(0.05, 0.35 * sc.x * worn, detail));
+      covert_above = mix(covert_above, MERLIN_SHAFT, 0.75 * shafts);
+      // Its flight feathers blue-grey by its body, blackish in its hand.
+      var quill_above = mix(MERLIN_BLUE * 0.88, MERLIN_HAND, 0.1 + 0.9 * hand) * (0.92 + 0.16 * own);
+      quill_above = mix(quill_above, MERLIN_HAND * 0.6, 0.6 * gap) + 0.025 * qu.y * detail;
+      quill_above = mix(quill_above, MERLIN_EDGE, 0.6 * smoothstep(0.965, 0.995, c));
+      let outer = merlin_finger(q, detail);
+      let out_here = smoothstep(0.85, 0.98, side + 0.05 * (own - 0.5) + 0.1 * (0.5 - c));
+      above = mix(mix(quill_above, outer.above, out_here), covert_above, over);
+      // Beneath: brown linings, closely spotted.
+      let rows = 28.0 * c - 18.0 * c * c;
+      let spot = spotted(rows, side / 0.036, 0.38, detail);
+      let sooty = blotch(vec2f(side * 17.0, c * 6.0 + 2.0)); // some paler than others
+      var covert_below = mix(MERLIN_LINING * (0.85 + 0.3 * sooty), mix(MERLIN_OVAL, MERLIN_SPOT, 0.2 + 0.6 * sooty), 0.62 * spot);
+      covert_below = mix(covert_below, MERLIN_SPOT * vec3f(0.95, 0.88, 0.78), 0.5 * smoothstep(0.06, 0.01, c));
+      // Behind them its flight feathers, a row of ovals down each to near its end.
+      let phase = 0.25 * own + 0.16 * sin(side * 6.0 + 1.1);
+      let plain = smoothstep(0.89, 0.94, c + 0.04 * (own - 0.5));
+      let spots = ovals(c * 13.0 + phase, fract(f), own, 0.33) * (1.0 - plain);
+      var quill_below = mix(MERLIN_QUILL * (0.92 + 0.16 * own), MERLIN_OVAL, mix(0.38 * (1.0 - plain), 0.9 * spots, detail));
+      quill_below = mix(quill_below, MERLIN_SHAFT, 0.45 * gap);
+      quill_below = mix(quill_below, MERLIN_SPOT, 0.45 * smoothstep(0.97, 0.995, c));
+      below = mix(mix(quill_below, outer.below, out_here), covert_below, coverts);
+    }
+    case 2u: { // a finger, its end plain and dark
+      let t = q.w; // 0 at its root, 1 at its tip
+      let feather = merlin_finger(q, detail);
+      above = mix(feather.above, MERLIN_HAND * 0.65, 0.6 * smoothstep(0.5, 0.95, t));
+      // Inside the hand it is dark all round: there an edge of it can show through.
+      below = mix(above, feather.below, smoothstep(0.12, 0.3, t));
+    }
+    case 3u: { // the tail: a broad dark band before its white end
+      let u = q.w; // 0 at the body, 1 at its end
+      let ray = atan2(q.y, 0.15 - q.x);
+      let fq = quills(ray / 0.0305 + 0.1 * sin(u * 6.0));
+      let fan = fq.x * detail;
+      let own = hawk_hash(vec2f(fq.z, 21.0)) - 0.5;
+      let shift = 0.3 * own + 0.12 * sin(ray * 31.0 + 0.7) + 0.25 * (blotch(vec2f(ray * 75.0, u * 14.0)) - 0.5);
+      let last = 1.0 - 0.13 * pow(min(side / 0.15, 1.0), 2.4);
+      let near = u - last; // 0 at each feather's end
+      let tip = smoothstep(-0.043, -0.03, near + 0.014 * own + 0.008 * sin(q.y * 210.0));
+      let band = smoothstep(-0.225, -0.2, near + 0.02 * own + 0.012 * shift);
+      let warped = u * 7.0 + shift;
+      // Above, only broken dark bars before the band; beneath, pale ones on dark.
+      let faint = bars(warped, 1.0, 0.2, 0.3) * (0.35 + 0.65 * hawk_hash(vec2f(fq.z, floor(warped + 0.2)))) * (1.0 - band);
+      above = mix(MERLIN_BLUE * vec3f(1.06, 1.06, 1.04) * (1.0 + 0.16 * own), MERLIN_SHAFT, mix(0.12, 0.5 * faint, detail) * (1.0 - band));
+      above = mix(above, MERLIN_SHAFT, 0.92 * band);
+      above = mix(mix(above, MERLIN_HAND * 0.6, 0.4 * fan) + 0.03 * fq.y * detail, MERLIN_WHITE, 0.88 * tip);
+      let pale = bars(warped, 1.0, 0.7, 0.34) * (1.0 - band);
+      below = mix(vec3f(0.17, 0.13, 0.115), vec3f(0.62, 0.53, 0.42), mix(0.28 * (1.0 - band), 0.85 * pale, detail));
+      below = mix(mix(below, MERLIN_SHAFT, 0.4 * fan), MERLIN_WHITE, 0.85 * tip);
+    }
+    default: { // the body
+      let ang = atan2(q.z, side); // -pi/2 beneath, 0 at its side, pi/2 on top
+      let round = atan2(q.y, -q.z); // and all the way round, 0 beneath, so its two sides differ
+      // Above: blue-grey scales, each with a black line down it, plainer and
+      // bluer on its rump.
+      let across = q.y * 25.0;
+      let row = -q.x * 17.0 + 0.3 * sin(across * 0.9 + 0.6) + 1.0 * (blotch(vec2f(across * 0.45, q.x * 9.0)) - 0.5);
+      let place = across + 0.3 * sin(q.x * 23.0) + 1.3 * (blotch(vec2f(across * 0.4 + 30.0, q.x * 12.0)) - 0.5);
+      let worn = 0.25 + 0.75 * blotch(vec2f(across, q.x * 26.0));
+      let sc = fringed(row, place);
+      let tone = mix(1.0, 0.9 + 0.2 * sc.z, detail);
+      let rump = smoothstep(0.02, -0.22, q.x);
+      above = mix(mix(MERLIN_BLUE, vec3f(0.42, 0.485, 0.58), rump) * tone, MERLIN_SHAFT, 0.28 * sc.y * detail);
+      above = mix(above, MERLIN_EDGE, mix(0.05, 0.32 * sc.x * worn, detail));
+      above = mix(above, MERLIN_SHAFT, 0.85 * drops(row, place * 2.4, 0.42, 0.95, detail) * (1.0 - 0.5 * rump));
+      // Beneath: buff, rustier at its sides, with narrow drops down it, closest
+      // on its flanks, thin and few behind.
+      let loose = 0.93 + 0.14 * blotch(vec2f(q.x * 22.0, ang * 14.0));
+      let sides = smoothstep(-1.35, -0.35, ang + 0.3 * (blotch(vec2f(q.x * 12.0, round * 5.0)) - 0.5));
+      let rear = smoothstep(0.0, -0.22, q.x);
+      let ground = mix(MERLIN_BUFF * mix(vec3f(1.0), vec3f(1.05, 1.1, 1.18), rear), MERLIN_RUST, 0.05 + 0.6 * sides) * loose;
+      let lane = round * 5.2 + 0.8 * (blotch(vec2f(q.x * 13.0, round * 2.3)) - 0.5);
+      let streaks = max(
+        drops(-q.x * 9.0, lane * 1.35, mix(0.95, 0.5, rear), mix(0.95, 0.4, rear) * mix(0.85, 1.2, sides), detail),
+        drops(-q.x * 10.0 + 4.3, lane * 1.35 + 7.4, mix(0.7, 0.3, rear), mix(0.8, 0.35, rear), detail));
+      below = mix(ground, MERLIN_STREAK, 0.88 * streaks * smoothstep(0.34, 0.26, q.x));
+      if (q.x > 0.21) {
+        let head = merlin_head(q, ang, shade, detail, pixel);
+        let mingled = 0.03 * (blotch(vec2f(q.x * 50.0, ang * 9.0)) - 0.5);
+        above = mix(above, head, smoothstep(0.23, 0.29, q.x + mingled));
+        below = mix(below, head, smoothstep(0.24, 0.31, q.x + mingled));
+      }
+    }
+  }
+  return Plumage(above, below);
+}
+
+// The sparrowhawk (Accipiter nisus), an adult male, its colours sampled from
+// photographs of real ones: above, slate blue, nearly plain, its tail with
+// faint dark bands; its cheeks and flanks rust; beneath, white crossed by fine
+// rusty bars, but for the white coverts under its tail; its flight feathers and
+// tail pale beneath with a few broad dark bars.
+const SPARROWHAWK_SLATE = vec3f(0.33, 0.375, 0.43); // its back
+const SPARROWHAWK_EDGE = vec3f(0.19, 0.215, 0.25); // round each feather above
+const SPARROWHAWK_CROWN = vec3f(0.27, 0.305, 0.355);
+const SPARROWHAWK_BROWN = vec3f(0.29, 0.305, 0.33); // its flight feathers and tail above
+const SPARROWHAWK_WHITE = vec3f(0.87, 0.84, 0.79); // beneath
+const SPARROWHAWK_RUST = vec3f(0.69, 0.42, 0.26); // its cheeks and flanks
+const SPARROWHAWK_BAR = vec3f(0.55, 0.32, 0.2); // the fine bars beneath
+const SPARROWHAWK_QUILL = vec3f(0.7, 0.67, 0.62); // its flight feathers beneath
+const SPARROWHAWK_RUNG = vec3f(0.3, 0.26, 0.23); // and their bars
+
+// A sparrowhawk's head: a slate-blue crown, with no white eyebrow but a thin
+// rusty one, and a small white spot at its nape, which its feathers half hide;
+// its cheek plain rust, running round behind; its chin and throat pale, finely
+// streaked; a very large orange-yellow eye in a yellow ring; a greenish yellow
+// cere, and a beak blue-grey at its root and black at its ridge and hook.
+fn sparrowhawk_head(q: vec4f, ang: f32, shade: f32, detail: f32, pixel: f32) -> vec3f {
+  let X = (q.x - SPARROWHAWK_FACE.x) / SPARROWHAWK_FACE.z;
+  let Z = (q.z - SPARROWHAWK_FACE.y) / SPARROWHAWK_FACE.z;
+  let fine = max(pixel / SPARROWHAWK_FACE.z, 0.008);
+  if (q.w > 4.5 && q.w < 5.5) { // its lids
+    return mix(FACE_YELLOW * vec3f(1.0, 1.02, 1.6), vec3f(0.08, 0.075, 0.07), 0.85 * smoothstep(0.1, 0.15, Z));
+  }
+  if (q.w > 2.5 && q.w < 4.5) {
+    return eyeball(q.w - 3.0, X, Z, vec3f(0.96, 0.56, 0.09), 0.57, 0.145, fine);
+  }
+  let form = mix(0.7, 1.0, shade);
+  let back = max(0.62 - X, 0.0);
+  let own_side = select(0.0, 23.1, q.y > 0.0); // its two sides are not alike
+  let flow = 0.45 * ang - 0.2 * X * smoothstep(0.3, -0.3, ang);
+  let strand = blotch(vec2f(X * 6.0 + own_side, flow * 56.0)) - 0.5;
+  let hair = blotch(vec2f(X * 14.0 + 3.0, flow * 150.0)) - 0.5;
+  let ragged = (0.08 * strand + 0.045 * hair) * mix(0.4, 1.0, detail);
+  let h = hackles(16.0 * log(1.0 + back), ang * 10.0);
+  let feather = mix(1.0, (0.8 + 0.28 * h.x) * (0.9 + 0.2 * h.z), detail);
+
+  // Its cheek rust, paling to its throat, which has fine dark streaks.
+  let throat = smoothstep(-0.55, -1.15, ang + 1.2 * ragged);
+  let streak = drops(back * 7.0, flow * 38.0 + own_side, 0.7, 0.75, detail);
+  let rust = SPARROWHAWK_RUST * feather * (1.0 + 0.3 * hair * detail);
+  var c = mix(rust, mix(mix(SPARROWHAWK_WHITE, SPARROWHAWK_RUST, 0.32) * mix(1.0, feather, 0.6), SPARROWHAWK_BAR, 0.6 * streak), 0.8 * throat);
+  // Paler under its eye and along its mouth.
+  c = mix(c, mix(SPARROWHAWK_WHITE, SPARROWHAWK_RUST, 0.4) * feather, 0.6 * (1.0 - smoothstep(0.5, 1.0, length(vec2f((X - 0.22) / 0.3, (Z + 0.25) / 0.13)) + strand)));
+  // Its crown and the back of its ear, slate; between them rust breaks through.
+  let run = clamp((0.35 - X) / 0.75, 0.0, 1.0);
+  let border = 0.03 + 0.09 * run - 0.2 * smoothstep(-0.3, -0.95, X);
+  let slate = SPARROWHAWK_CROWN * mix(1.0, feather, 0.8) * (1.0 + 0.4 * hair * detail);
+  let over = Z - border + 1.4 * ragged;
+  let brow = (1.0 - smoothstep(0.0, 0.035, abs(over - 0.03) - 0.012)) * smoothstep(0.42, 0.25, X) * smoothstep(-0.7, -0.25, X);
+  c = mix(c, slate, 0.95 * smoothstep(-0.03, 0.05, over));
+  c = mix(c, rust * 1.05, 0.5 * brow);
+  let ear = 1.0 - smoothstep(0.4, 1.05, length(vec2f((X + 0.42) / 0.3, (Z + 0.06) / 0.15)) + 1.5 * strand);
+  c = mix(c, slate, 0.55 * ear);
+  // The white spot at its nape, patchy.
+  let spot = 1.0 - smoothstep(0.45, 1.0, length(vec2f((X + 0.72) / 0.13, (abs(q.y) / SPARROWHAWK_FACE.z - 0.1) / 0.2)) + 1.8 * strand);
+  c = mix(c, SPARROWHAWK_WHITE * 0.95, 0.5 * spot * smoothstep(0.02, 0.12, Z));
+
+  // Before its eye, pale bristles sweep up to its cere.
+  let sweep = (Z + 0.14) / (0.28 + max(0.55 - X, 0.0));
+  let bristle = blotch(vec2f(X * 6.0, sweep * 48.0)) * 0.6 + blotch(vec2f(X * 11.0, sweep * 110.0)) * 0.4 - 0.5;
+  let lores = (1.0 - smoothstep(0.65, 1.05, length(vec2f((X - 0.33) / 0.2, (Z + 0.07) / 0.13)) + 0.4 * strand)) * step(q.w, 5.5);
+  c = mix(c, vec3f(0.5, 0.47, 0.43) * (1.0 + 1.1 * bristle * detail), 0.85 * lores);
+
+  // Its cere, its feathers growing in over its back edge.
+  let mouth = -0.205 - 0.24 * X * X;
+  let rear = 0.462 - 0.45 * max(-Z - 0.03, 0.0);
+  let front = 0.552 - 0.5 * max(-Z - 0.1, 0.0) + 0.02 * (blotch(vec2f(Z * 16.0, 1.0)) - 0.5);
+  let cere = smoothstep(-0.025, 0.02, X - rear + 0.07 * bristle) * step(mouth, Z);
+  let skin = mix(waxy(X, Z), vec3f(0.74, 0.7, 0.3), 0.6);
+  c = mix(c, skin, cere);
+  if ((q.w > 0.5 && q.w < 2.5) || X > 0.38) {
+    let horn = smoothstep(-0.015 - fine, 0.015 + fine, X - front) * max(cere, step(0.5, q.w) * step(q.w, 2.5));
+    let dark = smoothstep(0.05, 0.16, length(vec2f(X - 0.5, 0.9 * (Z + 0.23))) + 0.03 * (blotch(vec2f(X, Z) * 17.0) - 0.5));
+    c = mix(c, mix(vec3f(0.5, 0.57, 0.63), vec3f(0.06, 0.066, 0.08), dark), horn);
+    // Its nostril, an oval in the cere.
+    let hole = vec2f(X - 0.482, Z + 0.115);
+    let slant = vec2f(0.8 * hole.x - 0.6 * hole.y, 0.6 * hole.x + 0.8 * hole.y);
+    c = mix(c, vec3f(0.045, 0.04, 0.03), within((length(slant / vec2f(0.034, 0.02)) - 1.0) * 0.025, fine));
+  }
+  // The yellow corner of its mouth, back to beneath its eye.
+  let lump = blotch(vec2f(X * 9.0, 3.0)) - 0.5;
+  let fold = 0.015 * smoothstep(0.1, 0.2, X) * (0.85 + 0.6 * lump);
+  let gape = within(abs(Z - mouth - 0.01 * lump) - fold, fine) * step(0.1, X) * (1.0 - smoothstep(0.36, 0.44, X));
+  c = mix(c, waxy(X, Z), gape);
+  c = mix(c, vec3f(0.05, 0.04, 0.03), 0.85 * within(abs(Z - mouth) - 0.006, fine) * step(0.14, X) * (1.0 - step(0.54, X)));
+  return c * form;
+}
+
+// The long outer feathers of a sparrowhawk's hand, from where they leave its
+// coverts to the ends of its fingers: each barred across, out of step with the
+// next.
+fn sparrowhawk_finger(q: vec4f, detail: f32) -> Plumage {
+  let side = abs(q.y);
+  let beyond = max(side - 1.0, 0.0);
+  let f = quills(((q.x + 0.08 * beyond) / (1.0 + beyond) + 0.184) / 0.0787); // they spread as they go
+  let along = side * 13.0 + 0.9 * hawk_hash(vec2f(f.z, 14.0)) + 0.12 * sin(q.x * 190.0 + side * 40.0) + 0.1 * sin(q.x * 83.0);
+  let barred = bars(along, 1.0, 0.0, 0.34 + 0.2 * hawk_hash(vec2f(f.z, floor(along)))) * detail;
+  let gap = f.x * detail * (1.0 - smoothstep(1.04, 1.1, side));
+  return Plumage(
+    mix(SPARROWHAWK_BROWN * 0.88, SPARROWHAWK_EDGE, 0.42 * barred + 0.5 * gap),
+    mix(SPARROWHAWK_QUILL, SPARROWHAWK_RUNG, 0.8 * barred + 0.4 * gap));
+}
+
+// A sparrowhawk's feathers, as hawk_plumage.
+fn sparrowhawk_plumage(q: vec4f, part: u32, detail: f32, shade: f32, pixel: f32) -> Plumage {
+  let side = abs(q.y);
+  let close = 1.0 - smoothstep(0.004, 0.012, pixel); // its bars are finer than other birds', and fade sooner
+  var above = SPARROWHAWK_SLATE;
+  var below = SPARROWHAWK_WHITE;
+
+  switch part {
+    case 1u: { // a wing: coverts in front, flight feathers behind
+      let c = q.w; // 0 at its leading edge, 1 at its trailing edge
+      // Its coverts give way sooner over the hand, whose feathers run out into its fingers.
+      let coverts = 1.0 - smoothstep(0.46, 0.55, c + 0.5 * smoothstep(0.75, 1.06, side) + 0.03 * sin(side * 31.0 + 2.0 * sin(side * 9.0)));
+      let hand = smoothstep(0.65, 1.1, side);
+      // One feather to each notch of its trailing edge.
+      let slant = 0.07 * (1.0 - c) + 0.012 * sin(c * 9.0 + side * 13.0);
+      let qu = quills((side - 0.2 + slant) / 0.06);
+      let own = hawk_hash(vec2f(qu.z, 3.0));
+      let gap = qu.x * detail * (0.5 + 0.5 * hawk_hash(vec2f(qu.z, 5.0)));
+      // Above: slate coverts, plain, each edged darker, no two quite one grey.
+      let ruffled = blotch(vec2f(side * 13.0, c * 5.0)) - 0.5;
+      let row = c * 9.0 + 0.4 * sin(side * 15.0 + 2.0 * sin(c * 6.0)) + 0.9 * ruffled;
+      let place = side / 0.046 + 0.4 * sin(c * 10.0 + side * 6.0) + 1.3 * (blotch(vec2f(side * 9.0 + 40.0, c * 7.0)) - 0.5);
+      let worn = 0.35 + 0.65 * blotch(vec2f(side * 24.0, c * 11.0 + 9.0));
+      let sc = scales(row, place, 0.0) * detail;
+      let tone = 0.9 + 0.2 * mix(0.5, hawk_hash(vec2f(floor(row), floor(place + 0.5 * floor(row)))), detail);
+      let covert_above = mix(SPARROWHAWK_SLATE * tone, SPARROWHAWK_EDGE, (0.42 * sc.x + 0.15 * sc.z) * worn);
+      // Its flight feathers browner, their bars hardly showing.
+      let phase = 0.2 * own + 0.16 * sin(side * 6.0 + 1.1) + 0.05 * sin(side * 21.0);
+      let spacing = 1.0 + 0.1 * (hawk_hash(vec2f(qu.z, 8.0)) - 0.5);
+      let rung = floor(c * 10.0 * spacing + phase);
+      let width = 0.3 + 0.22 * hawk_hash(vec2f(qu.z, rung));
+      let wavy = phase + 0.05 * sin(side * 97.0 + c * 14.0) + 0.05 * sin(side * 61.0);
+      let barred = bars(c, 10.0 * spacing, wavy, width) * detail; // under its coverts, not seen
+      var quill_above = mix(SPARROWHAWK_BROWN, SPARROWHAWK_SLATE, 0.45 * (1.0 - hand)) * (0.93 + 0.14 * own);
+      quill_above = mix(quill_above, SPARROWHAWK_EDGE, 0.34 * barred + 0.6 * gap);
+      quill_above = mix(quill_above + 0.03 * qu.y * detail, SPARROWHAWK_QUILL * 0.8, 0.3 * smoothstep(0.965, 0.995, c));
+      let outer = sparrowhawk_finger(q, detail);
+      let out_here = smoothstep(0.92, 1.03, side + 0.05 * (own - 0.5) + 0.1 * (0.5 - c));
+      above = mix(mix(quill_above, outer.above, out_here), covert_above, coverts);
+      // Beneath: white linings, closely and finely barred; flight feathers with
+      // a ladder of broader bars each, that fail toward their pale ends, where
+      // the light comes through.
+      let lining = wavebars(c * 25.0, side / 0.052, 0.42, close) * smoothstep(0.0, 0.05, c);
+      let covert_below = mix(mix(SPARROWHAWK_WHITE, SPARROWHAWK_RUST, 0.2) * 0.86, mix(SPARROWHAWK_BAR, SPARROWHAWK_RUNG, 0.6), 0.85 * lining);
+      let ends = smoothstep(0.84, 0.97, c + 0.04 * (own - 0.5));
+      var quill_below = mix(SPARROWHAWK_QUILL, SPARROWHAWK_RUNG, 0.75 * barred * (1.0 - 0.8 * ends) + 0.35 * gap);
+      quill_below = mix(quill_below, SPARROWHAWK_WHITE, 0.55 * ends * (1.0 - 0.6 * qu.x));
+      below = mix(mix(quill_below, outer.below, out_here), covert_below, coverts);
+    }
+    case 2u: { // a finger, its end darker
+      let t = q.w; // 0 at its root, 1 at its tip
+      let barred = sparrowhawk_finger(q, detail);
+      let end = smoothstep(0.65, 0.95, t);
+      above = mix(barred.above, SPARROWHAWK_EDGE * 0.8, 0.7 * end);
+      // Inside the hand it is dark all round: there an edge of it can show through.
+      below = mix(above, mix(barred.below, SPARROWHAWK_RUNG * 0.8, 0.6 * end), smoothstep(0.12, 0.3, t));
+    }
+    case 3u: { // the tail: held nearly closed, square, with five broad bands, plain beneath, faint above, and a narrow pale tip
+      let u = q.w; // 0 at the body, 1 at its end
+      let fq = quills(q.y / 0.026 + 0.5 + 0.12 * sin(u * 7.0));
+      let fan = fq.x * detail;
+      let own = hawk_hash(vec2f(fq.z, 21.0)) - 0.5;
+      let shift = 0.16 * own + 0.07 * sin(q.y * 47.0 + 0.7) + 0.12 * (blotch(vec2f(q.y * 60.0, u * 14.0)) - 0.5);
+      let warped = u * 5.3 + 0.6 * shift;
+      let bands = bars(warped, 1.0, 0.25, 0.36 + 0.12 * hawk_hash(vec2f(fq.z, floor(warped + 0.25)))) * smoothstep(0.08, 0.2, u) * detail;
+      let last = 1.0 - 0.03 * pow(min(side / 0.15, 1.0), 6.0);
+      let tip = smoothstep(-0.026, -0.01, u - last + 0.012 * own + 0.012 * sin(q.y * 170.0));
+      above = mix(SPARROWHAWK_BROWN, SPARROWHAWK_EDGE, 0.5 * bands + 0.4 * fan);
+      above = mix(above + 0.03 * fq.y * detail, SPARROWHAWK_WHITE * 0.85, 0.7 * tip);
+      below = mix(SPARROWHAWK_QUILL * 0.88, SPARROWHAWK_RUNG * 0.72, 0.85 * bands + 0.2 * fan);
+      below = mix(below, SPARROWHAWK_WHITE, tip);
+    }
+    default: { // the body
+      let ang = atan2(q.z, side); // -pi/2 beneath, 0 at its side, pi/2 on top
+      let round = atan2(q.y, -q.z); // and all the way round, 0 beneath, so its two sides differ
+      // Above: slate feathers edged darker, its neck darker into its crown.
+      // Told by how far out they are, not which side, its two sides would mirror.
+      let across = q.y * 26.0;
+      let row = -q.x * 19.0 + 0.3 * sin(across * 0.9 + 0.6) + 1.0 * (blotch(vec2f(across * 0.45, q.x * 9.0)) - 0.5);
+      let place = across + 0.3 * sin(q.x * 23.0) + 1.3 * (blotch(vec2f(across * 0.4 + 30.0, q.x * 12.0)) - 0.5);
+      let worn = 0.35 + 0.65 * blotch(vec2f(across, q.x * 26.0));
+      let sc = scales(row, place, 0.0) * detail;
+      let tone = 0.88 + 0.24 * mix(0.5, hawk_hash(vec2f(floor(row), floor(place + 0.5 * floor(row)))), detail);
+      above = mix(SPARROWHAWK_SLATE * tone, SPARROWHAWK_EDGE, (0.42 * sc.x + 0.15 * sc.z) * worn);
+      above = mix(above, SPARROWHAWK_CROWN, 0.6 * smoothstep(0.05, 0.22, q.x));
+      // Beneath: fine wavering bars, rufous on its breast and browner toward its
+      // legs, running together into plain rust down its flanks; the long
+      // coverts under its tail plain white.
+      let plain = smoothstep(-0.27, -0.36, q.x + 0.05 * (blotch(vec2f(q.x * 60.0, ang * 5.0)) - 0.5));
+      let barring = wavebars(-q.x * (37.0 + 8.0 * q.x), round * 2.3, 0.4, close) * (1.0 - plain);
+      let loose = 0.93 + 0.12 * blotch(vec2f(q.x * 22.0, ang * 14.0));
+      let flank = smoothstep(0.85, 1.4, abs(round) + 0.35 * (blotch(vec2f(q.x * 14.0, round * 4.0)) - 0.5)) * (1.0 - plain) * smoothstep(-0.3, -0.1, q.x);
+      let ground = mix(SPARROWHAWK_WHITE, SPARROWHAWK_RUST, 0.8 * flank + 0.1 * (1.0 - plain));
+      let ink = mix(SPARROWHAWK_BAR, SPARROWHAWK_RUNG, 0.25 + 0.5 * smoothstep(0.05, -0.2, q.x));
+      below = mix(ground * mix(1.0, loose, detail), ink, 0.85 * barring * (1.0 - 0.45 * flank));
+      if (q.x > 0.17) {
+        let head = sparrowhawk_head(q, ang, shade, detail, pixel);
+        let mingled = 0.03 * (blotch(vec2f(q.x * 50.0, ang * 9.0)) - 0.5);
+        above = mix(above, head, smoothstep(0.19, 0.26, q.x + mingled));
+        below = mix(below, head, smoothstep(0.19, 0.26, q.x + mingled));
+      }
+    }
+  }
+  return Plumage(above, below);
+}
+
+// The golden eagle (Aquila chrysaetos), an adult, its colours sampled from
+// photographs of real ones: dark brown, its nape and the back of its neck
+// golden; above, a pale band of worn coverts along each wing; beneath, brown
+// linings before grey flight feathers, marbled whitish toward their roots, with
+// a dark band behind; its long fingers nearly black; its tail grey and marbled
+// at its base, with a broad dark end.
+const EAGLE_BROWN = vec3f(0.21, 0.158, 0.122); // its back and linings
+const EAGLE_DARK = vec3f(0.12, 0.09, 0.075); // its breast, and round each feather
+const EAGLE_TAWNY = vec3f(0.42, 0.315, 0.22); // the edges of many feathers
+const EAGLE_WORN = vec3f(0.74, 0.62, 0.47); // the band along its wing
+const EAGLE_GOLD = vec3f(0.55, 0.37, 0.21); // its nape
+const EAGLE_BLACK = vec3f(0.085, 0.078, 0.08); // its fingers
+const EAGLE_QUILL = vec3f(0.25, 0.215, 0.195); // its flight feathers above
+const EAGLE_GREY = vec3f(0.46, 0.44, 0.425); // and beneath
+const EAGLE_WHITE = vec3f(0.8, 0.77, 0.72); // their marbling
+
+// A golden eagle's head: its forehead and crown dark, golden behind, in long
+// pointed feathers down its nape; pale grey bristles before its eye, which is
+// yellow brown under a hard brow; its cheek and throat dark brown; a yellow
+// cere, the yellow corner of its mouth reaching back to beneath its eye; its
+// big beak blue-grey at its root and black at its hook.
+fn eagle_head(q: vec4f, ang: f32, shade: f32, detail: f32, pixel: f32) -> vec3f {
+  let X = (q.x - EAGLE_FACE.x) / EAGLE_FACE.z;
+  let Z = (q.z - EAGLE_FACE.y) / EAGLE_FACE.z;
+  let fine = max(pixel / EAGLE_FACE.z, 0.008);
+  if (q.w > 4.5 && q.w < 5.5) { // its lids
+    return mix(vec3f(0.55, 0.44, 0.2), vec3f(0.05, 0.04, 0.035), smoothstep(-0.02, 0.05, Z));
+  }
+  if (q.w > 2.5 && q.w < 4.5) {
+    return eyeball(q.w - 3.0, X, Z, vec3f(0.78, 0.56, 0.2), 0.45, 0.093, fine);
+  }
+  let form = mix(0.72, 1.0, shade);
+  let back = max(0.62 - X, 0.0);
+  let own_side = select(0.0, 19.3, q.y > 0.0); // its two sides are not alike
+  let flow = 0.45 * ang - 0.2 * max(X, -1.0) * smoothstep(0.5, -0.8, ang);
+  let strand = blotch(vec2f(X * 5.0 + own_side, flow * 52.0)) - 0.5;
+  let hair = blotch(vec2f(X * 13.0 + 3.0, flow * 150.0)) - 0.5;
+  let ragged = (0.1 * strand + 0.05 * hair) * mix(0.4, 1.0, detail);
+  // Its feathers narrow and pointed, longer toward its nape.
+  let h = hackles(13.0 * log(1.0 + back), ang * 12.0);
+  let feather = mix(1.0, (0.62 + 0.5 * h.x) * (0.82 + 0.36 * h.z), detail);
+
+  // Brown, darker on its throat and forehead, golden behind.
+  let gold = smoothstep(-0.05, -0.65, X + 0.55 * max(-Z - 0.05, 0.0) - 0.25 * smoothstep(0.25, 0.4, Z) + 1.6 * ragged) * smoothstep(-0.95, -0.25, ang + ragged);
+  var ground = mix(EAGLE_BROWN * 1.35, EAGLE_TAWNY * 0.72, smoothstep(0.35, -0.3, X) * smoothstep(-0.35, 0.0, Z));
+  ground = mix(ground, mix(EAGLE_GOLD * 1.1, EAGLE_WORN, 0.6 * h.x * h.x * detail), gold);
+  let forehead = smoothstep(-0.1, 0.2, X + ragged) * smoothstep(0.1, 0.2, Z + 0.1 * X + ragged);
+  ground = mix(ground, EAGLE_DARK * 1.15, 0.8 * forehead);
+  let throat = smoothstep(-0.16, -0.3, Z + 1.3 * ragged);
+  ground = mix(ground, EAGLE_DARK * 1.2, 0.75 * throat * (1.0 - 0.8 * gold));
+  var c = 1.2 * ground * feather * (1.0 + 0.45 * hair * detail);
+  // A thin dark shaft down some of the golden ones.
+  let shaft = drops(back * 6.0, flow * 30.0 + own_side, 0.55, 0.55, detail);
+  c = mix(c, EAGLE_BROWN * 0.8, 0.5 * gold * shaft);
+  // Dark behind its eye, under the end of its brow.
+  let behind = 1.0 - smoothstep(0.3, 1.0, length(vec2f((X + 0.16) / 0.15, (Z - 0.015) / 0.045)) + strand);
+  c = mix(c, EAGLE_DARK, 0.7 * behind * step(q.w, 5.5));
+
+  // Before its eye, pale bristles sweep forward and up to its cere, dark skin between.
+  let sweep = (Z + 0.16) / (0.3 + max(0.5 - X, 0.0));
+  let bristle = blotch(vec2f(X * 6.0, sweep * 48.0)) * 0.6 + blotch(vec2f(X * 11.0, sweep * 110.0)) * 0.4 - 0.5;
+  let lores = (1.0 - smoothstep(0.7, 1.05, length(vec2f((X - 0.25) / 0.19, (Z - 0.03) / 0.14)) + 0.4 * strand)) * step(q.w, 5.5);
+  c = mix(c, vec3f(0.6, 0.57, 0.51) * (1.0 + 1.3 * bristle * detail), 0.88 * lores);
+  let corner = 1.0 - smoothstep(0.4, 1.0, length(vec2f((X - 0.115) / 0.045, (Z - 0.015) / 0.045)) + 0.5 * bristle);
+  c = mix(c, waxy(X, Z) * 0.75, 0.7 * corner * step(q.w, 0.5));
+
+  // Its cere, its bristles growing in over its back edge.
+  let mouth = -0.094 - 0.3 * max(0.3 - X, 0.0) - 0.22 * max(X - 0.42, 0.0);
+  let rear = 0.36 + 0.04 * smoothstep(0.0, -0.1, Z);
+  let front = 0.487 - 0.55 * max(-Z, 0.0) - 0.15 * max(Z, 0.0) + 0.02 * (blotch(vec2f(Z * 16.0, 1.0)) - 0.5);
+  let cere = smoothstep(-0.025, 0.02, X - rear + 0.07 * bristle) * step(mouth, Z);
+  c = mix(c, mix(waxy(X, Z), vec3f(0.8, 0.74, 0.36), 0.55), cere);
+  if ((q.w > 0.5 && q.w < 2.5) || X > 0.38) {
+    let bare = step(0.5, q.w) * step(q.w, 2.5);
+    let horn = smoothstep(-0.015 - fine, 0.015 + fine, X - front) * max(cere, bare);
+    // Blue-grey, darkening to black well before its hook.
+    let dark = smoothstep(0.07, 0.2, length(vec2f(X - 0.46, 0.8 * (Z - 0.02))) + 0.035 * (blotch(vec2f(X, Z) * 17.0) - 0.5));
+    let low = bare * smoothstep(mouth - 0.004, mouth - 0.02, Z) * step(X, 0.6);
+    let grey = mix(vec3f(0.5, 0.55, 0.59), vec3f(0.05, 0.053, 0.065), dark);
+    c = mix(c, mix(grey, mix(waxy(X, Z), vec3f(0.42, 0.46, 0.5), smoothstep(0.38, 0.46, X)), low), max(horn, low));
+    // Its nostril, a slanted slit in the cere.
+    let hole = vec2f(X - 0.425, Z - 0.035);
+    let slant = vec2f(0.75 * hole.x + 0.66 * hole.y, 0.75 * hole.y - 0.66 * hole.x);
+    c = mix(c, vec3f(0.05, 0.04, 0.02), within((length(slant / vec2f(0.036, 0.015)) - 1.0) * 0.022, fine));
+  }
+  // The yellow corner of its mouth, a thick fold back to beneath its eye.
+  let lump = blotch(vec2f(X * 9.0, 3.0)) - 0.5;
+  let fold = 0.03 * smoothstep(0.08, 0.17, X) * (0.85 + 0.6 * lump);
+  let gape = within(abs(Z - mouth - 0.01 * lump) - fold, fine) * step(0.08, X) * (1.0 - smoothstep(0.4, 0.48, X));
+  c = mix(c, waxy(X, Z), gape);
+  c = mix(c, vec3f(0.05, 0.04, 0.03), 0.85 * within(abs(Z - mouth) - 0.005, fine) * step(0.13, X) * (1.0 - step(0.58, X)));
+  return c * form;
+}
+
+// A golden eagle's feathers, as hawk_plumage.
+fn eagle_plumage(q: vec4f, part: u32, detail: f32, shade: f32, pixel: f32) -> Plumage {
+  let side = abs(q.y);
+  let own_side = select(0.0, 13.7, q.y > 0.0); // its two wings are not alike
+  var above = EAGLE_BROWN;
+  var below = EAGLE_DARK;
+
+  switch part {
+    case 1u: { // a wing: coverts in front, flight feathers behind
+      let c = q.w; // 0 at its leading edge, 1 at its trailing edge
+      let hand = smoothstep(0.7, 1.1, side);
+      // One feather to each notch of its trailing edge.
+      let slant = 0.07 * (1.0 - c) + 0.012 * sin(c * 9.0 + side * 13.0);
+      let qu = quills((side - 0.2 + slant) / 0.057);
+      let own = hawk_hash(vec2f(qu.z + own_side, 3.0));
+      let gap = qu.x * detail * (0.5 + 0.5 * hawk_hash(vec2f(qu.z, 5.0)));
+      let edge = 0.03 * sin(side * 31.0 + 2.0 * sin(side * 9.0));
+      let coverts = 1.0 - smoothstep(0.5, 0.56, c + 0.42 * smoothstep(0.8, 1.14, side) + edge);
+      // Its coverts, in rows, no two feathers quite one brown.
+      let ruffled = blotch(vec2f(side * 13.0 + own_side, c * 5.0)) - 0.5;
+      let row = c * 19.0 + 0.4 * sin(side * 15.0 + 2.0 * sin(c * 6.0)) + 0.9 * ruffled;
+      let place = side / 0.029 + 0.4 * sin(c * 10.0 + side * 6.0) + 1.3 * (blotch(vec2f(side * 9.0 + 40.0, c * 7.0)) - 0.5);
+      let sc = scales(row, place, 0.0) * detail;
+      let feather = hawk_hash(vec2f(floor(row) + own_side, floor(place + 0.5 * floor(row))));
+      let tone = 0.86 + 0.28 * mix(0.5, feather, detail);
+      // Above: many edged tawny, and along the middle of the arm worn pale.
+      let band = (1.0 - smoothstep(0.06, 0.17, abs(c - 0.36 + 0.06 * sin(side * 5.0)) + 0.05 * ruffled)) * smoothstep(0.14, 0.3, side) * smoothstep(0.98, 0.7, side);
+      let frayed = blotch(vec2f(side * 60.0 + own_side, c * 16.0)) - 0.5;
+      let bleached = band * mix(0.5, smoothstep(0.2, 0.95, 0.55 * feather + 0.3 + 0.9 * ruffled + 0.9 * frayed), detail);
+      var covert_above = mix(EAGLE_BROWN * tone, EAGLE_TAWNY, 0.55 * sc.x * (0.3 + 0.7 * feather));
+      covert_above = mix(covert_above, EAGLE_WORN * (0.85 + 0.3 * feather), 0.85 * bleached);
+      covert_above = mix(covert_above, EAGLE_DARK, 0.45 * sc.z);
+      covert_above = mix(covert_above, EAGLE_BLACK * 1.5, 0.55 * hand);
+      // Its flight feathers: marbled toward their roots, plain dark at their ends.
+      let grain = blotch(vec2f((side + 0.07 * c) * 95.0 + own_side, c * 26.0)) * 0.6 + blotch(vec2f(side * 40.0, c * 60.0 + own_side)) * 0.4;
+      let steps_in = bars(c, 9.0, 0.35 * own + 0.1 * sin(side * 97.0), 0.42);
+      let marble = mix(0.45, smoothstep(0.32, 0.62, grain + 0.35 * (steps_in - 0.5)), detail);
+      let ends = smoothstep(0.75, 0.83, c + 0.03 * (own - 0.5)); // the band along its trailing edge
+      var quill_above = mix(EAGLE_QUILL, EAGLE_GREY * 0.8, 0.4 * marble * (1.0 - ends) * (0.3 + 0.7 * own)) * (0.85 + 0.3 * own);
+      quill_above = mix(quill_above, EAGLE_BLACK, 0.4 * ends + 0.55 * gap);
+      let black = smoothstep(0.98, 1.12, side + 0.1 * (0.5 - c) + 0.03 * (own - 0.5));
+      above = mix(mix(quill_above, EAGLE_BLACK * (1.0 + 0.6 * qu.y * detail), max(black, 0.6 * hand)), covert_above, coverts);
+      // Beneath: linings brown, flecked tawny, darker toward their back; a row
+      // of long grey coverts; then the flight feathers.
+      let fleck = drops(c * 13.0, side / 0.03 + own_side, 0.5, 0.9, detail);
+      let deep = smoothstep(0.28, 0.42, c + 0.03 * ruffled);
+      var covert_below = mix(mix(EAGLE_BROWN, EAGLE_TAWNY, 0.12 + 0.3 * smoothstep(0.35, 0.75, blotch(vec2f(side * 22.0 + own_side, c * 9.0)))), EAGLE_DARK * 1.15, 0.75 * deep) * tone;
+      covert_below = mix(covert_below, EAGLE_TAWNY * 1.1, 0.5 * fleck * (0.4 + 0.6 * feather));
+      let long_ones = smoothstep(0.4, 0.45, c + 0.3 * smoothstep(0.8, 1.14, side) + edge);
+      covert_below = mix(covert_below, mix(EAGLE_GREY * 0.92, EAGLE_DARK * 1.6, 0.6 * gap + 0.35 * sc.x), long_ones);
+      let pale = marble * (0.35 + 0.65 * blotch(vec2f(side * 7.0 + own_side, 2.0))) * smoothstep(0.85, 0.55, c);
+      var quill_below = mix(EAGLE_GREY * (0.85 + 0.3 * own), EAGLE_WHITE, 0.75 * pale);
+      quill_below = mix(quill_below, EAGLE_DARK * 1.7, (1.0 - marble) * 0.4 * detail * smoothstep(0.85, 0.6, c));
+      quill_below = mix(quill_below, EAGLE_DARK * 1.5, 0.82 * ends);
+      quill_below = mix(quill_below, EAGLE_DARK, 0.45 * gap);
+      let outer = mix(EAGLE_GREY * 0.8, EAGLE_BLACK * 1.3, smoothstep(1.02, 1.12, side));
+      below = mix(mix(quill_below, outer * (1.0 - 0.35 * gap), smoothstep(0.95, 1.06, side + 0.1 * (0.5 - c))), covert_below, coverts);
+    }
+    case 2u: { // a finger: nearly black, greyer beneath toward its root
+      let t = q.w; // 0 at its root, 1 at its tip
+      let sheen = 0.9 + 0.35 * blotch(vec2f(t * 6.0, q.x * 70.0 + own_side));
+      above = EAGLE_BLACK * sheen;
+      // Inside the hand it is dark all round: there an edge of it can show through.
+      below = mix(above, mix(EAGLE_GREY * 0.8, EAGLE_BLACK * 1.35, smoothstep(0.25, 0.6, t)) * sheen, smoothstep(0.12, 0.3, t));
+    }
+    case 3u: { // the tail: marbled grey and white at its base, its end a broad dark band
+      let u = q.w; // 0 at the body, 1 at its end
+      let way = q.y / max(-0.1 - q.x, 0.05); // which way out from where it fans
+      let fq = quills(way / 0.072 + 0.5);
+      let fan = fq.x * detail;
+      let own = hawk_hash(vec2f(fq.z, 21.0)) - 0.5;
+      let grain = blotch(vec2f(way * 85.0, u * 26.0)) * 0.6 + blotch(vec2f(way * 40.0 + 9.0, u * 55.0)) * 0.4;
+      let steps_in = bars(u, 7.0, 0.4 * own, 0.42);
+      let marble = mix(0.5, smoothstep(0.32, 0.6, grain + 0.4 * (steps_in - 0.5)), detail);
+      let end = smoothstep(0.55, 0.62, u + 0.06 * own + 0.05 * (grain - 0.5));
+      above = mix(mix(EAGLE_TAWNY * 0.8, EAGLE_GREY * 0.75, smoothstep(0.1, 0.4, u)), EAGLE_WORN * 0.95, 0.45 * marble);
+      above = mix(above, EAGLE_QUILL * 0.85, 0.9 * end);
+      above = mix(above, EAGLE_DARK, 0.5 * fan);
+      below = mix(EAGLE_DARK * 2.1, EAGLE_WHITE, 0.2 + 0.75 * marble);
+      below = mix(below, EAGLE_DARK * 1.35 * (1.0 + 0.3 * own), 0.94 * end);
+      below = mix(below, EAGLE_DARK, 0.45 * fan);
+    }
+    default: { // the body
+      let ang = atan2(q.z, side); // -pi/2 beneath, 0 at its side, pi/2 on top
+      let round = atan2(q.y, -q.z); // and all the way round, 0 beneath, so its two sides differ
+      // Above: brown feathers edged tawny, no two alike.
+      let across = q.y * 26.0;
+      let row = -q.x * 21.0 + 0.3 * sin(across * 0.9 + 0.6) + 1.0 * (blotch(vec2f(across * 0.45, q.x * 9.0)) - 0.5);
+      let place = across + 0.3 * sin(q.x * 23.0) + 1.3 * (blotch(vec2f(across * 0.4 + 30.0, q.x * 12.0)) - 0.5);
+      let sc = scales(row, place, 0.0) * detail;
+      let feather = hawk_hash(vec2f(floor(row), floor(place + 0.5 * floor(row))));
+      above = mix(EAGLE_BROWN * (0.7 + 0.6 * mix(0.5, feather, detail)), EAGLE_TAWNY, 0.5 * sc.x * feather);
+      above = mix(above, EAGLE_DARK, 0.4 * sc.z);
+      above = mix(above, EAGLE_TAWNY * 1.05, 0.6 * smoothstep(-0.3, -0.42, q.x + 0.05 * (feather - 0.5))); // over its tail
+      // Beneath: dark brown, some feathers tipped rusty; tawny under its tail.
+      let low = -q.x * 24.0 + 1.1 * (blotch(vec2f(round * 3.0, q.x * 9.0)) - 0.5);
+      let over = round * 4.2 + 1.2 * (blotch(vec2f(round * 2.0 + 30.0, q.x * 12.0)) - 0.5);
+      let tile = scales(low, over, 0.0) * detail;
+      let one = hawk_hash(vec2f(floor(low), floor(over + 0.5 * floor(low))));
+      below = mix(EAGLE_DARK * 1.25 * (0.75 + 0.5 * mix(0.5, one, detail)), EAGLE_TAWNY, 0.42 * tile.x * one);
+      below = mix(below, EAGLE_DARK * 0.8, 0.4 * tile.z);
+      let vent = smoothstep(-0.33, -0.42, q.x + 0.05 * (one - 0.5));
+      below = mix(below, mix(EAGLE_TAWNY, EAGLE_WORN, 0.45 * one) * (0.85 + 0.3 * tile.x), 0.85 * vent);
+      if (q.x > 0.15) {
+        let head = eagle_head(q, ang, shade, detail, pixel);
+        let mingled = 0.05 * (blotch(vec2f(q.x * 50.0, ang * 9.0)) - 0.5);
+        // The gold runs down the back of its neck.
+        above = mix(above, head, smoothstep(0.17, 0.25, q.x + mingled));
+        below = mix(below, head, smoothstep(0.2, 0.28, q.x + mingled));
+      }
+    }
+  }
+  return Plumage(above, below);
+}
+
+// The two sea eagles, adults, their colours sampled from photographs of real ones.
+// The white-tailed eagle (Haliaeetus albicilla): mid brown, its head and neck pale
+// greyish buff, fading into its body; its coverts above worn pale at their edges;
+// its flight feathers dark, above and beneath; its tail white. The bald eagle
+// (Haliaeetus leucocephalus): blackish brown all over, but for its white head,
+// ending in a ragged edge on its neck, and its white tail with the coverts over it.
+const SEA_BROWN = vec3f(0.3, 0.235, 0.18);
+const SEA_WORN = vec3f(0.6, 0.51, 0.4); // the edges of its coverts
+const SEA_DARK = vec3f(0.125, 0.1, 0.085); // its flight feathers
+const SEA_BUFF = vec3f(0.68, 0.6, 0.485); // its head
+const BALD_BROWN = vec3f(0.135, 0.102, 0.082);
+const BALD_WORN = vec3f(0.33, 0.26, 0.2);
+const BALD_DARK = vec3f(0.078, 0.064, 0.058);
+const SEA_WHITE = vec3f(0.9, 0.885, 0.85);
+
+// Their heads: a yellow eye, paler than its cere, under a hard brow; the bare skin
+// before it yellow in a white-tailed eagle, shaded grey in a bald one; the beak
+// yellow all over, huge and deep, its nostril an upright slit; the corner of its
+// mouth yellow, back to beneath its eye.
+fn sea_eagle_head(q: vec4f, ang: f32, shade: f32, detail: f32, pixel: f32, bald: bool) -> vec3f {
+  let face = select(SEA_EAGLE_FACE, BALD_FACE, bald);
+  let X = (q.x - face.x) / face.z;
+  let Z = (q.z - face.y) / face.z;
+  let fine = max(pixel / face.z, 0.008);
+  if (q.w > 4.5 && q.w < 5.5) { // its lids
+    return mix(vec3f(0.72, 0.54, 0.16), vec3f(0.1, 0.08, 0.06), smoothstep(-0.02, 0.05, Z));
+  }
+  if (q.w > 2.5 && q.w < 4.5) {
+    return eyeball(q.w - 3.0, X, Z, select(vec3f(0.86, 0.68, 0.27), vec3f(0.92, 0.82, 0.48), bald), 0.42, 0.09, fine);
+  }
+  let form = mix(0.74, 1.0, shade);
+  let back = max(0.62 - X, 0.0);
+  let own_side = select(0.0, 19.3, q.y > 0.0); // its two sides are not alike
+  let flow = 0.45 * ang - 0.2 * max(X, -1.0) * smoothstep(0.5, -0.8, ang);
+  let strand = blotch(vec2f(X * 5.0 + own_side, flow * 52.0)) - 0.5;
+  let hair = blotch(vec2f(X * 13.0 + 3.0, flow * 150.0)) - 0.5;
+  // Its feathers narrow and pointed, longer toward its nape.
+  let h = hackles(13.0 * log(1.0 + back), ang * 12.0);
+  var c: vec3f;
+  if (bald) {
+    c = SEA_WHITE * mix(1.0, (0.86 + 0.16 * h.x) * (0.95 + 0.1 * h.z), detail) * (1.0 + 0.12 * hair * detail);
+  } else {
+    let deep = smoothstep(-0.3, -1.6, X + 0.4 * strand); // browner down its neck
+    c = mix(SEA_BUFF, mix(SEA_BROWN, SEA_BUFF, 0.55), deep);
+    c *= mix(1.0, (0.66 + 0.42 * h.x) * (0.86 + 0.28 * h.z), detail) * (1.0 + 0.4 * hair * detail);
+    let shaft = drops(back * 6.0, flow * 30.0 + own_side, 0.5, 0.55, detail);
+    c = mix(c, SEA_BROWN * 0.9, 0.45 * shaft * smoothstep(0.2, -0.3, X));
+    c = mix(c, SEA_BROWN, 0.22 * smoothstep(-0.05, -0.3, Z) * smoothstep(-1.0, 0.2, X)); // its cheek
+  }
+  // The skin before its eye, thinly bristled.
+  let sweep = (Z + 0.16) / (0.3 + max(0.5 - X, 0.0));
+  let bristle = blotch(vec2f(X * 6.0, sweep * 48.0)) * 0.6 + blotch(vec2f(X * 11.0, sweep * 110.0)) * 0.4 - 0.5;
+  let lores = (1.0 - smoothstep(0.6, 1.05, length(vec2f((X - 0.25) / 0.2, (Z - 0.01) / 0.12)) + 0.4 * strand)) * step(q.w, 5.5);
+  let skin = select(vec3f(0.7, 0.62, 0.4), vec3f(0.56, 0.55, 0.5), bald);
+  c = mix(c, skin * (1.0 + 0.9 * bristle * detail), 0.75 * lores);
+  // A shadow under its brow, before and behind its eye.
+  let under = 1.0 - smoothstep(0.35, 1.0, length(vec2f((X - 0.01) / 0.2, (Z - 0.02) / 0.075)) + 0.5 * strand);
+  c = mix(c, select(SEA_BROWN * 0.8, vec3f(0.3, 0.28, 0.25), bald), 0.6 * under * step(q.w, 0.5));
+
+  // Its cere and beak.
+  let mouth = select(-0.112 - 0.24 * max(0.45 - X, 0.0) - 0.1 * max(X - 0.7, 0.0), -0.15 - 0.2 * max(0.45 - X, 0.0) - 0.1 * max(X - 0.7, 0.0), bald);
+  let rear = 0.385 + 0.05 * smoothstep(0.0, -0.12, Z) - 0.03 * smoothstep(0.1, 0.2, Z);
+  let bare = step(0.5, q.w) * step(q.w, 2.5);
+  let cere = max(smoothstep(-0.025, 0.02, X - rear + 0.05 * bristle) * step(mouth, Z), bare);
+  let front = 0.565 - 0.3 * max(-Z, 0.0) + 0.02 * (blotch(vec2f(Z * 16.0, 1.0)) - 0.5);
+  let horn = smoothstep(-0.015 - fine, 0.015 + fine, X - front);
+  let uneven = blotch(vec2f(X * 9.0, Z * 17.0 + 3.0)) * 0.6 + blotch(vec2f(X * 31.0, Z * 44.0)) * 0.4;
+  let soft = select(vec3f(0.86, 0.71, 0.24), vec3f(0.87, 0.61, 0.09), bald) * (0.86 + 0.25 * uneven);
+  var hard = select(vec3f(0.82, 0.72, 0.36), vec3f(0.9, 0.64, 0.12), bald) * (0.88 + 0.2 * uneven);
+  hard = mix(hard, hard * vec3f(0.78, 0.76, 0.8), smoothstep(-0.12, -0.27, Z)); // horn at its hook
+  c = mix(c, mix(soft, hard, horn), cere);
+  c = mix(c, soft * 0.85, 0.35 * cere * within(abs(X - front) - 0.005, 3.0 * fine)); // the step from one to the other
+  let hole = vec2f(X - 0.51, Z - select(0.075, 0.045, bald));
+  let slant = vec2f(0.94 * hole.x + 0.34 * hole.y, 0.94 * hole.y - 0.34 * hole.x);
+  c = mix(c, vec3f(0.09, 0.06, 0.02), cere * within((length(slant / vec2f(0.014, 0.04)) - 1.0) * 0.022, fine));
+  // The corner of its mouth, a thick yellow fold back to beneath its eye.
+  let lump = blotch(vec2f(X * 9.0, 3.0)) - 0.5;
+  let reach = select(0.06, -0.02, bald);
+  let fold = 0.03 * smoothstep(reach, reach + 0.1, X) * (0.85 + 0.6 * lump);
+  let gape = within(abs(Z - mouth - 0.01 * lump) - fold, fine) * step(reach, X) * (1.0 - smoothstep(0.4, 0.48, X));
+  c = mix(c, soft, gape);
+  c = mix(c, vec3f(0.12, 0.08, 0.03), 0.8 * within(abs(Z - mouth) - 0.005, fine) * step(reach + 0.05, X) * (1.0 - step(0.86, X)));
+  return c * form;
+}
+
+// A sea eagle's feathers, as hawk_plumage.
+fn sea_eagle_plumage(q: vec4f, part: u32, detail: f32, shade: f32, pixel: f32, bald: bool) -> Plumage {
+  let side = abs(q.y);
+  let own_side = select(0.0, 13.7, q.y > 0.0); // its two wings are not alike
+  let brown = select(SEA_BROWN, BALD_BROWN, bald);
+  let worn = select(SEA_WORN, BALD_WORN, bald);
+  let dark = select(SEA_DARK, BALD_DARK, bald);
+  var above = brown;
+  var below = brown;
+
+  switch part {
+    case 1u: { // a wing: coverts in front, flight feathers behind
+      let c = q.w; // 0 at its leading edge, 1 at its trailing edge
+      let hand = smoothstep(0.75, 1.1, side);
+      let slant = 0.07 * (1.0 - c) + 0.012 * sin(c * 9.0 + side * 13.0);
+      let qu = quills((side - 0.2 + slant) / 0.057);
+      let own = hawk_hash(vec2f(qu.z + own_side, 3.0));
+      let gap = qu.x * detail * (0.5 + 0.5 * hawk_hash(vec2f(qu.z, 5.0)));
+      let edge = 0.03 * sin(side * 31.0 + 2.0 * sin(side * 9.0));
+      let coverts = 1.0 - smoothstep(0.5, 0.56, c + 0.42 * smoothstep(0.8, 1.14, side) + edge);
+      // Its coverts, in rows, no two feathers quite one brown.
+      let ruffled = blotch(vec2f(side * 13.0 + own_side, c * 5.0)) - 0.5;
+      let row = c * 17.0 + 0.4 * sin(side * 15.0 + 2.0 * sin(c * 6.0)) + 0.9 * ruffled;
+      let place = side / 0.032 + 0.4 * sin(c * 10.0 + side * 6.0) + 1.3 * (blotch(vec2f(side * 9.0 + 40.0, c * 7.0)) - 0.5);
+      let sc = scales(row, place, 0.0) * detail;
+      let feather = hawk_hash(vec2f(floor(row) + own_side, floor(place + 0.5 * floor(row))));
+      let tone = 0.82 + 0.36 * mix(0.5, feather, detail);
+      // Above: the small ones in front worn palest.
+      let faded = smoothstep(0.42, 0.12, c + 0.12 * ruffled) * (1.0 - hand);
+      var covert_above = mix(brown * tone, worn, (0.2 + 0.55 * sc.x) * (0.3 + 0.7 * feather));
+      covert_above = mix(covert_above, worn, 0.4 * faded * mix(0.5, feather, detail));
+      covert_above = mix(covert_above, dark, 0.45 * sc.z + 0.4 * hand);
+      var quill_above = mix(dark * (0.9 + 0.45 * own), dark * 0.55, 0.6 * gap);
+      quill_above = mix(quill_above, brown, 0.25 * (1.0 - hand) * smoothstep(0.8, 0.55, c));
+      above = mix(quill_above, covert_above, coverts);
+      // Beneath: brown linings, flecked pale; the flight feathers plain and dark,
+      // a little greyer where the light comes through.
+      let fleck = drops(c * 13.0, side / 0.03 + own_side, 0.5, 0.9, detail);
+      var covert_below = mix(brown * 0.82 * tone, worn, 0.12 + 0.3 * fleck * feather);
+      covert_below = mix(covert_below, dark, 0.35 * smoothstep(0.3, 0.45, c));
+      let grey = select(vec3f(0.235, 0.21, 0.195), vec3f(0.185, 0.165, 0.155), bald);
+      var quill_below = grey * (0.85 + 0.3 * own) * (1.0 + 0.12 * (blotch(vec2f(side * 40.0, c * 9.0)) - 0.5));
+      quill_below = mix(quill_below, dark, 0.35 * smoothstep(0.75, 0.95, c) + 0.5 * gap);
+      below = mix(quill_below, covert_below, coverts);
+    }
+    case 2u: { // a finger: dark all along
+      let t = q.w; // 0 at its root, 1 at its tip
+      let sheen = 0.9 + 0.35 * blotch(vec2f(t * 6.0, q.x * 70.0 + own_side));
+      above = dark * 0.8 * sheen;
+      below = mix(above, dark * 1.35 * sheen, smoothstep(0.12, 0.3, t));
+    }
+    case 3u: { // the tail: white, a little brown at its root and here and there
+      let u = q.w; // 0 at the body, 1 at its end
+      let way = q.y / max(-0.1 - q.x, 0.05); // which way out from where it fans
+      let fq = quills(way / 0.072 + 0.5);
+      let fan = fq.x * detail;
+      let own = hawk_hash(vec2f(fq.z, 21.0)) - 0.5;
+      let grain = blotch(vec2f(way * 60.0, u * 12.0));
+      let white = SEA_WHITE * (0.95 + 0.08 * own);
+      let root = select(smoothstep(0.34, 0.12, u + 0.14 * (grain - 0.5)), 0.0, bald);
+      above = mix(mix(white, brown, 0.8 * root), vec3f(0.5, 0.47, 0.43), 0.5 * fan);
+      below = mix(mix(white * 0.94, brown, 0.9 * root), vec3f(0.45, 0.42, 0.38), 0.5 * fan);
+    }
+    default: { // the body
+      let ang = atan2(q.z, side); // -pi/2 beneath, 0 at its side, pi/2 on top
+      let round = atan2(q.y, -q.z); // and all the way round, 0 beneath, so its two sides differ
+      let across = q.y * 26.0;
+      let row = -q.x * 21.0 + 0.3 * sin(across * 0.9 + 0.6) + 1.0 * (blotch(vec2f(across * 0.45, q.x * 9.0)) - 0.5);
+      let place = across + 0.3 * sin(q.x * 23.0) + 1.3 * (blotch(vec2f(across * 0.4 + 30.0, q.x * 12.0)) - 0.5);
+      let sc = scales(row, place, 0.0) * detail;
+      let feather = hawk_hash(vec2f(floor(row), floor(place + 0.5 * floor(row))));
+      above = mix(brown * (0.75 + 0.5 * mix(0.5, feather, detail)), worn, (0.1 + 0.55 * sc.x) * feather);
+      above = mix(above, dark, 0.4 * sc.z);
+      let low = -q.x * 24.0 + 1.1 * (blotch(vec2f(round * 3.0, q.x * 9.0)) - 0.5);
+      let over = round * 4.2 + 1.2 * (blotch(vec2f(round * 2.0 + 30.0, q.x * 12.0)) - 0.5);
+      let tile = scales(low, over, 0.0) * detail;
+      let one = hawk_hash(vec2f(floor(low), floor(over + 0.5 * floor(low))));
+      below = mix(brown * 0.85 * (0.75 + 0.5 * mix(0.5, one, detail)), worn, 0.4 * tile.x * one);
+      below = mix(below, dark, 0.4 * tile.z);
+      let rump = smoothstep(-0.31, -0.37, q.x + 0.05 * (one - 0.5));
+      if (bald) { // the coverts over and under its tail white
+        above = mix(above, SEA_WHITE * (0.93 + 0.07 * sc.x), rump);
+        below = mix(below, SEA_WHITE * (0.93 + 0.07 * tile.x), rump);
+      } else {
+        above = mix(above, dark * 1.3, 0.5 * rump);
+        below = mix(below, dark * 1.2, 0.7 * rump);
+      }
+      if (q.x > 0.1) {
+        let head = sea_eagle_head(q, ang, shade, detail, pixel, bald);
+        let lock = blotch(vec2f(q.x * 14.0, round * 7.0 + 40.0)) - 0.5;
+        if (bald) {
+          let white = smoothstep(0.212, 0.224, q.x + 0.055 * lock + 0.015 * (one - 0.5));
+          above = mix(above, head, white);
+          below = mix(below, head, white);
+        } else { // fading over its neck and breast
+          let paler = smoothstep(0.1, 0.33, q.x + 0.09 * lock);
+          above = mix(above, head, paler);
+          below = mix(below, head, paler);
+        }
+      }
+    }
+  }
+  return Plumage(above, below);
+}
+
+// The three large falcons, adults, their colours judged from photographs of real
+// ones. `kind` is one of their kinds' numbers.
+// The gyrfalcon, of the white form: white, its back and wings barred dark grey,
+// its flanks and wing linings only specked, the ends of its hands dark.
+// The saker: brown above, each feather edged buff; its head pale, streaked, with
+// a thin faint moustache; beneath, off-white, spotted dark, its linings dark
+// before pale translucent flight feathers.
+// The lanner: brownish slate above, its crown rufous behind a black band; a
+// thin black moustache; beneath, cream, with few small spots.
+struct Large {
+  back: vec3f, // above
+  edge: vec3f, // round each feather above
+  mark: vec3f, // its bars and spots
+  ground: vec3f, // beneath
+  quill: vec3f, // its long feathers beneath, between their pale bars
+  hand: vec3f, // and above
+  barred: f32, // how much of its back is barred across
+  spots: f32, // how thickly it is spotted beneath
+  lining: f32, // and its wing linings
+}
+
+fn large_falcon(kind: u32) -> Large {
+  if (kind == GYRFALCON_KIND) {
+    return Large(vec3f(0.9, 0.89, 0.86), vec3f(0.93, 0.92, 0.89), vec3f(0.16, 0.14, 0.13), vec3f(0.89, 0.88, 0.85), vec3f(0.66, 0.64, 0.61), vec3f(0.62, 0.6, 0.57), 0.5, 0.42, 0.3);
+  }
+  if (kind == SAKER_KIND) {
+    return Large(vec3f(0.31, 0.235, 0.18), vec3f(0.62, 0.49, 0.36), vec3f(0.17, 0.12, 0.095), vec3f(0.85, 0.8, 0.72), vec3f(0.55, 0.49, 0.42), vec3f(0.21, 0.165, 0.135), 0.0, 0.85, 0.8);
+  }
+  return Large(vec3f(0.31, 0.285, 0.27), vec3f(0.55, 0.49, 0.44), vec3f(0.15, 0.125, 0.12), vec3f(0.88, 0.81, 0.72), vec3f(0.48, 0.44, 0.41), vec3f(0.215, 0.19, 0.18), 0.2, 0.34, 0.3);
+}
+
+fn large_falcon_head(q: vec4f, ang: f32, shade: f32, detail: f32, pixel: f32, kind: u32) -> vec3f {
+  let gyr = kind == GYRFALCON_KIND;
+  let lanner = kind == LANNER_KIND;
+  let face = select(FALCON_FACE, LANNER_FACE, lanner);
+  let hue = large_falcon(kind);
+  let X = (q.x - face.x) / face.z;
+  let Z = (q.z - face.y) / face.z;
+  let fine = max(pixel / face.z, 0.008);
+  if (q.w > 4.5 && q.w < 5.5) { // its lids
+    return mix(FACE_YELLOW * vec3f(0.9, 0.96, 1.8), vec3f(0.07, 0.06, 0.05), 0.92 * smoothstep(0.03, 0.09, Z + 0.25 * min(X, 0.0) + 0.02));
+  }
+  if (q.w > 2.5 && q.w < 4.5) {
+    return eyeball(q.w - 3.0, X, Z, vec3f(0.1, 0.06, 0.045), 0.62, select(0.119, 0.108, gyr), fine);
+  }
+  let form = mix(mix(0.78, 1.0, smoothstep(0.1, -0.9, X)), 1.0, shade);
+  let back = max(0.62 - X, 0.0);
+  let own_side = select(0.0, 23.9, q.y > 0.0);
+  let flow = 0.45 * ang - 0.22 * max(X, -1.0) * smoothstep(0.5, -0.8, ang);
+  let strand = blotch(vec2f(X * 6.0 + own_side, flow * 56.0)) - 0.5;
+  let hair = blotch(vec2f(X * 14.0 + 3.0, flow * 150.0)) - 0.5;
+  let h = hackles(16.0 * log(1.0 + back), ang * 13.0);
+  let ragged = (0.09 * strand + 0.05 * hair) * mix(0.4, 1.0, detail);
+
+  // Pale all over at first, its throat whitest, its feathers fine.
+  var c = mix(vec3f(0.88, 0.85, 0.8), vec3f(0.84, 0.76, 0.66), select(smoothstep(-0.2, -0.7, X), 0.0, gyr));
+  c *= mix(1.0, 0.9 + 0.13 * h.x, detail) * (1.0 + (0.16 * strand + 0.18 * hair) * detail);
+
+  // Its crown: buff and dark in streaks, denser toward its nape; the lanner's
+  // rufous, behind a black band over its white brow.
+  let crown = smoothstep(0.1, 0.2, Z + ragged) * smoothstep(0.36, 0.2, X + ragged);
+  let nape = smoothstep(-0.35, -1.0, X) * smoothstep(-0.45, -0.1, Z + ragged);
+  let streaks = drops(back * 7.0, flow * 30.0 + own_side, 0.95, select(1.45, 1.1, gyr), detail);
+  if (lanner) {
+    let rufous = vec3f(0.47, 0.25, 0.15) * (0.8 + 0.3 * h.x) * (1.0 + 0.6 * hair * detail);
+    c = mix(c, rufous, 0.92 * max(crown, nape * smoothstep(-0.2, 0.1, Z)));
+    let band = within(abs(X - 0.14 + 0.5 * (Z - 0.16)) - 0.13 + ragged, 0.04) * smoothstep(0.1, 0.17, Z);
+    c = mix(c, hue.mark * (0.8 + 0.5 * h.x), 0.9 * band);
+  } else {
+    let dense = select(mix(0.75, 0.95, smoothstep(0.1, -0.9, X)), mix(0.4, 0.7, smoothstep(0.1, -0.9, X)), gyr);
+    c = mix(c, select(vec3f(0.62, 0.48, 0.34), c, gyr), 0.75 * max(crown, nape));
+    c = mix(c, hue.mark, dense * mix(0.6, streaks, detail) * max(crown, nape));
+  }
+
+  // A dark line back from its eye, down over its nape at its sides.
+  let line = -0.02 - 0.16 * smoothstep(-0.2, -0.9, X);
+  let stripe = within(abs(Z - line) - mix(0.045, 0.13, smoothstep(-0.12, -0.8, X)) + 1.2 * ragged, 0.035) * smoothstep(-0.05, -0.16, X);
+  c = mix(c, hue.mark * (0.8 + 0.5 * h.x), stripe * select(select(0.62, 0.3, gyr), 0.94, lanner));
+  // Its moustache, thin, from before its eye down and back.
+  let down = (-0.14 - Z) / 0.42; // 0 at its top, 1 at its foot
+  let middle = 0.17 - 0.24 * down;
+  let wide = select(0.07, 0.085, lanner) * smoothstep(-0.1, 0.25, down);
+  let tash = within(abs(X - middle) - wide + 1.1 * ragged, 0.03) * smoothstep(-0.05, 0.08, down + ragged) * smoothstep(1.05, 0.7, down + 2.0 * ragged);
+  c = mix(c, hue.mark * (0.85 + 0.4 * h.x), tash * select(select(0.6, 0.12, gyr), 0.95, lanner));
+  // Streaks on its cheek; the lanner's washed rufous behind.
+  let cheek = smoothstep(0.05, -0.25, X) * smoothstep(0.0, -0.12, Z) * smoothstep(-0.75, -0.4, Z);
+  c = mix(c, hue.mark, cheek * drops(back * 7.0, flow * 30.0 + own_side, 0.8, 1.05, detail) * detail * select(select(0.6, 0.35, gyr), 0.12, lanner));
+  if (lanner) {
+    c = mix(c, vec3f(0.62, 0.42, 0.29), 0.5 * cheek * smoothstep(-0.3, -0.7, X));
+  }
+  // Bristles before its eye.
+  let sweep = (Z + 0.16) / (0.3 + max(0.55 - X, 0.0));
+  let bristle = blotch(vec2f(X * 6.0, sweep * 48.0)) * 0.6 + blotch(vec2f(X * 11.0, sweep * 110.0)) * 0.4 - 0.5;
+  let lores = (1.0 - smoothstep(0.65, 1.1, length(vec2f((X - 0.29) / 0.13, (Z + 0.06) / 0.1)) + 0.45 * strand)) * step(q.w, 5.5);
+  c = mix(c, vec3f(0.5, 0.44, 0.36) * (1.0 + 1.3 * bristle * detail), 0.6 * lores);
+
+  // Bare skin round its eye, and a drop before it: bright yellow on the lanner.
+  let yellow = select(vec3f(0.7, 0.64, 0.36), vec3f(0.86, 0.72, 0.16), lanner);
+  let ring = length(vec2f(X, Z / 0.9)) - select(0.143, 0.152, lanner);
+  let along = clamp((X - 0.08) / 0.13, 0.0, 1.0);
+  let drop = length(vec2f(X - 0.08 - 0.13 * along, Z + 0.045 - 0.03 * along)) - mix(0.088, 0.036, along);
+  let bare = min(ring + 0.04 * ragged, drop + 0.22 * ragged);
+  let skin = (1.0 - smoothstep(-0.01, 0.01 + fine, bare)) * (1.0 - smoothstep(0.1, 0.135, Z)) * step(q.w, 5.5);
+  let creases = 1.0 + detail * 0.16 * (blotch(vec2f(X + 0.4 * Z, Z - 0.3 * X) * 95.0) - 0.5);
+  c = mix(c, yellow * creases * (1.0 - 0.25 * smoothstep(-0.02, 0.0, bare)), skin);
+
+  // Its cere, its mouth and its beak, as the falcon's (falcon_head).
+  let wax = waxy(X, Z) * select(vec3f(0.92, 1.02, 2.2), vec3f(1.0, 0.98, 1.0), lanner);
+  let mouth = -0.219 - 0.07 * max(0.3 - X, 0.0) - 0.85 * max(X - 0.565, 0.0);
+  let lump = blotch(vec2f(X * 9.0, 3.0)) - 0.5;
+  let rear_edge = 0.43 - 0.17 * smoothstep(-0.03, -0.2, Z);
+  let cere = smoothstep(-0.025, 0.02, X - rear_edge + 0.08 * bristle) * step(mouth, Z);
+  c = mix(c, wax, cere);
+  let fold = 0.02 * smoothstep(0.12, 0.22, X) * (0.85 + 0.6 * lump);
+  let gape = within(abs(Z - mouth - 0.01 * lump) - fold, fine) * step(0.12, X) * (1.0 - smoothstep(0.44, 0.52, X));
+  c = mix(c, wax, gape);
+  if ((q.w > 0.5 && q.w < 2.5) || X > 0.41) {
+    let on_beak = step(0.5, q.w) * step(q.w, 2.5);
+    let uneven = 0.022 * (blotch(vec2f(Z * 16.0, 1.0)) - 0.5);
+    let edge = max(0.587 - 1.18 * max(-Z - 0.055, 0.0), 0.51 - 0.33 * max(-Z - 0.12, 0.0)) - 0.5 * max(Z + 0.055, 0.0) + uneven;
+    let hook = step(0.69, X);
+    let upper = smoothstep(-0.012 - fine, 0.012 + fine, X - edge) * max(step(mouth, Z), hook);
+    let lower = on_beak * smoothstep(mouth + 0.004, mouth - 0.01, Z) * (1.0 - hook);
+    // Pale blue-grey nearly to its point, where it darkens.
+    let tip = smoothstep(select(0.1, 0.0, gyr), select(0.3, 0.24, gyr), length(vec2f(X - 0.55, 0.85 * (Z + 0.13))) + 0.05 * (blotch(vec2f(X, Z) * 15.0) - 0.5));
+    let horn = mix(vec3f(0.55, 0.6, 0.65), vec3f(0.1, 0.105, 0.12), tip);
+    c = mix(c, horn * (0.96 + 0.08 * blotch(vec2f(X * 40.0, Z * 12.0))), upper);
+    let under = mix(mix(wax, vec3f(0.62, 0.62, 0.56), 0.5), vec3f(0.42, 0.45, 0.48), smoothstep(0.42, 0.62, X + 0.1 * lump));
+    c = mix(c, under, lower);
+    let hole = vec2f(X - 0.467, Z + 0.074);
+    c = mix(c, vec3f(0.07, 0.045, 0.02), within(length(hole) - 0.036 - 0.004 * sin(3.0 * atan2(hole.y, hole.x)), fine));
+    c = mix(c, vec3f(0.42, 0.3, 0.1), within(length(hole - vec2f(0.004, 0.006)) - 0.011, fine));
+  }
+  c = mix(c, vec3f(0.12, 0.07, 0.06), step(q.w, 0.5) * step(0.52, X) * step(Z, mouth)); // inside its mouth
+  c = mix(c, vec3f(0.06, 0.045, 0.035), 0.8 * within(abs(Z - mouth) - 0.005, fine) * smoothstep(0.15, 0.25, X) * (1.0 - smoothstep(0.64, 0.69, X)));
+  return c * form;
+}
+
+// The long outer feathers of a large falcon's hand, laid out as falcon_finger's.
+fn large_falcon_finger(q: vec4f, detail: f32, kind: u32) -> Plumage {
+  let hue = large_falcon(kind);
+  let gyr = kind == GYRFALCON_KIND;
+  let side = abs(q.y);
+  let beyond = side - 1.22;
+  let f = (0.17 - 0.25 * beyond - q.x) / (0.0575 + 0.05 * min(beyond, 0.0) - 0.06 * max(beyond, 0.0)) + 0.5;
+  let qu = quills(f);
+  let own = hawk_hash(vec2f(qu.z, 14.0));
+  let along = side * 23.0 - q.x * 8.0 + 0.7 * own + 0.25 * sin(q.x * 31.0 + side * 9.0);
+  let ends = 1.0 - smoothstep(1.2, 1.42, side + 0.1 * (own - 0.5));
+  let first = max(smoothstep(0.75, 1.15, f), 1.0 - smoothstep(1.0, 1.25, side));
+  let spots = ovals(along, fract(f), own, 0.33) * first;
+  let gap = qu.x * detail * (1.0 - smoothstep(1.2, 1.26, side));
+  let tip = mix(hue.mark * 1.5, hue.hand, ends);
+  // Above the gyrfalcon's are white, barred; the others' dark, notched buff.
+  let over = select(mix(hue.hand * (0.92 + 0.16 * own), hue.edge, mix(0.06, 0.5 * ovals(along, fract(f) - 0.16, own, 0.13), detail) * ends * first),
+    mix(tip, hue.back, mix(0.45, spots, detail) * ends), gyr);
+  // Beneath the light comes through them, but for their ends.
+  let under = mix(mix(hue.mark * 1.9, hue.quill, ends), hue.ground, mix(0.45, 0.85 * spots + 0.15, detail) * ends);
+  return Plumage(mix(over, hue.mark, 0.5 * gap) + 0.03 * qu.y * detail, mix(under, hue.mark * 1.6, 0.4 * gap));
+}
+
+fn large_falcon_plumage(q: vec4f, part: u32, detail: f32, shade: f32, pixel: f32, kind: u32) -> Plumage {
+  let hue = large_falcon(kind);
+  let gyr = kind == GYRFALCON_KIND;
+  let saker = kind == SAKER_KIND;
+  let side = abs(q.y);
+  let close = 1.0 - smoothstep(0.005, 0.015, pixel);
+  var above = hue.back;
+  var below = hue.ground;
+
+  switch part {
+    case 1u: { // a wing: coverts in front, flight feathers behind
+      let c = q.w;
+      let edge_of = 0.05 * (blotch(vec2f(side * 21.0, 4.0)) - 0.5) + 0.07 * (blotch(vec2f(side * 60.0, c * 30.0)) - 0.5);
+      let coverts = 1.0 - smoothstep(0.47, 0.56, c + 0.62 * smoothstep(0.72, 1.15, side) + edge_of);
+      let over = 1.0 - smoothstep(0.62, 0.66, c + 0.75 * smoothstep(0.72, 1.15, side) + edge_of);
+      let hand = smoothstep(0.62, 1.05, side);
+      let slant = 0.07 * (1.0 - c) + 0.012 * sin(c * 9.0 + side * 13.0);
+      let f = (side - 0.2 + slant) / 0.08;
+      let qu = quills(f);
+      let own = hawk_hash(vec2f(qu.z, 3.0));
+      let gap = qu.x * detail * (0.5 + 0.5 * hawk_hash(vec2f(qu.z, 5.0)));
+      // Above, coverts in scales, each edged paler, the gyrfalcon's white with
+      // a dark bar across each.
+      let ruffled = blotch(vec2f(side * 13.0, c * 5.0)) - 0.5;
+      let row = 11.0 * (c - 0.35 * c * c) + 0.25 * sin(side * 15.0 + 2.0 * sin(c * 6.0)) + 0.5 * ruffled;
+      let place = side / 0.052 + 0.3 * sin(c * 10.0 + side * 6.0) + 0.8 * (blotch(vec2f(side * 9.0 + 40.0, c * 7.0)) - 0.5);
+      let worn = 0.35 + 0.65 * blotch(vec2f(side * 24.0, c * 11.0 + 9.0));
+      let sc = fringed(row, place);
+      let tone = mix(1.0, 0.84 + 0.32 * sc.z, detail);
+      let crossed = wavebars(c * select(24.0, 17.0, gyr), side / 0.07, select(0.32, 0.38, gyr), close);
+      var covert_above = mix(mix(hue.back, hue.hand, select(0.5 * hand, 0.0, gyr)) * tone, hue.mark, hue.barred * select(1.0, 1.6, gyr) * crossed + 0.4 * sc.y * detail * select(1.0, 0.3, gyr));
+      covert_above = mix(covert_above, hue.edge, mix(0.12, select(0.8, 0.5, gyr) * sc.x * worn, detail));
+      // Its flight feathers above, barred.
+      let phase = 0.25 * own + 0.16 * sin(side * 6.0 + 1.1) + 0.05 * sin(side * 61.0 + c * 14.0);
+      let spacing = 1.0 + 0.1 * (hawk_hash(vec2f(qu.z, 8.0)) - 0.5);
+      let barred = bars(c, 12.0 * spacing, phase, 0.36) * detail;
+      var quill_above = mix(hue.back, hue.hand, 0.35 + 0.65 * hand) * (0.92 + 0.16 * own);
+      quill_above = mix(quill_above, hue.mark, select(0.3, 0.75, gyr) * mix(select(0.0, 0.4, gyr), barred, detail) + 0.45 * gap) + 0.03 * qu.y * detail;
+      quill_above = mix(quill_above, hue.edge, 0.6 * smoothstep(0.965, 0.995, c));
+      let outer = large_falcon_finger(q, detail, kind);
+      let out_here = smoothstep(0.98, 1.12, side + 0.05 * (own - 0.5) + 0.1 * (0.5 - c));
+      above = mix(mix(quill_above, outer.above, out_here), covert_above, over);
+      // Beneath: linings pale at the front edge and spotted behind, the
+      // saker's longest nearly all dark; flight feathers pale, faintly barred.
+      let behind = smoothstep(0.08, 0.42, c);
+      let spotted = drops(c * 13.0, side / 0.042, mix(0.4, 0.95, behind) * (0.35 + 0.65 * hue.lining), mix(0.75, 1.3, behind * hue.lining), detail);
+      let covert_below = mix(hue.ground, hue.mark, min(spotted * 0.85 + select(0.0, 0.45 * behind * smoothstep(0.1, 0.3, side), saker), 0.9) * smoothstep(0.0, 0.06, c) * mix(0.45 + 0.4 * hue.lining, 1.0, detail));
+      let bowed = fract(c * 12.0 * spacing + phase);
+      let v = fract(f);
+      let rung = smoothstep(0.62, 0.3, abs(bowed - 0.5) * 2.0) * smoothstep(0.02, 0.3, v);
+      var quill_below = mix(mix(hue.quill * 1.12, hue.quill, hand), hue.ground, mix(0.5, 0.35 + 0.55 * rung, detail));
+      quill_below = mix(quill_below, hue.mark * 1.6, 0.35 * gap);
+      quill_below = mix(quill_below, hue.quill * 0.72, 0.6 * smoothstep(0.8, 0.95, c) * (1.0 - smoothstep(0.96, 0.99, c)));
+      below = mix(mix(quill_below, outer.below, out_here), covert_below, coverts);
+    }
+    case 2u: { // a finger, its end dark
+      let t = q.w;
+      let feather = large_falcon_finger(q, detail, kind);
+      above = mix(feather.above, hue.mark * 1.3, 0.45 * smoothstep(0.55, 0.95, t));
+      below = mix(above, feather.below, smoothstep(0.12, 0.3, t));
+    }
+    case 3u: { // the tail, barred to its pale tip
+      let u = q.w;
+      let ray = atan2(q.y, 0.15 - q.x);
+      let fq = quills(ray / 0.0375 + 0.1 * sin(u * 6.0));
+      let fan = fq.x * detail;
+      let own = hawk_hash(vec2f(fq.z, 21.0)) - 0.5;
+      let warped = u * 10.0 + 0.3 * own + 0.12 * sin(ray * 31.0 + 0.7) + 0.25 * (blotch(vec2f(ray * 75.0, u * 14.0)) - 0.5);
+      let pale = bars(warped, 1.0, 0.45, select(0.4, 0.62, gyr)) * smoothstep(0.05, 0.16, u);
+      // The saker's bars stop short of each feather's edges, as spots; its
+      // middle feathers are nearly plain.
+      let within_feather = mix(1.0, 1.0 - fq.x, detail) * mix(0.35, 1.0, smoothstep(0.03, 0.07, abs(ray)));
+      let last = 1.0 - 0.17 * pow(min(side / 0.2, 1.0), 2.4);
+      let tip = smoothstep(-0.05, -0.02, u - last + 0.014 * own + 0.01 * sin(q.y * 170.0));
+      let light = select(mix(hue.edge, hue.ground, 0.35), hue.back, gyr);
+      above = mix(select(hue.back * 0.95, hue.mark * 1.7, gyr), light, mix(0.42, 0.85 * pale * select(1.0, within_feather, saker), detail));
+      above = mix(mix(above, hue.mark, select(0.4, 0.2, gyr) * fan) + 0.03 * fq.y * detail, hue.ground, 0.85 * tip);
+      below = mix(select(hue.quill * 0.72, hue.quill * 1.05, gyr), hue.ground, mix(0.45, 0.85 * pale, detail));
+      below = mix(mix(below, hue.mark, 0.25 * fan), hue.ground, 0.9 * tip);
+    }
+    default: { // the body
+      let ang = atan2(q.z, side);
+      let round = atan2(q.y, -q.z);
+      let across = q.y * 24.0;
+      let row = -q.x * 18.0 + 0.3 * sin(across * 0.9 + 0.6) + 1.0 * (blotch(vec2f(across * 0.45, q.x * 9.0)) - 0.5);
+      let place = across + 0.3 * sin(q.x * 23.0) + 1.3 * (blotch(vec2f(across * 0.4 + 30.0, q.x * 12.0)) - 0.5);
+      let worn = 0.25 + 0.75 * blotch(vec2f(across, q.x * 26.0));
+      let sc = fringed(row, place);
+      let tone = mix(1.0, 0.86 + 0.28 * sc.z, detail);
+      let crossed = wavebars(-q.x * select(40.0, 25.0, gyr), q.y * 18.0 + 3.0, select(0.34, 0.38, gyr), close);
+      above = mix(hue.back * tone, hue.mark, hue.barred * select(1.4, 1.6, gyr) * crossed + 0.35 * sc.y * detail * select(1.0, 0.3, gyr));
+      above = mix(above, hue.edge, mix(0.1, 0.7 * sc.x * worn, detail));
+      // Beneath: drops, from its breast to its flanks, where they are largest
+      // and most; none under its tail. The lanner's breast is plain.
+      let flank = smoothstep(-1.1, -0.15, ang);
+      let low = smoothstep(select(0.05, 0.28, saker), select(-0.12, 0.05, saker), q.x);
+      let many = hue.spots * mix(0.35, 1.0, max(flank, 0.5 * low)) * smoothstep(-0.42, -0.26, q.x) * select(low, 1.0, saker);
+      let ticks = drops(-q.x * 15.0, round * 5.0 + 40.0, min(many * 1.35, 0.97), mix(0.75, 1.3, clamp(flank * hue.spots + 0.45 * f32(saker), 0.0, 1.0)), detail);
+      let loose = 0.93 + 0.12 * blotch(vec2f(q.x * 22.0, ang * 14.0));
+      below = mix(hue.ground * mix(1.0, loose, detail), hue.mark, 0.85 * ticks * step(0.02, many));
+      if (q.x > 0.23) {
+        let head = large_falcon_head(q, ang, shade, detail, pixel, kind);
+        let mingled = 0.03 * (blotch(vec2f(q.x * 50.0, ang * 9.0)) - 0.5);
+        above = mix(above, head, smoothstep(0.25, 0.32, q.x + mingled));
+        below = mix(below, head, smoothstep(0.25, 0.32, q.x + mingled));
+      }
+    }
+  }
+  return Plumage(above, below);
+}
+
 @fragment
 fn fs_predator(in: VOut) -> @location(0) vec4f {
   let q = in.local;
@@ -9381,30 +10527,49 @@ fn fs_predator(in: VOut) -> @location(0) vec4f {
   var look_of: Plumage;
   if (piece == HAWK_LEG) {
     // Its legs: feathered at the top, its "trousers", barred as its belly
-    // is; then bare yellow skin, scaled, down to its toes; its claws dark,
+    // is, an eagle's feathered to its toes; then bare yellow skin, scaled, down to its toes; its claws dark,
     // paling at their bases.
     let t = q.w;
     let falcon = in.part / RAPTOR_PARTS == FALCON_KIND;
     let goshawk = in.part / RAPTOR_PARTS == GOSHAWK_KIND;
     let hobby = in.part / RAPTOR_PARTS == HOBBY_KIND;
+    let merlin = in.part / RAPTOR_PARTS == MERLIN_KIND;
+    let sparrowhawk = in.part / RAPTOR_PARTS == SPARROWHAWK_KIND;
+    let eagle = in.part / RAPTOR_PARTS == EAGLE_KIND;
+    let bald = in.part / RAPTOR_PARTS == BALD_KIND;
+    let sea_eagle = bald || in.part / RAPTOR_PARTS == SEAEAGLE_KIND;
+    let large = in.part / RAPTOR_PARTS == GYRFALCON_KIND || in.part / RAPTOR_PARTS == SAKER_KIND || in.part / RAPTOR_PARTS == LANNER_KIND;
     let bars = 0.5 + 0.5 * sin(q.z * 140.0 + 3.0 * sin(q.x * 60.0));
     var trousers = mix(HAWK_BREAST, HAWK_BUFF, 0.3 + 0.45 * bars);
     if (goshawk || falcon) {
       trousers = mix(select(GOSHAWK_WHITE, FALCON_WHITE, falcon), GOSHAWK_BAR, 0.65 * wavebars(select(q.z, -q.x, t < 0.0) * 60.0, q.y * 30.0 + select(q.x, q.z, t < 0.0) * 13.0, 0.28, 1.0 - smoothstep(0.004, 0.012, pixel)));
     }
-    if (hobby) { // plain, but for a thin dark shaft here and there
+    if (sparrowhawk) {
+      trousers = mix(mix(SPARROWHAWK_WHITE, SPARROWHAWK_RUST, 0.3), SPARROWHAWK_BAR, 0.65 * wavebars(select(q.z, -q.x, t < 0.0) * 55.0, q.y * 30.0 + select(q.x, q.z, t < 0.0) * 13.0, 0.3, 1.0 - smoothstep(0.004, 0.012, pixel)));
+    }
+    if (hobby || merlin) { // plain, but for a thin dark shaft here and there
       let down = select(q.z, -q.x, t < 0.0);
-      trousers = mix(HOBBY_RUST * (0.86 + 0.28 * blotch(vec2f(down * 30.0, q.y * 60.0))), HOBBY_STREAK, 0.35 * drops(down * 16.0, q.y * 40.0, 0.3, 0.6, detail));
+      trousers = mix(select(HOBBY_RUST, MERLIN_RUST, merlin) * (0.86 + 0.28 * blotch(vec2f(down * 30.0, q.y * 60.0))), HOBBY_STREAK, 0.35 * drops(down * 16.0, q.y * 40.0, 0.3, 0.6, detail));
+    }
+    if (eagle) { // dark brown, tipped tawny here and there
+      trousers = mix(EAGLE_BROWN, EAGLE_TAWNY, 0.7 * blotch(vec2f(select(q.z, -q.x, t < 0.0) * 40.0, q.y * 70.0)) - 0.1);
+    }
+    if (sea_eagle) {
+      trousers = mix(select(SEA_BROWN, BALD_BROWN, bald) * 0.85, select(SEA_WORN, BALD_WORN, bald), 0.4 * blotch(vec2f(select(q.z, -q.x, t < 0.0) * 40.0, q.y * 70.0)));
+    }
+    if (large) { // pale, spotted as its belly is
+      let hue = large_falcon(in.part / RAPTOR_PARTS);
+      trousers = mix(hue.ground, hue.mark, 0.8 * drops(select(q.z, -q.x, t < 0.0) * 22.0, q.y * 45.0, 0.7 * hue.spots, 0.8, detail));
     }
     let scales = 0.9 + 0.1 * sin(t * 47.0 + q.y * 30.0);
     let skin = HAWK_CERE * scales;
     let talon = mix(HAWK_BEAK, vec3f(0.05, 0.05, 0.06), smoothstep(2.0, 2.4, t));
-    var c = mix(mix(trousers, skin, smoothstep(0.3, 0.38, t)), talon, smoothstep(1.97, 2.05, t));
+    var c = mix(mix(trousers, skin, select(smoothstep(0.3, 0.38, t), smoothstep(0.96, 1.08, t), eagle)), talon, smoothstep(1.97, 2.05, t));
     if (t < 0.0) {
       // Tucked up in flight: its shin feathered as its belly, its closed toes
       // in the shade of its tail, their claws dark.
       var belly = mix(mix(HAWK_BREAST, HAWK_BUFF, 0.6), HAWK_BREAST, 0.8 * wavebars(-q.x * 30.0, q.y * 24.0, 0.3, detail));
-      if (goshawk || falcon || hobby) {
+      if (goshawk || falcon || hobby || merlin || sparrowhawk || eagle || sea_eagle || large) {
         belly = trousers;
       }
       c = mix(mix(belly, HAWK_CERE * 0.8, step(t, -0.75)), HAWK_BEAK, smoothstep(-1.72, -1.8, t));
@@ -9416,6 +10581,18 @@ fn fs_predator(in: VOut) -> @location(0) vec4f {
     look_of = goshawk_plumage(q, piece, detail, in.shade, pixel);
   } else if (in.part / RAPTOR_PARTS == HOBBY_KIND) {
     look_of = hobby_plumage(q, piece, detail, in.shade, pixel);
+  } else if (in.part / RAPTOR_PARTS == MERLIN_KIND) {
+    look_of = merlin_plumage(q, piece, detail, in.shade, pixel);
+  } else if (in.part / RAPTOR_PARTS == SPARROWHAWK_KIND) {
+    look_of = sparrowhawk_plumage(q, piece, detail, in.shade, pixel);
+  } else if (in.part / RAPTOR_PARTS == EAGLE_KIND) {
+    look_of = eagle_plumage(q, piece, detail, in.shade, pixel);
+  } else if (in.part / RAPTOR_PARTS == SEAEAGLE_KIND) {
+    look_of = sea_eagle_plumage(q, piece, detail, in.shade, pixel, false);
+  } else if (in.part / RAPTOR_PARTS == BALD_KIND) {
+    look_of = sea_eagle_plumage(q, piece, detail, in.shade, pixel, true);
+  } else if (in.part / RAPTOR_PARTS == GYRFALCON_KIND || in.part / RAPTOR_PARTS == SAKER_KIND || in.part / RAPTOR_PARTS == LANNER_KIND) {
+    look_of = large_falcon_plumage(q, piece, detail, in.shade, pixel, in.part / RAPTOR_PARTS);
   } else {
     look_of = hawk_plumage(q, piece, detail, in.shade, pixel);
   }

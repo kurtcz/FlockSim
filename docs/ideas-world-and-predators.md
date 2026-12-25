@@ -615,17 +615,17 @@ A new predator is worth it only if it **flies differently**.
 | Peregrine | sokol stěhovavý | highest, fastest dive; wide turns | have it |
 | Eurasian goshawk | jestřáb lesní | ambush and short burst, strong, tires soon | **done**, beside the hawk |
 | Eurasian hobby | ostříž lesní | light and agile; chases swifts, swallows and dragonflies [12] | **done**, with its chapter |
-| Eurasian sparrowhawk | krahujec obecný | small, low, hedge-hopping, surprise | **yes** |
-| Merlin | dřemlík tundrový | long low chase, follows every turn | **yes** |
-| Golden eagle | orel skalní | huge, soars for free, slow to turn; long slanting attack | yes, for its feel; needs prey such as ptarmigan |
-| White-tailed eagle | orel mořský | flying barn door over water; gulls and fish | with the coast |
+| Eurasian sparrowhawk | krahujec obecný | small, low, hedge-hopping, surprise | **done**, with its chapter |
+| Merlin | dřemlík tundrový | long low chase, follows every turn | **done**, with its chapter |
+| Golden eagle | orel skalní | huge, soars for free, slow to turn; long slanting attack | **done**, with its chapter; it hunts flocks there, not ptarmigan |
+| White-tailed eagle | orel mořský | flying barn door over water; gulls and fish | **done**, a bonus flight at sea |
 | Common kestrel | poštolka obecná | hovers | with ground hunting |
-| Gyrfalcon | raroh lovecký | biggest falcon, fast in level flight, snow | bonus, winter |
-| Saker | raroh velký | steppe; low and fast; mostly ground squirrels | bonus |
-| Lanner | raroh jižní | desert and dry hills; hunts in pairs | with the desert |
+| Gyrfalcon | raroh lovecký | biggest falcon, fast in level flight, snow | **done**, a bonus flight in winter |
+| Saker | raroh velký | steppe; low and fast; mostly ground squirrels | **done**, a bonus flight |
+| Lanner | raroh jižní | desert and dry hills; said to hunt in pairs, not confirmed | **done**, a bonus flight over the Hills, as there is no desert |
 | Marsh harrier | moták pochop | slow, low, over reeds | later, as an AI hunter at the lake |
 | Hen / northern harrier | moták pilich | slow, low, over fields; common at starling roosts [10] | later, as an AI hunter |
-| Bald eagle | orel bělohlavý | near to the white-tailed eagle | a repaint at most |
+| Bald eagle | orel bělohlavý | near to the white-tailed eagle | **done**, with a shape of its own; a bonus flight |
 | Wedge-tailed eagle | orel klínoocasý | near to the golden eagle; Australia | a repaint at most |
 | Cooper's hawk | jestřáb cooperův | near to goshawk and sparrowhawk; America | skip |
 | Sharp-shinned hawk | | near to the sparrowhawk; America | skip |
@@ -653,11 +653,14 @@ The ring marks only birds that one of its attacks could reach. The figures are
 | Goshawk, in | yes, weak | yes, judged | very quick, about 2.6 s | attacks from a perch, from soaring and in fast low flight [15]; steers to cut its prey off [16] |
 | Hobby, in | yes | yes, judged | the longest, about 6 s | fast chases of swifts and swallows [12] |
 | Hawk (buzzard), in | yes | no | **none** | hunts from a perch or soaring [17]; no level chase of flying birds was found |
-| Sparrowhawk | weak | no | the shortest burst, from cover: its chases last under 5 s on average | [18] |
-| Merlin | yes, on a flock | judged | long, follows every turn, most hunts under a minute | [19] |
-| Golden eagle | long and slanting | no | none at small birds, which outfly it | [20] |
-| Gyrfalcon | seldom | judged | long, low and fast: its main one | [21] |
-| Saker, lanner, white-tailed eagle, kestrel, harriers | | | | not checked: look it up before building them |
+| Sparrowhawk, in | weak | no | the shortest burst, from cover: its chases last under 5 s on average | [18] |
+| Merlin, in | yes, on a flock | judged | long, follows every turn, most hunts under a minute | [19] |
+| Golden eagle, in | long and slanting | no | none at small birds, which outfly it | [20] |
+| Gyrfalcon, in | seldom | judged | long, low and fast: its main one | [21] |
+| Saker, in | shallow | no | low over the ground, agile | read as search summaries |
+| Lanner, in | shallow | no | low, flat and fast | read as search summaries |
+| White-tailed and bald eagle, in | low and gentle, over water | no | none | read as search summaries; the bald eagle is judged from the white-tailed |
+| Kestrel, harriers | | | | not checked: look it up before building them |
 
 The sources from 14 on were read as search summaries, not whole papers. How long
 a sprint lasts and how fast it is are judged, to suit the game. By themselves,
@@ -735,9 +738,34 @@ partly blind to the flock, so do not compare the two closely. These are few
 flights, and a bot is no player: let people fly it.
 
 Each new kind needs its record, a `Shape` in `raptor-mesh.ts`, plumage in
-`birds.wgsl`, a call that we may legally use, and tuning (M each). The falcon's
-outline was measured from a lanner photo, so a saker, lanner or gyrfalcon would
-be cheap.
+`birds.wgsl`, a call that we may legally use, and tuning (M each).
+
+Eight more birds came in December 2026: merlin, sparrowhawk, golden eagle,
+white-tailed eagle, bald eagle, gyrfalcon, saker and lanner. Each was shaped and
+painted beside photographs on Wikimedia Commons and set to published sizes. How
+they fly is judged from what is written about them. The hook of every beak was
+shortened after eight photographs in profile.
+
+The merlin, sparrowhawk and golden eagle have a chapter each. The other five
+share the last chapter, Bonus flights, levels 46 to 50, open after level 45: each
+level is flown with its own bird, and winning it opens that bird everywhere.
+
+A bot flew them, mostly once each:
+
+| Levels | Bird | Won | Seconds |
+| --- | --- | --- | --- |
+| merlin's five | merlin | all | 20 to 39 |
+| 21 to 25 | sparrowhawk | all | 18 to 111 |
+| 36 to 40 | golden eagle | all | 33 to 61, one not noted |
+| 46 to 49 | white-tailed eagle, gyrfalcon, saker, lanner | all | 35, 54, 39, 40 |
+| 50 | bald eagle | yes | 65 |
+
+**Calls still to come.** Until then each borrows a relative's. Recordings we may
+use were found on Wikimedia Commons, not yet downloaded or heard, for the merlin
+(XC77877), sparrowhawk (XC467097), golden eagle (*Golden eagle.ogg*), bald eagle
+(*Yellowstone sound library - Bald Eagle - 003*, public domain) and gyrfalcon
+(*Falco rusticolus.ogg*). None was found there for the white-tailed eagle, saker
+and lanner.
 
 ## 7. Hunting animals on the ground
 
@@ -819,14 +847,14 @@ long.
 | 2 | Sparrowhawk | Hedges and gardens, autumn | cover and ambush |
 | 3 | Merlin | Winter fields, starlings | long low chase, stamina |
 | 4 | Golden eagle | Mountains in winter | soaring, patience, weight |
-| end | White-tailed eagle, gyrfalcon | bonus flights | reward for finishing |
+| end | White-tailed eagle, gyrfalcon, saker, lanner, bald eagle | bonus flights, one level each | reward for finishing |
 | apart | Kestrel | the ground game | hovering |
 
 The order goes from easy to demanding and from high to low flight. Rules
 to keep: a bird opens after about half of a chapter's stars, not all; an opened
 bird can be used in free flight and in earlier levels; levels made for one bird
 say so; and typing "unlock" still opens everything. The hobby follows these rules
-(December 2026). Merlin needs stamina, so see the soaring idea already set aside for Falcon 3D.
+(December 2026). So do the merlin, sparrowhawk and golden eagle; a bonus bird opens with a win in its one level.
 
 ## 10. Suggested order
 
@@ -845,10 +873,10 @@ say so; and typing "unlock" still opens everything. The hobby follows these rule
    hedges, scrub and fields close up, grass, shrubs and dwarf pine are done. The plan, and where it stands, is in
    [photorealism-plan.md](photorealism-plan.md).
 7. **Coast** (L).
-8. **Winter** (L), done; the merlin is not. Section 3 lists what is still to mend.
-9. **Landed flocks** (M to L), with the sparrowhawk.
+8. **Winter** (L), done, and the merlin. Section 3 lists what is still to mend.
+9. **Landed flocks** (M to L). The sparrowhawk is done.
 10. **New city plan** (L), then the night chapter.
-11. Golden eagle, lakes, kestrel prototype, desert.
+11. Lakes, kestrel prototype, desert. The golden eagle is done.
 12. **Watch and Play on the first page** (S), last of all. Built, on the branch
     `watch-and-play`; to be merged into main only then.
 

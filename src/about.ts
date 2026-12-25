@@ -35,8 +35,9 @@ const HTML = `
   <h3>Falcon 3D</h3>
   <p>
     The game: be the bird of prey just off the coast at sunset. Fly a hawk,
-    a falcon, a goshawk or a hobby; the arrows or the mouse steer, and Space dives on a bird below, or
-    sprints after one on the level (the hawk only dives). A short
+    a falcon, a goshawk, a hobby, a merlin, a sparrowhawk, a golden, white-tailed or bald eagle, a gyrfalcon,
+    a saker or a lanner; the arrows or the mouse steer, and Space dives on a bird below, or
+    sprints after one on the level (the hawk and the eagles only dive). A short
     tutorial teaches the rest. <kbd>Tab</kbd> changes the camera,
     <kbd>T</kbd> the time of day, <kbd>W</kbd> the clouds and, in free flight,
     <kbd>Y</kbd> the season; drag with the
@@ -62,8 +63,9 @@ const HTML = `
 
   <h3>Birds of prey</h3>
   <p>
-    Add up to five in the settings: brown hawks, falcons, grey goshawks
-    and small hobbies, by turns. A hawk, as we call them all here, does not bother with a straggler or a small party: it circles high over the
+    Add up to five in the settings: brown hawks, falcons, grey goshawks,
+    small hobbies, smaller merlins, blue-grey sparrowhawks, huge golden, white-tailed and
+    bald eagles, pale gyrfalcons, brown sakers and rufous-crowned lanners, by turns. A hawk, as we call them all here, does not bother with a straggler or a small party: it circles high over the
     flock, gliding, and waits for the birds to crowd together. Then it goes
     for one in the thick of them, flapping hard, or in 3D, more often, climbs
     over it, folds its wings and stoops on it from above, and swings back up.
@@ -114,7 +116,8 @@ const HTML = `
     plays. Pigeons take off with a clatter of wings now and then, and when
     the flock takes fright, when the hawk cries too. In the 3D rain you hear it
     fall, harder in a storm. The recordings, here trimmed, levelled and
-    looped, are shared on Freesound, but for the falcon’s and the hobby’s:
+    looped, are shared on Freesound, but for the falcon’s and the hobby’s.
+    The newest birds of prey have no recording of their own yet and borrow a relative’s:
   </p>
   <ul class="about-sounds">
     ${credit('523896', 'steffcaffrey', 'One Thousand Birds', 'starlings')}

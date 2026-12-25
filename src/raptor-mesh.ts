@@ -1,5 +1,5 @@
 // The birds of prey as solids, so they look like birds from any side and not
-// like crossed cards. Four kinds, built of the same parts with their own
+// like crossed cards. Twelve kinds, built of the same parts with their own
 // measurements:
 // - a hawk: long broad wings, thrown forward to the wrist, with a softly
 //   scalloped trailing edge ending in five splayed primaries ("fingers"), a
@@ -11,7 +11,17 @@
 // - a goshawk: the hawk's build with shorter, blunter wings, bulging behind,
 //   six fingers to each, and a longer tail, held nearly closed;
 // - a hobby: the falcon's build made small and slim, its long wings narrow and
-//   swept back like a swift's, its crown rounder and its beak shorter.
+//   swept back like a swift's, its crown rounder and its beak shorter;
+// - a merlin: the smallest falcon, compact and full-breasted, its wings short,
+//   broad at the arm and pointed, its tail long beside them;
+// - a sparrowhawk: the goshawk's build made small and slight, its tail longer
+//   and square, its head small with a very large eye, its legs long and thin;
+// - a golden eagle: more than twice the others' size, its wings long, with
+//   seven deeply parted fingers, its head small beside them, its beak big;
+// - two sea eagles, the white-tailed and the bald: bigger still, their wings
+//   broad planks, their beaks huge, the white-tailed one's tail a short wedge;
+// - three large falcons, the gyrfalcon, the saker and the lanner: the falcon's
+//   build, the first heavy and broad, the last slender, their tails longer.
 // Each part is given thickness: a rounded body, wings with an airfoil's
 // section, a thin tail. In the units of the bird shapes in birds.wgsl: x
 // forward, y to its left, z up.
@@ -165,7 +175,7 @@ function section(lead: number, trail: number, thick: number, v: number): [number
 // A bird of prey's head, measured from photos of one from the side, in units
 // of about its depth from crown to chin (`size`), from the middle of its eye,
 // which is at `x` and `z`: X forward, Z up. As HAWK_FACE, FALCON_FACE,
-// GOSHAWK_FACE and HOBBY_FACE in birds.wgsl, which paints it by the same measure.
+// GOSHAWK_FACE and so on in birds.wgsl, which paints it by the same measure.
 interface Face {
   x: number;
   z: number;
@@ -730,6 +740,592 @@ export const HOBBY: Shape = {
   // Its legs are short and thin, its toes long and slender.
   leg: { hip: [-0.07, -0.065], hipY: 0.045, holds: 0.3, length: 0.24, toe: 0.14, claw: 0.045, thick: 0.014 },
   tuckedFeet: [-0.06, 0.045],
+};
+
+// The merlin (Falco columbarius), measured from photographs of real ones, not
+// drawn from memory: its outline from two in flight, one with its wings nearly
+// straight out and one with them swept, its body and head from a portrait of
+// one side-on and another from the front. A unit is about 21 cm, which puts its
+// span at 60 cm and its length at 28, the middle of what is published. It is
+// the smallest falcon here: compact, its breast full, its wings short and broad
+// at the arm, its second and third outer feathers the longest, its tail long
+// beside them; its head large for its size.
+export const MERLIN: Shape = {
+  body: [
+    // (its head is `face`)
+    [0.3, 0.115, 0.095, 0.135, 0.0],
+    [0.2, 0.129, 0.104, 0.146, 0.0],
+    [0.1, 0.135, 0.105, 0.145, 0.0],
+    [0.0, 0.13, 0.1, 0.137, 0.0],
+    [-0.09, 0.121, 0.09, 0.124, 0.0],
+    [-0.18, 0.108, 0.076, 0.106, 0.0],
+    [-0.27, 0.09, 0.058, 0.083, 0.0],
+    [-0.365, 0.072, 0.04, 0.06, 0.0], // the coverts beneath its tail
+    [-0.46, 0.05, 0.024, 0.038, 0.003],
+    [-0.54, 0.027, 0.012, 0.019, 0.007],
+    [-0.6, 0.0, 0.0, 0.0, 0.009],
+  ],
+  keel: [0.45, 0.55],
+  wingLead: [
+    [0.06, 0.285],
+    [0.2, 0.3],
+    [0.35, 0.32],
+    [0.49, 0.335], // the wrist
+    [0.6, 0.32],
+    [0.64, 0.303],
+    [0.74, 0.267],
+    [0.836, 0.247],
+    [0.933, 0.226],
+    [1.03, 0.201],
+    [1.127, 0.177],
+    [1.2, 0.13],
+  ],
+  wingTrail: [
+    [0.06, -0.2],
+    [0.158, -0.19],
+    [0.255, -0.185],
+    [0.35, -0.17],
+    [0.448, -0.157],
+    [0.545, -0.153],
+    [0.64, -0.145],
+    [0.74, -0.152],
+    [0.836, -0.155],
+    [0.933, -0.145],
+    [1.03, -0.14],
+    [1.127, -0.116],
+    [1.2, -0.05],
+  ],
+  serrate: { from: 0.2, every: 0.072, depth: 0.017, round: true },
+  layers: { coverts: 0.005, quills: 0.0026 },
+  wingThick: [[0.06, 0.04], [0.15, 0.066], [0.28, 0.06], [0.39, 0.051], [0.58, 0.039], [0.85, 0.024], [1.08, 0.013], [1.2, 0.0]],
+  wingEnd: 1.2,
+  // The point of its wing: the second and third feathers the longest, the
+  // first a little shorter, the rest in steps.
+  fingers: [
+    [[0.186, 1.08], [0.112, 1.08], [0.158, 1.29], [0.108, 1.285], [0.14, 1.345]],
+    [[0.128, 1.08], [0.05, 1.08], [0.104, 1.37], [0.046, 1.365], [0.079, 1.43]],
+    [[0.066, 1.08], [-0.012, 1.08], [0.04, 1.36], [-0.024, 1.355], [0.001, 1.424]],
+    [[0.004, 1.08], [-0.066, 1.08], [-0.006, 1.265], [-0.075, 1.262], [-0.038, 1.325]],
+    [[-0.055, 1.08], [-0.125, 1.08], [-0.05, 1.185], [-0.122, 1.18], [-0.079, 1.236]],
+  ],
+  bend: 0.035,
+  tailFront: [
+    [0, -0.21],
+    [0.072, -0.21],
+    [0.092, -0.34],
+    [0.15, -0.7],
+  ],
+  // Its feathers' ends, no two quite level.
+  tailEnd: [
+    [0, -0.77],
+    [0.026, -0.766],
+    [0.052, -0.769],
+    [0.077, -0.757],
+    [0.102, -0.751],
+    [0.127, -0.731],
+    [0.15, -0.7],
+  ],
+  tailHalf: 0.15,
+  tailRoot: -0.25,
+  tailLength: 0.52,
+  tailFan: 0.15,
+  // Its crown round, its forehead steep, its eye large, its beak short, deep
+  // and hooked from its root.
+  face: {
+    x: 0.45, z: 0.015, size: 0.172,
+    rings: [
+      [0.53, 0.0, -0.07, -0.07], // inside its beak
+      [0.52, 0.075, 0.0, -0.27],
+      [0.485, 0.125, 0.07, -0.345],
+      [0.41, 0.18, 0.165, -0.4],
+      [0.33, 0.24, 0.235, -0.49],
+      [0.235, 0.305, 0.295, -0.555],
+      [0.12, 0.365, 0.34, -0.61],
+      [0.0, 0.415, 0.367, -0.655],
+      [-0.23, 0.47, 0.39, -0.715],
+      [-0.4, 0.5, 0.388, -0.745],
+      [-0.55, 0.53, 0.375, -0.77],
+    ],
+    brow: 0.025,
+    shelf: [[0.33, 0.075], [0.2, 0.11], [0.07, 0.127], [-0.06, 0.125], [-0.2, 0.1]],
+    shelfThick: 0.03,
+    eye: 0.125,
+    culmen: [[0.44, 0.02], [0.51, -0.06], [0.565, -0.125], [0.615, -0.185], [0.645, -0.25], [0.652, -0.31], [0.643, -0.39], [0.62, -0.453]],
+    edge: [[0.28, -0.22], [0.38, -0.247], [0.46, -0.271], [0.53, -0.3], [0.568, -0.328], [0.595, -0.342], [0.607, -0.385], [0.619, -0.452]],
+    wide: [0.16, 0.15, 0.132, 0.108, 0.08, 0.055, 0.03, 0.0],
+    lowerTop: [[0.28, -0.19], [0.38, -0.215], [0.46, -0.24], [0.54, -0.28], [0.59, -0.33]], // shut up inside the upper half
+    lowerBottom: [[0.28, -0.3], [0.38, -0.34], [0.46, -0.373], [0.54, -0.393], [0.59, -0.386]],
+  },
+  wingRoot: 0.13,
+  wingArch: 0.05,
+  tailClose: 0.6,
+  // Its legs are thin, its toes long and slender.
+  leg: { hip: [-0.07, -0.065], hipY: 0.045, holds: 0.3, length: 0.28, toe: 0.14, claw: 0.045, thick: 0.015 },
+  tuckedFeet: [-0.06, 0.045],
+};
+
+// The sparrowhawk (Accipiter nisus), an adult male, measured from photographs
+// of real ones, not drawn from memory: its outline from one seen from straight
+// below, the depth of its body from one flying past, its head from a true
+// profile and another from the front. A unit is about 21.6 cm, which puts its
+// span at 61 cm and its length at 32, as measured males have. It is the
+// goshawk's build made small and slight: its wings short, broad and blunt, with
+// six fingers, its tail longer still beside them, with a square end; its head
+// small and round, its eye very large, its beak short; its legs long and thin.
+export const SPARROWHAWK: Shape = {
+  body: [
+    // (its head is `face`)
+    [0.2, 0.106, 0.09, 0.115, -0.005],
+    [0.12, 0.132, 0.104, 0.138, -0.005], // deepest at its chest
+    [0.03, 0.148, 0.104, 0.142, -0.005],
+    [-0.08, 0.146, 0.1, 0.136, -0.004],
+    [-0.2, 0.128, 0.088, 0.122, 0.0],
+    [-0.31, 0.102, 0.064, 0.09, 0.002],
+    [-0.42, 0.076, 0.042, 0.06, 0.005], // its coverts, long and white under the tail
+    [-0.54, 0.048, 0.022, 0.032, 0.009],
+    [-0.64, 0.0, 0.0, 0.0, 0.012],
+  ],
+  keel: [0.45, 0.6],
+  wingLead: [
+    [0.08, 0.228],
+    [0.144, 0.233],
+    [0.317, 0.257],
+    [0.46, 0.275],
+    [0.576, 0.301],
+    [0.72, 0.319],
+    [0.88, 0.31],
+    [1, 0.301],
+    [1.1, 0.234],
+  ],
+  wingTrail: [
+    [0.08, -0.262],
+    [0.187, -0.282],
+    [0.317, -0.307],
+    [0.46, -0.33],
+    [0.605, -0.334],
+    [0.75, -0.29],
+    [0.893, -0.241],
+    [1, -0.189],
+    [1.1, -0.146],
+  ],
+  serrate: { from: 0.2, every: 0.06, depth: 0.016, round: true },
+  layers: { coverts: 0.006, quills: 0.0026 },
+  wingThick: [[0.08, 0.035], [0.16, 0.062], [0.3, 0.057], [0.45, 0.047], [0.7, 0.034], [0.9, 0.021], [1.04, 0.014], [1.1, 0.0]],
+  wingEnd: 1.1,
+  // The front one much the shortest, the fourth the longest.
+  fingers: [
+    [[0.292, 1], [0.209, 1], [0.309, 1.075], [0.249, 1.079], [0.308, 1.15]],
+    [[0.213, 1], [0.131, 1], [0.24, 1.21], [0.18, 1.214], [0.229, 1.31]],
+    [[0.135, 1], [0.052, 1], [0.145, 1.31], [0.085, 1.314], [0.122, 1.41]],
+    [[0.056, 1], [-0.027, 1], [0.042, 1.327], [-0.018, 1.331], [0.012, 1.427]],
+    [[-0.023, 1], [-0.105, 1], [-0.054, 1.287], [-0.114, 1.291], [-0.09, 1.387]],
+    [[-0.101, 1], [-0.184, 1], [-0.12, 1.195], [-0.18, 1.199], [-0.154, 1.295]],
+  ],
+  tailFront: [
+    [0, -0.24],
+    [0.1, -0.24],
+    [0.118, -0.4],
+    [0.15, -1.0],
+  ],
+  // Its feathers' ends, no two quite level: square, the corners hardly rounded.
+  tailEnd: [
+    [0, -1.022],
+    [0.028, -1.029],
+    [0.055, -1.024],
+    [0.08, -1.031],
+    [0.103, -1.025],
+    [0.127, -1.022],
+    [0.15, -1.0],
+  ],
+  tailHalf: 0.15,
+  tailRoot: -0.26,
+  tailLength: 0.77,
+  // Its crown low and round, its forehead running down steeply to a short,
+  // small, hooked beak; its eye very large, under a slight ridge.
+  face: {
+    x: 0.327, z: 0.025, size: 0.155,
+    rings: [
+      [0.53, 0.0, -0.1, -0.1], // inside its beak
+      [0.51, 0.075, -0.03, -0.27],
+      [0.47, 0.125, 0.055, -0.33],
+      [0.42, 0.17, 0.12, -0.37],
+      [0.35, 0.225, 0.18, -0.43],
+      [0.25, 0.295, 0.235, -0.49],
+      [0.13, 0.355, 0.278, -0.54],
+      [0.0, 0.405, 0.302, -0.59],
+      [-0.2, 0.465, 0.315, -0.665],
+      [-0.4, 0.515, 0.316, -0.735],
+      [-0.55, 0.56, 0.318, -0.785],
+    ],
+    brow: 0.022,
+    shelf: [[0.31, 0.055], [0.19, 0.1], [0.07, 0.137], [-0.05, 0.145], [-0.18, 0.12]],
+    shelfThick: 0.03,
+    eye: 0.145,
+    culmen: [[0.44, 0.03], [0.517, -0.01], [0.562, -0.084], [0.617, -0.151], [0.648, -0.223], [0.662, -0.3], [0.654, -0.36], [0.627, -0.413]],
+    edge: [[0.28, -0.215], [0.38, -0.225], [0.45, -0.254], [0.519, -0.276], [0.565, -0.297], [0.592, -0.318], [0.612, -0.355], [0.626, -0.412]],
+    wide: [0.155, 0.145, 0.127, 0.102, 0.076, 0.052, 0.029, 0.0],
+    lowerTop: [[0.28, -0.19], [0.38, -0.2], [0.46, -0.235], [0.53, -0.265], [0.58, -0.3]], // shut up inside the upper half
+    lowerBottom: [[0.28, -0.285], [0.38, -0.31], [0.46, -0.327], [0.53, -0.337], [0.585, -0.333]],
+  },
+  wingRoot: 0.15,
+  wingArch: 0.06,
+  tailClose: 0.6,
+  // Its legs long and thin as knitting needles, its middle toe very long.
+  leg: { hip: [-0.09, -0.08], hipY: 0.055, holds: 0.42, length: 0.42, toe: 0.165, claw: 0.05, thick: 0.013 },
+  tuckedFeet: [-0.09, 0.025],
+};
+
+// The golden eagle (Aquila chrysaetos), an adult, measured from photographs of
+// real ones, not drawn from memory: its outline from one seen from straight
+// below, the depth of its body from others flying past, its head from a true
+// profile and others from the front. A unit is about 72 cm, which puts its span
+// at 2.1 m and its length at 89 cm, as measured birds have. Its wings are long
+// and broad, narrower at the body than in the middle, with seven long, deeply
+// parted fingers; its tail broad; its head small beside them, long and flat, its
+// beak big, deep and hooked; its legs feathered down to its toes.
+export const EAGLE: Shape = {
+  body: [
+    // (its head is `face`)
+    [0.25, 0.092, 0.07, 0.092, -0.002],
+    [0.18, 0.128, 0.09, 0.122, -0.004],
+    [0.09, 0.16, 0.105, 0.15, -0.005], // deepest at its chest
+    [-0.02, 0.172, 0.108, 0.158, -0.005],
+    [-0.14, 0.162, 0.1, 0.145, -0.003],
+    [-0.26, 0.148, 0.082, 0.118, 0.0],
+    [-0.36, 0.126, 0.058, 0.086, 0.004],
+    [-0.46, 0.092, 0.036, 0.054, 0.008], // its coverts, long under the tail
+    [-0.56, 0.052, 0.02, 0.03, 0.011],
+    [-0.64, 0.0, 0.0, 0.0, 0.012],
+  ],
+  keel: [0.5, 0.6],
+  wingLead: [
+    [0.09, 0.262],
+    [0.17, 0.243],
+    [0.3, 0.232],
+    [0.42, 0.233],
+    [0.54, 0.243],
+    [0.66, 0.268],
+    [0.78, 0.29],
+    [0.9, 0.31],
+    [1, 0.328],
+    [1.06, 0.328],
+    [1.1, 0.29],
+  ],
+  wingTrail: [
+    [0.09, -0.24],
+    [0.17, -0.262],
+    [0.27, -0.285],
+    [0.4, -0.302],
+    [0.52, -0.313],
+    [0.64, -0.316],
+    [0.75, -0.3],
+    [0.86, -0.268],
+    [0.96, -0.225],
+    [1.05, -0.185],
+    [1.1, -0.14],
+  ],
+  serrate: { from: 0.2, every: 0.057, depth: 0.02, round: true },
+  layers: { coverts: 0.006, quills: 0.003 },
+  wingThick: [[0.09, 0.04], [0.18, 0.068], [0.3, 0.062], [0.45, 0.052], [0.7, 0.038], [0.95, 0.024], [1.05, 0.015], [1.1, 0.0]],
+  wingEnd: 1.1,
+  // The front one short, the fourth and fifth the longest.
+  fingers: [
+    [[0.318, 0.98], [0.244, 0.98], [0.333, 1.121], [0.279, 1.125], [0.322, 1.215]],
+    [[0.248, 0.98], [0.173, 0.98], [0.263, 1.245], [0.209, 1.249], [0.245, 1.345]],
+    [[0.177, 0.98], [0.103, 0.98], [0.181, 1.32], [0.127, 1.324], [0.158, 1.42]],
+    [[0.107, 0.98], [0.032, 0.98], [0.094, 1.352], [0.04, 1.356], [0.066, 1.452]],
+    [[0.036, 0.98], [-0.038, 0.98], [0.009, 1.35], [-0.045, 1.354], [-0.022, 1.45]],
+    [[-0.034, 0.98], [-0.109, 0.98], [-0.06, 1.275], [-0.114, 1.279], [-0.092, 1.375]],
+    [[-0.105, 0.98], [-0.179, 0.98], [-0.107, 1.145], [-0.161, 1.149], [-0.128, 1.255]],
+  ],
+  bend: 0.12,
+  // Half open, as it soars.
+  tailFront: [
+    [0, -0.28],
+    [0.1, -0.28],
+    [0.125, -0.38],
+    [0.25, -0.67],
+  ],
+  // Its feathers' ends, round, no two quite level.
+  tailEnd: [
+    [0, -0.778],
+    [0.02, -0.766],
+    [0.045, -0.776],
+    [0.07, -0.757],
+    [0.095, -0.765],
+    [0.12, -0.741],
+    [0.145, -0.748],
+    [0.17, -0.719],
+    [0.195, -0.724],
+    [0.22, -0.692],
+    [0.25, -0.67],
+  ],
+  tailHalf: 0.25,
+  tailRoot: -0.28,
+  tailLength: 0.495,
+  tailFan: -0.1,
+  // Its crown long and flat, its brow a hard ledge over its eye, its beak long
+  // and deep from its root, curving over into a long hook.
+  face: {
+    x: 0.365, z: 0.012, size: 0.137,
+    rings: [
+      [0.5, 0.0, -0.01, -0.01], // inside its beak
+      [0.47, 0.07, 0.085, -0.13],
+      [0.42, 0.11, 0.14, -0.15],
+      [0.35, 0.155, 0.196, -0.18],
+      [0.25, 0.215, 0.275, -0.245],
+      [0.13, 0.27, 0.328, -0.33],
+      [0.0, 0.318, 0.352, -0.41],
+      [-0.2, 0.38, 0.362, -0.49],
+      [-0.4, 0.44, 0.362, -0.55],
+      [-0.55, 0.5, 0.362, -0.6],
+    ],
+    brow: 0.035,
+    shelf: [[0.25, 0.105], [0.16, 0.095], [0.05, 0.078], [-0.06, 0.058], [-0.18, 0.02]],
+    shelfThick: 0.036,
+    eye: 0.093,
+    culmen: [[0.33, 0.185], [0.46, 0.142], [0.555, 0.088], [0.632, 0.02], [0.68, -0.065], [0.698, -0.14], [0.687, -0.205], [0.641, -0.27]],
+    edge: [[0.2, -0.122], [0.33, -0.095], [0.45, -0.1], [0.53, -0.118], [0.583, -0.122], [0.61, -0.143], [0.627, -0.19], [0.637, -0.267]],
+    wide: [0.15, 0.142, 0.122, 0.098, 0.073, 0.052, 0.029, 0.0],
+    lowerTop: [[0.2, -0.1], [0.34, -0.08], [0.45, -0.085], [0.53, -0.1], [0.59, -0.125]], // shut up inside the upper half
+    lowerBottom: [[0.2, -0.17], [0.34, -0.172], [0.45, -0.177], [0.53, -0.177], [0.595, -0.155]],
+  },
+  wingRoot: 0.14,
+  wingArch: 0.05,
+  tailClose: 0.6,
+  // Its legs strong and feathered to the toes, its claws long.
+  leg: { hip: [-0.1, -0.08], hipY: 0.06, holds: 0.34, length: 0.3, toe: 0.11, claw: 0.065, thick: 0.02 },
+  tuckedFeet: [0.01, 0.02],
+};
+
+// The white-tailed eagle (Haliaeetus albicilla), an adult, measured from photographs
+// of real ones: its outline from two seen from below, its head from two profiles.
+// A unit is about 76 cm: 2.25 m of span and 93 cm of length, within what is
+// published. Its wings are the broadest of all, as deep at the hand as at the arm,
+// its head and huge deep beak reach far out before them, its tail is a short wedge.
+export const SEA_EAGLE: Shape = {
+  body: [
+    // (its head is `face`)
+    [0.33, 0.092, 0.07, 0.09, 0.0],
+    [0.25, 0.115, 0.082, 0.108, -0.002],
+    [0.16, 0.145, 0.098, 0.135, -0.004],
+    [0.07, 0.168, 0.108, 0.156, -0.005], // deepest at its chest
+    [-0.04, 0.174, 0.11, 0.16, -0.005],
+    [-0.16, 0.162, 0.1, 0.145, -0.003],
+    [-0.27, 0.142, 0.08, 0.116, 0.0],
+    [-0.36, 0.114, 0.054, 0.082, 0.004],
+    [-0.44, 0.076, 0.032, 0.048, 0.008],
+    [-0.5, 0.042, 0.018, 0.026, 0.011],
+    [-0.54, 0.0, 0.0, 0.0, 0.012],
+  ],
+  keel: [0.5, 0.6],
+  wingLead: [[0.09, 0.285], [0.17, 0.262], [0.3, 0.255], [0.42, 0.262], [0.54, 0.28], [0.66, 0.305], [0.78, 0.325], [0.9, 0.337], [1, 0.34], [1.06, 0.332], [1.1, 0.295]],
+  wingTrail: [[0.09, -0.28], [0.17, -0.3], [0.27, -0.32], [0.4, -0.335], [0.52, -0.343], [0.64, -0.342], [0.75, -0.328], [0.86, -0.3], [0.96, -0.258], [1.05, -0.21], [1.1, -0.165]],
+  serrate: { from: 0.2, every: 0.057, depth: 0.02, round: true },
+  layers: { coverts: 0.006, quills: 0.003 },
+  wingThick: EAGLE.wingThick,
+  wingEnd: 1.1,
+  fingers: [
+    [[0.332, 0.98], [0.254, 0.98], [0.348, 1.151], [0.291, 1.155], [0.336, 1.245]],
+    [[0.258, 0.98], [0.178, 0.98], [0.274, 1.275], [0.217, 1.279], [0.255, 1.375]],
+    [[0.183, 0.98], [0.104, 0.98], [0.187, 1.35], [0.13, 1.354], [0.162, 1.45]],
+    [[0.108, 0.98], [0.029, 0.98], [0.095, 1.382], [0.037, 1.386], [0.065, 1.482]],
+    [[0.033, 0.98], [-0.045, 0.98], [0.005, 1.38], [-0.053, 1.384], [-0.028, 1.48]],
+    [[-0.041, 0.98], [-0.121, 0.98], [-0.069, 1.305], [-0.126, 1.309], [-0.103, 1.405]],
+    [[-0.116, 0.98], [-0.195, 0.98], [-0.118, 1.175], [-0.176, 1.179], [-0.141, 1.285]],
+  ],
+  bend: 0.12,
+  tailFront: [[0, -0.28], [0.1, -0.28], [0.125, -0.38], [0.23, -0.54]],
+  // Its feathers' ends, round, no two quite level.
+  tailEnd: [[0, -0.655], [0.018, -0.642], [0.041, -0.653], [0.064, -0.634], [0.087, -0.642], [0.11, -0.617], [0.133, -0.623], [0.156, -0.591], [0.179, -0.598], [0.202, -0.563], [0.23, -0.54]],
+  tailHalf: 0.23,
+  tailRoot: -0.28,
+  tailLength: 0.375,
+  tailFan: -0.1,
+  face: {
+    x: 0.444, z: 0.012, size: 0.127,
+    rings: [[0.5, 0, 0, 0], [0.47, 0.07, 0.13, -0.13], [0.42, 0.11, 0.2, -0.17], [0.35, 0.155, 0.248, -0.215], [0.25, 0.215, 0.295, -0.27], [0.13, 0.265, 0.32, -0.34], [0, 0.31, 0.325, -0.41], [-0.2, 0.37, 0.325, -0.5], [-0.4, 0.44, 0.325, -0.57], [-0.55, 0.5, 0.34, -0.62]],
+    brow: 0.028,
+    shelf: EAGLE.face.shelf,
+    shelfThick: 0.032,
+    eye: 0.09,
+    culmen: [[0.4, 0.225], [0.52, 0.232], [0.65, 0.213], [0.78, 0.145], [0.885, 0.02], [0.94, -0.09], [0.948, -0.19], [0.917, -0.29]],
+    edge: [[0.2, -0.17], [0.33, -0.137], [0.48, -0.112], [0.7, -0.11], [0.82, -0.125], [0.882, -0.16], [0.908, -0.212], [0.914, -0.285]],
+    wide: [0.158, 0.156, 0.143, 0.12, 0.092, 0.064, 0.034, 0.0],
+    lowerTop: [[0.2, -0.145], [0.4, -0.115], [0.55, -0.1], [0.7, -0.098], [0.8, -0.115]],
+    lowerBottom: [[0.2, -0.27], [0.4, -0.235], [0.55, -0.215], [0.7, -0.185], [0.8, -0.15]],
+  },
+  wingRoot: 0.14,
+  wingArch: 0.03,
+  tailClose: 0.6,
+  // Its legs bare from halfway down.
+  leg: { hip: [-0.1, -0.08], hipY: 0.06, holds: 0.34, length: 0.3, toe: 0.11, claw: 0.065, thick: 0.021 },
+  tuckedFeet: [0.01, 0.02],
+};
+
+// The bald eagle (Haliaeetus leucocephalus), an adult, measured from photographs of
+// real ones as the white-tailed eagle was. A unit is about 70 cm: 2.04 m of span and
+// 85 cm of length. Its wings are straight planks, slimmer than the white-tailed
+// eagle's, its tail longer and rounded, its beak as big, its mouth reaching back
+// under its eye.
+export const BALD_EAGLE: Shape = {
+  body: [
+    // (its head is `face`)
+    [0.29, 0.094, 0.07, 0.092, 0.0],
+    [0.22, 0.118, 0.084, 0.112, -0.002],
+    [0.13, 0.15, 0.1, 0.14, -0.004],
+    [0.05, 0.168, 0.107, 0.156, -0.005], // deepest at its chest
+    [-0.05, 0.172, 0.108, 0.158, -0.005],
+    [-0.16, 0.16, 0.098, 0.143, -0.003],
+    [-0.27, 0.142, 0.08, 0.116, 0.0],
+    [-0.37, 0.116, 0.056, 0.083, 0.004],
+    [-0.46, 0.082, 0.034, 0.05, 0.008],
+    [-0.54, 0.044, 0.018, 0.026, 0.011],
+    [-0.6, 0.0, 0.0, 0.0, 0.012],
+  ],
+  keel: [0.5, 0.6],
+  wingLead: [[0.09, 0.255], [0.17, 0.238], [0.3, 0.232], [0.42, 0.235], [0.54, 0.245], [0.66, 0.262], [0.78, 0.278], [0.9, 0.292], [1, 0.3], [1.06, 0.297], [1.1, 0.262]],
+  wingTrail: [[0.09, -0.255], [0.17, -0.262], [0.27, -0.27], [0.4, -0.277], [0.52, -0.28], [0.64, -0.275], [0.75, -0.258], [0.86, -0.23], [0.96, -0.195], [1.05, -0.16], [1.1, -0.125]],
+  serrate: { from: 0.2, every: 0.057, depth: 0.02, round: true },
+  layers: { coverts: 0.006, quills: 0.003 },
+  wingThick: EAGLE.wingThick,
+  wingEnd: 1.1,
+  fingers: [
+    [[0.296, 0.98], [0.227, 0.98], [0.309, 1.121], [0.26, 1.125], [0.299, 1.215]],
+    [[0.231, 0.98], [0.162, 0.98], [0.245, 1.245], [0.195, 1.249], [0.228, 1.345]],
+    [[0.166, 0.98], [0.098, 0.98], [0.17, 1.32], [0.12, 1.324], [0.148, 1.42]],
+    [[0.101, 0.98], [0.032, 0.98], [0.089, 1.352], [0.04, 1.356], [0.064, 1.452]],
+    [[0.036, 0.98], [-0.032, 0.98], [0.011, 1.35], [-0.038, 1.354], [-0.017, 1.45]],
+    [[-0.028, 0.98], [-0.097, 0.98], [-0.052, 1.275], [-0.102, 1.279], [-0.082, 1.375]],
+    [[-0.094, 0.98], [-0.162, 0.98], [-0.095, 1.145], [-0.145, 1.149], [-0.115, 1.255]],
+  ],
+  bend: 0.12,
+  tailFront: [[0, -0.28], [0.1, -0.28], [0.125, -0.38], [0.235, -0.645]],
+  // Its feathers' ends, round, no two quite level.
+  tailEnd: [[0, -0.705], [0.019, -0.698], [0.042, -0.704], [0.066, -0.694], [0.089, -0.698], [0.113, -0.685], [0.136, -0.688], [0.16, -0.672], [0.183, -0.675], [0.207, -0.657], [0.235, -0.645]],
+  tailHalf: 0.235,
+  tailRoot: -0.28,
+  tailLength: 0.425,
+  tailFan: -0.1,
+  face: {
+    x: 0.4, z: 0.012, size: 0.133,
+    rings: [[0.5, 0, 0, 0], [0.47, 0.07, 0.12, -0.15], [0.42, 0.11, 0.18, -0.19], [0.35, 0.155, 0.225, -0.24], [0.25, 0.215, 0.29, -0.3], [0.13, 0.27, 0.335, -0.37], [0, 0.318, 0.355, -0.44], [-0.2, 0.38, 0.36, -0.52], [-0.4, 0.45, 0.35, -0.58], [-0.55, 0.5, 0.35, -0.62]],
+    brow: 0.034,
+    shelf: EAGLE.face.shelf,
+    shelfThick: 0.032,
+    eye: 0.09,
+    culmen: [[0.38, 0.2], [0.5, 0.203], [0.63, 0.185], [0.77, 0.125], [0.875, 0.02], [0.927, -0.085], [0.933, -0.2], [0.9, -0.315]],
+    edge: [[0.2, -0.2], [0.33, -0.17], [0.48, -0.147], [0.65, -0.153], [0.79, -0.163], [0.855, -0.198], [0.886, -0.25], [0.897, -0.31]],
+    wide: [0.16, 0.156, 0.143, 0.12, 0.092, 0.064, 0.034, 0.0],
+    lowerTop: [[0.2, -0.175], [0.4, -0.147], [0.55, -0.138], [0.68, -0.145], [0.77, -0.155]],
+    lowerBottom: [[0.2, -0.3], [0.4, -0.275], [0.55, -0.272], [0.68, -0.255], [0.77, -0.2]],
+  },
+  wingRoot: 0.14,
+  wingArch: 0.03,
+  tailClose: 0.6,
+  // Its legs bare from halfway down.
+  leg: { hip: [-0.1, -0.08], hipY: 0.06, holds: 0.34, length: 0.3, toe: 0.11, claw: 0.065, thick: 0.021 },
+  tuckedFeet: [0.01, 0.02],
+};
+
+// The gyrfalcon (Falco rusticolus), the largest falcon, from photographs of real
+// ones: the falcon's build made heavier, its wings broader and blunter, its
+// tail longer and broad. A unit is about 42 cm: 1.3 m of span and 60 cm of length.
+// Its eye is smaller for its head than the others', its beak deeper.
+export const GYRFALCON: Shape = {
+  ...FALCON,
+  body: [
+    // (its head is `face`)
+    [0.3, 0.13, 0.106, 0.145, 0],
+    [0.2, 0.167, 0.123, 0.171, 0],
+    [0.1, 0.187, 0.129, 0.184, 0],
+    [0, 0.187, 0.123, 0.178, 0],
+    [-0.12, 0.167, 0.106, 0.154, 0],
+    [-0.24, 0.138, 0.081, 0.116, 0],
+    [-0.36, 0.11, 0.056, 0.086, 0],
+    [-0.48, 0.084, 0.036, 0.057, 0.004],
+    [-0.58, 0.053, 0.019, 0.029, 0.008],
+    [-0.66, 0, 0, 0, 0.011],
+  ],
+  wingTrail: [[0.06, -0.225], [0.17, -0.23], [0.264, -0.23], [0.357, -0.227], [0.467, -0.207], [0.58, -0.19], [0.69, -0.18], [0.8, -0.164], [0.91, -0.158], [1.08, -0.153], [1.17, -0.14], [1.28, -0.115], [1.34, -0.09]],
+  fingers: [
+    [[0.205, 1.22], [0.135, 1.22], [0.122, 1.49], [0.086, 1.49], [0.106, 1.54]],
+    [[0.141, 1.22], [0.069, 1.22], [0.076, 1.514], [0.036, 1.512], [0.048, 1.565]],
+    [[0.075, 1.22], [0, 1.22], [0.02, 1.473], [-0.025, 1.47], [-0.01, 1.52]],
+    [[0.009, 1.22], [-0.071, 1.22], [-0.019, 1.429], [-0.066, 1.425], [-0.051, 1.477]],
+    [[-0.055, 1.22], [-0.135, 1.22], [-0.058, 1.368], [-0.105, 1.364], [-0.088, 1.412]],
+  ],
+  tailFront: [[0, -0.25], [0.09, -0.25], [0.12, -0.4], [0.235, -0.763]],
+  tailEnd: [[0, -0.875], [0.04, -0.866], [0.082, -0.868], [0.121, -0.85], [0.161, -0.845], [0.197, -0.819], [0.235, -0.763]],
+  tailHalf: 0.235,
+  tailLength: 0.595,
+  face: { ...FALCON.face, eye: 0.108, wide: [0.172, 0.162, 0.142, 0.117, 0.088, 0.06, 0.033, 0.0] },
+};
+
+// The saker (Falco cherrug), from photographs of real ones: broad-winged and
+// blunt-tipped like the gyrfalcon but slimmer, its tail long. A unit is about
+// 38.6 cm: 1.2 m of span and 55 cm of length. Its hook is a little shorter.
+export const SAKER: Shape = {
+  ...FALCON,
+  body: [
+    // (its head is `face`)
+    [0.3, 0.12, 0.101, 0.136, 0],
+    [0.2, 0.155, 0.117, 0.161, 0],
+    [0.1, 0.173, 0.123, 0.173, 0],
+    [0, 0.173, 0.117, 0.168, 0],
+    [-0.12, 0.155, 0.101, 0.145, 0],
+    [-0.24, 0.128, 0.077, 0.109, 0],
+    [-0.36, 0.102, 0.054, 0.081, 0],
+    [-0.48, 0.078, 0.034, 0.054, 0.004],
+    [-0.58, 0.049, 0.018, 0.027, 0.008],
+    [-0.66, 0, 0, 0, 0.011],
+  ],
+  wingTrail: [[0.06, -0.21], [0.17, -0.215], [0.264, -0.215], [0.357, -0.212], [0.467, -0.193], [0.58, -0.177], [0.69, -0.169], [0.8, -0.155], [0.91, -0.149], [1.08, -0.146], [1.17, -0.133], [1.28, -0.108], [1.34, -0.083]],
+  fingers: [
+    [[0.205, 1.22], [0.135, 1.22], [0.122, 1.49], [0.086, 1.49], [0.106, 1.54]],
+    [[0.143, 1.22], [0.071, 1.22], [0.077, 1.512], [0.037, 1.51], [0.049, 1.563]],
+    [[0.079, 1.22], [0.004, 1.22], [0.023, 1.468], [-0.022, 1.465], [-0.007, 1.515]],
+    [[0.014, 1.22], [-0.066, 1.22], [-0.015, 1.422], [-0.062, 1.418], [-0.047, 1.469]],
+    [[-0.048, 1.22], [-0.128, 1.22], [-0.052, 1.358], [-0.099, 1.354], [-0.082, 1.402]],
+  ],
+  tailFront: [[0, -0.25], [0.09, -0.25], [0.12, -0.4], [0.215, -0.758]],
+  tailEnd: [[0, -0.86], [0.037, -0.851], [0.075, -0.853], [0.111, -0.835], [0.147, -0.83], [0.181, -0.804], [0.215, -0.758]],
+  tailHalf: 0.215,
+  tailLength: 0.58,
+  face: { ...FALCON.face, culmen: [[0.46, 0.03], [0.55, -0.02], [0.635, -0.07], [0.7, -0.122], [0.738, -0.185], [0.755, -0.255], [0.748, -0.325], [0.715, -0.39]], edge: [[0.3, -0.222], [0.42, -0.219], [0.5, -0.219], [0.57, -0.23], [0.625, -0.262], [0.685, -0.312], [0.698, -0.34], [0.713, -0.389]] },
+};
+
+// The lanner (Falco biarmicus), from photographs of real ones: slender, its wings
+// the falcon's own (whose outline was measured from a lanner), its tail longer
+// and narrow. A unit is about 33.5 cm: 1.04 m of span and 47 cm of length.
+export const LANNER: Shape = {
+  ...FALCON,
+  body: [
+    // (its head is `face`)
+    [0.3, 0.109, 0.095, 0.125, 0],
+    [0.2, 0.14, 0.11, 0.148, 0],
+    [0.1, 0.156, 0.116, 0.159, 0],
+    [0, 0.156, 0.11, 0.154, 0],
+    [-0.12, 0.14, 0.095, 0.134, 0],
+    [-0.24, 0.115, 0.072, 0.1, 0],
+    [-0.36, 0.092, 0.05, 0.075, 0],
+    [-0.48, 0.07, 0.032, 0.05, 0.004],
+    [-0.58, 0.044, 0.017, 0.025, 0.008],
+    [-0.66, 0, 0, 0, 0.011],
+  ],
+  wingTrail: [[0.06, -0.18], [0.17, -0.185], [0.264, -0.185], [0.357, -0.182], [0.467, -0.164], [0.58, -0.15], [0.69, -0.144], [0.8, -0.131], [0.91, -0.128], [1.08, -0.126], [1.17, -0.113], [1.28, -0.088], [1.34, -0.063]],
+  fingers: [
+    [[0.205, 1.22], [0.135, 1.22], [0.122, 1.49], [0.086, 1.49], [0.106, 1.54]],
+    [[0.148, 1.22], [0.076, 1.22], [0.081, 1.507], [0.041, 1.505], [0.053, 1.558]],
+    [[0.089, 1.22], [0.014, 1.22], [0.031, 1.458], [-0.014, 1.455], [0.001, 1.505]],
+    [[0.029, 1.22], [-0.051, 1.22], [-0.003, 1.407], [-0.05, 1.403], [-0.035, 1.454]],
+    [[-0.028, 1.22], [-0.108, 1.22], [-0.036, 1.338], [-0.083, 1.334], [-0.066, 1.382]],
+  ],
+  tailFront: [[0, -0.25], [0.09, -0.25], [0.12, -0.4], [0.185, -0.762]],
+  tailEnd: [[0, -0.85], [0.031, -0.841], [0.065, -0.843], [0.095, -0.825], [0.127, -0.82], [0.155, -0.794], [0.185, -0.762]],
+  tailHalf: 0.185,
+  tailLength: 0.57,
+  face: { ...FALCON.face, size: 0.158 },
 };
 
 // Where the finely drawn head gives way to the body, in the face's units.

@@ -10,7 +10,7 @@ import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
 import { RAPTORS, beatRate, climbRest, raptor, type RaptorId } from './raptors';
 import { speciesOf } from './species-mesh';
 import { CLOUD_ORDER, PRESETS, WINDS, clockHour, cloudsName, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
-import { SEASONS, SEASONS_DRAWN, autumnIn, nextSeason, seasonDrawn, springIn, winterIn } from './season';
+import { AUTUMN, SEASONS, SEASONS_DRAWN, WINTER, autumnIn, nextSeason, seasonDrawn, springIn, winterIn } from './season';
 import { FlockSound } from './sound';
 import { Thermals } from './thermals';
 
@@ -46,13 +46,17 @@ interface Level {
   land?: 'Hills' | 'Mountains';
   clouds?: number; // the sky it opens with (an index into CLOUDS), rather than the player's own
   wind?: number; // and its wind (an index into WINDS), likewise
+  season?: number; // an index into SEASONS; summer if left out
   until?: number; // the hour it has become as the clock runs out: the light changes as it is flown
   gusts?: number; // how hard the wind throws the falcon about, 0 to 1
   heat?: number; // how many times as fast flapping to climb tires its wings
   airOnly?: boolean; // only rising air rests them
   // What `goal` counts: the birds caught if left out; else only those from a
-  // high dive; the combo to reach; or the points to score.
-  rule?: 'high' | 'combo' | 'points';
+  // high dive, only those run down in a sprint, or only those taken by a sprint
+  // from beneath; the combo to reach; or the
+  // points to score.
+  rule?: 'high' | 'chase' | 'below' | 'combo' | 'points';
+  bird?: RaptorId; // the kind it is flown with, whatever the player's choice; winning it opens that kind everywhere
   tip?: string; // said on its briefing: what is new
   misses?: number; // how many attacks on a ringed bird may catch nothing: one more loses
 }
@@ -136,18 +140,42 @@ const LEVELS: Level[] = [
   { goal: 6, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [80, 105], hour: 10, land: 'Mountains', clouds: 3, wind: 3, heat: 2, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 4, misses: 5, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [70, 100], hour: 11.5, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 6, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Swift', birds: 2400, crowd: 4, stars: [105, 130], hour: 12.5, land: 'Mountains', clouds: 2, wind: 4, heat: 2, airOnly: true, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  // Hedges and gardens
+  { goal: 3, rule: 'below', tip: 'Stay low, under the flock, then dart up at a bird just above you: they do not look for you down there.', seconds: 140, prey: 'Starling', birds: 1600, crowd: 5, stars: [50, 85], hour: 9, land: 'Hills', season: AUTUMN, clouds: 1, aim: { cone: 0.28, range: 0.75, homing: 2 }, jink: 1.2 },
+  { goal: 5, tip: 'Its burst lasts two seconds. Get close before you attack.', seconds: 150, prey: 'Starling', birds: 2000, crowd: 5, stars: [70, 100], hour: 11, land: 'Hills', season: AUTUMN, clouds: 3, aim: { cone: 0.24, range: 0.65, homing: 1.7 }, jink: 1.5 },
+  { goal: 4, misses: 5, seconds: 150, prey: 'Jackdaw', birds: 2000, crowd: 5, stars: [70, 100], hour: 13, land: 'Hills', season: AUTUMN, clouds: 2, wind: 3, aim: { cone: 0.24, range: 0.65, homing: 1.7 }, jink: 1.5 },
+  { goal: 3, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2200, crowd: 5, stars: [60, 95], hour: 15, land: 'Hills', season: AUTUMN, clouds: 1, rivals: 1, rival: 'sparrowhawk', aim: { cone: 0.22, range: 0.65, homing: 1.7 }, jink: 1.6 },
+  { goal: 4, rule: 'below', tip: 'The flock comes down to roost. Wait beneath it.', seconds: 180, prey: 'Starling', birds: 3000, crowd: 4, stars: [95, 130], hour: 18, until: 19.4, land: 'Hills', season: AUTUMN, clouds: 1, rivals: 2, rival: 'sparrowhawk', aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   // The storm
   { goal: 5, tip: 'Gusts push you off your line: steer against them.', seconds: 110, prey: 'Starling', birds: 1800, crowd: 5, stars: [50, 70], hour: 14, clouds: 2, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   { goal: 3, rule: 'combo', seconds: 130, prey: 'Starling', birds: 2000, crowd: 4, stars: [50, 80], hour: 15, clouds: 5, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   { goal: 4, rule: 'high', seconds: 170, prey: 'Starling', birds: 2200, crowd: 4, stars: [90, 125], hour: 16, clouds: 5, wind: 3, gusts: 0.6, rivals: 1, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   { goal: 1500, rule: 'points', seconds: 130, prey: 'Starling', birds: 2200, crowd: 4, stars: [65, 90], hour: 16.5, clouds: 4, wind: 4, gusts: 1, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 8, seconds: 160, prey: 'Starling', birds: 2600, crowd: 4, stars: [100, 120], hour: 17.5, until: 19, clouds: 4, wind: 4, gusts: 1, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  // Winter fields
+  { goal: 3, rule: 'chase', tip: 'Come up behind a starling, level with it, then hold the attack: the merlin runs it down on its wings.', seconds: 140, prey: 'Starling', birds: 1600, crowd: 5, stars: [55, 85], hour: 10, land: 'Hills', season: WINTER, clouds: 1, aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.5 },
+  { goal: 3, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2000, crowd: 5, stars: [60, 95], hour: 12, land: 'Hills', season: WINTER, clouds: 2, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 5, misses: 4, tip: 'Let its stamina fill before each chase: a tired merlin gives up halfway.', seconds: 160, prey: 'Starling', birds: 2000, crowd: 5, stars: [75, 110], hour: 13.5, land: 'Hills', season: WINTER, clouds: 3, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 1000, rule: 'points', seconds: 150, prey: 'Starling', birds: 2200, crowd: 4, stars: [70, 100], hour: 15, land: 'Hills', season: WINTER, clouds: 4, rivals: 1, rival: 'merlin', aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
+  { goal: 5, rule: 'chase', tip: 'The starlings gather to roost. Run them down before dark.', seconds: 180, prey: 'Starling', birds: 3000, crowd: 4, stars: [95, 130], hour: 18.6, until: 20, land: 'Hills', season: WINTER, clouds: 1, rivals: 2, rival: 'merlin', aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
+  // The high snows
+  { goal: 3, tip: 'It turns slowly. Ride the wind up a slope, line up from far off, then dive long and shallow.', seconds: 160, prey: 'Jackdaw', birds: 1800, crowd: 5, stars: [60, 100], hour: 10, land: 'Mountains', season: WINTER, clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.27, range: 0.8, homing: 1.9 }, jink: 1.3 },
+  { goal: 3, rule: 'high', seconds: 170, prey: 'Jackdaw', birds: 2000, crowd: 5, stars: [70, 110], hour: 11.5, land: 'Mountains', season: WINTER, clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.26, range: 0.75, homing: 1.8 }, jink: 1.4 },
+  { goal: 4, misses: 4, tip: 'Be patient: soar until one is well below you and straight ahead.', seconds: 180, prey: 'Jackdaw', birds: 2000, crowd: 5, stars: [80, 120], hour: 13, land: 'Mountains', season: WINTER, clouds: 2, wind: 3, heat: 1.5, aim: { cone: 0.26, range: 0.75, homing: 1.8 }, jink: 1.4 },
+  { goal: 5, tip: 'Stamina comes back only in rising air.', seconds: 190, prey: 'Jackdaw', birds: 2200, crowd: 5, stars: [95, 135], hour: 14.5, land: 'Mountains', season: WINTER, clouds: 1, wind: 4, heat: 2, airOnly: true, rivals: 1, rival: 'eagle', aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.5 },
+  { goal: 4, rule: 'high', seconds: 200, prey: 'Jackdaw', birds: 2600, crowd: 4, stars: [105, 150], hour: 17, until: 19, land: 'Mountains', season: WINTER, clouds: 1, wind: 4, heat: 1.5, rivals: 1, rival: 'eagle', aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.5 },
   // Last light
   { goal: 5, tip: 'The rising specks fade with the sun. Then ride the wind up the slopes.', seconds: 140, prey: 'Jackdaw', birds: 2000, crowd: 4, stars: [70, 95], hour: 17.5, until: 19.3, land: 'Hills', clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 5, misses: 5, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [75, 100], hour: 18.6, until: 19.8, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 4, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2400, crowd: 4, stars: [70, 100], hour: 19.3, until: 20.3, clouds: 1, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 1600, rule: 'points', seconds: 160, prey: 'Rook', birds: 2400, crowd: 4, stars: [90, 115], hour: 19.6, until: 20.8, land: 'Hills', clouds: 0, wind: 3, heat: 1.5, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
   { goal: 12, tip: 'The last hunt: from sunset into the night.', seconds: 240, prey: 'Starling', birds: 4000, crowd: 4, stars: [140, 175], hour: 19, until: 22, clouds: 1, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  // Bonus flights: each with a bird of its own, as that bird hunts
+  { goal: 3, bird: 'seaeagle', tip: 'A flying barn door. It turns slowly and cannot chase: line up from far off, then drop on a gull below you.', seconds: 170, prey: 'Gull', birds: 1400, crowd: 6, stars: [70, 115], hour: 7.5, until: 8.5, clouds: 1, wind: 2, aim: { cone: 0.28, range: 0.85, homing: 2 }, jink: 1.2 },
+  { goal: 4, rule: 'chase', bird: 'gyrfalcon', tip: 'It is slow to get going, then outflies everything on the level. Start far behind a bird and hold the attack.', seconds: 180, prey: 'Jackdaw', birds: 1800, crowd: 5, stars: [80, 120], hour: 11, land: 'Mountains', season: WINTER, clouds: 1, aim: { cone: 0.24, range: 0.8, homing: 1.7 }, jink: 1.5 },
+  { goal: 4, rule: 'chase', bird: 'saker', tip: 'Low and fast over the open fields: come up level behind a starling and run it down.', seconds: 170, prey: 'Starling', birds: 2000, crowd: 5, stars: [70, 110], hour: 9, land: 'Hills', season: AUTUMN, clouds: 1, wind: 3, aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.5 },
+  { goal: 5, bird: 'lanner', tip: 'A second lanner hunts this flock with you. Watch for the birds it splits off.', seconds: 170, prey: 'Pigeon', birds: 2000, crowd: 5, stars: [80, 120], hour: 15, until: 16, land: 'Hills', clouds: 0, rivals: 1, rival: 'lanner', aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 4, bird: 'bald', misses: 5, tip: 'Gusts throw even an eagle about. Keep your height for the next attack.', seconds: 190, prey: 'Gull', birds: 1800, crowd: 6, stars: [90, 135], hour: 16.5, until: 18.5, clouds: 4, wind: 3, gusts: 0.5, aim: { cone: 0.27, range: 0.8, homing: 1.9 }, jink: 1.3 },
 ];
 
 // The levels come in chapters, each bringing in one thing. A chapter is
@@ -159,8 +187,12 @@ const CHAPTERS: Chapter[] = [
   { name: 'Warm air', where: 'over the hills', first: 5 },
   { name: 'Summer evening', where: 'swifts over the hills', first: 10, after: 5, bird: { id: 'hobby', stars: 8 } },
   { name: 'The ridge', where: 'in the mountains', first: 15 },
-  { name: 'The storm', where: 'over a rough sea', first: 20, after: 17 },
-  { name: 'Last light', where: 'as night falls', first: 25, after: 22 },
+  { name: 'Hedges and gardens', where: 'low over the autumn hills', first: 20, after: 7, bird: { id: 'sparrowhawk', stars: 8 } },
+  { name: 'The storm', where: 'over a rough sea', first: 25, after: 17 },
+  { name: 'Winter fields', where: 'over the snowy hills', first: 30, after: 25, bird: { id: 'merlin', stars: 8 } },
+  { name: 'The high snows', where: 'over the winter mountains', first: 35, after: 19, bird: { id: 'eagle', stars: 8 } },
+  { name: 'Last light', where: 'as night falls', first: 40, after: 27 },
+  { name: 'Bonus flights', where: 'five more birds, each on a hunt of its own', first: 45, after: 44 },
 ];
 const chapterOf = (i: number) => CHAPTERS.filter((c) => c.first <= i).at(-1)!;
 const starsIn = (chapter: Chapter, stars: number[]) =>
@@ -180,6 +212,8 @@ const COMBO_TIME = 15; // seconds a combo waits for the next catch
 const COMBO_TIME_LAND = 22; // where the way back up is longer
 const COMBO_TIME_GOAL = 22; // over the sea, where the combo is the goal
 const COMBO_MOST = 5;
+const CHASE_SPENDS = 0.08; // the share of its strength a sprint spends before its catch counts as run down
+const BELOW_RISES = 0.03; // world units a sprint climbs before its catch counts as one from beneath
 const MISS_FALLS = 0.2; // world units a dive falls, at a ringed bird, to count as a miss
 const MISS_SPENDS = 0.25; // or the share of its strength a sprint spends
 // Seconds from one miss to the next while Space stays held: a sprint that gives
@@ -350,10 +384,16 @@ const isOpen = (i: number, stars = loadStars()) => {
   const { first, after } = chapterOf(i);
   return won(i) || won(i - 1) || (i === first && (after === undefined || won(after)));
 };
-// The chapter that opens a bird, if it has yet to be opened there.
-const lockedBy = (id: RaptorId, stars = loadStars()): Chapter | undefined =>
-  localStorage.getItem(BIRDS_KEY) === '1' ? undefined
-    : CHAPTERS.find((c) => c.bird?.id === id && starsIn(c, stars) < c.bird.stars);
+// The bird level i is flown with, if it or its chapter is made for one.
+const birdOf = (i: number): RaptorId | undefined => LEVELS[i].bird ?? chapterOf(i).bird?.id;
+// What opens a bird, if it has yet to be opened: stars in its chapter, or a win in its level.
+const lockedBy = (id: RaptorId, stars = loadStars()): string | undefined => {
+  if (localStorage.getItem(BIRDS_KEY) === '1') return undefined;
+  const chapter = CHAPTERS.find((c) => c.bird?.id === id);
+  if (chapter) return starsIn(chapter, stars) < chapter.bird!.stars ? `${chapter.bird!.stars} ★ in ${chapter.name}` : undefined;
+  const own = LEVELS.findIndex((L) => L.bird === id);
+  return own >= 0 && !stars[own] ? `level ${own + 1}` : undefined;
+};
 // The level to go on with: the first open one not won yet.
 const nextUp = () => {
   const stars = loadStars();
@@ -585,14 +625,19 @@ async function start(): Promise<void> {
   let nearest = Infinity; // how near the ringed bird has come, this dive
   let missedAt = Infinity; // when a near miss counts, unless word of a catch comes first
   let high = 0; // the birds caught from high dives
+  let chased = 0; // and those run down in a sprint
+  let below = 0; // and those a sprint took from beneath
+  let sprangFrom = 0; // how high the sprint began
   let missed = 0; // the attacks on a ringed bird that caught nothing
   let striking = false; // this dive has had a bird ringed, and caught none yet
   let emptyAt = Infinity; // when it counts as missed, unless word of a catch comes first
   let lastEmpty = -Infinity; // when an attack last came to nothing, since the player last let go
   // How far along the level's goal is.
-  const reached = (L: Level) => (L.rule === 'high' ? high : L.rule === 'combo' ? bestCombo : L.rule === 'points' ? score : caught);
+  const reached = (L: Level) => (L.rule === 'high' ? high : L.rule === 'chase' ? chased : L.rule === 'below' ? below : L.rule === 'combo' ? bestCombo : L.rule === 'points' ? score : caught);
   const reachedText = (L: Level) => {
     if (L.rule === 'high') return `${high} of ${L.goal} high dives`;
+    if (L.rule === 'chase') return `${chased} of ${L.goal} run down`;
+    if (L.rule === 'below') return `${below} of ${L.goal} from beneath`;
     if (L.rule === 'combo') return `Combo ${combo} of ${L.goal}`;
     if (L.rule === 'points') return `${pointsText(score)} of ${pointsText(L.goal)}`;
     if (L.misses !== undefined) return `${caught} of ${L.goal} · ${Math.max(L.misses - missed, 0)} spare`;
@@ -702,14 +747,14 @@ async function start(): Promise<void> {
 
   const setUp = () => {
     const L = current();
-    bird = (!free && !learning && chapterOf(level).bird?.id) || chosen;
+    bird = (!free && !learning && birdOf(level)) || chosen;
     showCameraLabel();
     hour = L.hour;
     const land = free && !learning ? FREE_LANDSCAPES[freeChoice.landscape] : L.land ?? 'Sea';
     levelClouds = L.clouds ?? null;
     levelWind = L.wind ?? null;
     settings.landscape = LANDSCAPES.indexOf(land);
-    settings.season = free && !learning ? freeChoice.season : 0; // the levels are made for summer
+    settings.season = free && !learning ? freeChoice.season : L.season ?? 0;
     const { pace, together } = PREY[L.prey];
     const usual = defaultsFor(MODE_3D);
     settings.birdColour = BIRD_COLOURS.find(({ name }) => name === L.prey)!.colour;
@@ -805,7 +850,7 @@ async function start(): Promise<void> {
     lastCrowd = 0;
     score = combo = comboLeft = bestCombo = 0;
     nearest = missedAt = emptyAt = Infinity;
-    high = missed = 0;
+    high = chased = below = missed = 0;
     striking = false;
     hinted = -Infinity;
     wings = 1;
@@ -918,9 +963,14 @@ async function start(): Promise<void> {
     comboLeft = comboTime();
     const fromHigh = divedFrom - falcon.pos[1] > HIGH_DIVE;
     if (fromHigh) high++;
+    const ranDown = !fromHigh && sprintSpent > CHASE_SPENDS;
+    if (ranDown) chased++;
+    const fromBelow = !fromHigh && sprintSpent > 0 && falcon.pos[1] - sprangFrom > BELOW_RISES;
+    if (fromBelow) below++;
+    sprintSpent = 0;
     const points = (POINTS + (fromHigh ? HIGH_POINTS : 0)) * combo;
     score += points;
-    const earned = [`+${points}`, combo > 1 ? `Combo ×${combo}` : '', fromHigh ? 'High dive' : current().rule === 'high' ? 'Too low to count' : ''].filter(Boolean).join(' · ');
+    const earned = [`+${points}`, combo > 1 ? `Combo ×${combo}` : '', fromHigh ? 'High dive' : current().rule === 'high' ? 'Too low to count' : '', current().rule !== 'chase' ? '' : ranDown ? 'Run down' : 'Not a chase', current().rule !== 'below' ? '' : fromBelow ? 'From beneath' : 'Not from beneath'].filter(Boolean).join(' · ');
     onContact = () => burst('Caught!', earned);
   };
   // The combo runs down; and a dive that came close, and caught nothing, counts a little.
@@ -1472,11 +1522,16 @@ async function start(): Promise<void> {
   // chapter made for a bird shows only that one.
   const birdChoice = () => {
     const row = el('div', 'falcon-birds');
-    const made = free ? undefined : chapterOf(level).bird;
-    const notes = [raptor(bird).way + (!overLand && !raptor(bird).lands.Sea ? ' Over the sea, a falcon is more at home.' : '')];
-    if (made && lockedBy(made.id)) notes.push(`You fly the ${raptor(made.id).name} in this chapter. Win ${made.stars} ★ here to fly it anywhere: you have ${starsIn(chapterOf(level), loadStars())}.`);
+    const made = free ? undefined : birdOf(level);
+    const inChapter = chapterOf(level).bird;
+    const locks: string[] = [];
+    const notes = [raptor(bird).way + (!made && !overLand && !raptor(bird).lands.Sea ? ' Over the sea, a falcon is more at home.' : '')];
+    if (made && lockedBy(made)) {
+      notes.push(inChapter ? `You fly the ${raptor(made).name} in this chapter. Win ${inChapter.stars} ★ here to fly it anywhere: you have ${starsIn(chapterOf(level), loadStars())}.`
+        : `You fly the ${raptor(made).name} here. Win this level to fly it anywhere.`);
+    }
     for (const { id: kind, name, picture } of RAPTORS) {
-      if (made && kind !== made.id) continue;
+      if (made && kind !== made) continue;
       const lock = made ? undefined : lockedBy(kind);
       const b = el('button', kind === bird ? 'chosen' : '');
       b.setAttribute('aria-pressed', String(kind === bird));
@@ -1485,7 +1540,8 @@ async function start(): Promise<void> {
       b.append(el('span', '', (lock ? '🔒 ' : '') + name[0].toUpperCase() + name.slice(1)));
       if (lock) {
         b.disabled = true;
-        notes.push(`The ${name} opens with ${lock.bird!.stars} ★ in the chapter ${lock.name}.`);
+        b.title = `Opens with ${lock}`;
+        locks.push(`${name}: ${lock}`);
       }
       b.addEventListener('click', () => {
         if (kind === bird) return;
@@ -1495,6 +1551,7 @@ async function start(): Promise<void> {
       });
       row.append(b);
     }
+    if (locks.length) notes.push(`Still locked – ${locks.join('; ')}.`);
     const box = el('div', '');
     box.append(row, ...notes.map((note) => el('p', 'falcon-ways', note)));
     return box;
@@ -1543,6 +1600,8 @@ async function start(): Promise<void> {
   const goalText = (L: Level) => {
     const within = `within ${clock(L.seconds)}`;
     if (L.rule === 'high') return `Catch ${birdsText(L.goal, L.prey)} ${within}, each from a high dive: climb well above the flock first.`;
+    if (L.rule === 'chase') return `Run down ${birdsText(L.goal, L.prey)} ${within}: each at the end of a sprint, not from a dive.`;
+    if (L.rule === 'below') return `Catch ${birdsText(L.goal, L.prey)} ${within}, each from beneath: sprint up at it from lower down.`;
     if (L.rule === 'combo') return `Build a combo of ${L.goal} ${within}: catch again before the yellow bar runs out.`;
     if (L.rule === 'points') return `Score ${pointsText(L.goal)} points ${within}. Combos and high dives earn more.`;
     return `Catch ${birdsText(L.goal, L.prey)} ${within}${L.misses !== undefined ? `, with at most ${L.misses} missed attacks` : ''}.`;
@@ -1714,8 +1773,8 @@ async function start(): Promise<void> {
     const all = loadStars();
     const before = all[level] ?? 0;
     const better = stars > before;
-    const made = chapterOf(level).bird;
-    const wasLocked = made && lockedBy(made.id, all);
+    const made = birdOf(level);
+    const wasLocked = made && lockedBy(made, all);
     if (better) {
       all[level] = stars;
       store(STARS_KEY, JSON.stringify(Array.from(all, (n) => n ?? 0)));
@@ -1728,7 +1787,7 @@ async function start(): Promise<void> {
       store(SCORES_KEY, JSON.stringify(Array.from(scores, (n) => n ?? 0)));
     }
     const opens = before === 0 ? CHAPTERS.find((c) => c.after === level) : undefined;
-    const birdOpens = wasLocked && !lockedBy(made.id, all);
+    const birdOpens = wasLocked && !lockedBy(made, all);
     show(last ? 'The sky is yours' : 'Well flown!', [
       starText(stars) + (better && before > 0 ? ' · new best' : ''),
       `Level ${level + 1}: ${birdsText(caught, current().prey)} caught in ${clock(time)}.`,
@@ -1739,7 +1798,7 @@ async function start(): Promise<void> {
     ], last
       ? [['Levels', levels], ['Play again', brief]]
       : [['Next level', () => { level++; brief(); }], ['Play again', brief], ['Levels', levels]]);
-    if (birdOpens) card.querySelector('h1')!.after(birdUnlocked(made.id));
+    if (birdOpens) card.querySelector('h1')!.after(birdUnlocked(made));
   };
   // The achievement of opening a bird, at the head of the winning card.
   const birdUnlocked = (id: RaptorId) => {
@@ -1758,6 +1817,8 @@ async function start(): Promise<void> {
   const lost = () => {
     const L = LEVELS[level];
     const got = L.rule === 'high' ? `${birdsText(high, current().prey)} caught from high dives; ${L.goal} needed.`
+      : L.rule === 'chase' ? `${birdsText(chased, current().prey)} run down; ${L.goal} needed.`
+      : L.rule === 'below' ? `${birdsText(below, current().prey)} caught from beneath; ${L.goal} needed.`
       : L.rule === 'combo' ? `Your best combo was ${bestCombo}; ${L.goal} needed.`
       : L.rule === 'points' ? `${pointsText(L.goal)} points needed.`
       : `${birdsText(caught, current().prey)} caught; ${L.goal} needed.`;
@@ -1847,8 +1908,10 @@ async function start(): Promise<void> {
     // A bird not below it, it sprints after, unless it has a dive's speed to spend.
     if (marked) chasedAt = flown;
     if (!folding && !falcon.diving) lastEmpty = -Infinity; // (once the attack it let go of has been counted)
+    const sprang = sprinting;
     if (!sprinting) sprinting = !!sprint && !!marked && !tired && !fast && Math.sin(marked.pitch) >= -DIVE_FALLS && marked.pitch < 2 * sprint.up;
     else if (!folding || tired || flown - chasedAt > NEXT_BIRD || (marked && marked.pitch < -SPRINT_ENDS)) sprinting = false;
+    if (sprinting && !sprang) sprangFrom = falcon.pos[1];
     // Only some kinds strike on the way up out of a dive.
     const diving = folding && !sprinting && (Math.sin(pitch) < -DIVE_FALLS || (fast && (f.swoop || Math.sin(pitch) < CLIMBING)));
     const attacking = diving || sprinting;
@@ -2145,15 +2208,18 @@ async function start(): Promise<void> {
       const ahead = norm([x, 0, z]);
       const side: Vec3 = [ahead[2] * cinema.side, 0, -ahead[0] * cinema.side];
       const t = smooth(cinema.t / CINEMA);
-      const eye = add(add(add(at, side, 0.33 - 0.12 * t), ahead, 0.14 + 0.06 * t), [0, 1, 0], -0.07 + 0.015 * t);
+      const room = Math.max(1, raptor(bird).size) ** 0.6;
+      const eye = add(add(add(at, side, (0.33 - 0.12 * t) * room), ahead, (0.14 + 0.06 * t) * room), [0, 1, 0], -0.07 + 0.015 * t);
       eye[1] = Math.max(eye[1], floorAt(eye[0], eye[2]));
       return { eye, ahead: norm(add(add(at, [0, 1, 0], 0.03 - 0.045 * t), eye, -1)), up: [0, 1, 0], fov: (48 - 8 * t) * DEG };
     }
     switch (mode()) {
       case 'behind': {
         behindDir = norm(mixV(behindDir, dir, 1 - Math.exp(-3.5 * dt)));
-        const back = 0.55 - 0.15 * dived;
-        const eye = add(add(at, behindDir, -back), [0, 1, 0], 0.13 - 0.04 * dived);
+        // Farther from a big bird, though not by all its size: it should still look big.
+        const room = Math.max(1, raptor(bird).size) ** 0.6;
+        const back = (0.55 - 0.15 * dived) * room;
+        const eye = add(add(at, behindDir, -back), [0, 1, 0], (0.13 - 0.04 * dived) * room);
         const level = norm(add(add(at, behindDir, 0.6), eye, -1));
         const down = norm(add([0, -1, 0], level, level[1])); // down, square to level
         const tilt = LIFT_TILT * liftView;
@@ -2510,7 +2576,7 @@ async function start(): Promise<void> {
         get lift() { const [x, y, z] = falcon.pos; return slopeLift(x, y, z); },
         get level() { return level; },
         get wings() { return wings; },
-        get score() { return { score, combo, bestCombo, high, missed }; },
+        get score() { return { score, combo, bestCombo, high, chased, below, missed }; },
         get reached() { return reached(current()); },
         get hour() { return hour; },
         get lesson() { return learning ? lesson : -1; },
