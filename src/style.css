@@ -500,6 +500,41 @@ body {
   outline: none;
 }
 
+/* Phones have no Tab and C keys: two buttons instead, one above the other at
+   the bottom left, clear of the game's. */
+#cameras {
+  display: none;
+}
+
+@media (hover: none) {
+  #cameras:not([hidden]) {
+    position: fixed;
+    left: max(12px, env(safe-area-inset-left));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  #cameras button {
+    min-height: 40px;
+    padding: 8px 14px;
+    color: #e6e9f0;
+    font: 500 15px/1.4 system-ui, sans-serif;
+    text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+    background: rgb(11 16 32 / 0.5);
+    border: 1px solid rgb(230 233 240 / 0.18);
+    border-radius: 10px;
+    backdrop-filter: blur(2px);
+    touch-action: manipulation;
+  }
+
+  #cameras:not([hidden]) ~ #toast {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 104px);
+  }
+}
+
 #toast {
   position: fixed;
   left: 50%;

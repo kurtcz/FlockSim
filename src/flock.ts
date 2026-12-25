@@ -1082,6 +1082,8 @@ export class Flock {
   private soarGroups: GPUBindGroup[] = [];
   // Falcon 3D: seen through its own eyes, so predator 0 is not drawn.
   hideFalcon = false;
+  // The landing page: the bird of prey seen through its own eyes, which is not drawn; -1 for none.
+  hideRaptor = -1;
   // The kind of the player's bird (predator 0, when `falcon` is set).
   playerKind: RaptorId = 'hawk';
 
@@ -2017,7 +2019,7 @@ export class Flock {
       ...x, light.moon ? 1 : 0,
       ...y, (performance.now() / 1000) % 1000,
       ...ahead, this.settings.landscape,
-      ...this.sea, (this.hideFalcon ? 1 : 0) + (this.paleOverSea ? 2 : 0),
+      ...this.sea, (this.hideFalcon ? 1 : 0) + (this.paleOverSea ? 2 : 0) + 4 * (this.hideRaptor + 1),
       // The real bird drawn, if one is: which (1 for the first), the canvas's
       // height for its levels of detail, and where its shape begins.
       this.eased, this.kind + 1, this.gpu.canvas.height, this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].base : 0,

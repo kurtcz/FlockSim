@@ -1,12 +1,14 @@
 // The landing page's cameras, which Tab goes through in turn (3D only): its
-// own view of the whole flock (the OrbitCamera), then one behind each bird
-// of prey, if there are any, following it as it cruises and hunts. Behind a
-// bird, a drag or the arrows turn the head to look about from where it is;
-// let go, and the view eases back to looking ahead.
+// own view of the whole flock (the OrbitCamera), then one with each bird of
+// prey, if there are any, following it as it cruises and hunts. C changes the
+// angle the bird is seen from (ANGLES), which stays as Tab goes on to the
+// next bird. Behind a bird or through its eyes, a drag or the arrows turn the
+// head to look about from there; from the other angles they circle the bird.
+// Let go, and the view eases back.
 
 import { raptor } from './raptors';
 import { Rig, type OrbitCamera, type Vec3, type View } from './camera';
-import type { Flock } from './flock';
+import { LANDSCAPES, type Flock } from './flock';
 
 const SWITCH_TIME = 0.7; // seconds to move from one camera to the next
 const LOOK_YAW = Math.PI * 0.75; // how far round the head turns, either way
@@ -17,6 +19,41 @@ const DEG = Math.PI / 180;
 // The sea lies this far below the middle of the box, as in Falcon 3D: the
 // landing page's own camera keeps it still, a following one flies over it.
 const SEA = -1.5;
+
+// Where a followed bird is seen from. Those outside it look at the bird from
+// `round` (radians from the way it flies, to its left), `up` (above it, or
+// below 0) and `off` (world units); behind it and through its eyes they look
+// the way it flies; and for a flyby the camera waits ahead (see flyby).
+interface Angle {
+  short: string; // for the button
+  name: (bird: string) => string;
+  outside?: { round: number; up: number; off: number };
+}
+const ANGLES: Angle[] = [
+  { short: 'Behind', name: (b) => `Behind the ${b}` },
+  { short: 'Its eyes', name: (b) => `Through the ${b}'s eyes` },
+  { short: 'Side', name: (b) => `Beside the ${b}`, outside: { round: 80 * DEG, up: 6 * DEG, off: 0.36 } },
+  { short: 'Front', name: (b) => `In front of the ${b}`, outside: { round: 14 * DEG, up: 5 * DEG, off: 0.42 } },
+  { short: 'Below', name: (b) => `Below the ${b}`, outside: { round: 20 * DEG, up: -62 * DEG, off: 0.36 } },
+  { short: 'Flyby', name: (b) => `The ${b} flies by` },
+];
+// (From below, the eye is ahead of the bird, so that it flies up the screen.)
+const EYES = 1; // of ANGLES
+const FLYBY = 5; // of ANGLES
+const FLYBY_LEAD = 1.4; // seconds of flight ahead of the bird that the camera waits
+const FLYBY_NEAR = 0.8; // but at least so far, world units
+const FLYBY_FAR = 2.2; // and at most
+const FLYBY_ASIDE = 0.24; // how far beside its way
+const FLYBY_UNDER = 0.05; // and below it
+const FLYBY_LASTS = 6; // seconds it waits at most, should the bird turn off
+const FLYBY_FILLS = 0.3; // world units across the bird that the view zooms to hold
+const OUTSIDE_FOV = 48 * DEG;
+const CIRCLE_PITCH = 1.35; // how steeply a bird is looked up or down at, at most
+const HIDES = 0.06; // a bird of prey this near the eye is not drawn: it is seen through its eyes
+// How low a camera outside a bird goes: this far over the sea, or over the
+// land's trees, which stand TREES_TALL of the eye's height (as in Falcon 3D).
+const CLEAR = 0.05;
+const TREES_TALL = 0.21;
 
 interface Pose {
   eye: Vec3;
@@ -50,8 +87,9 @@ export class Head {
 
   // Turned by dx, dy pixels, as the landing page's own camera is: to the
   // right looks left, down looks down (dragSign makes a drag of it).
-  lookBy(dx: number, dy: number): void {
-    this.yaw = Math.max(-LOOK_YAW, Math.min(LOOK_YAW, this.yaw + dx * 0.006));
+  // `round`: how far round it may go, either way.
+  lookBy(dx: number, dy: number, round = LOOK_YAW): void {
+    this.yaw = Math.max(-round, Math.min(round, this.yaw + dx * 0.006));
     this.pitch = Math.max(-LOOK_PITCH, Math.min(LOOK_PITCH, this.pitch - dy * 0.006));
   }
 
@@ -74,6 +112,12 @@ export class Head {
     return [Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), Math.cos(pitch) * Math.sin(yaw)];
   }
 
+  // Circling a bird instead: how far round it and above it the eye has gone
+  // (radians), the land following the fingers as the OrbitCamera has it.
+  get circled(): [number, number] {
+    return [-this.yaw, -this.pitch];
+  }
+
   // How much of the bird's bank the view still leans by: less, the further it looks about.
   get lean(): number {
     return Math.max(0, 1 - Math.hypot(this.yaw, this.pitch));
@@ -81,16 +125,23 @@ export class Head {
 }
 
 export class RaptorCameras {
-  // 0: the whole flock; k > 0: behind bird of prey k - 1.
+  // 0: the whole flock; k > 0: with bird of prey k - 1.
   index = 0;
+  private angle = 0; // of ANGLES
   private readonly rig = new Rig();
   private from: Pose | null = null; // while moving from one camera to the next: where it started
+  private fromAt: Vec3 | null = null; // and where the bird was then, if it is the same one: the move goes along with it
   private moved = 1; // and how far along it is, 0 to 1
   private pose: Pose | null = null;
   private dir: Vec3 = [1, 0, 0]; // the way the followed bird flies, lagging a little
+  private course = 0; // its heading over the ground, radians, for the angles outside it, lagging too
   private at: Vec3 | null = null; // where it is, smoothed over each new sighting
+  // The flyby: where the camera waits, how long it has, and on which side of the bird's way.
+  private post: Vec3 | null = null;
+  private waited = 0;
+  private side = 1;
   private readonly eyeHeight: number;
-  // Looking about, behind a bird: the head, whether a drag holds it turned,
+  // Looking about, with a bird: the head, whether a drag holds it turned,
   // and the arrows held (-1, 0 or 1).
   private readonly head = new Head();
   looking = false;
@@ -113,6 +164,18 @@ export class RaptorCameras {
     return this.name(flock);
   }
 
+  // The same bird from the next angle; returns its name, or null with no bird followed.
+  nextAngle(flock: Flock): string | null {
+    if (!this.following) return null;
+    this.angle = (this.angle + 1) % ANGLES.length;
+    this.begin(true);
+    return this.name(flock);
+  }
+
+  get angleName(): string {
+    return ANGLES[this.angle].short;
+  }
+
   // Back to the whole flock, at once (on leaving 3D).
   reset(): void {
     this.index = 0;
@@ -124,38 +187,44 @@ export class RaptorCameras {
     if (!this.following) return 'The whole flock';
     const count = flock.predatorCount;
     const kind = raptor(flock.predatorAt(this.index - 1)?.kind ?? 'hawk').name;
-    return count > 1 ? `Behind the ${kind} (${this.index} of ${count})` : `Behind the ${kind}`;
+    const name = ANGLES[this.angle].name(kind);
+    return count > 1 ? `${name} (${this.index} of ${count})` : name;
   }
 
-  // A drag of dx, dy pixels, behind a bird.
+  // A drag of dx, dy pixels, with a bird.
   lookBy(dx: number, dy: number): void {
-    this.head.lookBy(dx, dy);
+    this.head.lookBy(dx, dy, ANGLES[this.angle].outside ? Math.PI : undefined);
   }
 
-  private begin(): void {
+  private begin(sameBird = false): void {
     this.head.reset();
+    this.fromAt = sameBird ? this.at : null;
     if (this.pose) {
       this.from = { ...this.pose };
       this.moved = 0;
     }
-    this.at = null;
+    if (!sameBird) this.at = null;
+    this.post = null;
   }
 
-  // The view for the frame about to be drawn, `dt` seconds on. Returns the
-  // OrbitCamera itself while it is the one in use and still.
-  view(dt: number, flock: Flock): View {
+  // The view for the frame about to be drawn, `dt` seconds on for the birds
+  // and `real` for the camera, which still moves while they are paused.
+  // Returns the OrbitCamera itself while it is the one in use and still.
+  view(dt: number, real: number, flock: Flock): View {
     flock.watchPredators = true;
+    flock.hideRaptor = -1;
     // A bird no longer flying (fewer of them now): back to the whole flock.
     if (this.following && this.index > flock.predatorCount) {
       this.index = 0;
       this.begin();
     }
-    const goal = this.goal(dt, flock);
+    const goal = this.goal(dt, real, flock);
     if (this.from && this.moved < 1) {
-      this.moved = Math.min(this.moved + dt / SWITCH_TIME, 1);
+      this.moved = Math.min(this.moved + real / SWITCH_TIME, 1);
       const t = smooth(this.moved);
+      const along = this.fromAt && this.at ? add(this.at, this.fromAt, -1) : ([0, 0, 0] as Vec3);
       this.pose = {
-        eye: mixV(this.from.eye, goal.eye, t),
+        eye: mixV(add(this.from.eye, along), goal.eye, t),
         ahead: norm(mixV(this.from.ahead, goal.ahead, t)),
         up: norm(mixV(this.from.up, goal.up, t)),
         fov: this.from.fov + (goal.fov - this.from.fov) * t,
@@ -170,6 +239,10 @@ export class RaptorCameras {
       return this.orbit;
     }
     const { rig, pose } = this;
+    for (let k = 0; k < flock.predatorCount; k++) {
+      const at = this.following && k === this.index - 1 ? this.at : flock.predatorAt(k, dt)?.pos;
+      if (at && Math.hypot(...add(at, pose.eye, -1)) < HIDES) flock.hideRaptor = k;
+    }
     rig.eye = pose.eye;
     rig.ahead = pose.ahead;
     rig.up = pose.up;
@@ -182,7 +255,7 @@ export class RaptorCameras {
     return rig;
   }
 
-  private goal(dt: number, flock: Flock): Pose {
+  private goal(dt: number, real: number, flock: Flock): Pose {
     const orbitPose = (): Pose => {
       const eye = this.orbit.eye;
       return { eye, ahead: norm(eye.map((v) => -v) as Vec3), up: [0, 1, 0], fov: 50 * DEG };
@@ -195,20 +268,79 @@ export class RaptorCameras {
     if (!this.at) {
       this.at = seen.pos;
       this.dir = heading;
+      this.course = Math.atan2(heading[2], heading[0]);
     } else {
-      this.at = mixV(add(this.at, seen.vel, dt), seen.pos, 1 - Math.exp(-20 * dt));
+      this.at = mixV(add(this.at, seen.vel, dt), seen.pos, 1 - Math.exp(-20 * real));
     }
-    this.dir = norm(mixV(this.dir, heading, 1 - Math.exp(-3.5 * dt)));
+    const angle = ANGLES[this.angle];
+    this.dir = norm(mixV(this.dir, heading, 1 - Math.exp((this.angle === EYES ? -10 : -3.5) * dt)));
+    // Flying steeply up or down it has little heading, and turns this little.
+    const off = Math.atan2(heading[2], heading[0]) - this.course;
+    this.course += Math.atan2(Math.sin(off), Math.cos(off)) * (1 - Math.exp(-3.5 * Math.hypot(heading[0], heading[2]) * dt));
+    // The head turned, or the bird circled, eased back once nothing holds it.
+    const { turn, tilt } = this.hold;
+    if (turn || tilt) this.lookBy(turn * LOOK_RATE * real / 0.006, tilt * LOOK_RATE * real / 0.006);
+    else if (!this.looking && performance.now() > this.lookUntil) this.head.ease(real);
+    if (this.angle === FLYBY) return this.flyby(dt, this.at, heading, speed, flock);
+    if (angle.outside) return this.outside(this.at, angle.outside, flock);
     const fold = seen.fold;
+    if (this.angle === EYES) {
+      const ahead = this.head.turned(this.dir);
+      return { eye: add(this.at, heading, 0.03), ahead, up: banked(ahead, seen.bank * 0.8 * this.head.lean), fov: (68 + 22 * fold) * DEG };
+    }
     const back = 0.55 - 0.15 * fold;
     const eye = add(add(this.at, this.dir, -back), [0, 1, 0], 0.13 - 0.04 * fold);
     const forward = norm(add(add(this.at, this.dir, 0.6), eye, -1));
-    // The head turned, eased back once nothing holds it.
-    const { turn, tilt } = this.hold;
-    if (turn || tilt) this.lookBy(turn * LOOK_RATE * dt / 0.006, tilt * LOOK_RATE * dt / 0.006);
-    else if (!this.looking && performance.now() > this.lookUntil) this.head.ease(dt);
     const ahead = this.head.turned(forward);
     const roll = seen.bank * 0.5 * this.head.lean;
     return { eye, ahead, up: banked(ahead, roll), fov: (56 + 24 * fold) * DEG };
+  }
+
+  // Looking at a bird at `at` from outside it. Where the ground is in the
+  // way, the camera goes round it higher, as far off as ever.
+  private outside(at: Vec3, from: NonNullable<Angle['outside']>, flock: Flock): Pose {
+    const [round, over] = this.head.circled;
+    const way = this.course - from.round + round;
+    let up = Math.max(-CIRCLE_PITCH, Math.min(CIRCLE_PITCH, from.up + over));
+    const eyeAt = (): Vec3 => add(at, [Math.cos(up) * Math.cos(way), Math.sin(up), Math.cos(up) * Math.sin(way)], from.off);
+    for (let i = 0; i < 3; i++) {
+      const eye = eyeAt();
+      const least = this.floorAt(eye[0], eye[2], flock);
+      if (eye[1] >= least) break;
+      up = Math.min(CIRCLE_PITCH, Math.asin(Math.max(-1, Math.min(1, (least - at[1]) / from.off))));
+    }
+    const eye = eyeAt();
+    return { eye, ahead: norm(add(at, eye, -1)), up: [0, 1, 0], fov: OUTSIDE_FOV };
+  }
+
+  // Waiting beside the bird's way, turning to watch it come, sweep past and go;
+  // then at once ahead of it again, on its other side.
+  private flyby(dt: number, at: Vec3, heading: Vec3, speed: number, flock: Flock): Pose {
+    const lead = Math.max(FLYBY_NEAR, Math.min(FLYBY_FAR, speed * FLYBY_LEAD));
+    this.waited += dt;
+    const gone = (post: Vec3) => {
+      const to = add(at, post, -1);
+      const leaving = to[0] * heading[0] + to[1] * heading[1] + to[2] * heading[2] > 0;
+      return leaving && Math.hypot(...to) > lead;
+    };
+    if (!this.post || gone(this.post) || this.waited > FLYBY_LASTS) {
+      this.side = -this.side;
+      this.waited = 0;
+      const left: Vec3 = [Math.sin(this.course), 0, -Math.cos(this.course)];
+      const post = add(add(add(at, heading, lead), left, FLYBY_ASIDE * this.side), [0, 1, 0], -FLYBY_UNDER);
+      post[1] = Math.max(post[1], this.floorAt(post[0], post[2], flock));
+      this.post = post;
+    }
+    const to = add(at, this.post, -1);
+    const fov = 2 * Math.atan(FLYBY_FILLS / Math.max(Math.hypot(...to), 1e-3));
+    return { eye: this.post, ahead: this.head.turned(norm(to)), up: [0, 1, 0], fov: Math.max(24 * DEG, Math.min(62 * DEG, fov)) };
+  }
+
+  // How low a camera may go at (x, z).
+  private floorAt(x: number, z: number, flock: Flock): number {
+    const land = LANDSCAPES[flock.settings.landscape];
+    if (land === 'None') return -Infinity;
+    if (land === 'Sea') return SEA + CLEAR;
+    return SEA + CLEAR + TREES_TALL * this.eyeHeight + (flock.updraught?.groundAt(x, z, land === 'Hills', this.eyeHeight) ?? 0);
   }
 }

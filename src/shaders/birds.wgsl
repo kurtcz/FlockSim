@@ -11,7 +11,8 @@ struct Look {
   // xy: where the eye is over the sea, z: its height above it, both in
   // heights of the eye as the landing page first looks (which keeps it at
   // 0, 0, 1); w: flags, 1 to leave predator 0 undrawn (Falcon 3D, seen through
-  // its eyes), 2 to make birds pale against the sea (Falcon 3D, see fs).
+  // its eyes), 2 to make birds pale against the sea (Falcon 3D, see fs), and
+  // 4 times k + 1 to leave predator k undrawn (the landing page, likewise).
   eye_sea: vec4f,
   detail: vec4f, // x: how finely the ground near the eye is drawn: 1 flat, 2 in relief, 3 finer and further (DETAILS)
   // Falcon 3D over land, on a day of scattered cloud: a cumulus atop each
@@ -7815,7 +7816,7 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
 fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -> VOut {
   // Its kind's shape; past the end of it, a vertex is not drawn.
   let bird = raptor_of(predator_at(min(k, MAX_PREDATORS - 1u)).kind);
-  if (v >= bird.vertices || k >= p.predators || (k == 0u && (u32(look.eye_sea.w) & 1u) != 0u)) {
+  if (v >= bird.vertices || k >= p.predators || (k == 0u && (u32(look.eye_sea.w) & 1u) != 0u) || (u32(look.eye_sea.w) >> 2u) == k + 1u) {
     var out: VOut;
     out.pos = vec4f(2.0, 2.0, 2.0, 1.0); // off screen, and every vertex the same
     return out;

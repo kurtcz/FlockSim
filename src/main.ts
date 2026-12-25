@@ -109,7 +109,7 @@ async function start(): Promise<void> {
     }
     showToast('View: back to the start');
   };
-  // Behind a bird of prey, a drag turns the head to look about (the
+  // With a bird of prey, a drag turns the head to look about, or circles it (the
   // OrbitCamera, which turns the view of the whole flock, is idle then).
   {
     let at: { id: number; x: number; y: number } | null = null;
@@ -144,6 +144,40 @@ async function start(): Promise<void> {
       cameras.lookUntil = performance.now() + 600;
     }, { passive: false });
   }
+  // Tab and C, and on a phone, which has no keys, two buttons (see #cameras in
+  // style.css): the bird of prey followed, and the angle on it.
+  const birdButton = document.createElement('button');
+  const angleButton = document.createElement('button');
+  birdButton.type = angleButton.type = 'button';
+  const cameraButtons = document.createElement('div');
+  cameraButtons.id = 'cameras';
+  cameraButtons.append(birdButton, angleButton);
+  toast.before(cameraButtons); // (so that the style can lift the toast clear of them)
+  const showCameraButtons = () => {
+    cameraButtons.hidden = !flock.is3d || flock.predatorCount === 0;
+    if (cameraButtons.hidden) return;
+    angleButton.hidden = !cameras.following;
+    const bird = cameras.following ? `Bird ${cameras.index} of ${flock.predatorCount}` : 'Follow a bird';
+    if (birdButton.textContent !== bird) birdButton.textContent = bird;
+    const angle = `Angle: ${cameras.angleName}`;
+    if (angleButton.textContent !== angle) angleButton.textContent = angle;
+  };
+  const nextCamera = () => {
+    clearTimeout(hintTimer);
+    try {
+      localStorage.setItem(CAMERA_HINT_KEY, '1');
+    } catch {
+      // private browsing
+    }
+    showToast(`Camera: ${cameras.next(flock)}`);
+    canvas.classList.toggle('orbit', !cameras.following);
+  };
+  const nextAngle = () => {
+    const name = cameras.nextAngle(flock);
+    showToast(name ? `Camera: ${name}` : flock.predatorCount > 0 ? 'Press Tab to follow a bird of prey, then C for the angle' : 'No bird of prey to follow', name ? 1.5 : 3);
+  };
+  birdButton.addEventListener('click', nextCamera);
+  angleButton.addEventListener('click', nextAngle);
   // Until Tab has been used, a 3D sky with a bird of prey in it says what it
   // does, after the flock has had a moment to itself (and not on a phone,
   // which has no Tab key).
@@ -317,7 +351,7 @@ async function start(): Promise<void> {
 
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || about.isOpen) return;
-    // The arrows turn the 3D view (behind a bird of prey, the head), + and −
+    // The arrows turn the 3D view (with a bird of prey, the head, or round it), + and −
     // come closer and stand back, and Home goes back to the first view; not
     // while a slider, a menu or the tabs have the keys.
     if (flock.is3d && !inControl(e.target) && VIEW_KEYS.includes(e.key)) {
@@ -327,18 +361,11 @@ async function start(): Promise<void> {
       holdView();
       return;
     }
-    // Tab changes the camera (3D): the whole flock, then behind each bird of prey.
+    // Tab changes the camera (3D): the whole flock, then with each bird of prey.
     if (e.key === 'Tab' && !e.shiftKey) {
       if (!flock.is3d) return;
       e.preventDefault();
-      clearTimeout(hintTimer);
-      try {
-        localStorage.setItem(CAMERA_HINT_KEY, '1');
-      } catch {
-        // private browsing
-      }
-      showToast(`Camera: ${cameras.next(flock)}`);
-      canvas.classList.toggle('orbit', !cameras.following);
+      nextCamera();
       return;
     }
     // Space on the Games menu opens it, as on any menu.
@@ -347,6 +374,8 @@ async function start(): Promise<void> {
       panel.togglePause();
     } else if (e.key === 's' || e.key === 'S') {
       panel.toggleOpen();
+    } else if (e.key === 'c' || e.key === 'C') { // the angle on the bird of prey followed
+      if (flock.is3d) nextAngle();
     } else if (e.key === 'r' || e.key === 'R') {
       restart();
     } else if ('iIaA'.includes(e.key) && e.key.length === 1) { // I, as on its button; A still works too
@@ -414,7 +443,8 @@ async function start(): Promise<void> {
     const hour = settings.followClock ? clockHour() : settings.hour;
     if (flock.is3d) camera.update(dt, settings.cameraSpin);
     camera.world = flock.worldScale;
-    const view = flock.is3d ? cameras.view(paused ? 0 : dt, flock) : camera;
+    const view = flock.is3d ? cameras.view(paused ? 0 : dt, dt, flock) : camera;
+    showCameraButtons();
     // Clouds are drawn in 3D only; in 2D the sky stays clear.
     const sky = underClouds(skyAt(hour, flock.is3d ? autumnIn(settings.season) : 0, flock.is3d ? springIn(settings.season) : 0, flock.is3d ? winterIn(settings.season) : 0), flock.is3d ? settings.clouds : 0, flock.is3d ? settings.wind : 0);
     // A real bird of the Kind menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
