@@ -590,8 +590,10 @@ async function start(): Promise<void> {
   let hand = 0; // how much the player has steered this dive, of late, 0 to 1: it brings the homing
   let sprinting = false; // chasing a bird on the level
   let chasing = 0; // the same, eased, for its wings
+  let borne = 0; // how far rising air carries it, 0 to 1, eased, for its wings
   let laden = 0; // how hard it beats them carrying a bird off, 0 to 1, eased
   let levelFor = 0; // seconds it has flown about level
+  let pulledUp = false; // the ground alone has tipped it up, not the player
   let thrown = false; // its wings are up from a strike, its next beat yet to begin
   let steepFor = 0; // seconds it has been climbing steeply on its wings
   let sprintSpent = 0; // the strength this attack's sprint has cost
@@ -727,8 +729,10 @@ async function start(): Promise<void> {
     falcon.chase = 0;
     sprinting = false;
     chasing = 0;
+    borne = 0;
     laden = 0;
     levelFor = 0;
+    pulledUp = false;
     thrown = false;
     falcon.fold = 0;
     placeFalcon();
@@ -1847,14 +1851,20 @@ async function start(): Promise<void> {
     // Low over the ground, or with a hill rising ahead, it pulls up.
     const [hx, , hz] = heading();
     const low = Math.max(floorAt(x, z), floorAt(x + hx * 0.4, z + hz * 0.4)) + NEAR_GROUND;
+    const asksUp = wantPitch > CLIMBING;
     if (y < low && wantPitch < 0.1) wantPitch = mix(wantPitch, 0.1, smooth((low - y) / 0.35));
     pitch += Math.max(-PITCH_RATE * dt, Math.min(PITCH_RATE * dt, wantPitch - pitch));
+    // That costs it no strength, till it has levelled out again. A climb it was
+    // steered into does, till its nose is down to where the ground alone holds it.
+    if (asksUp) pulledUp = false;
+    else if (pitch <= Math.max(CLIMBING, wantPitch) + 1e-3) pulledUp = wantPitch > CLIMBING;
 
     // Climbing, it flaps, which tires its wings, the steeper the faster;
-    // flying level rests them, gliding down or diving more quickly. Zooming
-    // up on its speed, it hardly beats them.
+    // flying level, or pulled up off the ground, rests them, gliding down or
+    // diving more quickly. Zooming up on its speed, it hardly beats them.
     const rise = Math.sin(pitch);
-    // In rising air it soars: it rests its wings as if gliding, and rises with the air.
+    // In rising air it soars: however steeply it climbs, it rests its wings as if
+    // gliding, and rises with the air.
     const upSlope = slopeLift(x, y, z);
     const lift = thermals.liftAt(x, y, z) + upSlope;
     soaring = lift > 0.03;
@@ -1866,7 +1876,7 @@ async function start(): Promise<void> {
       showToast('Rising air: circle round its middle, where the arrow points, to climb for free', 3.5);
     }
     // Sprinting tires them soonest of all.
-    const flapping = flying && (sprinting || (rise > CLIMBING && zoom < 1));
+    const flapping = flying && (sprinting || (rise > CLIMBING && zoom < 1 && !pulledUp && !soaring));
     if (flapping) {
       const effort = sprinting && sprint ? dt / sprint.time : (dt / f.climbTime) * (rise / Math.sin(f.climb)) * (1 - zoom);
       const before = wings;
@@ -1932,7 +1942,7 @@ async function start(): Promise<void> {
     falcon.vel = heading().map((v) => v * speed);
     falcon.stoop = diving && pitch < -0.15;
     // Swinging up on its speed it does not beat its wings; climbing, it rests them between bursts.
-    steepFor = rise > 0.35 && zoom < 0.5 ? steepFor + dt : 0;
+    steepFor = rise > 0.35 && zoom < 0.5 && !soaring ? steepFor + dt : 0;
     // Sprinting, it beats them all the while.
     chasing += ((sprinting ? 1 : 0) - chasing) * Math.min(6 * dt, 1);
     // Nor does it rest them with a bird in its feet.
@@ -1942,7 +1952,9 @@ async function start(): Promise<void> {
     const carries = since < CARRY ? (1 - smooth((-rise - 0.35) / 0.2)) * (1 - smooth((speed / f.cruise - limit + LADEN_EASE) / LADEN_EASE)) : 0;
     laden += (carries - laden) * Math.min((since < STRIKE_HOLDS ? 15 : 6) * dt, 1);
     const working = Math.max(chasing, laden);
-    falcon.still = mix(Math.max(zoom, climbRest(steepFor)), -1, working);
+    // Rising air carries it up with its wings held still, however steeply it climbs.
+    borne += ((soaring ? 1 : 0) - borne) * Math.min(5 * dt, 1);
+    falcon.still = mix(Math.max(zoom, climbRest(steepFor), borne), -1, working);
     // Stooping, its wings fold back (as the hawks' do; see fold in flock.wgsl).
     // Soaring, in rising air or circling, it spreads them and its tail wide,
     // slower; straight on, sinking, fast or attacking, it glides.

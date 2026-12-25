@@ -255,6 +255,8 @@ Worth reading for real angles: [13], which is open access.
   with rests as long between; swinging up out of a dive on their speed they hold their
   wings still (`raptor_flapping` in `common.wgsl`). Level flight and gentle climbs are
   glided.
+- **Rising air**: in Falcon 3D the player's bird holds them still there, however steeply it climbs,
+  unless it is sprinting or carrying a bird off (`borne` in falcon3d.ts).
 - **Sprinting**: chasing a bird on the wing, not stooping, they beat them all the while,
   as deep and as often as the *hard* figures (`raptor_effort` in `common.wgsl`).
 - **After a catch** (Falcon 3D): the wings, thrown up to brake, come down after about a
