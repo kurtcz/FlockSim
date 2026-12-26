@@ -460,7 +460,13 @@ as at Étretat, the Seven Sisters and Beachy Head. The sea is the one with real 
 - *Other lands*: no difference from before beyond the noise, but for one view of Hills at 1280×800, which read about
   1 ms more (18.8 to 19.1 against 17.8 to 18.2) in few readings. To be timed again before this is merged.
 - *Looked at*: High, Medium and Low in the app's browser pane, High in Firefox. *Not checked*: phones, storms, night, the other winds.
-- *Next*: arch and needle, the ruined pier as a roost, woods in the valleys, lift along the cliffs, breakers, finer turf and shingle.
+- *In Falcon 3D*: offered in free flight, in development only, with jackdaws, pigeons, starlings or gulls
+  (`src/cliffs.ts`). The cliffs are solid: the falcon glances off the face, rises over the edge when it comes near the
+  top, and the camera stays out of the rock. The wind blows in from the sea, within 35° of straight, and rises
+  along the edge, from about 150 m out to 85 m in; a calm day has a breeze there, or there would be no lift. The
+  falcon may roam along the cliffs as well as round the flock. No thermals, no level of its own, and birds and
+  cameras don't know how high the waves are.
+- *Next*: arch and needle, the ruined pier as a roost, woods in the valleys, breakers, finer turf and shingle.
 - *Later, on the same groundwork*: a dark coast like Reynisfjara in Iceland, with black sand, basalt columns, moss
   and glaciers. Photographs of it are the measure.
 

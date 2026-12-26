@@ -49,6 +49,10 @@ is in `src/shaders/birds.wgsl`.
   height comes from a map worked out once in a worker, which cameras ask too.
 - Falcon 3D has lists of its own: `FREE_LANDSCAPES` and `FREE_PREY`. The first is
   saved by number as well, so add at the end.
+- **Falcon 3D's floor is a height, and a height alone is no wall.** Over the coast it would
+  have lifted the falcon and the camera up a cliff in one frame. `src/cliffs.ts` holds them off the face instead.
+- **See that the falcon can get there.** It may go 2.8 units from the flock, about 800 m;
+  the coast's cliffs lay at the very end of that, so it roams along them too (`haunt`).
 
 ## The ground
 

@@ -1092,7 +1092,7 @@ export class Flock {
   private aired: [number, number] = [0, 0];
   // The 3D wind: the way it blows (radians, about up), veering slowly, and
   // where its gusts are up to.
-  private windWay = Math.random() * Math.PI * 2;
+  windWay = Math.random() * Math.PI * 2;
   private waves?: Sea; // (see wavy)
   private coastal?: Coast; // (see coast)
   private gustClock = Math.random() * 100;

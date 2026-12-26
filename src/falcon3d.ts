@@ -2,7 +2,7 @@ import './style.css';
 import './herding.css';
 import './falcon.css';
 import { bakeAhead, prepareGpu, whenDrawn } from './loader';
-import { DETAILS, Flock, LANDSCAPES, MODE_3D, defaultsFor, kindSize, type Falcon, type FlockSettings } from './flock';
+import { DETAILS, Flock, LANDSCAPES, MODE_3D, OFFERED_LANDSCAPES, defaultsFor, kindSize, type Falcon, type FlockSettings } from './flock';
 import { WheelKind, allowTilt, canTilt, createControlsPage, dragSign, falconOptions, resetFalconOptions } from './controls';
 import { OrbitCamera, Rig, type Vec3 } from './camera';
 import { Head } from './raptor-camera';
@@ -12,6 +12,7 @@ import { speciesOf } from './species-mesh';
 import { CLOUD_ORDER, PRESETS, WINDS, clockHour, cloudsName, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
 import { AUTUMN, SEASONS, SEASONS_DRAWN, WINTER, autumnIn, nextSeason, seasonDrawn, springIn, winterIn } from './season';
 import { FlockSound } from './sound';
+import { Cliffs, SEA_BREEZE } from './cliffs';
 import { Thermals } from './thermals';
 
 // Falcon 3D: Falcon flown in three dimensions, over the sea, the hills and
@@ -62,7 +63,7 @@ interface Level {
 }
 
 // The kind of bird of prey that hunts against the player over a land.
-const rivalOver = (land: string): RaptorId => (land === 'Sea' ? 'falcon' : 'hawk');
+const rivalOver = (land: string): RaptorId => (land === 'Sea' || land === 'Coast' ? 'falcon' : 'hawk');
 const rivalIn = (L: Level): RaptorId => L.rival ?? rivalOver(L.land ?? 'Sea');
 
 // The birds to hunt. Bigger birds fly faster and further apart in the flock's
@@ -83,12 +84,14 @@ const PREY: Record<Prey, { one: string; many: string; pace: number; together: nu
 // how many rivals hunt it too, and hunts or just flies as they like.
 const FREE_SIZES = [{ name: 'Small', birds: 1200 }, { name: 'Medium', birds: 2400 }, { name: 'Large', birds: 4000 }];
 const FREE_RIVALS = ['None', 'One', 'Two'];
-const FREE_LANDSCAPES = ['Sea', 'Hills', 'Mountains'];
+// (Saved by their place here: a new one goes at the end.)
+const FREE_LANDSCAPES = ['Sea', 'Hills', 'Mountains', 'Coast'].filter((name) => OFFERED_LANDSCAPES.includes(LANDSCAPES.indexOf(name)));
 // The birds to choose from over each: those that live there, the most at home first.
 const FREE_PREY: Record<string, Prey[]> = {
   Sea: ['Starling', 'Gull'],
   Hills: ['Starling', 'Rook', 'Jackdaw', 'Pigeon', 'Swift'],
   Mountains: ['Swift', 'Jackdaw'],
+  Coast: ['Jackdaw', 'Pigeon', 'Starling', 'Gull'], // the first two nest in the cliffs
 };
 const FREE_KEY = 'flocksim.falcon3d.free';
 const freeChoice = (() => {
@@ -299,7 +302,7 @@ const SWOOPS = 0.75; // and of the height its speed would carry it to
 const CROWD_HINT = 2.5;
 // Where it may fly: over the sea, which lies SEA below the middle of the
 // flock's box; no higher than CEILING; and within ROAM of the middle, turning
-// back from SOFT on.
+// back from SOFT on. (Over the coast, round about the cliffs too: see cliffs.ts.)
 const SEA = -1.5;
 const FLOOR = SEA + 0.05;
 // Over land, trees and rocks stand up to this many of the landing page's eye
@@ -313,6 +316,9 @@ const HEIGHT_EASE = 0.1; // how far the height bar's band goes to each new readi
 const CLOUD_BASE = 1.95; // where the thermals' cumuli float, a little above the ceiling
 const ROAM = 2.8;
 const SOFT = 2.2;
+const GLANCE = 5; // radians a second it is turned along a cliff it flies straight at
+const GLANCE_SLOWS = 2.5; // and how fast that takes its speed (per second)
+const BREEZE = WINDS.indexOf('Breeze');
 const BANK = 0.75; // radians it banks at its sharpest turn
 // Its eye for prey: the GPU finds the best bird to catch nearly straight
 // ahead of it (see Hearing.prey and Level.aim), ringed on the page, and a
@@ -473,8 +479,10 @@ async function start(): Promise<void> {
   const eyeHeight = orbit.eye[1] - SEA;
   // How low the falcon and the cameras may go: just over the sea, or over the trees on the land.
   let floor = FLOOR; // where the ground lies lowest
+  const cliffs = new Cliffs(eyeHeight);
+  let coast = false; // over the coast: the sea, and cliffs beside it
   const floorAt = (x: number, z: number) =>
-    overLand ? floor + (flock?.updraught?.groundAt(x, z, LANDSCAPES[settings.landscape] === 'Hills', eyeHeight) ?? 0) : floor;
+    coast ? floor + cliffs.groundAt(x, z) : overLand ? floor + (flock?.updraught?.groundAt(x, z, LANDSCAPES[settings.landscape] === 'Hills', eyeHeight) ?? 0) : floor;
   // Over land, rising air to soar in (none over the sea).
   const thermals = new Thermals(FLOOR, CEILING);
   let soaring = false; // in rising air, this frame
@@ -484,13 +492,14 @@ async function start(): Promise<void> {
   let levelClouds: number | null = null; // the level's own sky, until the player picks another
   const cloudsNow = () => levelClouds ?? settings.clouds;
   let levelWind: number | null = null; // and its own wind
-  const windNow = () => levelWind ?? settings.wind;
+  // At the coast a still day has its breeze off the sea, or there would be no lift along the cliffs.
+  const windNow = () => levelWind ?? (coast && settings.wind === 0 && [0, 1].includes(cloudsNow()) ? BREEZE : settings.wind);
   let toldOfSlope = false;
   let toldOfStamina = false;
   let toldOfTired = false;
   // How fast the wind rises up the land's slopes at x, y, z (updraught.ts).
   const slopeLift = (x: number, y: number, z: number) =>
-    overLand ? (flock?.updraught?.liftAt(x, y, z, LANDSCAPES[settings.landscape] === 'Hills', flock.wind, eyeHeight, SEA, CEILING) ?? 0) : 0;
+    coast ? (flock ? cliffs.liftAt(x, y, z, flock.wind, SEA, CEILING) : 0) : overLand ? (flock?.updraught?.liftAt(x, y, z, LANDSCAPES[settings.landscape] === 'Hills', flock.wind, eyeHeight, SEA, CEILING) ?? 0) : 0;
   const rig = new Rig();
   const sound = new FlockSound();
   sound.stealthy = true;
@@ -766,10 +775,11 @@ async function start(): Promise<void> {
     settings.cohesion = usual.cohesion * together;
     settings.roost = 1; // starlings gather over their roost (the others have none, see flock.ts): one flock, not strays all over the sky
     sound.setBird(L.prey);
-    floor = land === 'Sea' ? FLOOR : SEA + TREES_TALL * eyeHeight + 0.05;
-    thermals.reset(land !== 'Sea' && !learning, floor, land === 'Mountains'); // the tutorial raises its own, when it comes to it
+    coast = land === 'Coast';
+    floor = land === 'Sea' || coast ? FLOOR : SEA + TREES_TALL * eyeHeight + 0.05;
+    thermals.reset(land !== 'Sea' && !coast && !learning, floor, land === 'Mountains'); // the tutorial raises its own, when it comes to it
     toldOfLift = learning; // a lesson has it soar
-    overLand = land !== 'Sea';
+    overLand = land !== 'Sea' && !coast;
     toldOfSlope = false;
     toldOfStamina = learning; // a lesson tells of it
     toldOfTired = learning;
@@ -780,6 +790,8 @@ async function start(): Promise<void> {
     flock = new Flock(gpu, { ...settings, count: L.birds, predators: 1 + (L.rivals ?? 0), hour });
     flock.falcon = falcon;
     flock.paleOverSea = true;
+    if (coast) flock.windWay = cliffs.onshore() + (Math.random() * 2 - 1) * SEA_BREEZE;
+    armLong = 1;
     flock.playerKind = bird;
     sound.setRaptor(bird);
     flock.rivalsAre(L.rival ?? rivalOver(land)); // as the briefing says
@@ -1445,7 +1457,7 @@ async function start(): Promise<void> {
         skyHour = i === 0 ? null : i === skies.length - 1 ? 'clock' : PRESETS[i - 1].hour;
       }, 'The sky of the level, or another (T)'),
       menu('Weather', cloudOrder.map((c) => cloudsName(c, winterIn(settings.season) > 0.5)), cloudOrder.indexOf(cloudsNow()), (i) => setClouds(cloudOrder[i]), 'The clouds, and rain or snow (W)'),
-      menu('Wind', WINDS, windNow(), (i) => setWind(i), 'How hard the wind blows: as the weather has it, or as strong as you choose'),
+      menu('Wind', WINDS, levelWind ?? settings.wind, (i) => setWind(i), 'How hard the wind blows: as the weather has it, or as strong as you choose'),
       menu('Detail', DETAILS, settings.detail, (i) => setDetail(i), 'How much is drawn: less for a smoother flight, more for a finer view'),
     );
 
@@ -1600,6 +1612,7 @@ async function start(): Promise<void> {
     );
     show('Free flight', [
       'No clock and no goal: hunt, or just fly.',
+      ...(FREE_LANDSCAPES[freeChoice.landscape] === 'Coast' ? ['The wind off the sea rises along the cliffs: fly beside them to climb for free.'] : []),
     ], [
       ['Start', play],
     ], above);
@@ -1965,10 +1978,11 @@ async function start(): Promise<void> {
     const steer = steerKeys || (pointing ? -stick.x : 0);
     const rate = attacking ? f.diveTurn : f.turn;
     let wantTurn = -steer * rate;
-    const out = Math.hypot(x, z);
+    const [hx0, hz0] = coast ? cliffs.haunt(x, z) : [0, 0];
+    const out = Math.hypot(x - hx0, z - hz0);
     if (out > SOFT) {
       // Far out, it is turned back toward the middle, the further out the harder.
-      const back = angleTo(yaw, Math.atan2(-z, -x));
+      const back = angleTo(yaw, Math.atan2(hz0 - z, hx0 - x));
       if (Math.abs(back) > 0.25) wantTurn = mix(wantTurn, Math.sign(back) * f.turn, smooth((out - SOFT) / (ROAM - SOFT)));
     }
     // Climbing and sinking, as the player asks.
@@ -2032,7 +2046,7 @@ async function start(): Promise<void> {
     soaring = lift > 0.03;
     if (flying && upSlope > 0.08 && !toldOfSlope) {
       toldOfSlope = true;
-      showToast('Slope lift: the wind rises up the slope here. Turn into it to hang there', 3.5);
+      showToast(coast ? 'Cliff lift: the wind rises up the cliff here. Fly along it to climb for free' : 'Slope lift: the wind rises up the slope here. Turn into it to hang there', 3.5);
     } else if (flying && lift - upSlope > 0.08 && !toldOfLift) {
       toldOfLift = true;
       showToast('Rising air: circle round its middle, where the arrow points, to climb for free', 3.5);
@@ -2090,6 +2104,20 @@ async function start(): Promise<void> {
       const blows = smooth(0.5 + 0.5 * Math.sin(played * 0.7) + 0.35 * Math.sin(played * 1.9 + 1));
       if (w > 0) pos = add(pos, [wx / w, 0.25 * Math.sin(played * 2.6), wz / w], GUST * gusts * blows * dt);
     }
+    // It can't fly into a cliff: it glances off along the face, slower the more squarely it came.
+    const wall = coast ? cliffs.meets([x, y, z], pos, floor) : null;
+    if (wall) {
+      pos = wall.at;
+      const [wx, wz] = wall.way;
+      const into = Math.cos(yaw) * wx + Math.sin(yaw) * wz;
+      if (into > 0) {
+        const left = Math.sin(yaw) * wx - Math.cos(yaw) * wz; // above 0, the face runs on to the side of a greater yaw
+        const aside = Math.sign(left || 1) * GLANCE * into;
+        yaw += aside * dt;
+        turning = Math.max(-f.turn, Math.min(f.turn, aside));
+        speed = Math.max(speed * Math.exp(-GLANCE_SLOWS * into * dt), Math.min(speed, f.cruise * 0.5));
+      }
+    }
     const lowest = floorAt(pos[0], pos[2]);
     if (pos[1] < lowest) {
       pos[1] = lowest;
@@ -2098,8 +2126,9 @@ async function start(): Promise<void> {
       pos[1] = CEILING;
       pitch = Math.min(pitch, 0);
     }
-    const r = Math.hypot(pos[0], pos[2]);
-    if (r > ROAM) pos = [pos[0] / r * ROAM, pos[1], pos[2] / r * ROAM];
+    const [rx, rz] = coast ? cliffs.haunt(pos[0], pos[2]) : [0, 0];
+    const r = Math.hypot(pos[0] - rx, pos[2] - rz);
+    if (r > ROAM) pos = [rx + (pos[0] - rx) / r * ROAM, pos[1], rz + (pos[2] - rz) / r * ROAM];
     if (dt > 0) climbRate += ((pos[1] - y) / dt - climbRate) * Math.min(4 * dt, 1);
     // An attack takes the camera back at once, to aim by.
     const lifted = soaring && !attacking && !calm.matches ? Math.min(Math.max(climbRate / CLIMB_FULL, 0), 1) : 0;
@@ -2249,6 +2278,7 @@ async function start(): Promise<void> {
       }
     }
   };
+  let armLong = 1; // how much of the way back to the camera is clear of the cliffs
   const moveCamera = (dt: number, real: number) => {
     const goal = poseFor(dt, real);
     if (from && moved < 1) {
@@ -2266,7 +2296,18 @@ async function start(): Promise<void> {
     }
     // Behind the falcon, the camera stays above the ground too.
     const overview = !cinema && mode() === 'overview';
+    // Beside a cliff, it comes nearer the falcon rather than go into the rock, and falls back slowly.
+    if (coast && !overview) {
+      const at = falcon.pos as Vec3;
+      const clear = Math.max(cliffs.clear(at, pose.eye, floor) - 0.03, 0.05);
+      armLong = clear < Math.min(armLong, 0.96) ? clear : Math.min(armLong + (1 - armLong) * Math.min(2.5 * real, 1), clear > 0.96 ? 1 : clear);
+      if (armLong < 0.999) pose = { ...pose, eye: mixV(at, pose.eye, armLong) };
+    }
     const least = floorAt(pose.eye[0], pose.eye[2]);
+    if (overview && coast && pose.eye[1] < least) {
+      const eye: Vec3 = [pose.eye[0], least, pose.eye[2]];
+      pose = { ...pose, eye, ahead: norm(eye.map((v) => -v) as Vec3) };
+    }
     if (!overview && pose.eye[1] < least) pose = { ...pose, eye: [pose.eye[0], least, pose.eye[2]] };
     rig.eye = pose.eye;
     rig.ahead = pose.ahead;
@@ -2454,7 +2495,7 @@ async function start(): Promise<void> {
     const middle = !onSlope && near!.middle;
     airBox.classList.toggle('middle', middle);
     airArrow.hidden = onSlope || middle;
-    airText.textContent = onSlope ? 'Slope wind' : middle ? 'Middle of the rising air' : near!.fill > 0.02 ? 'Rising air' : 'Rising air nearby';
+    airText.textContent = onSlope ? (coast ? 'Cliff wind' : 'Slope wind') : middle ? 'Middle of the rising air' : near!.fill > 0.02 ? 'Rising air' : 'Rising air nearby';
     airFill.style.width = `${(onSlope ? Math.min(upSlope / SLOPE_FULL, 1) : near!.fill) * 100}%`;
     if (airArrow.hidden) return;
     // As seen from the camera: up is ahead.
@@ -2494,7 +2535,7 @@ async function start(): Promise<void> {
     heightLine.style.bottom = up(ground);
     heightBar.classList.toggle('high', y > CEILING - NEAR_CEILING);
     heightBar.classList.toggle('low', y < ground + NEAR_GROUND);
-    heightBar.classList.toggle('land', overLand);
+    heightBar.classList.toggle('land', overLand || coast);
     heightFlock.hidden = !flockAt;
     if (!flockAt) return;
     heightFlock.style.bottom = up(flockAt[0]);
@@ -2570,11 +2611,13 @@ async function start(): Promise<void> {
         get prey() { return sighted(); },
         get camera() { return mode(); },
         get ahead() { return pose.ahead; },
+        get eye() { return pose.eye; },
         get yaw() { return yaw; },
         set yaw(a: number) { yaw = a; },
         get pitch() { return pitch; },
         set pitch(a: number) { pitch = a; },
         slopeLift,
+        cliffs,
         thermals,
         onPage,
         scoreCatch,

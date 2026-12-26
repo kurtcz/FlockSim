@@ -6,7 +6,7 @@
 
 export const COAST_HALF = 60; // eye heights the map reaches either way of the middle
 export const COAST_SIDE = 1024; // points along its side
-const YAW = 0.6; // the landing page's first (see START in camera.ts)
+export const YAW = 0.6; // the landing page's first (see START in camera.ts)
 
 // The cliffs' edge from behind the eye to far ahead, the land on its left: it
 // swings out and in like a wave, round at the headlands as in the bays, as
@@ -65,16 +65,28 @@ function from(a: [number, number], b: [number, number], u: number, v: number): [
 }
 
 // `near`: the stretches of the edge to look at, if it is known which can be the nearest.
-function shore(u: number, v: number, near: number[] = every): Shore {
+function shore(u: number, v: number, near?: number[]): Shore {
   let least = Infinity;
   let left = 0;
-  for (const k of near) {
+  const look = (k: number) => {
     const [far, t, side] = from(line[k], line[k + 1], u, v);
     // (At a corner both stretches are as near: the one the point lies most squarely beside tells its side.)
     if (far < least - 1e-7) {
       least = far;
       left = side;
     } else if (far < least + 1e-7 && t === 0 && Math.abs(side) > Math.abs(left)) left = side;
+  };
+  if (near) near.forEach(look);
+  else {
+    // The edge runs on along v: from the stretch beside the point, out both ways till none can be nearer.
+    let [low, high] = [0, line.length - 1];
+    while (high - low > 1) {
+      const middle = (low + high) >> 1;
+      if (line[middle][1] <= v) low = middle;
+      else high = middle;
+    }
+    for (let k = low; k >= 0 && v - line[k + 1][1] <= least + 1e-7; k--) look(k);
+    for (let k = low + 1; k + 1 < line.length && line[k][1] - v <= least + 1e-7; k++) look(k);
   }
   let top = DOWNS_LOW;
   for (const [a, b, wide, high] of DOWNS) top += high * Math.exp(-((u - a) ** 2 + (v - b) ** 2) / (wide * wide));
@@ -101,11 +113,12 @@ export const WALL = 0.07; // how far in the cliffs lean from foot to top
 const SHELVES = 0.12; // the slope of the shingle
 const BERM = 0.05; // and the height it is heaped to
 
-// How high the ground lies at (x, z) over the sea's level; below 0 under water. As coast.wgsl has it, but for the cliffs' ribs.
-export function coastHeight(x: number, z: number): number {
+// How high the ground lies at (x, z) over the sea's level; below 0 under water. As coast.wgsl has it, but for the cliffs' ribs:
+// `out`, how far past the edge the rock is taken to reach, to allow for them.
+export function coastHeight(x: number, z: number, out = 0): number {
   const { inland, top, beach } = shoreAt(x, z);
   const shingle = Math.min((inland + beach) * SHELVES, BERM);
-  return Math.max(shingle, shingle + (top - shingle) * Math.min(Math.max(inland / WALL, 0), 1));
+  return Math.max(shingle, shingle + (top - shingle) * Math.min(Math.max((inland + out) / WALL, 0), 1));
 }
 
 // The whole map, four numbers to a point (inland, top, beach and 0), row by row along x.
