@@ -18,12 +18,12 @@ struct Steady {
   was_y: vec4f,
   was_ahead: vec4f,
   was_eye: vec4f,
-  jitter: vec4f, // xy: how far to one side the small picture looks, on a screen from -1 to 1
+  jitter: vec4f, // xy: how far to one side the small picture looks, on a screen from -1 to 1; z: the glitter's clock, seconds; w: how much of the snow glitters, 0 to 1
 }
 
 @group(0) @binding(0) var<uniform> steady: Steady;
 @group(0) @binding(1) var small: texture_2d<f32>; // a: how far off, see far_code in birds.wgsl
-@group(0) @binding(2) var before: texture_2d<f32>;
+@group(0) @binding(2) var before: texture_2d<f32>; // a: how far it is snow that glitters, in thirds
 @group(0) @binding(3) var smooth_sampler: sampler;
 
 struct ScreenOut {
@@ -109,6 +109,7 @@ fn steady_fs(in: ScreenOut) -> @location(0) vec4f {
   var codes = array<f32, 9>();
   var code = 255.0;
   var least = 9.0;
+  var shines = 0.0;
   for (var j = -1; j <= 1; j++) {
     for (var i = -1; i <= 1; i++) {
       let cell = mid + vec2f(f32(i), f32(j));
@@ -123,12 +124,14 @@ fn steady_fs(in: ScreenOut) -> @location(0) vec4f {
       square += c * c * even;
       least = min(least, far2);
       let a = round(s.a * 255.0);
+      shines += select(0.0, even, a > 254.5);
       codes[(j + 1) * 3 + i + 1] = select(a, 255.0, a < 0.5);
       code = min(code, codes[(j + 1) * 3 + i + 1]);
     }
   }
   mean /= weight;
   square /= weight;
+  shines /= weight;
   // The nearest thing about it: edges move with what is in front. The codes'
   // steps are strewn (see far_code), so the mean of those alike is finer.
   if (code < 254.5) {
@@ -144,7 +147,7 @@ fn steady_fs(in: ScreenOut) -> @location(0) vec4f {
   let new_c = sum.rgb / sum.a;
   let old_uv = was_at(ndc, select(code, 0.0, code > 254.5));
   if (!known || any(old_uv < vec2f(0.0)) || any(old_uv > vec2f(1.0))) {
-    return vec4f(from_ycc(mean), 1.0);
+    return vec4f(from_ycc(mean), shines);
   }
   let going = smoothstep(0.0, 1.5, length((old_uv - in.uv) * large)); // how far it has moved on the screen
   // What is kept may differ from what is seen now only as far as the nine do:
@@ -156,24 +159,81 @@ fn steady_fs(in: ScreenOut) -> @location(0) vec4f {
   old = mean + (old - mean) / max(past, 1.0);
   let sure = exp(-1.1 * least * narrow.x * narrow.x);
   let share = mix(mix(0.01, 0.05, going), mix(0.08, 0.16, going), sure);
-  return vec4f(from_ycc(mix(old, new_c, share)), 1.0);
+  return vec4f(from_ycc(mix(old, new_c, share)), shines);
 }
 
 const STILL_SPREAD = 4.0;
 const MOVING_SPREAD = 1.5;
 const EVEN = 1.3;
 
+fn glint_hash(cell: vec2f, salt: u32) -> f32 {
+  let c = bitcast<vec2u>(vec2i(cell));
+  var h = (c.x * 1597334677u) ^ (c.y * 3812015801u) ^ (salt * 2654435769u);
+  h = (h ^ (h >> 16u)) * 2246822519u;
+  h = (h ^ (h >> 13u)) * 3266489917u;
+  return f32(h ^ (h >> 16u)) / 4294967296.0;
+}
+
+// How brightly the snow glitters at this pixel of the screen, 0 to 1. Points
+// strewn over the ranges, fixed to them, flash up now and then as their crystals
+// catch the sun; each lights the pixel it lies in and, at its brightest, one or two beside it,
+// however fine the screen or narrow the view.
+fn glitter(uv: vec2f, pixel: vec2f) -> f32 {
+  let size = vec2f(textureDimensions(before));
+  let ndc = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+  let d = normalize(steady.x.xyz * ndc.x + steady.y.xyz * ndc.y + steady.ahead.xyz);
+  // One point to a cell 3 to 6 pixels wide, in steps, so that they keep their
+  // places as the view widens; well inside it, so its pixel never looks to the next cell.
+  let wide = exp2(ceil(log2(3.0 * 2.0 * length(steady.y.xyz) / (size.y * length(steady.ahead.xyz)))));
+  let cell = floor(vec2f(atan2(d.x, d.z), asin(clamp(d.y, -1.0, 1.0))) / wide);
+  let turn = glint_hash(cell, 317u);
+  let caught = sin(6.2831853 * (turn + steady.jitter.z * (0.15 + 0.25 * fract(turn * 57.0))));
+  let flash = smoothstep(0.5, 0.65, caught);
+  if (flash <= 0.0 || glint_hash(cell, 353u) > steady.jitter.w) { // (some cells have none, or they would stand in rows)
+    return 0.0;
+  }
+  let its = pixel_of((cell + 0.25 + 0.5 * vec2f(glint_hash(cell, 331u), glint_hash(cell, 337u))) * wide, size);
+  let off = floor(pixel) - its;
+  if (all(off == vec2f(0.0))) {
+    return flash;
+  }
+  // As it brightens it grows to the pixel beside, and half of them to the one
+  // above or below as well (toward the middle of the cell), then shrinks back to
+  // one and is gone. A single one is lost on a sharp screen; more than three
+  // make a spot, and so do those that keep their size.
+  let bright = glint_hash(cell, 347u);
+  let inward = select(vec2f(-1.0), vec2f(1.0), pixel_of((cell + 0.5) * wide, size) >= its);
+  let beside = bright < 0.85 && caught > 0.75 && all(off == vec2f(inward.x, 0.0));
+  let over = bright < 0.5 && caught > 0.9 && all(off == vec2f(0.0, inward.y));
+  return select(0.0, select(smoothstep(0.75, 0.85, caught), smoothstep(0.9, 0.96, caught), over), beside || over);
+}
+
+// The pixel, on a screen of `size`, in which the way `at` (radians round and up) is seen.
+fn pixel_of(at: vec2f, size: vec2f) -> vec2f {
+  let way = vec3f(sin(at.x) * cos(at.y), sin(at.y), cos(at.x) * cos(at.y));
+  let deep = dot(way, steady.ahead.xyz) / dot(steady.ahead.xyz, steady.ahead.xyz);
+  let seen = vec2f(dot(way, steady.x.xyz) / dot(steady.x.xyz, steady.x.xyz), dot(way, steady.y.xyz) / dot(steady.y.xyz, steady.y.xyz)) / deep;
+  return floor(vec2f(seen.x * 0.5 + 0.5, 0.5 - seen.y * 0.5) * size);
+}
+
 @fragment
 fn steady_show(in: ScreenOut) -> @location(0) vec4f {
   let at = vec2i(in.pos.xy);
   let last = vec2i(textureDimensions(before)) - 1;
-  let c = textureLoad(before, min(at, last), 0).rgb;
+  let kept = textureLoad(before, min(at, last), 0);
+  let c = kept.rgb;
   let n = textureLoad(before, clamp(at + vec2i(0, -1), vec2i(0), last), 0).rgb;
   let s = textureLoad(before, clamp(at + vec2i(0, 1), vec2i(0), last), 0).rgb;
   let w = textureLoad(before, clamp(at + vec2i(-1, 0), vec2i(0), last), 0).rgb;
   let e = textureLoad(before, clamp(at + vec2i(1, 0), vec2i(0), last), 0).rgb;
   // A little sharper, but never past its neighbours.
-  let sharp = clamp(c + (c - 0.25 * (n + s + w + e)) * SHARPEN, min(c, min(min(n, s), min(w, e))), max(c, max(max(n, s), max(w, e))));
+  var sharp = clamp(c + (c - 0.25 * (n + s + w + e)) * SHARPEN, min(c, min(min(n, s), min(w, e))), max(c, max(max(n, s), max(w, e))));
+  if (kept.a > 0.5) {
+    // (As white as the light on it allows: warm in the evening.)
+    let most = max(sharp.r, max(sharp.g, sharp.b));
+    let lit = mix(sharp / max(most, 0.01), vec3f(1.0), 0.35);
+    sharp = mix(sharp, lit, glitter(in.uv, in.pos.xy) * smoothstep(0.45, 0.7, most));
+  }
   let grain = (fract(sin(dot(in.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   return vec4f(sharp + grain, 1.0);
 }

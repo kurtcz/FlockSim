@@ -1846,17 +1846,10 @@ fn across_from_sun(toward: vec3f) -> f32 {
   return smoothstep(-0.25, 0.85, across) * shining * (1.0 - smoothstep(0.35, 0.8, sky_cover()));
 }
 
-// The glitter of far snow in the sun, at `at` (radians round and up): points a
-// pixel or two wide, each flashing up now and then as its crystals catch the sun.
-fn glitter(at: vec2f) -> f32 {
-  let p = at / (2.6 * PIXEL_ANGLE);
-  let cell = floor(p);
-  let turn = ihash(cell, 317u);
-  let flash = smoothstep(0.86, 1.0, sin(6.2831853 * (turn + look.sky_horizon.w * (0.15 + 0.25 * fract(turn * 57.0)))));
-  let point = smoothstep(0.7, 0.2, length(p - cell - 0.5));
-  // (Between them the snow is a shade duller, by grains, or on white they would not show.)
-  return 0.7 * flash * point * step(0.4, fract(turn * 91.0)) - 0.07 * fract(turn * 23.0);
-}
+// How far what is seen is sunlit snow on a range, 0 to 1. It glitters, by single
+// pixels of the screen, which are far finer than the land is drawn: see
+// steady_show in steady.wgsl, told by far_code.
+var<private> snow_shines: f32 = 0.0;
 
 // Range `n` over `c`: `base` and `rise` in radians above the horizon, its foot
 // and how much higher its crest; `haze`, how much of the air lies between.
@@ -2074,14 +2067,18 @@ fn over_range(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: 
   // through the haze: white by day, of the sun's colour when it is low.
   let seen = through_air(land_here, mist, thick, d);
   let dazzle = smoothstep(0.12, 0.6, plain_sun) * smoothstep(0.6, 1.0, shade) * smoothstep(0.0, 0.6, away) * white * (1.0 - 0.4 * thick);
+  snow_shines = mix(snow_shines, dazzle, cover);
   if (dazzle <= 0.0) {
     return mix(c, seen, cover);
   }
   let brightest = max(max(look.light.r, look.light.g), max(look.light.b, 0.01));
   let sun_white = mix(look.light.rgb / brightest, vec3f(0.98, 0.99, 1.0), 0.95 * smoothstep(0.2, 0.3, look.sun.y)) * smoothstep(0.0, 0.5, brightest);
-  // (Its grain, and the spurs and hollows in it, stay just visible below pure white.)
-  let snowy = mix(seen, sun_white * (0.84 + 0.13 * smoothstep(0.25, 0.8, plain_sun)) * (0.86 + 0.14 * smoothstep(0.2, 0.6, g0)), 0.88 * dazzle);
-  return mix(c, snowy + sun_white * glitter(vec2f(az, elevation)) * dazzle, cover);
+  // (The spurs and hollows in it stay just visible below pure white, blue from the sky; and by day all of it
+  // a touch, or the white of its glitter would not show.)
+  // (By day; low, the sun's own colour is enough. And in winter: small patches so blue look like holes into the sky.)
+  let blue = smoothstep(0.2, 0.3, look.sun.y) * mix(0.15, 1.0, winter());
+  let snowy = mix(seen, sun_white * mix(vec3f(0.97), vec3f(0.89, 0.935, 0.985), blue) * (0.89 + 0.09 * smoothstep(0.2, 0.65, plain_sun)) * mix(mix(vec3f(0.88), vec3f(0.82, 0.89, 0.97), blue), vec3f(1.0), smoothstep(0.15, 0.5, g0)), 0.94 * dazzle);
+  return mix(c, snowy, cover);
 }
 
 // Detail of `size` (eye heights across) fades to its mean as a pixel's
@@ -8244,13 +8241,17 @@ fn fogged(colour: vec3f, in: VOut) -> vec4f {
 var<private> seen_at: f32 = 0.0;
 
 // `t` as the alpha of a colour of 8 bits a channel, for steady.wgsl, in steps
-// of 5%, strewn by `at` so that their mean is finer; 0 stays 0.
+// of 5%, strewn by `at` so that their mean is finer; 0 stays 0. The last, 255,
+// is kept for snow that glitters (see snow_shines), as far off as the sky.
 fn far_code(t: f32, at: vec2f) -> f32 {
+  if (snow_shines > 0.4) {
+    return 1.0;
+  }
   if (t <= 0.0) {
     return 0.0;
   }
   let strewn = dither(at) * 255.0;
-  return round(1.0 + clamp((log2(t) + 7.0) / 17.0 * 254.0 + strewn, 0.0, 254.0)) / 255.0;
+  return round(1.0 + clamp((log2(t) + 7.0) / 17.0 * 254.0 + strewn, 0.0, 253.0)) / 255.0;
 }
 
 struct SeenOut {

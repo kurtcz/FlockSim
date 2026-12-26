@@ -2168,7 +2168,10 @@ export class Flock {
       const shows = pictures.map((picture) =>
         device.createBindGroup({
           layout: this.steadyShowPipeline.getBindGroupLayout(0),
-          entries: [{ binding: 2, resource: picture.createView() }],
+          entries: [
+            { binding: 0, resource: { buffer: this.steadyData } },
+            { binding: 2, resource: picture.createView() },
+          ],
         }),
       );
       s = this.steady = { pictures, joins, shows, small: low.texture, at: 0, land: '', view: null };
@@ -2183,7 +2186,9 @@ export class Flock {
     const aside = [halton(this.steadyTurn + 1, 2) - 0.5, halton(this.steadyTurn + 1, 3) - 0.5];
     const jitter = [(aside[0] * 2) / low.texture.width, (aside[1] * 2) / low.texture.height];
     view[15] = was ? 1 : 0;
-    device.queue.writeBuffer(this.steadyData, 0, new Float32Array([...view, ...(was ?? view), ...jitter, 0, 0]));
+    // How much of the far snow glitters: less by a low sun, against whose colour each flash stands out more.
+    const glittering = 0.22 + 0.43 * Math.min(Math.max((this.lookData[13] - 0.1) / 0.25, 0), 1);
+    device.queue.writeBuffer(this.steadyData, 0, new Float32Array([...view, ...(was ?? view), ...jitter, this.lookData[LOOK_RAYS + 7], glittering]));
     device.queue.writeBuffer(this.look, LOOK_BYTES - 16, new Float32Array([...jitter, 1, this.cloudy]));
     s.view = view;
     s.land = land;
