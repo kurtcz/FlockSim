@@ -27,6 +27,21 @@
   display: none;
 }
 
+/* Birds above the title: a flapping falcon, or a murmuration, each drawn by a
+   worker. */
+.loader-falcon {
+  display: block;
+  width: auto;
+  height: 220px;
+}
+
+.loader-flock {
+  display: block;
+  width: 320px;
+  max-width: 90vw;
+  aspect-ratio: 320 / 180;
+}
+
 .loader-title {
   font-size: 28px;
   font-weight: 300;
