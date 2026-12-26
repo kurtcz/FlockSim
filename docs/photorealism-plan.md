@@ -11,20 +11,19 @@ A new idea gets its line here too, at the place it deserves. Names like `k1` are
 
 ### Visibly wrong
 
-1. **Ploughed fields from the air** are blurred brown blots (Hills; h1). See "Ground still without fine detail" below, step 2.
-2. **Water and sky** keep their own light; the common tone curve and haze are for the land only.
-3. **Birds** have no spots and no gloss. Every detail must come from photographs of the species.
-4. **Between the vines** the ground is nearly plain green (Hills; h1). Ground, step 3.
-5. **Stubble and harrowed fields in autumn** have a grain that stands up, but no stubble to be made out close by (Hills).
+1. **Water and sky** keep their own light; the common tone curve and haze are for the land only.
+2. **Birds** have no spots and no gloss. Every detail must come from photographs of the species.
+3. **Between the vines** the ground is nearly plain green (Hills; h1). See "Ground still without fine detail" below, step 3.
+4. **Stubble in autumn** has a grain that stands up, but no single stubs to be made out close by (Hills).
    Look at pictures first. Ground, step 4.
-6. **The forest floor from the air** is soft between the trees (Mountains; m1). Ground, step 5.
-7. **The ranges of the Mountains** are still a little bluer and darker than in photographs (values below), and the nearer
+5. **The forest floor from the air** is soft between the trees (Mountains; m1). Ground, step 5.
+6. **The ranges of the Mountains** are still a little bluer and darker than in photographs (values below), and the nearer
     grey one keeps faint lines like bedding (m1).
-8. **Falcon 3D's thermals** keep their own small painted clouds under the volumetric ones.
-9. **The nearer of the far fields** could keep a little more grain. Ground, step 6.
-10. **The edge of a field of rape** is a plain dark green strip with a slightly wavy lip, not single stems. See "Rape in flower
+7. **Falcon 3D's thermals** keep their own small painted clouds under the volumetric ones.
+8. **The nearer of the far fields** could keep a little more grain. Ground, step 6.
+9. **The edge of a field of rape** is a plain dark green strip with a slightly wavy lip, not single stems. See "Rape in flower
     and ripe wheat" below.
-11. **Dark rings round the hilltops** in the Hills at Medium, seen straight down from 18 eye heights (about 1.7 km), like contour
+10. **Dark rings round the hilltops** in the Hills at Medium, seen straight down from 18 eye heights (about 1.7 km), like contour
     lines. Not at High, nor at Medium from 9 or lower. They were there before the volumetric clouds. Most likely nobody gets so high.
 
 Done on 26 December 2026, and off the list:
@@ -34,6 +33,8 @@ Done on 26 December 2026, and off the list:
 - Green fields, meadows, orchard grass and the Mountains' clearings keep a fine grain at middle distance, where they were soft blots
   and sideways streaks (r3, k2, k7, m1); stubble and seedbeds have it too. At High it costs about
   0.1 ms, over an orchard 0.5 (k7); at Medium and Low about 0.1.
+- Ploughed and sown fields have clods, furrows and drill rows, close by and from the air, where they were blurred brown blots and
+  stripes (h1, p1, p4, k2 in autumn). At High it costs at most about 0.3 ms.
 - Rape in flower has flower heads on green stems, dark gaps and dark green wheel tracks, stands taller and is a warmer yellow; ripe
   wheat is finer and more golden (e1 to e3, q3).
 - Leaves right before the eye are sharp (k1), and a bush close by has no cut edge (n1).
@@ -276,15 +277,14 @@ Photographs, by page number on Commons. Rape: 190988028, 169038693, 89570400 (fr
 ## Ground still without fine detail
 
 Looked over on 26 December 2026 in the shader and in pictures already saved at High, some of them older than the change to the crops.
-Only step 1 is done and compared with photographs. The Sea has no fields.
+Steps 1 and 2 are done and compared with photographs. The Sea has no fields.
 
 **To do**, worth most first:
 
 1. **Green fields, meadows and clearings at middle distance: done** (26 December 2026), see below.
-2. **Bare soil from the air:** ploughed land has clods and furrows close by, but smeared stripes from higher up (k7, top right). Fields
-   just sown in spring are blurred brown blots with faint wheel tracks (h1); in `field_work` they get the grain of a crop, no clods.
+2. **Bare soil from the air: done** (26 December 2026), see below.
 3. **Between the vines:** the strips are nearly plain green (h1). `field_work` leaves vineyards out, and `grown_tall` lets nothing stand there.
-4. **Stubble and harrowed fields in autumn:** swaths, straw and, from step 1, a grain that stands up further off; but close by no
+4. **Stubble in autumn:** swaths, straw and, from step 1, a grain that stands up further off; but close by no
    single stubs. Look at pictures first.
 5. **The forest floor in the Mountains from the air:** soft between the trees (m1). Needles, moss and twigs show only close by.
 6. **The nearer of the far fields** could keep a little more grain. Far off, photographs lose it too, so this comes last.
@@ -315,6 +315,42 @@ Timed against commit b537423 in both orders, at 1280×800: at High some 0.5 ms d
 0.1 or less elsewhere; at Medium about 0.1, in k7 0.15, though its dearest views were to get no dearer; at Low about 0.1. What is left: the nearest band of a meadow is still a little softer than its middle (r3), and whether the grain is calm in
 flight was judged only from pictures of a slow turn in Firefox.
 
+**How step 2 was done.** Close by, ploughed and sown soil has clods in several sizes, each with a side to the sun (`field_work`). Further
+off they give way (`past_soil`) to the standing grain of step 1, with furrows or drill rows and the passes of the machine laid over it
+(`soil_tint`). Each kind of line fades by the pixel's width measured across the rows, so rows are seen further along than across.
+At Low, which draws fewer pixels, they fade sooner (`drawn_coarser`); without that the drill rows beat into false rings. Grass and blades no longer
+stand on bare soil, and wheel tracks there are brown, not blue. Under snow nothing changed. On the way a crease went that ran dead straight over
+the ground in every land with noise from the table: its last cell did not join its first (`bake_noise`).
+
+Fine contrast at High, over 5 and 13 pixels, in % of the brightness:
+
+| Where | Before | Now |
+|---|---|---|
+| p1, ploughed, near | 4 and 8 | 6 and 15 |
+| p1, ploughed, the hill's top | 9 and 10, streaks 4.8 | 12 and 18, streaks 2.1 |
+| p1 in spring, just sown, near | 4 and 6 | 5 and 10 |
+| p1 in spring, just sown, the hill's top | 3 and 5 | 7 and 12 |
+| h1, just sown, from the air | 3 and 5 | 5 and 8 |
+| h1 in summer, ploughed, from the air | 4 and 6 | 8 and 12 |
+
+Photographs from Wikimedia Commons: ploughed 16 to 20 and 20 to 26
+([Millroad](https://commons.wikimedia.org/wiki/File:Ploughed_furrowed_field_near_Millroad_-_geograph.org.uk_-_1239495.jpg),
+[Kate's Cross Roads](https://commons.wikimedia.org/wiki/File:Furrowed_ploughed_field_by_Kate%27s_Cross_Roads_-_geograph.org.uk_-_1239322.jpg)),
+with deep furrows or from straight above 30 to 41 and 32 to 45
+([deep furrows](https://commons.wikimedia.org/wiki/File:Ploughed_field_with_deep_furrows_-_geograph.org.uk_-_8413535.jpg),
+[Zadobrova](https://commons.wikimedia.org/wiki/File:Tractor_New_Holland_T6.165_plowing_(Zadobrova,_Ljubljana).jpg));
+harrowed or drilled 9 to 35 and 9 to 41
+([989551](https://commons.wikimedia.org/wiki/File:Harrowed_field_-_geograph.org.uk_-_989551.jpg),
+[549883](https://commons.wikimedia.org/wiki/File:Harrowed_field_-_geograph.org.uk_-_549883.jpg),
+[1474310](https://commons.wikimedia.org/wiki/File:Large_drilled_field_-_geograph.org.uk_-_1474310.jpg)); from high up only 2 to 5
+([Surfleet Fen](https://commons.wikimedia.org/wiki/File:Envelope_pattern_ploughed_field_on_Surfleet_Fen,_aerial_2020_(2)_-_geograph.org.uk_-_6427413.jpg)).
+So ours is still softer than photographs taken from the ground.
+
+Timed against commit 5383c4b in both orders, at 1280×800: at High up to 0.3 ms dearer (k2 in autumn; h1 and k7 0.2 or less) and some 0.3
+cheaper over ploughed land (p1, p4); at Medium about 0.1 in k7, which was to get no dearer, and nothing measurable elsewhere; at Low up to 0.2.
+What is left: in p4 a band of finer clods shows where the ground turns away from the eye, and whether the soil is calm
+in flight was judged only from pictures of a slow turn in Firefox.
+
 ## The test views
 
 All at 1280×800, one o'clock, without birds. Lengths are in eye heights of the start (1 is about 95 m).
@@ -335,3 +371,5 @@ All at 1280×800, one o'clock, without birds. Lengths are in eye heights of the 
 | n1 | Mountains, summer | 6, −8, 0.4 | 200 | −4 | bushes close by |
 | w3 | Mountains, summer | −6.8, −14.5, 0.25 | −27 | −14 | low over the Mountains |
 | m1 | Mountains, summer | 0, 0, 1.2 | 0 | −12 | over the forest |
+| p1 | Hills, summer | 2.5, 0, 0.5 | 90 | −18 | low over ploughed land; in spring just sown |
+| p4 | Hills, summer | 2.5, 0, 0.5 | 180 | −18 | the same, along the furrows |
