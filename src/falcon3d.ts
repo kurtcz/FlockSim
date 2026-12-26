@@ -362,6 +362,7 @@ const BIRD_KEY = 'flocksim.falcon3d.bird'; // which bird the player flies
 const BIRDS_KEY = 'flocksim.falcon3d.birds'; // '1' once the cheat has opened every bird
 const SLOW_KEY = 'flocksim.falcon3d.slow-motion'; // '1' or '0', once chosen
 const WISPS_KEY = 'flocksim.falcon3d.wisps'; // '0' once turned off: the pale streaks in rising air
+const SOARERS_KEY = 'flocksim.falcon3d.soarers'; // '0' once turned off: the birds circling in it
 const SWISH_KEY = 'flocksim.falcon3d.climb-sound'; // '0' once turned off: the swishing wind of a climb
 const SETTINGS_TAB_KEY = 'flocksim.falcon3d.settings-tab'; // the settings' page last open
 
@@ -609,6 +610,7 @@ async function start(): Promise<void> {
   let onContact: (() => void) | null = null; // what shows once that bird is in its feet
   // Slow motion at a catch, off to begin with where the device asks for less motion.
   let wisps = localStorage.getItem(WISPS_KEY) !== '0';
+  let soarers = localStorage.getItem(SOARERS_KEY) !== '0';
   let swishes = localStorage.getItem(SWISH_KEY) !== '0';
   const slowChosen = localStorage.getItem(SLOW_KEY);
   let slowMotion = slowChosen ? slowChosen === '1' : !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -765,7 +767,7 @@ async function start(): Promise<void> {
     settings.roost = 1; // starlings gather over their roost (the others have none, see flock.ts): one flock, not strays all over the sky
     sound.setBird(L.prey);
     floor = land === 'Sea' ? FLOOR : SEA + TREES_TALL * eyeHeight + 0.05;
-    thermals.reset(land !== 'Sea' && !learning, floor); // the tutorial raises its own, when it comes to it
+    thermals.reset(land !== 'Sea' && !learning, floor, land === 'Mountains'); // the tutorial raises its own, when it comes to it
     toldOfLift = learning; // a lesson has it soar
     overLand = land !== 'Sea';
     toldOfSlope = false;
@@ -1464,7 +1466,15 @@ async function start(): Promise<void> {
       wisps = wispBox.checked;
       store(WISPS_KEY, wisps ? '1' : '0');
     });
-    scenePage.append(option('Wisps in rising air', wispBox, 'Pale streaks wind up where the air rises; the circling hawks and specks show it too', 'check'));
+    scenePage.append(option('Wisps in rising air', wispBox, 'Pale streaks wind up where the air rises; the specks and any circling birds of prey show it too', 'check'));
+    const soarerBox = el('input', '');
+    soarerBox.type = 'checkbox';
+    soarerBox.checked = soarers;
+    soarerBox.addEventListener('change', () => {
+      soarers = soarerBox.checked;
+      store(SOARERS_KEY, soarers ? '1' : '0');
+    });
+    scenePage.append(option('Birds in rising air', soarerBox, 'Now and then a hawk, or an eagle in the mountains, circles where the air rises; they never hunt', 'check'));
 
     const tabs = new Map<SettingsTab, HTMLButtonElement>();
     const showTab = (t: SettingsTab) => {
@@ -1676,7 +1686,7 @@ async function start(): Promise<void> {
       stamina: true,
     },
     {
-      text: () => 'Rising air: fly in under the circling hawks ahead, and circle there too. The bird on the height line turns green as you rise.',
+      text: () => `Rising air: fly in under the ${soarers ? 'circling hawks' : 'rising specks'} ahead, and circle there too. The bird on the height line turns green as you rise.`,
       done: () => soared > 4,
       praise: 'Lifted for free',
       stamina: true,
@@ -2285,7 +2295,7 @@ async function start(): Promise<void> {
         n++;
       }
       cu[1] = n;
-      flock.soaring = overLand ? thermals.soarers(floorAt) : [];
+      flock.soaring = overLand && soarers ? thermals.soarers(floorAt) : [];
     }
   };
 

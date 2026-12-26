@@ -13,11 +13,14 @@
 // day of scattered cloud a cumulus tops each one, growing as it does and
 // lingering a little once the air under it has stopped rising; under a
 // clear sky the air is too dry for one, overcast the sun can't raise one.
-// Hawks circle in it too, as soaring birds do wherever air rises: the sign
-// real glider pilots look for. The pale wisps are the game's own: they rise
-// as fast as the air does, and can be turned off.
+// Some have a bird of prey or two circling in them too, as soaring birds do
+// wherever air rises: the sign real glider pilots look for. Which and how
+// many goes with the land and season: hawks (for buzzards) over the hills,
+// seldom one in winter, golden eagles in the mountains.
+// The pale wisps are the game's own: they rise as fast as the air does, and can be turned off.
 
 import type { SoaringGroup } from './flock';
+import type { RaptorId } from './raptors';
 import type { SkyColours } from './sky';
 
 const COUNT = 5; // thermals rising at a time, at most
@@ -39,9 +42,10 @@ const WISP_SEEN = 6; // world units off, past which they have faded out
 const WISP_POINTS = 9;
 const WISP_LONG = 0.34; // world units from its head down to its tail
 const WISP_WINDS = 1.5; // radians it winds round the middle in that
-// The hawks that circle in each: up slowly on the rising air, near its
-// middle, then down again round the outside of it, over and over.
-const HAWKS = 3;
+// The birds of prey that circle in some: up slowly on the rising air, near
+// its middle, then down again round the outside of it, over and over.
+const HAWKS = 2; // in one, at most
+const ALOFT = { Hills: 3, Mountains: 2, winter: 1 }; // in them all, at most; winter's over the hills
 const HAWK_SPEED = 0.22; // world units a second
 const HAWK_ROUND = 50; // seconds from the bottom to the top and back
 const HAWK_UP = 0.74; // the share of them it climbs for
@@ -82,6 +86,9 @@ interface Thermal {
   wisps: Wisp[];
   hawks: Hawk[];
   turn: 1 | -1; // the way the wisps wind and the hawks circle
+  roll: number; // 0 to 1: how many of them it draws
+  birds: number; // how many of them circle in it
+  guide?: boolean; // the tutorial's, which always has them
 }
 
 const between = ([a, b]: [number, number]) => a + Math.random() * (b - a);
@@ -95,6 +102,8 @@ export class Thermals {
   private power = 0; // 0 to 1: how much the sun warms the ground now
   private wind = 0;
   private cloudy = 0; // 0 to 1: whether the sky has cumulus (a few clouds or many)
+  private mountains = false;
+  private winter = false;
 
   constructor(
     private floor: number,
@@ -102,8 +111,9 @@ export class Thermals {
   ) {}
 
   // Starts afresh, over land or (with none) the sea.
-  reset(overLand: boolean, floor: number) {
+  reset(overLand: boolean, floor: number, mountains: boolean) {
     this.floor = floor;
+    this.mountains = mountains;
     this.list = [];
     if (!overLand) return;
     // Some already risen, at all ages, so the sky isn't empty at the start.
@@ -111,12 +121,13 @@ export class Thermals {
       const t = this.born();
       t.age = Math.random() * t.life * 0.8;
       this.list.push(t);
+      this.share(t);
     }
   }
 
   // One more, strong and long-lived, at (x, z): the tutorial's.
   raise(x: number, z: number) {
-    this.list.push({ ...this.born(), x, z, radius: RADIUS[1], lift: LIFT, age: SWELL, life: 180 });
+    this.list.push({ ...this.born(), x, z, radius: RADIUS[1], lift: LIFT, age: SWELL, life: 180, birds: HAWKS, guide: true });
   }
 
   get active() {
@@ -130,6 +141,11 @@ export class Thermals {
     const sun = sky.light.moon ? 0 : smooth(sky.light.dir[1] / 0.45);
     this.power = sun * (1 - 0.75 * sky.cover) * (1 - sky.rain) * (1 - 0.6 * sky.wind) * (1 - 0.4 * autumn - 0.75 * winter);
     this.wind = sky.wind;
+    if (winter > 0.5 !== this.winter) {
+      this.winter = winter > 0.5;
+      for (const t of this.list) if (!t.guide) t.birds = 0;
+      for (const t of this.list) this.share(t);
+    }
     this.cloudy = smooth(sky.cover / 0.25) * (1 - smooth((sky.cover - 0.75) / 0.15)) * (1 - sky.rain);
   }
 
@@ -142,6 +158,7 @@ export class Thermals {
       t.z += DRIFT_DIR[1] * drift;
       if (t.age >= t.life + LINGER || Math.hypot(t.x, t.z) > REACH + 0.5) {
         this.list[i] = this.born();
+        this.share(this.list[i]);
         continue;
       }
       const lift = this.strength(t);
@@ -243,11 +260,23 @@ export class Thermals {
     }
   }
 
-  // The hawks circling in each, for Flock.soaring: they come in from round
+  // How many birds circle in it: most have none, and there are never more
+  // than a few in the sky at once.
+  private share(t: Thermal) {
+    if (t.guide) return;
+    const bare = this.winter && !this.mountains;
+    const want = bare ? (t.roll < 0.12 ? 1 : 0) : t.roll < 0.1 ? 2 : t.roll < 0.4 ? 1 : 0;
+    const most = this.mountains ? ALOFT.Mountains : this.winter ? ALOFT.winter : ALOFT.Hills;
+    const others = this.list.reduce((n, o) => n + (o === t ? 0 : o.birds), 0);
+    t.birds = Math.max(0, Math.min(want, most - others));
+  }
+
+  // The birds circling in them, for Flock.soaring: they come in from round
   // about as it builds, and scatter as it dies away. `lowest`: how low they may fly at (x, z).
   soarers(lowest: (x: number, z: number) => number): SoaringGroup[] {
     const sunny = smooth((this.power - 0.05) / 0.08);
     const tall = this.ceiling - this.floor;
+    const kind: RaptorId = this.mountains ? 'eagle' : 'hawk';
     return this.list.map((t) => {
       const here = smooth(t.age / SWELL) * smooth((t.life - t.age) / SWELL);
       const place = (h: Hawk, age: number): At => {
@@ -260,8 +289,9 @@ export class Thermals {
         return [t.x + Math.cos(angle) * r, this.floor + (HAWK_LOW + (HAWK_HIGH - HAWK_LOW) * up) * tall, t.z + Math.sin(angle) * r];
       };
       return {
+        kind,
         size: sunny * smooth(here / 0.4),
-        birds: t.hawks.map((h) => {
+        birds: t.hawks.slice(0, t.birds).map((h) => {
           const pos = place(h, t.age);
           const next = place(h, t.age + 0.05);
           const vel = next.map((v, i) => (v - pos[i]) / 0.05) as At;
@@ -313,6 +343,8 @@ export class Thermals {
       wisps: spread(WISPS, (share) => ({ angle: Math.random() * Math.PI * 2, out: 0.15 + 0.75 * Math.sqrt(Math.random()), height: share })),
       hawks: spread(HAWKS, (share) => ({ angle: angled + share * Math.PI * 2, out: 0.45 + 0.15 * Math.random(), round: share })),
       turn: Math.random() < 0.5 ? 1 : -1,
+      roll: Math.random(),
+      birds: 0,
     };
   }
 }

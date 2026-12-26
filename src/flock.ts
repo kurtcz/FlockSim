@@ -408,6 +408,7 @@ export interface Soarer {
   bank: number; // radians, positive dropping its left wing
 }
 export interface SoaringGroup {
+  kind: RaptorId;
   size: number; // of a hunting one, 0 to 1
   birds: Soarer[]; // at most SOARERS
 }
@@ -1692,11 +1693,11 @@ export class Flock {
       render.draw(Math.max(...RAPTOR_VERTICES), MAX_PREDATORS);
     }
     if (!warming) {
-      this.soaring.slice(0, SOARING_GROUPS).forEach(({ size, birds }, k) => {
+      this.soaring.slice(0, SOARING_GROUPS).forEach(({ kind, size, birds }, k) => {
         if (!(size > 0.01) || !birds.length) return;
         render.setPipeline(this.predatorPipeline);
         render.setBindGroup(0, this.soarGroups[k]);
-        render.draw(RAPTOR_VERTICES[raptorNumber('hawk')], Math.min(birds.length, SOARERS), 0, 1);
+        render.draw(RAPTOR_VERTICES[raptorNumber(kind)], Math.min(birds.length, SOARERS), 0, 1);
       });
     }
     if (this.showBox) {
@@ -1825,7 +1826,7 @@ export class Flock {
   // with their wings and tails spread (see Predator in common.wgsl), and the
   // frame's Params with their size.
   private writeSoaring(): void {
-    this.soaring.slice(0, SOARING_GROUPS).forEach(({ size, birds }, g) => {
+    this.soaring.slice(0, SOARING_GROUPS).forEach(({ kind, size, birds }, g) => {
       if (!(size > 0.01) || !birds.length) return;
       const data = new ArrayBuffer(MAX_PREDATORS * PREDATOR_BYTES);
       const f = new Float32Array(data);
@@ -1836,7 +1837,7 @@ export class Flock {
         f[o + 11] = 1; // CRUISING
         f[o + 16] = bank;
         f[o + 17] = -1; // spread to soar
-        u[o + 18] = raptorNumber('hawk');
+        u[o + 18] = raptorNumber(kind);
       });
       const params = this.paramData.slice(0);
       const v = new DataView(params);
