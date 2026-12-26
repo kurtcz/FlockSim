@@ -23,6 +23,7 @@ import { flatView, type View } from './camera';
 import { TREE_ACROSS, TREE_COARSE, TREE_DOWN, TREE_FINE, TREE_VIEWS, treeLevels, type TreePictures } from './trees';
 import { bakedFine, bakedRock, bakedTrees } from './tree-baking';
 import { ROCK_LAYERS, ROCK_LEVELS, ROCK_SIDE } from './rock';
+import { Clouds, cloudsLayout } from './clouds';
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
 const PARAMS_BYTES = 800; // see Params in common.wgsl
@@ -545,13 +546,17 @@ function drawLayouts(device: GPUDevice, compat: boolean) {
   ];
   const layout = (...entries: GPUBindGroupLayoutEntry[]) =>
     device.createPipelineLayout({ bindGroupLayouts: [device.createBindGroupLayout({ entries })] });
+  // What shows the land or its sky sees the clouds in the round, too.
+  const clouds = cloudsLayout(device);
+  const outdoors = (...entries: GPUBindGroupLayoutEntry[]) =>
+    device.createPipelineLayout({ bindGroupLayouts: [device.createBindGroupLayout({ entries }), clouds] });
   return {
-    draw: layout(uniform(0), data(1), uniform(2), uniform(40), ...ground()),
-    species: layout(uniform(0), data(1), uniform(2), data(13), data(14, V | F), ...ground()),
-    predator: layout(uniform(0), data(1), uniform(2), data(3), data(6), ...ground()),
-    sky: layout(uniform(2), ...ground(V | F)),
+    draw: outdoors(uniform(0), data(1), uniform(2), uniform(40), ...ground()),
+    species: outdoors(uniform(0), data(1), uniform(2), data(13), data(14, V | F), ...ground()),
+    predator: outdoors(uniform(0), data(1), uniform(2), data(3), data(6), ...ground()),
+    sky: outdoors(uniform(2), ...ground(V | F)),
     skyBlit: layout(texture(7), sampler(8)),
-    glare: layout(uniform(2), ...ground(V | F)),
+    glare: outdoors(uniform(2), ...ground(V | F)),
     rain: layout(uniform(2)),
     box: layout(uniform(0), uniform(2)),
     land: layout(uniform(0), uniform(2), texture(4), sampler(5)),
@@ -915,6 +920,9 @@ export class Flock {
   private steadyTurn = 0;
   private readonly glarePipeline: GPURenderPipeline; // looking into the sun (3D)
   private glareGroup!: GPUBindGroup;
+  private readonly clouds: Clouds; // in the round (see cloudsRound)
+  private cloudy = 0; // how far they are shown
+  private landSeen: GPUTexture | null = null; // the last frame's small picture, if it notes where it is sky
   private raining = 0; // how hard it rains (3D), as last written to the look
   private readonly rainPipeline: GPURenderPipeline; // rain falling (3D)
   private readonly rainGroup: GPUBindGroup;
@@ -1207,6 +1215,7 @@ export class Flock {
       size: MAX_PREDATORS * PREDATOR_BYTES,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
     });
+    this.clouds = new Clouds(device);
     this.look = device.createBuffer({ size: LOOK_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     if (device.features.has('timestamp-query')) {
       this.timer = {
@@ -1598,14 +1607,29 @@ export class Flock {
     if (!steady) this.dropSteady();
     // Timed while Auto judges (see judgeDetail): from the start of the first pass to the end of the last.
     const timer = this.judgedAt && this.timer && this.timer.free.length ? this.timer : undefined;
+    let started: GPURenderPassTimestampWrites | undefined = timer && { querySet: timer.set, beginningOfPassWriteIndex: 0 };
+    const clouded = this.cloudy > 0;
+    if (clouded) {
+      const { width, height } = this.gpu.canvas;
+      const [x, z, y] = this.sea;
+      this.clouds.draw(encoder, {
+        width, height, level: this.level, rays: this.lookData.subarray(LOOK_RAYS, LOOK_RAYS + 12), eye: [x, y, z], sky,
+        clock: this.cloudClock, land: steady && this.landSeen === low?.texture ? this.landSeen : null,
+      }, started);
+      started = undefined;
+    } else {
+      this.clouds.forget();
+    }
+    this.landSeen = steady && low ? low.texture : null;
     if (low) {
       const pass = encoder.beginRenderPass({
         colorAttachments: [{ view: low.texture.createView(), loadOp: 'clear', storeOp: 'store' }],
         depthStencilAttachment: { view: low.depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
-        timestampWrites: timer && { querySet: timer.set, beginningOfPassWriteIndex: 0 },
+        timestampWrites: started,
       });
       pass.setPipeline(this.skyPipeline);
       pass.setBindGroup(0, this.skyGroup);
+      pass.setBindGroup(1, this.clouds.group);
       pass.draw(3);
       pass.end();
     }
@@ -1633,8 +1657,9 @@ export class Flock {
         depthLoadOp: 'clear',
         depthStoreOp: 'discard',
       },
-      timestampWrites: timer && { querySet: timer.set, beginningOfPassWriteIndex: low ? undefined : 0, endOfPassWriteIndex: 1 },
+      timestampWrites: timer && { querySet: timer.set, beginningOfPassWriteIndex: low || clouded ? undefined : 0, endOfPassWriteIndex: 1 },
     });
+    render.setBindGroup(1, this.clouds.group);
     if (this.land && !this.is3d) {
       render.setPipeline(this.landPipeline);
       render.setBindGroup(0, this.land.group);
@@ -2029,6 +2054,7 @@ export class Flock {
       }
     }
     this.groundShare = down / 35;
+    this.cloudy = this.cloudsRound(sky);
     this.lookData.set([
       ...sky.top, sky.cover + sky.storm, // 1 to 2: overcast, and how stormy
       ...sky.horizon, this.cloudsNow(sky.wind), // the clouds' clock
@@ -2045,9 +2071,22 @@ export class Flock {
       ...this.cumulus,
       ...this.rainLean(sky.wind), autumnIn(this.seasonShown), springIn(this.seasonShown),
       winterIn(this.seasonShown), this.shadeIn === land ? 1 : 0, this.shadeRow, this.shrubRow,
-      0, 0, 0, 0, // (see steadied)
+      0, 0, 0, this.cloudy, // (see steadied)
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
+  }
+
+  // How far the clouds in the round stand in for the painted ones: in fair
+  // weather by day, from Medium up. Not on phones and tablets, nor on devices
+  // of the compatibility level, where they haven't been tried.
+  private cloudsRound({ cover, rain, light }: SkyColours): number {
+    if (!this.is3d || this.gpu.compat || HANDHELD || this.level < 2 || cover <= 0.001 || light.moon) return 0;
+    const smooth = (from: number, to: number, x: number) => {
+      const t = Math.min(Math.max((x - from) / (to - from), 0), 1);
+      return t * t * (3 - 2 * t);
+    };
+    const fair = (1 - smooth(0.7, 0.9, cover)) * (1 - smooth(0, 0.3, rain)) * smooth(0, 0.3, light.strength);
+    return fair > 0 ? fair * this.clouds.shown : 0;
   }
 
   // Which way, and how far, the rain leans from upright in the wind (see
@@ -2149,7 +2188,7 @@ export class Flock {
     const jitter = [(aside[0] * 2) / low.texture.width, (aside[1] * 2) / low.texture.height];
     view[15] = was ? 1 : 0;
     device.queue.writeBuffer(this.steadyData, 0, new Float32Array([...view, ...(was ?? view), ...jitter, 0, 0]));
-    device.queue.writeBuffer(this.look, LOOK_BYTES - 16, new Float32Array([...jitter, 1, 0]));
+    device.queue.writeBuffer(this.look, LOOK_BYTES - 16, new Float32Array([...jitter, 1, this.cloudy]));
     s.view = view;
     s.land = land;
     s.at = 1 - s.at;
@@ -2216,6 +2255,7 @@ export class Flock {
     this.destroyed = true;
     for (const buffer of [...this.buffers, ...this.readbacks, ...this.predatorReadbacks]) buffer.destroy();
     this.depth?.destroy();
+    this.clouds.destroy();
     this.skyLow?.texture.destroy();
     this.skyLow?.depth.destroy();
     this.dropSteady();

@@ -6,24 +6,45 @@ UE5 is in [realism-comparison.md](realism-comparison.md), how the land is built 
 
 ## Outstanding
 
-Worst first within each part. Names like `k1` are the test views, explained at the end.
+Everything still open is in these lists, worst first within each part; the sections further down only give the details.
+A new idea gets its line here too, at the place it deserves. Names like `k1` are the test views, explained at the end.
 
 ### Visibly wrong
 
-1. **Water and sky** keep their own light; the common tone curve and haze are for the land only.
-2. **Birds** have no spots and no gloss. Every detail must come from photographs of the species.
-3. **The ranges of the Mountains** are still a little bluer and darker than in photographs (values below), and the nearer
-   grey one keeps faint lines like bedding (m1).
-4. **The clouds' shade on the land** fits the nearest row of clouds, the row behind less well.
+1. **Clouds look like solid lumps in an overcast sky, storm, rain and at night.** They are flat shapes with a painted light. Fair
+   weather by day at Medium and High has volumetric clouds now; the others are to follow. See "Volumetric clouds" below.
+2. **Green fields, meadows and clearings smear at middle distance** (Hills and Mountains; r3, k2, k7, m1). It is the largest area
+   of all. See "Ground still without fine detail" below, step 1.
+3. **Clouds at Low, on phones and on tablets are the same lumps in any weather.** Thin, soft ones would cost about as much as
+   today's. See "Thin clouds, for Low and phones" below.
+4. **Ploughed fields from the air** are blurred brown blots (Hills; h1). Ground, step 2.
+5. **Water and sky** keep their own light; the common tone curve and haze are for the land only.
+6. **Birds** have no spots and no gloss. Every detail must come from photographs of the species.
+7. **Between the vines** the ground is nearly plain green (Hills; h1). Ground, step 3.
+8. **Stubble and harrowed fields in autumn** have no stubble that stands up (Hills). Seen in the code only: look at pictures
+   first. Ground, step 4.
+9. **The forest floor from the air** is soft between the trees (Mountains; m1). Ground, step 5.
+10. **The ranges of the Mountains** are still a little bluer and darker than in photographs (values below), and the nearer
+    grey one keeps faint lines like bedding (m1).
+11. **Falcon 3D's thermals** keep their own small painted clouds under the volumetric ones.
+12. **The clouds' shade on the land**, where the painted clouds are left, fits the nearest row of clouds, the row behind less
+    well. Goes away with items 1 and 3.
+13. **The nearer of the far fields** could keep a little more grain. Ground, step 6.
+14. **The edge of a field of rape** is a plain dark green strip with a slightly wavy lip, not single stems. See "Rape in flower
+    and ripe wheat" below.
+15. **Dark rings round the hilltops** in the Hills at Medium, seen straight down from 18 eye heights (about 1.7 km), like contour
+    lines. Not at High, nor at Medium from 9 or lower. They were there before the volumetric clouds. Most likely nobody gets so high.
 
 Done on 26 December 2026, and off the list:
 
 - Grass and crops stand up against what is behind them, vines and the flowers near the eye have leaves and petals (k4).
   The green band in k4 was a row of vines.
+- Rape in flower has flower heads on green stems, dark gaps and dark green wheel tracks, stands taller and is a warmer yellow; ripe
+  wheat is finer and more golden (e1 to e3, q3).
 - Leaves right before the eye are sharp (k1), and a bush close by has no cut edge (n1).
 - Hedges from above are closed (r3).
 - The furthest hills and ranges are lighter; spruce slopes match the photographs.
-- Clouds by day are grey in their shade and white in the sun, no longer blue.
+- Clouds by day are no longer blue. (Their shape is item 1.)
 - The ranges cast an evening shadow over the valley.
 - The long loose shadows on snow at Low (k2w) are gone. They were a painted copy of the hedges' shadow that had come away
   from its hedge. Short bits are left beside some.
@@ -35,7 +56,7 @@ Done on 26 December 2026, and off the list:
 
 What this cost, against commit 7205bcd at 1280×800: at High 0.1 to 0.7 ms (k4 +0.7, k2 and n1 +0.5, k1 +0.4, r3 and w3
 +0.3, m1 +0.1), nearly all of it for the standing grass, so k4 is a little over the 0.5 allowed; at Medium up to 0.2
-(r3), at Low nothing. The land's shader takes 31.3 s to build in Chrome with nothing cached, against 29.7.
+(r3), at Low nothing. Rape and wheat came later and are not in these figures; their cost is in their own section. The land's shader takes 31.3 s to build in Chrome with nothing cached, against 29.7.
 
 ### Too slow
 
@@ -48,12 +69,18 @@ What this cost, against commit 7205bcd at 1280×800: at High 0.1 to 0.7 ms (k4 +
    among the treetops.
 4. **Low got dearer** in the Hills by 1.2 to 2.8 ms when trees and hedges were made to stand up. It takes some 4 to 7 ms.
 5. **There is no step between Medium and High**, so a computer that just misses High falls far.
+6. **The volumetric clouds cost 6 to 7 ms in one run** at 2560×1600, High, while the graphics chip ran at about half its speed.
+   Not explained. Normally they add 0.3 to 0.8 ms there over land, and up to 1.8 in a sky full of clouds.
+7. **They make Medium about 0.2 ms dearer** in its dearest views, which were to get no dearer at all.
 
 ### Not checked
 
-- No phone and no weak computer was tried, and no whole game played. Phones should get dear new parts only after a test.
+- No phone and no weak computer was tried. Phones should get dear new parts, the volumetric clouds among them, only after a test.
+- No whole game was played, nor one of Falcon 3D under the volumetric clouds.
 - In flight: whether near leaves shimmer, and whether the clouds' shade moves with the clouds.
 - Which level Auto settles on in each view, 2560×1280 at High, and a 20-minute run on the fanless MacBook Air.
+- Ranges high enough to reach into the volumetric clouds, which now always lie behind the land.
+- Meadows in the Mountains close by at Medium: there was no picture.
 - Whether trunks float on steep snow.
 - One of some 30 screenshots in Firefox, in winter, was all black. It did not come again in 137 more, nor in 3,951 frames
   checked one by one. Most likely the screenshot failed; that is not proved.
@@ -62,9 +89,96 @@ What this cost, against commit 7205bcd at 1280×800: at High 0.1 to 0.7 ms (k4 +
 
 A faint bloom round the sun and its glitter. It needs further full-screen passes.
 
+## Volumetric clouds
+
+Asked for on 26 December 2026, and in the app since that day for fair weather by day ("A few" and "Many") in the 3D views and
+Falcon 3D, at Medium and High (`src/clouds.ts`, `src/shaders/clouds.wgsl`). A test page draws them alone: `npm run dev`,
+then `/clouds-test.html` (`src/clouds-test.ts`, `src/shaders/clouds-test.wgsl`; not in the published site).
+
+**What to reach**, after the [Sky Pro demo](https://threejsskypro.com/), "Partly Cloudy": clouds with ragged, thin edges
+the sky shows through, broad and flat below, lit through rather than on a surface, bright at the rim before the sun.
+Photographs decide the colours (values below).
+
+**Sky Pro itself cannot be used.** It needs three.js, which we do not have, and its
+[licence](https://docs.threejsskypro.com/license.html) (3.2.1 and 3.2.2) forbids putting its source in a public repository
+or an open-source project. The method is public knowledge and we write it ourselves.
+
+**How**
+
+1. Two small repeating 3D noise textures, worked out once at the start: a coarse one for the billows, a fine one that eats
+   away the edges.
+2. A layer of cloud with a base and a top. Where clouds stand still comes from `cloud_mass`, so each keeps its shadow on the land.
+3. A pass of its own steps along the ray through that layer, and from each step a few more toward the sun: light fades with
+   the cloud it has passed, scatters forward toward the eye, and several times over inside.
+4. That pass is drawn small and joined to the frames before, as `steady.wgsl` does for the land, then laid behind the land
+   and the birds. Sky Pro at High [sends rays](https://docs.threejsskypro.com/guide/tuning-performance.html) for only an
+   eighth of the width and height each frame when the eye moves slowly, a quarter when it moves fast. Falcon 3D needs the second.
+   Water mirrors a coarser version.
+5. The shadow on the land is taken from the same clouds.
+6. Low keeps cheap flat clouds, with softer edges.
+
+**What the test page showed** (Chrome, MacBook Air M4, GPU time). Pictures at 1280×800 unless said.
+
+| | Half covered | Many clouds | Among the clouds |
+|---|---|---|---|
+| New clouds, High (rays for a quarter of the width and height, joined at half size) | 0.9–1.3 ms | 0.9–1.9 ms | 0.8–1.4 ms |
+| New clouds, Medium (rays for a sixth) | 0.7–1.6 ms | 1.2–1.5 ms | 0.7–0.8 ms |
+| New clouds, High, 2560×1600 | 1.7 ms | 2.4 ms | – |
+
+Today's clouds, found by leaving them out of the app, cost 0.1–0.85 ms at High and 0–0.5 at Medium. So the new ones are about
+0.5 to 1.3 ms dearer in most views, over the 0.5 ms allowed: something has to be saved. The same view's time swings by up to
+half from run to run; only a trial inside the app can tell for sure. Not yet tried: skipping rays the land hides (the page
+skips only those that meet the ground before the clouds), working out the shade less often.
+
+Tried:
+
+- **Joining at full size**: no sharper than at half. Crispness comes from how steeply the cloud thickens.
+- **Blue noise for the starts of the rays** (`?blue=1`): no nearer to a picture with very fine steps than plain noise, and about
+  twice the flicker, whether the noise is moved about or stepped by the golden section. It is meant for pictures that smooth
+  over neighbouring pixels; here frames are joined instead. Plain noise stays.
+- **Steps 1.6 times as long** (`?stride=1.6`): about 13% off the time over three runs, within their swing, and grain on near cloud.
+- **A regular pattern of starts, or long steps far off**: dots and hatching.
+- **The sky baked for water to mirror** (`?bake=0` leaves it out): works. The whole sky with its clouds in a map of 384 by 128, a
+  sixteenth renewed each frame, mirrored in the page's lakes. Its cost is too small to tell from the swing.
+- **Firefox** on the same Mac: works and looks the same; 2.7 ms at 2560×1454, High.
+- Turning and flying left no smears. Leaving today's clouds out does not make the land's shader compile sooner.
+
+**In the app** (Chrome, MacBook Air M4, GPU time against commit b93a8d7, whose painted clouds they replace):
+
+| | Sky, a few | Sky, many | h1 | m1 | sea | k4 |
+|---|---|---|---|---|---|---|
+| High, 1280×800 | +0.5 to 0.7 ms | +0.4 | +0.2 | −0.1 to +0.2 | +0.2 | +0.2 to 0.3 |
+| Medium, 1280×800 | +0.1 to 0.3 | +0.6 to 0.7 | +0.2 to 0.3 | +0.2 | +0.1 | +0.2 to 0.3 |
+| High, 2560×1600 | – | +1.5 to 1.8 | – | +0.2 | – | +0.3 to 0.8 |
+
+So the dear views, those of the land, keep to the 0.5 ms allowed at 1280×800; the sky by itself goes over it, but is cheap to
+draw. Medium was to get no dearer in its dearest views, and gets about 0.2 ms dearer. In one run at 2560×1600 the graphics
+chip ran at about half its speed, and the clouds then cost 6 to 7 ms: not explained.
+
+- They are drawn before the land, which lays them over its sky. Rays for sky that the land hid a frame ago are left out,
+  which saves up to 0.2 ms. Sky that comes out from behind a tree takes its clouds from the water's map for a frame.
+- The shade on the land comes from the same clouds, worked out every eighth frame.
+- They compile after everything else and fade in over 1.5 s; the painted ones stand in until then.
+- "Many" is drawn less full than the setting says, to keep blue between the clouds.
+- Firefox: no errors, and the same look, in the 3D view and on Falcon 3D's start page.
+
+**Open:** overcast, storm and rain, night; phones; a whole game of Falcon 3D, and its thermals' own small painted clouds under
+the new ones; ranges high enough to reach into the clouds, which now always lie behind the land; the 6 to 7 ms above.
+
+### Thin clouds, for Low and phones
+
+A cheaper way, first meant as the fallback. Not built or timed; it should cost about what today's clouds do.
+
+- **Fair weather**: the thin, soft clouds from before commit `f6e08c7`, whose edges melt into the sky. Slightly more ragged edges
+  and a hint of shade underneath, so that they look less flat and smeared.
+- **Heavier weather**: today's heaped shapes, only where the weather calls for them, with softer edges and without the grey
+  mottling that makes them look like lumps of rock.
+- **To check**: the change from one kind to the other as the weather turns, the clouds' shade on the ground, and Falcon 3D, whose
+  thermals want heaped clouds above them.
+
 ## Rules for every step
 
-- The land stays one ray-marched shader; no second renderer is built.
+- The land stays one ray-marched shader; no second renderer is built. (A pass for the clouds is allowed: it draws no land.)
 - At High no view gets more than 0.5 ms dearer, and at Medium the dearest views not at all, or the step pays for itself elsewhere.
 - Time old against new in one page, in both orders: the second one reads up to 0.4 ms too dear, more on a hot chip.
   Other programs using the graphics chip make the figures useless.
@@ -112,6 +226,63 @@ larches fit their photographs and are not listed.
 - **Triplanar textures.** Nothing tiles: the ground is worked out from noise.
 - **Foam on small lakes.** They have next to none.
 
+## Rape in flower and ripe wheat
+
+Built on 26 December 2026 (`crop_tint`, `crop_heads`, `crop_plants`, `field_work` in `src/shaders/birds.wgsl`), after photographs from
+Wikimedia Commons:
+
+1. **From the air:** a fine speckle of light heads and dark gaps, drawn out along the line of sight so that it stays round on the
+   screen. Wheel tracks are kept further off, dark green in rape, brown in wheat.
+2. **Close by:** rows of plants with ragged flower heads on green stems, dark between; from straight above, round heads.
+3. **Height:** rape stands some 1.3 m tall (`RAPE_TALL`; [1 to 1.6 m](https://ahdb.org.uk/knowledge-library/stem-elongation-and-flowering-in-oilseed-rape-gs3-gs6) in truth), with a green side at the field's edge.
+4. **Colour:** a redder yellow, and a more golden wheat (`CROPS`, `SPRING_CROPS`).
+
+| | Before | Now | Photographs |
+|---|---|---|---|
+| Rape, red over green | 0.95–1.01 | 1.06–1.09 | 1.06–1.18 |
+| Wheat, red over green | 1.04 | 1.14 | 1.17–1.4 |
+| Fine contrast, rape near, e1 | 0.029 | 0.053 | 0.15 |
+| Fine contrast, rape near, e3 | 0.038 | 0.051 | 0.15 |
+| Fine contrast, rape further off, e3 | 0.009 | 0.012 | 0.06–0.10 |
+| Fine contrast, wheat, q3 | 0.042 | 0.061 | not measured |
+
+Fine contrast is how much brightness changes within one or two pixels, as a share of the mean; the photographs are from a drone.
+Cameras sharpen, and height and lens differ, so it shows the direction, not a target. Measured just before the last small changes to the grain.
+
+**Cost** at 1280×800, against the same tree without it, on a busy computer where single runs differ by up to 0.7 ms: at High about
+0.2 ms at e1 and e2, nothing measurable at e3 and q3; at Medium under 0.1; at Low under 0.1 (e1 and q3 only).
+
+**Still open:** far off, the fields stay softer than in photographs, and a neighbouring field of rape is plain yellow; the field's edge is a
+plain dark strip. Wheat beside a road looks right; rape beside a road was not looked at. In summer rape flowers here for the look of it; in
+truth it does so in April and May.
+
+Photographs, by page number on Commons. Rape: 190988028, 169038693, 89570400 (from the air), 32245042, 157371985, 175809735, 83032803
+(close by), 93453045 (the edge). Ripe wheat: 119578793, 119578799, 13589388, 57518268.
+
+## Ground still without fine detail
+
+Looked over on 26 December 2026 in the shader and in pictures already saved at High, some of them older than the change to the crops.
+Not yet compared with photographs. Close by, green ground is good: blades, seed heads, flowers. The gap begins further off, where
+`sward` ends (`SWARD_SEEN`). The Sea has no fields.
+
+**To do**, worth most first:
+
+1. **Green fields, meadows and clearings at middle distance:** young wheat, pasture, mown meadows and the grass in orchards turn into soft
+   blots and sideways streaks (r3, k2, k7), and the Mountains' clearings are smooth pale patches from above (m1). It is the largest area of
+   all, and shows the more beside finely speckled rape and ripe wheat. Try the grain made for those (`crop_tint`), which is drawn out along
+   the line of sight and so stays round on the screen, in greens and with less contrast. One change should serve both lands.
+2. **Bare soil from the air:** ploughed land has clods and furrows close by, but smeared stripes from higher up (k7, top right). Fields
+   just sown in spring are blurred brown blots with faint wheel tracks (h1); in `field_work` they get the grain of a crop, no clods.
+3. **Between the vines:** the strips are nearly plain green (h1). `field_work` leaves vineyards out, and `grown_tall` lets nothing stand there.
+4. **Stubble and harrowed fields in autumn:** swaths, straw and some grain, but no stubble that stands up; the ripe wheat's detail ends when
+   it is cut. Seen in the code only: look at pictures first.
+5. **The forest floor in the Mountains from the air:** soft between the trees (m1). Needles, moss and twigs show only close by.
+6. **The nearer of the far fields** could keep a little more grain. Far off, photographs lose it too, so this comes last.
+
+Not built or timed. Green ground fills far more of the picture than rape or wheat, so it needs timings of its own, at r3, k2, k7, k4 and m1,
+at High and Medium. Also to look at: meadows in the Mountains close by at Medium, for which there was no picture. Before each step, compare
+with photographs of that kind of ground.
+
 ## The test views
 
 All at 1280×800, one o'clock, without birds. Lengths are in eye heights of the start (1 is about 95 m).
@@ -122,6 +293,12 @@ All at 1280×800, one o'clock, without birds. Lengths are in eye heights of the 
 | k2 | Hills, summer | 12, 10, 0.5 | 250 | −22 | the same place as k2w, in leaf |
 | k2w | Hills, winter | 12, 10, 0.5 | 250 | −22 | hedges and thickets on snow |
 | k4 | Hills, summer | 6, 4, 0.4 | 200 | −22 | low over crops |
+| e1 | Hills, summer | 13.8, −2.6, 0.62 | 0 | −18 | right over a field of rape |
+| e2 | Hills, summer | 13.8, −2.6, 0.7 | 0 | −18 | the same from higher up |
+| e3 | Hills, summer | 13.8, −2.6, 0.85 | 0 | −18 | the same, further off |
+| q3 | Hills, summer | 18, −5, 0.3 | 0 | −15 | low over ripe wheat |
+| k7 | Hills, summer | 0, 0, 0.8 | 60 | −30 | over an orchard |
+| h1 | Hills, spring | 0, 0, 1.6 | 90 | −25 | over a vineyard and a field just sown |
 | r3 | Hills, summer | 12, 10, 0.35 | 250 | −5 | meadows and hedges |
 | n1 | Mountains, summer | 6, −8, 0.4 | 200 | −4 | bushes close by |
 | w3 | Mountains, summer | −6.8, −14.5, 0.25 | −27 | −14 | low over the Mountains |
