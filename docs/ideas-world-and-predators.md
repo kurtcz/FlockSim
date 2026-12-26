@@ -150,11 +150,12 @@ at sea did turn up. FlockSim itself keeps allowing everything.
 
 **Still to do:** a "Realistic" mark in FlockSim's picker. (S)
 
-**The first chapter stays at sea**, though it is the weakest landscape: it is
-now "just off the coast", where peregrines do hunt starlings, and rivals over
-the sea are falcons, not hawks. The player may still fly the hawk there; the
-briefing says that a falcon is more at home. The coast (step 7) can take the
-chapter over when it is built.
+**The first chapter stays at sea**: it is "just off the
+coast", where peregrines do hunt starlings, and rivals over the sea are falcons, not hawks. The player may still fly the hawk there; the
+briefing says that a falcon is more at home. The coast was to take the chapter
+over once built, but does not (December 2026): the sea has real waves now, a
+beginner has nothing there to fly into and no lift to learn, and the chalk looks
+its worst at sunset. The coast has a chapter of its own instead, White cliffs.
 
 ### What the game already has right
 
@@ -477,8 +478,13 @@ as at Étretat, the Seven Sisters and Beachy Head. The sea is the one with real 
   (`src/cliffs.ts`). The cliffs are solid: the falcon glances off the face, rises over the edge when it comes near the
   top, and the camera stays out of the rock. The wind blows in from the sea, within 35° of straight, and rises
   along the edge, from about 150 m out to 85 m in; a calm day has a breeze there, or there would be no lift. The
-  falcon may roam along the cliffs and far inland as well as round the flock. No thermals, no level of its own, and birds and
+  falcon may roam along the cliffs and far inland as well as round the flock. No thermals, and birds and
   cameras don't know how high the waves are.
+- *White cliffs, its chapter in Falcon 3D*: levels 21 to 25, after The ridge and open to everyone, though the menus
+  still offer the coast in development only. Jackdaws, gulls and pigeons by day, high dives from the lift, points and
+  rivals. The levels after it moved up by five, and saved stars and scores move with them once (`makeRoom` in
+  `src/falcon3d.ts`). A script that flies by the keys' rules won every level as they stand, 22, 23 and 25 at least
+  twice each; no person has played them yet.
 - *Next*: arch and needle, the ruined pier as a roost, woods in the valleys, finer shingle.
 - *Later, on the same groundwork*: a dark coast like Reynisfjara in Iceland, with black sand, basalt columns, moss
   and glaciers. Photographs of it are the measure.
@@ -799,7 +805,7 @@ they fly is judged from what is written about them. The hook of every beak was
 shortened after eight photographs in profile.
 
 The merlin, sparrowhawk and golden eagle have a chapter each. The other five
-share the last chapter, Bonus flights, levels 46 to 50, open after level 45: each
+share the last chapter, Bonus flights, levels 51 to 55, open after level 50: each
 level is flown with its own bird, and winning it opens that bird everywhere.
 
 A bot flew them, mostly once each:
@@ -968,7 +974,7 @@ long.
 
 | Order | Bird | Chapter | What it teaches |
 | --- | --- | --- | --- |
-| open | Peregrine | Sunset at sea, later the coast | height, dive, choosing one bird |
+| open | Peregrine | Sunset at sea, then White cliffs | height, dive, choosing one bird |
 | open | Goshawk, and today's hawk | Warm air, Hills | tight turns, surprise |
 | 1 | Hobby | Summer evening, swifts | following a fast, agile bird |
 | 2 | Sparrowhawk | Hedges and gardens, autumn | cover and ambush |

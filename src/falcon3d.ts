@@ -44,7 +44,7 @@ interface Level {
   aim: { cone: number; range: number; homing: number };
   jink: number; // how hard a bird about to be struck dodges (see flock.wgsl)
   // Over the hills the sun raises thermals, whatever sky the player looks at.
-  land?: 'Hills' | 'Mountains';
+  land?: 'Hills' | 'Mountains' | 'Coast';
   clouds?: number; // the sky it opens with (an index into CLOUDS), rather than the player's own
   wind?: number; // and its wind (an index into WINDS), likewise
   season?: number; // an index into SEASONS; summer if left out
@@ -143,6 +143,12 @@ const LEVELS: Level[] = [
   { goal: 6, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [80, 105], hour: 10, land: 'Mountains', clouds: 3, wind: 3, heat: 2, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 4, misses: 5, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [70, 100], hour: 11.5, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 6, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Swift', birds: 2400, crowd: 4, stars: [105, 130], hour: 12.5, land: 'Mountains', clouds: 2, wind: 4, heat: 2, airOnly: true, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  // White cliffs: by day, when the chalk is at its brightest
+  { goal: 4, tip: 'The wind off the sea rises along the cliffs: fly beside them to climb for free.', seconds: 140, prey: 'Jackdaw', birds: 1600, crowd: 5, stars: [60, 90], hour: 10, land: 'Coast', clouds: 1, wind: 2, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 4, seconds: 150, prey: 'Gull', birds: 1600, crowd: 6, stars: [70, 100], hour: 11.5, land: 'Coast', clouds: 3, wind: 2, heat: 1.5, aim: { cone: 0.26, range: 0.8, homing: 1.8 }, jink: 1.4 },
+  { goal: 3, rule: 'high', tip: 'Ride the wind up at the cliffs, then dive on the pigeons from above.', seconds: 160, prey: 'Pigeon', birds: 2000, crowd: 4, stars: [85, 120], hour: 13, land: 'Coast', clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 900, rule: 'points', seconds: 150, prey: 'Jackdaw', birds: 2200, crowd: 4, stars: [70, 100], hour: 14.5, land: 'Coast', clouds: 3, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 6, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Pigeon', birds: 2400, crowd: 4, stars: [105, 130], hour: 15.5, until: 17, land: 'Coast', clouds: 1, wind: 3, heat: 2, airOnly: true, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
   // Hedges and gardens
   { goal: 3, rule: 'below', tip: 'Stay low, under the flock, then dart up at a bird just above you: they do not look for you down there.', seconds: 140, prey: 'Starling', birds: 1600, crowd: 5, stars: [50, 85], hour: 9, land: 'Hills', season: AUTUMN, clouds: 1, aim: { cone: 0.28, range: 0.75, homing: 2 }, jink: 1.2 },
   { goal: 5, tip: 'Its burst lasts two seconds. Get close before you attack.', seconds: 150, prey: 'Starling', birds: 2000, crowd: 5, stars: [70, 100], hour: 11, land: 'Hills', season: AUTUMN, clouds: 3, aim: { cone: 0.24, range: 0.65, homing: 1.7 }, jink: 1.5 },
@@ -190,12 +196,13 @@ const CHAPTERS: Chapter[] = [
   { name: 'Warm air', where: 'over the hills', first: 5 },
   { name: 'Summer evening', where: 'swifts over the hills', first: 10, after: 5, bird: { id: 'hobby', stars: 8 } },
   { name: 'The ridge', where: 'in the mountains', first: 15 },
-  { name: 'Hedges and gardens', where: 'low over the autumn hills', first: 20, after: 7, bird: { id: 'sparrowhawk', stars: 8 } },
-  { name: 'The storm', where: 'over a rough sea', first: 25, after: 17 },
-  { name: 'Winter fields', where: 'over the snowy hills', first: 30, after: 25, bird: { id: 'merlin', stars: 8 } },
-  { name: 'The high snows', where: 'over the winter mountains', first: 35, after: 19, bird: { id: 'eagle', stars: 8 } },
-  { name: 'Last light', where: 'as night falls', first: 40, after: 27 },
-  { name: 'Bonus flights', where: 'five more birds, each on a hunt of its own', first: 45, after: 44 },
+  { name: 'White cliffs', where: 'along the chalk coast', first: 20, after: 15 }, // once the first ridge has shown what a slope's wind does
+  { name: 'Hedges and gardens', where: 'low over the autumn hills', first: 25, after: 7, bird: { id: 'sparrowhawk', stars: 8 } },
+  { name: 'The storm', where: 'over a rough sea', first: 30, after: 17 },
+  { name: 'Winter fields', where: 'over the snowy hills', first: 35, after: 30, bird: { id: 'merlin', stars: 8 } },
+  { name: 'The high snows', where: 'over the winter mountains', first: 40, after: 19, bird: { id: 'eagle', stars: 8 } },
+  { name: 'Last light', where: 'as night falls', first: 45, after: 32 },
+  { name: 'Bonus flights', where: 'five more birds, each on a hunt of its own', first: 50, after: 49 },
 ];
 const chapterOf = (i: number) => CHAPTERS.filter((c) => c.first <= i).at(-1)!;
 const starsIn = (chapter: Chapter, stars: number[]) =>
@@ -362,6 +369,7 @@ const STORAGE_KEY = 'flocksim.settings';
 const BEST_KEY = 'flocksim.falcon3d.level';
 const STARS_KEY = 'flocksim.falcon3d.stars';
 const SCORES_KEY = 'flocksim.falcon3d.scores'; // the best score on each level
+const ORDER_KEY = 'flocksim.falcon3d.order'; // '1' once the two above are in the order with White cliffs in it
 const CAMERA_KEY = 'flocksim.falcon3d.camera';
 const LEARNT_KEY = 'flocksim.falcon3d.tutorial'; // the tutorial has been flown to its end
 const BIRD_KEY = 'flocksim.falcon3d.bird'; // which bird the player flies
@@ -382,6 +390,24 @@ const loadNumbers = (key: string): number[] => {
     return [];
   }
 };
+// Stars and scores are saved by a level's place. White cliffs went in at
+// level 21, so what was won from there on moves up with its level, once.
+const makeRoom = () => {
+  const [at, levels] = [20, 5];
+  try {
+    if (localStorage.getItem(ORDER_KEY) !== null) return;
+    for (const key of [STARS_KEY, SCORES_KEY]) {
+      const saved = loadNumbers(key);
+      if (saved.length > at) localStorage.setItem(key, JSON.stringify([...saved.slice(0, at), ...Array<number>(levels).fill(0), ...saved.slice(at)]));
+    }
+    const best = Number(localStorage.getItem(BEST_KEY)) || 0;
+    if (best > at) localStorage.setItem(BEST_KEY, String(best + levels));
+    localStorage.setItem(ORDER_KEY, '1');
+  } catch {
+    // private browsing
+  }
+};
+makeRoom();
 const loadStars = () => loadNumbers(STARS_KEY);
 // Whether level i can be flown: any won, the one after a level won, and a
 // chapter's first, once its `after`, if any, is won.
