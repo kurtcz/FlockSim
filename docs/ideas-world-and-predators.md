@@ -808,6 +808,79 @@ goshawks really hunt.
 small separate prototype, one field and one minute long. Go on only if the
 hover is fun. Leave out blood and suffering, as now.
 
+### Four ideas compared
+
+All four share one gap. Today the falcon pulls up by itself 0.4 units above
+the ground (`NEAR_GROUND`), and above the tallest trees over land. It can touch
+nothing, so each idea needs a way down.
+
+**A. Flushing a feeding flock** (goshawk or sparrowhawk). Rooks, starlings or
+pigeons feed on a field or a square. Come in low and hidden; the later they see
+you, the closer you get; then they all burst up and you take one.
+
+| Strengths | Weaknesses |
+| --- | --- |
+| uses our birds, their flocking and today's catching | they must walk, peck and take off, which no bird here does |
+| shows a take-off, which we never see | cover must really hide, so the game has to know where each hedge is |
+| one new skill, the approach, then the chase we have | peregrines strike in the air, so it suits the hawks |
+
+| Opportunities | Threats |
+| --- | --- |
+| level 2 of the airport needs the same landed flock (section 12) | birds seen close on the ground need legs and folded wings, from photographs |
+| night roosts, pigeons on city squares, later a landing murmuration | if the burst comes too early or too late every time, it is only luck |
+| larger flocks see the hunter sooner [8], so flock size sets the difficulty | hundreds of standing birds may look like dots |
+
+**B. Kestrel hovering for voles.** Hold still against the wind, read the grass,
+drop.
+
+| Strengths | Weaknesses |
+| --- | --- |
+| hovering is a skill the game does not have | needs a kestrel, voles and grass that stirs |
+| one field and one minute: a small prototype | the flocks, our best thing, play no part |
+| 6 to 7 voles found an hour hovering, 0.3 from a perch [13]: a clear reason to hover | the view from 10 to 20 m is the closest we would ever show; real blades of grass are not done |
+
+| Opportunities | Threats |
+| --- | --- |
+| calm, suits a phone and a short visit | holding still may be dull |
+| wind that changes, mice in winter, tracks in snow | a few pixels of movement may be unreadable on a small screen |
+| vole trails glowing as a game aid | the real thing is doubtful: kestrels react to them in ultraviolet [30], but later measurements found them unlikely to be a usable signal [31], so it must not be called fact |
+
+**C. Golden eagle over the ridge, after marmots and hares.** Fly low along the
+slope, keep a ridge between, come over it and strike before the whistle.
+
+| Strengths | Weaknesses |
+| --- | --- |
+| the eagle and the Mountains are in | needs marmots, burrows and hares that run and double back |
+| terrain becomes the game: ridges hide you | flight close to the rock needs real collisions |
+| fast, and a clear story: seen or not seen | the Mountains differ by season: marmots sleep in winter |
+
+| Opportunities | Threats |
+| --- | --- |
+| hares in winter, marmots in summer | the largest job of the four, with its own animals and ground |
+| failure is normal, about 4 attempts in 5 in one study [32], so near misses can score | so much failure may put players off |
+
+**D. Buzzard from a perch** (perch, wait, drop).
+
+| Strengths | Weaknesses |
+| --- | --- |
+| the buzzard's main method [29] | waiting is most of it |
+| the drop is short and cheap to fly | needs a buzzard from photographs, perches, voles |
+
+| Opportunities | Threats |
+| --- | --- |
+| a perch could serve every predator as a place to rest and look | the least to do of the four; likely dull |
+
+| Idea | Effort | Keeps the flock | Risk | Verdict |
+| --- | --- | --- | --- | --- |
+| A. Flushing a flock | M to L | yes | medium | **first** |
+| B. Kestrel and voles | M | no | medium: is hovering fun? | second, as a prototype |
+| C. Eagle and marmots | L | no | high | later, if B shows ground hunting is liked |
+| D. Buzzard from a perch | M | no | high: dull | not as a game of its own |
+
+Before A, a rough test costs little (S to M): still dots on a field, no walking,
+that burst up when the hunter is seen. If choosing the approach is fun, build
+the walking birds.
+
 ## 8. Should it all become a game?
 
 The proposal: visitors get Falcon 3D, and today's landing page opens only once
@@ -1270,6 +1343,9 @@ link was not opened to check that it is the same study.
 27. [Garber 2011, Falconry Should Thrive, Flight Safety Foundation](https://flightsafety.org/asw-article/falconry-should-thrive/), by the former head of JFK's falconry; it quotes the objection from a report by the US Department of Agriculture, 1994
 28. [Erickson, Marsh and Salmon 1990, a review of falconry for driving birds away](https://escholarship.org/uc/item/4sp906r4); not confirmed
 29. [Common buzzard, Wikipedia](https://en.wikipedia.org/wiki/Common_buzzard)
+30. [Viitala et al. 1995, kestrels and vole scent marks in ultraviolet, Nature 373](https://www.doi.org/10.1038/373425A0); not confirmed
+31. [Lind et al. 2013, ultraviolet and colour vision in raptor foraging, Journal of Experimental Biology 216](https://lup.lub.lu.se/search/publication/b41e0120-00fb-4cea-b3c2-c040ff915392); not confirmed
+32. [Dietary biology of the golden eagle, Wikipedia](https://en.wikipedia.org/wiki/Dietary_biology_of_the_golden_eagle): about 20 % of 115 attempts in Idaho; not confirmed
 
 Not found: how large a share rooks and jackdaws have in the goshawk's diet,
 swifts in the hobby's, or gulls in the white-tailed eagle's. Those cells of the
