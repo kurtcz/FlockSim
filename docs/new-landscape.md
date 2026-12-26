@@ -363,6 +363,10 @@ is in `src/shaders/birds.wgsl`.
   changes along this coast, so all of them opened and closed at one height.
 - **Count the noises in the ray march.** Every step pays for them: two more in `ribs` halved the frame rate in Firefox.
 - **Keep the water above the bottom at a shore.** Troughs of the waves otherwise bare the stones in jagged strips.
+- **Do not turn noise to follow the shore.** `dot(at, direction)` with a direction that changes from place to place tears the
+  noise to a weave of tiny blocks, worse the farther from the origin. Smear plain noise along the direction with a few samples instead.
+- **Shingle needs stones of several sizes, and grain beyond them.** One size, faded out early, is a dark blur from a few
+  metres up. Once the stones are too small to draw, patches of warm and blue grain at several scales still read as pebbles.
 
 ## Before calling it done
 

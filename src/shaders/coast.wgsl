@@ -29,7 +29,7 @@ const CHALK = vec3f(0.735, 0.71, 0.665); // weathered: well short of snow, which
 const TURF = vec3f(0.19, 0.25, 0.085);
 const TURF_DRY = vec3f(0.27, 0.28, 0.125);
 const SOIL = vec3f(0.27, 0.19, 0.11);
-const SHINGLE = vec3f(0.47, 0.42, 0.35);
+const SHINGLE = vec3f(0.42, 0.395, 0.355); // the mean of its stones (see pebble_colour)
 
 fn coast_at(p: vec2f) -> vec4f {
   // (Past the map the coast runs straight on, the way it is laid out: the slant is the tangent of YAW in coast-map.ts.)
@@ -693,6 +693,109 @@ fn chalk_relief(m: vec3f, ways: vec2f, w: f32, fp: f32) -> vec2f {
   return vec2f(out, deep);
 }
 
+// Stones lying `size` metres apart at `p` (metres): how high the topmost stands there, 0 to 1
+// (x); which way it slopes (yz); and a number of its own (w). In `share` of the places.
+fn pebble_layer(p: vec2f, size: f32, share: f32, salt: u32) -> vec4f {
+  // (Turned and bent a little, so that no rows show.)
+  let q = vec2f(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y) / size + 0.7 * vec2f(noise(p * 0.31 / size), noise(p * 0.31 / size + 23.0));
+  let c0 = floor(q - 0.5);
+  var best = vec4f(0.0);
+  for (var j = 0; j <= 1; j++) {
+    for (var i = 0; i <= 1; i++) {
+      let c = c0 + vec2f(f32(i), f32(j));
+      let id = ihash(c, salt);
+      if (ihash(c, salt + 1u) > share) {
+        continue;
+      }
+      let off = q - c - 0.5 - 0.5 * (vec2f(ihash(c, salt + 2u), ihash(c, salt + 3u)) - 0.5);
+      // Longer than wide, each lying its own way.
+      let turn = 6.2831853 * id;
+      let way = vec2f(cos(turn), sin(turn));
+      let big = 0.44 + 0.24 * ihash(c, salt + 4u);
+      let long = 1.0 + 0.45 * ihash(c, salt + 5u);
+      let r = vec2f(dot(off, way) / (big * long), dot(off, vec2f(-way.y, way.x)) / big);
+      let up = big * 1.45 * sqrt(max(1.0 - dot(r, r), 0.0));
+      if (up > best.x) {
+        best = vec4f(up, way * r.x + vec2f(-way.y, way.x) * r.y, id);
+      }
+    }
+  }
+  return best;
+}
+
+// The colours of flints from the chalk, washed round: blue-grey and warm grey, some
+// ochre, some with their white rind and some nearly black (by photographs of Étretat's beach).
+fn pebble_colour(id: f32) -> vec3f {
+  let k = fract(id * 57.31);
+  let tone = 0.72 + 0.56 * fract(id * 191.7);
+  if (k < 0.36) {
+    return vec3f(0.37, 0.385, 0.4) * tone;
+  }
+  if (k < 0.7) {
+    return vec3f(0.46, 0.42, 0.36) * tone;
+  }
+  if (k < 0.8) {
+    return vec3f(0.48, 0.37, 0.24) * tone;
+  }
+  if (k < 0.91) {
+    return vec3f(0.7, 0.68, 0.63) * (0.6 + 0.4 * tone);
+  }
+  return vec3f(0.17, 0.17, 0.18) * tone;
+}
+
+struct Beach {
+  colour: vec3f,
+  slope: vec2f, // how the stones' sides lean
+  wet: f32,
+}
+// The shingle at `p` (metres), `out` metres from its edge at the water and `high` over the sea.
+// `fp` is a pixel's width there. Stones too small for it leave their mean and a grain, not a blur.
+fn beach_at(p: vec2f, out: f32, high: f32, fp: f32) -> Beach {
+  var b: Beach;
+  // The waves heap it in low ridges, here one and there three, and sort it: coarse stones and fine in stretches.
+  let bent = out + 5.0 * noise(p * 0.045) + 1.6 * noise(p * 0.21);
+  let ridge = noise(vec2f(bent * 0.23, dot(p, vec2f(0.017, 0.013)) + 4.0));
+  let coarse = smoothstep(0.3, 0.7, 0.6 * ridge + 0.4 * noise(p * 0.13 + 9.0));
+  var c = SHINGLE * (0.8 + 0.3 * ridge);
+  // The grain that shows from further off: patches of paler and darker stones, as they happen to lie.
+  let turned = vec2f(0.6 * p.x + 0.8 * p.y, 0.8 * p.x - 0.6 * p.y);
+  let grain = 0.45 * (noise(p * 0.37 + 5.0) - 0.5) + 0.6 * (fine(noise(turned * 1.1), 1.4, fp) - 0.5) + 0.9 * (fine(noise(p * 2.9 + 3.0), 0.6, fp) - 0.5) + 1.0 * (fine(noise(turned * 7.7), 0.25, fp) - 0.5);
+  c *= 1.0 + 0.75 * grain;
+  c = mix(c, c * vec3f(1.1, 0.99, 0.84), smoothstep(0.4, 0.7, noise(turned * 0.8 + 70.0))); // (warmer here, bluer there)
+  let speck = fine(noise(p * 4.3 + 40.0), 0.45, fp);
+  c = mix(c, vec3f(0.66, 0.64, 0.59), 0.55 * smoothstep(0.7, 0.86, speck));
+  c = mix(c, vec3f(0.2, 0.2, 0.205), 0.6 * smoothstep(0.31, 0.15, speck));
+  // The stones: fist-sized ones all over, then larger ones among them, and a few lumps.
+  let sizes = array<f32, 3>(0.11, 0.24, 0.5);
+  let shares = array<f32, 3>(1.0, 0.2 + 0.5 * coarse, 0.02 + 0.05 * coarse);
+  for (var k = 0; k < 3; k++) {
+    let size = sizes[k];
+    let seen = 1.0 - smoothstep(0.3, 0.8, fp / size);
+    if (seen <= 0.0) {
+      continue;
+    }
+    let s = pebble_layer(p, size, shares[k], 211u + 10u * u32(k));
+    let edge = smoothstep(0.0, 0.22, s.x);
+    let own = pebble_colour(s.w) * (0.88 + 0.24 * fine(noise(p * 6.0 / size), 0.17 * size, fp));
+    if (k == 0) {
+      // (Between them it is dark.)
+      c = mix(c, own * mix(0.3, 1.0, smoothstep(0.1, 0.5, s.x)), seen);
+      b.slope = s.yz * edge * seen;
+    } else {
+      // (A larger one throws a little shade on those about it.)
+      c = mix(c, own * mix(0.45, 1.0, smoothstep(0.0, 0.35, s.x)), edge * seen);
+      b.slope = mix(b.slope, s.yz, edge * seen);
+    }
+  }
+  // Wet as far as the last waves ran, in tongues; above that a torn line of weed they left.
+  let reach = high + 0.55 * (noise(p * 0.085) - 0.5) + 0.3 * (noise(p * 0.33) - 0.5) + 0.14 * (noise(p * 1.7) - 0.5);
+  b.wet = smoothstep(0.95, 0.6, reach);
+  let line = smoothstep(0.16, 0.03, abs(reach - 1.45)) * smoothstep(0.42, 0.7, 0.6 * noise(p * 0.19 + 60.0) + 0.4 * fine(noise(p * 2.1), 0.47, fp));
+  c = mix(c, vec3f(0.12, 0.1, 0.065) * (0.6 + 0.8 * fine(noise(p * 13.0), 0.077, fp)), 0.65 * line);
+  b.colour = c * mix(vec3f(1.0), vec3f(0.73, 0.69, 0.64), b.wet);
+  return b;
+}
+
 fn coast_colour(q: vec3f, d: vec3f, t: f32) -> vec3f {
   let fp = t * PIXEL_ANGLE;
   let e = max(0.004, fp * 0.8);
@@ -701,7 +804,8 @@ fn coast_colour(q: vec3f, d: vec3f, t: f32) -> vec3f {
     + k.yxy * coast_gap(q + k.yxy * e, fp) + k.xxx * coast_gap(q + k.xxx * e, fp));
   let g = coast_gaps(q, fp);
   let m = coast_at(q.xz);
-  let face = g.x > g.y && g.x < g.z + 0.02 && g.w < 0.999;
+  let on_beach = g.z < 0.012 + fp && g.x > -0.02;
+  let face = !on_beach && g.x > g.y && g.x < g.z + 0.02 && g.w < 0.999;
   let below = -g.y; // under the turf's edge
 
   // The chalk: level beds, some with a line of dark flints, and stains that ran down from the soil.
@@ -751,7 +855,7 @@ fn coast_colour(q: vec3f, d: vec3f, t: f32) -> vec3f {
   var turf = vec3f(0.0);
   var leafy = 0.0; // how far it is a hedge
   var sky_seen = 1.0;
-  if (!face) {
+  if (!face && !on_beach) {
     let slope = vec2f(coast_at(q.xz + vec2f(0.25, 0.0)).y - coast_at(q.xz - vec2f(0.25, 0.0)).y,
       coast_at(q.xz + vec2f(0.0, 0.25)).y - coast_at(q.xz - vec2f(0.0, 0.25)).y) * 2.0;
     let f = downs_field(q.xz, m.x);
@@ -780,15 +884,15 @@ fn coast_colour(q: vec3f, d: vec3f, t: f32) -> vec3f {
     }
   }
 
-  // The shingle, in ridges along the shore, dark where the waves have wet it.
-  let out = m.x + m.z;
-  let ridges = fine(noise(vec2f(out * 26.0, (q.x + q.z) * 0.8)), 0.04, fp);
-  var stones = SHINGLE * (0.86 + 0.16 * ridges + 0.12 * fine(noise(q.xz * 160.0), 0.006, fp)
-    + 0.3 * (fine(noise(q.xz * 640.0), 0.0016, fp) - 0.5) + 0.4 * (fine(noise(q.xz * 1700.0), 0.0006, fp) - 0.5));
-  stones *= mix(0.7, 1.0, smoothstep(0.0, 0.012, q.y + 0.008 * noise(q.xz * 6.0)));
-
   var c = select(turf, chalk, face);
-  c = select(c, stones, g.z < 0.012 + fp && g.x > -0.02);
+  var wet = 0.0;
+  if (on_beach) {
+    // (Seen aslant a pixel is longer than wide: halfway between keeps the stones without a flicker.)
+    let b = beach_at(q.xz * COAST_METRES, (m.x + m.z) * COAST_METRES, q.y * COAST_METRES, metres / sqrt(clamp(-d.y, 0.06, 1.0)));
+    c = b.colour;
+    wet = b.wet;
+    n = normalize(n + vec3f(b.slope.x, 0.0, b.slope.y) * 0.75);
+  }
   let shade = select(1.0, mix(1.0, 0.72, set_back), face);
 
   // Lit by the sun, where nothing stands before it, and by the sky; the chalk throws light on itself.
@@ -827,6 +931,12 @@ fn coast_colour(q: vec3f, d: vec3f, t: f32) -> vec3f {
     light += leafy * (land_light(day) * sun_here * (0.25 * max(sun.y, 0.0) + 0.3 * toward * toward * open) + snow_light(n, day, sun_here));
   }
   var lit = c * light * mix(1.0, shade, 0.5);
+  if (wet > 0.0) {
+    // (Wet stones shine: they mirror the sky faintly, and the sun on their shoulders.)
+    let between = max(dot(n, normalize(sun - d)), 0.0);
+    lit += wet * (0.035 + 0.3 * pow(1.0 - clamp(-dot(n, d), 0.0, 1.0), 5.0)) * mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.5)
+      + wet * land_light(day) * open * sun_here * 0.35 * pow(between, 50.0);
+  }
   if (face) {
     return chalk_filmed(lit);
   }

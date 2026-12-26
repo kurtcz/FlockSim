@@ -68,12 +68,27 @@ fn breakers_high() -> f32 {
 }
 fn crest_high(at: vec2f, crest: f32) -> f32 {
   let id = crest - CRESTS * floor(crest / CRESTS);
-  return breakers_high() * (0.3 + 0.9 * smoothstep(0.2, 0.75, noise(at * 0.012 + vec2f(id * 7.3, id * 3.1))));
+  let long = noise(at * 0.012 + vec2f(id * 7.3, id * 3.1));
+  let short = noise(at * 0.041 + vec2f(id * 3.7, id * 8.9));
+  return breakers_high() * (0.2 + 1.0 * smoothstep(0.25, 0.72, 0.6 * long + 0.4 * short));
 }
+// Which crest is where: whole numbers midway between two, a half at each.
 fn surf_phase(at: vec2f, off: f32) -> f32 {
-  return u.clock.x / EVERY + 2.0 * sqrt((max(off, 0.0) + 4.0) / (9.81 * BED)) / EVERY + 1.7 * noise(at * 0.006) + 0.5 * noise(at * 0.021);
+  let near = exp(-max(off, 0.0) / 45.0);
+  var p = u.clock.x / EVERY + 2.0 * sqrt((max(off, 0.0) + 4.0) / (9.81 * BED)) / EVERY + 1.7 * noise(at * 0.006) + 0.75 * noise(at * 0.021) + 0.22 * near * noise(at * 0.075);
+  // They do not come evenly: some follow close on another, some keep us waiting. (Whole turns in PERIOD.)
+  let turn = 6.2831853 * p / CRESTS;
+  p += 0.12 * sin(37.0 * turn) + 0.1 * sin(53.0 * turn + 2.0);
+  // And each has bends of its own, or one after another would come in bent just the same.
+  let whole = floor(p);
+  let q = p - whole - 0.5;
+  let id = whole - CRESTS * floor(whole / CRESTS);
+  let own = 0.6 * noise(at * 0.017 + vec2f(id * 5.3, id * 2.9)) + 0.4 * noise(at * 0.055 + vec2f(id * 2.3, id * 6.1)) - 0.5;
+  return whole + 0.5 + q + 0.75 * own * (1.0 - 4.0 * q * q) * 0.6;
 }
-fn surf_at(at: vec2f, off: f32, rocky: f32) -> Surf {
+// `cell`: how far apart the mesh's points are there, metres. A front steeper than that would
+// fall between them, and the crest's edge come out as a row of even teeth.
+fn surf_at(at: vec2f, off: f32, rocky: f32, cell: f32) -> Surf {
   var s: Surf;
   let phase = surf_phase(at, off);
   let q = fract(phase) - 0.5; // below 0 before the crest, toward the shore
@@ -83,7 +98,8 @@ fn surf_at(at: vec2f, off: f32, rocky: f32) -> Surf {
   let deep = BED * max(off, 0.0) + 1.6 * rocky;
   let near = 0.8 * deep / whole; // 1 where it breaks
   let steep = smoothstep(2.6, 1.0, near);
-  let front = mix(0.14, 0.045, steep);
+  let apart = EVERY * sqrt(9.81 * BED * (max(off, 0.0) + 4.0)); // from crest to crest, metres
+  let front = clamp(1.6 * cell / apart, mix(0.14, 0.045, steep), 0.14);
   let e = 1.0 / cosh(q / select(0.13, front, q < 0.0));
   let shape = e * e;
   let far_off = smoothstep(BREAKERS_FROM, 220.0, off);
@@ -96,11 +112,22 @@ fn surf_at(at: vec2f, off: f32, rocky: f32) -> Surf {
   return s;
 }
 // How far up the shingle the last wave has run by now, metres: up fast, and slowly back.
-fn run_up(at: vec2f) -> vec2f {
+// (z: which wave it was. It runs up in lobes, far here and hardly at all there, each wave's its own;
+// while it does, the one before still slides back.)
+fn run_up(at: vec2f) -> vec3f {
   let phase = surf_phase(at, 0.0) - 0.5;
   let x = fract(phase);
-  let most = 2.0 + 2.6 * crest_high(at, floor(phase));
-  return vec2f(most * smoothstep(0.0, 0.28, x) * (1.0 - smoothstep(0.32, 1.0, x)), x);
+  let crest = floor(phase);
+  let last = lobes(at, crest) * smoothstep(0.0, 0.28, x) * (1.0 - smoothstep(0.32, 1.35, x));
+  let before = lobes(at, crest - 1.0) * (1.0 - smoothstep(0.32, 1.35, x + 1.0));
+  let id = crest - CRESTS * floor(crest / CRESTS);
+  return select(vec3f(before, 1.0, id - 1.0), vec3f(last, x, id), last >= before);
+}
+fn lobes(at: vec2f, crest: f32) -> f32 {
+  let id = crest - CRESTS * floor(crest / CRESTS);
+  let bent = at + 5.0 * vec2f(noise(at * 0.11 + id), noise(at * 0.11 + 31.0 + id));
+  let far = 0.55 * noise(bent * 0.052 + vec2f(id * 4.1, id * 9.7)) + 0.3 * noise(bent * 0.15 + vec2f(id * 6.7, id * 1.9)) + 0.15 * noise(bent * 0.43 + id);
+  return (2.0 + 2.6 * crest_high(at, crest)) * (0.25 + 1.6 * smoothstep(0.25, 0.8, far));
 }
 
 // How far a crest of the open sea tips over downwind, being `high` metres high (x),
@@ -146,7 +173,7 @@ fn vs_waves(@builtin(vertex_index) v: u32, @builtin(instance_index) row: u32) ->
     let off = shore_at(at);
     shift *= mix(0.12, 1.0, smoothstep(0.0, 150.0, off.x)); // (the shallows still the waves)
     if (off.x > 0.0 && off.x < BREAKERS_FROM) {
-      let s = surf_at(at, off.x, off.y);
+      let s = surf_at(at, off.x, off.y, max(cell, away * growth));
       let fine_enough = smoothstep(9.0, 3.0, cell);
       let sea = seaward(at);
       shift += vec3f(-sea.x * s.lean, s.high, -sea.y * s.lean) * fine_enough;
@@ -214,9 +241,11 @@ fn fs_waves(in: SeaOut) -> @location(0) vec4f {
     if (off.x < BREAKERS_FROM) {
       // (The front is ragged, here a metre or two ahead and there behind.)
       let out = off.x + (3.0 * (noise(in.at * 0.23) - 0.5) + 1.6 * (noise(in.at * 0.8) - 0.5) + 0.8 * (noise(in.at * 2.6) - 0.5)) * smoothstep(3.0, 15.0, off.x);
-      surf = surf_at(in.at, out, off.y);
+      surf = surf_at(in.at, out, off.y, 0.0);
+      // (Nor does it break all along at once: here it has already spilled, there it still stands clear.)
+      surf.roll *= smoothstep(0.3, 0.55, 0.55 * noise(in.at * 0.06 + vec2f(0.0, u.clock.x * 0.05)) + 0.45 * noise(in.at * 0.19 + 5.0) + 0.25 * surf.roll);
       let step = 0.4 + 0.5 * length(dx);
-      let rises = (surf_at(in.at, out + step, off.y).high - surf.high) / step;
+      let rises = (surf_at(in.at, out + step, off.y, 0.0).high - surf.high) / step;
       slope += seaward(in.at) * clamp(rises, -1.6, 1.6);
     }
   }
@@ -261,19 +290,22 @@ fn fs_waves(in: SeaOut) -> @location(0) vec4f {
     body = mix(body, lit_here * vec3f(0.62, 0.98, 0.88), 0.85 * exp(-max(ragged, 0.0) / 55.0));
     // What the breakers leave: lace that thins out until the next comes, thick about the rocks.
     let torn_web = 0.65 * foam_web(in.at) + 0.35 * noise(in.at * 0.4 + vec2f(0.0, u.clock.x * 0.12));
-    let foot_foam = off.y * smoothstep(9.0, 0.0, out + 6.0 * (noise(in.at * 0.12) - 0.5)) * (0.45 + 0.55 * exp(-surf.since / 2.5));
+    let foot_foam = off.y * smoothstep(9.0, 0.0, out + 14.0 * (noise(in.at * 0.05 + 3.0) - 0.4) + 7.0 * (noise(in.at * 0.17) - 0.5)) * (0.45 + 0.55 * exp(-surf.since / 2.5));
     let laced = max(surf.lace * 0.9, foot_foam);
-    wash = smoothstep(0.78 - 0.45 * laced, 0.98 - 0.45 * laced, mix(torn_web, 0.62, smoothstep(0.8, 4.0, along)) + 0.12) * min(laced * 5.0, 1.0);
+    wash = smoothstep(0.78 - 0.45 * laced, 0.98 - 0.45 * laced, mix(torn_web, 0.3 + 0.65 * (0.5 * noise(in.at * 0.31) + 0.5 * noise(in.at * 0.12 + 7.0)), smoothstep(0.8, 4.0, along)) + 0.12) * min(laced * 5.0, 1.0);
     // The wash: each wave runs up the shingle as a thin sheet with a white edge, and slides back.
     if (off.y < 0.5) {
       let up = run_up(in.at);
-      let inside = up.x + out + 1.6 * (noise(in.at * 0.35) - 0.5) + 0.7 * (noise(in.at * 1.3) - 0.5); // metres from its edge
+      let own = in.at + vec2f(up.z * 17.3, up.z * 5.9); // (so that no two sheets are torn alike)
+      let inside = up.x + out + 1.5 * (noise(own * 0.31) - 0.5) + 0.8 * (noise(own * 0.9) - 0.5) + 0.45 * (noise(own * 2.7) - 0.5); // metres from its edge
       thin = smoothstep(2.5, -1.0, out);
-      let fringe = smoothstep(0.0, 0.25, inside) * smoothstep(2.2, 0.3, inside) * smoothstep(1.0, 0.5, up.y);
+      // The white edge: a heap here, a thread there, and gone in between.
+      let thick = smoothstep(0.32, 0.72, 0.6 * noise(own * 0.13 + 8.0) + 0.4 * noise(own * 0.47));
+      let fringe = smoothstep(0.0, 0.12, inside) * smoothstep(0.25 + 2.9 * thick * thick, 0.1, inside) * (0.25 + 0.75 * smoothstep(0.05, 0.4, thick)) * smoothstep(1.0, 0.5, up.y);
       let trailing = smoothstep(0.55, 0.8, torn_web + 0.25 * exp(-inside * 0.35)) * smoothstep(1.0, 0.2, up.y);
-      let sheet_foam = max(fringe * smoothstep(0.25, 0.5, noise(in.at * 2.3) + 0.3), trailing * 0.8) * smoothstep(0.0, 0.2, inside);
+      let sheet_foam = max(fringe * smoothstep(0.3, 0.55, 0.6 * torn_web + 0.4 * noise(own * 2.3) + 0.35 * thick), trailing * 0.8) * smoothstep(0.0, 0.2, inside);
       wash = mix(wash, sheet_foam, thin);
-      covers = mix(1.0, smoothstep(0.0, 0.3, inside) * max(0.45, sheet_foam), thin);
+      covers = mix(1.0, smoothstep(0.0, 0.3, inside) * max(0.26, sheet_foam), thin);
     }
   }
   var water = mix(body, mirrored(r) * MIRROR, fresnel);
@@ -303,9 +335,21 @@ fn fs_waves(in: SeaOut) -> @location(0) vec4f {
   // Fresh from breaking it is thick, lit through and lumpy, and hangs down the front in tongues.
   let thrown = max(fresh * 1.15, surf.roll);
   if (thrown > 0.02) {
-    let falls = select(u.wind.yz, normalize(seaward(in.at) + vec2f(1e-4, 0.0)), surf.roll > fresh);
-    let q = vec2f(dot(in.at, falls) * 0.35, dot(in.at, vec2f(-falls.y, falls.x)));
-    let tongues = 0.5 * noise(q * 0.9) + 0.3 * noise(q * 2.6 + 4.0) + 0.2 * noise(q * 7.0);
+    var tongues = 0.5;
+    if (surf.roll > fresh) {
+      // (The shore turns, and coordinates turned with it would be torn to a weave so far from
+      // where they start: so noise is smeared down the front instead.)
+      let falls = normalize(seaward(in.at) + vec2f(1e-4, 0.0));
+      tongues = 0.0;
+      for (var i = -1; i < 2; i++) {
+        let p = in.at + falls * f32(i);
+        tongues += (0.5 * noise(p * 0.8) + 0.3 * noise(p * 1.9 + 4.0) + 0.2 * noise(p * 5.3)) / 3.0;
+      }
+      tongues = clamp(0.5 + 1.4 * (tongues - 0.5), 0.0, 1.0); // (smeared, it has lost contrast)
+    } else {
+      let q = vec2f(dot(in.at, u.wind.yz) * 0.35, dot(in.at, vec2f(-u.wind.z, u.wind.y)));
+      tongues = 0.5 * noise(q * 0.9) + 0.3 * noise(q * 2.6 + 4.0) + 0.2 * noise(q * 7.0);
+    }
     let bumps = noise_slope(in.at * 1.9 + 3.0 * noise(in.at * 0.8)).yz * 0.5 + noise_slope(in.at * 6.3).yz * 0.35;
     let bumpy = normalize(vec3f(-slope.x, 1.0, -slope.y) + vec3f(-bumps.x, 0.0, -bumps.y) * (1.0 - blur));
     let above = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5 + 0.5 * bumpy.y);
@@ -394,6 +438,11 @@ fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> S
   var level_there = 0.0; // of the water, metres
   var drops = 0.5;
   if (shoreward) {
+    // (None in a light wind; some from Beaufort's force 5, 8 m/s; heavy in a gale, from 17.)
+    strength *= 0.45 * smoothstep(8.0, 13.0, u.wind.x) + 0.55 * smoothstep(13.0, 20.0, u.wind.x);
+    if (strength <= 0.0) {
+      return out;
+    }
     // To the shore, or to the water before it where the waves break.
     let rock = r.w < 0.5;
     let target_off = select(4.0 + 130.0 * r.z * r.z, 1.5, rock);
@@ -405,7 +454,7 @@ fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> S
     if (abs(here.x - target_off) > 5.0 || (rock && here.y < 0.5)) {
       return out;
     }
-    let s = surf_at(at, here.x, here.y);
+    let s = surf_at(at, here.x, here.y, 0.0);
     let sea = normalize(seaward(at) + vec2f(1e-4, 0.0));
     let random = hash2(vec2f(k, floor(surf_phase(at, here.x) - 0.5)));
     if (rock) {
@@ -445,7 +494,7 @@ fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> S
     var rise = 0.8;
     if (sheet) {
       let life = fract(u.clock.x * (90.0 + floor(80.0 * r.w)) / 1000.0 + r.z);
-      strength *= 0.16 * smoothstep(14.0, 22.0, u.wind.x) * sin(3.14159 * life);
+      strength *= 0.16 * smoothstep(16.0, 22.0, u.wind.x) * sin(3.14159 * life);
       drops = 0.0;
     } else {
       let fresh = here.w - 1.0;
@@ -501,7 +550,12 @@ fn fs_spray(in: SprayOut) -> @location(0) vec4f {
   let soft = (1.0 - smoothstep(0.1, 0.95, length(bent))) * smoothstep(1.0, 0.8, max(abs(q.x), abs(q.y)));
   let torn = 0.4 * noise(p + vec2f(0.0, 1.3 * noise(p * 0.7 + 9.0))) + 0.3 * noise(p * 2.7 + 5.0) + 0.18 * noise(p * 6.5) + 0.12 * noise(p * 15.0);
   let mist = smoothstep(0.45, 0.9, torn + 0.4 * soft - 0.1) * soft;
-  let beads = smoothstep(0.72, 0.86, noise(q * in.half_size * 13.0 + in.seed.yx)) * smoothstep(0.1, 0.5, soft);
+  // Drops, scattered: of one noise alone they would stand in rows, as in a weave. Too small to see, they are mist.
+  let d = q * in.half_size;
+  let e = d + 0.16 * vec2f(noise(d * 5.0 + in.seed.xy), noise(d * 5.0 + 23.0 + in.seed.yx));
+  let drop = 0.55 * noise(e * 14.0 + in.seed.yx) + 0.45 * noise(vec2f(0.6 * e.x + 0.8 * e.y, 0.8 * e.x - 0.6 * e.y) * 23.0 + in.seed.xy);
+  let seen = 1.0 - smoothstep(0.02, 0.05, length(fwidth(d)));
+  let beads = mix(0.2, smoothstep(0.62, 0.76, drop), seen) * smoothstep(0.1, 0.5, soft);
   // (It thins out toward the water, which would cut it off along a line.)
   return vec4f(in.colour.rgb, in.colour.a * smoothstep(-0.25, 0.45, in.above) * mix(mist, 0.6 * mist + 0.7 * beads, in.seed.w));
 }

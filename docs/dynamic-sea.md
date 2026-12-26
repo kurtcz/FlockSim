@@ -55,7 +55,11 @@ In the Sea landscape and at the coast alike. The waves' tables cannot curl a cre
 - **A ragged white front** that rolls in, lace behind it, and plumes of spray over the high ones in a strong wind.
 - **The run-up**: a thin sheet with a white edge goes up the shingle, clears, and slides back. The stones it reaches are dark.
 - **At a cliff's foot** the water stays white, and high waves throw spray up the rock.
-- They follow the wind too: low and few in a calm, some 3 m high in a gale.
+- They follow the wind too: low and few in a calm, some 3 m high in a gale. Spray comes from
+  force 5 on (8 m/s) and is heavy from force 8 (17 m/s); a light wind throws up none.
+- **Nothing in even waves.** Crests bend and vary in height along their length, and the run-up goes up in lobes of different reach.
+- **The front is never steeper than the mesh can carry.** Where it was, each crest at a cliff's foot showed the mesh's
+  corners as a row of even scallops, like a sine wave.
 
 ### What it costs
 
