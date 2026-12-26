@@ -2077,17 +2077,12 @@ export class Flock {
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
   }
 
-  // How far the clouds in the round stand in for the painted ones: in fair
-  // weather by day, from Medium up. Not on phones and tablets, nor on devices
-  // of the compatibility level, where they haven't been tried.
-  private cloudsRound({ cover, rain, light }: SkyColours): number {
-    if (!this.is3d || this.gpu.compat || HANDHELD || this.level < 2 || cover <= 0.001 || light.moon) return 0;
-    const smooth = (from: number, to: number, x: number) => {
-      const t = Math.min(Math.max((x - from) / (to - from), 0), 1);
-      return t * t * (3 - 2 * t);
-    };
-    const fair = (1 - smooth(0.7, 0.9, cover)) * (1 - smooth(0, 0.3, rain)) * smooth(0, 0.3, light.strength);
-    return fair > 0 ? fair * this.clouds.shown : 0;
+  // How far the clouds in the round stand in for the painted ones, from
+  // Medium up. Not on phones and tablets, nor on devices of the
+  // compatibility level, where they haven't been tried.
+  private cloudsRound({ cover }: SkyColours): number {
+    if (!this.is3d || this.gpu.compat || HANDHELD || this.level < 2 || cover <= 0.001) return 0;
+    return this.clouds.shown;
   }
 
   // Which way, and how far, the rain leans from upright in the wind (see

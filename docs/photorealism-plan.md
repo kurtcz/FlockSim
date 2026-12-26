@@ -11,28 +11,26 @@ A new idea gets its line here too, at the place it deserves. Names like `k1` are
 
 ### Visibly wrong
 
-1. **Clouds look like solid lumps in an overcast sky, storm, rain and at night.** They are flat shapes with a painted light. Fair
-   weather by day at Medium and High has volumetric clouds now; the others are to follow. See "Volumetric clouds" below.
-2. **Green fields, meadows and clearings smear at middle distance** (Hills and Mountains; r3, k2, k7, m1). It is the largest area
+1. **Green fields, meadows and clearings smear at middle distance** (Hills and Mountains; r3, k2, k7, m1). It is the largest area
    of all. See "Ground still without fine detail" below, step 1.
-3. **Clouds at Low, on phones and on tablets are the same lumps in any weather.** Thin, soft ones would cost about as much as
+2. **Clouds at Low, on phones and on tablets are the same lumps in any weather.** Thin, soft ones would cost about as much as
    today's. See "Thin clouds, for Low and phones" below.
-4. **Ploughed fields from the air** are blurred brown blots (Hills; h1). Ground, step 2.
-5. **Water and sky** keep their own light; the common tone curve and haze are for the land only.
-6. **Birds** have no spots and no gloss. Every detail must come from photographs of the species.
-7. **Between the vines** the ground is nearly plain green (Hills; h1). Ground, step 3.
-8. **Stubble and harrowed fields in autumn** have no stubble that stands up (Hills). Seen in the code only: look at pictures
+3. **Ploughed fields from the air** are blurred brown blots (Hills; h1). Ground, step 2.
+4. **Water and sky** keep their own light; the common tone curve and haze are for the land only.
+5. **Birds** have no spots and no gloss. Every detail must come from photographs of the species.
+6. **Between the vines** the ground is nearly plain green (Hills; h1). Ground, step 3.
+7. **Stubble and harrowed fields in autumn** have no stubble that stands up (Hills). Seen in the code only: look at pictures
    first. Ground, step 4.
-9. **The forest floor from the air** is soft between the trees (Mountains; m1). Ground, step 5.
-10. **The ranges of the Mountains** are still a little bluer and darker than in photographs (values below), and the nearer
+8. **The forest floor from the air** is soft between the trees (Mountains; m1). Ground, step 5.
+9. **The ranges of the Mountains** are still a little bluer and darker than in photographs (values below), and the nearer
     grey one keeps faint lines like bedding (m1).
-11. **Falcon 3D's thermals** keep their own small painted clouds under the volumetric ones.
-12. **The clouds' shade on the land**, where the painted clouds are left, fits the nearest row of clouds, the row behind less
-    well. Goes away with items 1 and 3.
-13. **The nearer of the far fields** could keep a little more grain. Ground, step 6.
-14. **The edge of a field of rape** is a plain dark green strip with a slightly wavy lip, not single stems. See "Rape in flower
+10. **Falcon 3D's thermals** keep their own small painted clouds under the volumetric ones.
+11. **The clouds' shade on the land**, where the painted clouds are left, fits the nearest row of clouds, the row behind less
+    well. Goes away with item 2.
+12. **The nearer of the far fields** could keep a little more grain. Ground, step 6.
+13. **The edge of a field of rape** is a plain dark green strip with a slightly wavy lip, not single stems. See "Rape in flower
     and ripe wheat" below.
-15. **Dark rings round the hilltops** in the Hills at Medium, seen straight down from 18 eye heights (about 1.7 km), like contour
+14. **Dark rings round the hilltops** in the Hills at Medium, seen straight down from 18 eye heights (about 1.7 km), like contour
     lines. Not at High, nor at Medium from 9 or lower. They were there before the volumetric clouds. Most likely nobody gets so high.
 
 Done on 26 December 2026, and off the list:
@@ -44,7 +42,9 @@ Done on 26 December 2026, and off the list:
 - Leaves right before the eye are sharp (k1), and a bush close by has no cut edge (n1).
 - Hedges from above are closed (r3).
 - The furthest hills and ranges are lighter; spruce slopes match the photographs.
-- Clouds by day are no longer blue. (Their shape is item 1.)
+- Clouds have real volume in every weather and at every hour, at Medium and High: an overcast sky, rain and storm hang in lumps
+  with paler gaps, the moon gives clouds silver rims, and the evening lights them from the side.
+- Clouds by day are no longer blue.
 - The ranges cast an evening shadow over the valley.
 - The long loose shadows on snow at Low (k2w) are gone. They were a painted copy of the hedges' shadow that had come away
   from its hedge. Short bits are left beside some.
@@ -91,7 +91,7 @@ A faint bloom round the sun and its glitter. It needs further full-screen passes
 
 ## Volumetric clouds
 
-Asked for on 26 December 2026, and in the app since that day for fair weather by day ("A few" and "Many") in the 3D views and
+Asked for on 26 December 2026, and in the app since that day, in every weather and at every hour, in the 3D views and
 Falcon 3D, at Medium and High (`src/clouds.ts`, `src/shaders/clouds.wgsl`). A test page draws them alone: `npm run dev`,
 then `/clouds-test.html` (`src/clouds-test.ts`, `src/shaders/clouds-test.wgsl`; not in the published site).
 
@@ -162,8 +162,30 @@ chip ran at about half its speed, and the clouds then cost 6 to 7 ms: not explai
 - "Many" is drawn less full than the setting says, to keep blue between the clouds.
 - Firefox: no errors, and the same look, in the 3D view and on Falcon 3D's start page.
 
-**Open:** overcast, storm and rain, night; phones; a whole game of Falcon 3D, and its thermals' own small painted clouds under
-the new ones; ranges high enough to reach into the clouds, which now always lie behind the land; the 6 to 7 ms above.
+**Overcast, rain, storm, night and dusk** (Chrome, MacBook Air M4, GPU time at 1280×800 against the painted clouds of commit
+e01a0c3, all in the Hills but the last):
+
+| | Overcast | Storm | Rain | Night, a few | Night, a few, toward the moon | Night, many, toward the moon | Dusk, a few | Rain at sea |
+|---|---|---|---|---|---|---|---|---|
+| High | +0.1 ms | +0.2 | +0.1 to 0.5 | +0.4 | +0.3 | +0.9 | +0.2 | −0.1 |
+| Medium | +0.2 | +0.3 | +0.2 | +0.6 | +0.3 | +0.3 | 0 | −0.2 |
+
+Many clouds round the moon go over the 0.5 ms allowed at High, and a few by night at Medium, on frames of 10 and 5 ms where the
+dearest view, h1 by day, takes 18 and 8. h1 itself did not change.
+
+- A closed sky is a different kind of cloud from the heaps: one deck without gaps, whose underside hangs low where there is much
+  cloud over the place. Light comes down through it instead of from the sun, less where it is thick, so there are no rays toward the
+  sun to pay for. In a storm it is darker and more ragged, with a bright strip left at the horizon.
+- Under it the land has no cloud shadows, only slightly paler and darker places.
+- By night the moon takes the sun's place, with fewer steps. Once the sun is down, the glow over the horizon lights the clouds.
+- Compared with photographs from Wikimedia Commons of stratocumulus, nimbostratus, storms at sea and moonlit clouds, by eye; no
+  values were measured.
+- Firefox: no errors in rain, storm and moonlight, and no smears while turning; so too on Falcon 3D's start page. All six lands
+  drew without errors at Low, Medium and High in Chrome.
+- When timing, wait until both versions have faded in: until then both kinds of cloud are drawn, which reads up to 1 ms too dear.
+
+**Open:** phones; a whole game of Falcon 3D, and its thermals' own small painted clouds under the new ones; ranges high enough to
+reach into the clouds, which now always lie behind the land; the 6 to 7 ms above.
 
 ### Thin clouds, for Low and phones
 
@@ -196,7 +218,7 @@ A cheaper way, first meant as the fallback. Not built or timed; it should cost a
 | Fields | Patches of other colour, wheel tracks, balks, bales, fences, cattle paths | `patchwork` |
 | Rock and shores | Ledges, joints and stones from two baked textures; shingle, reeds, a lake bed that fades with depth | `rock.ts`, `shingle`, `bed_shows` |
 | Light and air | One tone curve and one haze for the land, long shadows of the hills, eyes that get used to a wood's shade | `as_filmed`, `through_air`, `hill_sun`, `eye_in_wood` |
-| Clouds | Separate lit heaps, whose shade falls on the land | `cloud_heaps`, `cloud_mass` |
+| Clouds | At Medium and High layers with real volume, whose shade falls on the land; at Low and on phones separate painted heaps | `clouds.ts`, `clouds.wgsl`; `cloud_heaps`, `cloud_mass` |
 | Speed | At Medium and High the Hills and Mountains are drawn smaller and joined to the frame before; birds are drawn over them at full size | `steady.wgsl` |
 
 ## Colours still to be reached

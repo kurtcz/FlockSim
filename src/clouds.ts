@@ -1,4 +1,4 @@
-// The clouds of fair weather, in the round (3D, from Medium up): rays through a layer of cloud, drawn small and
+// The clouds in the round (3D, from Medium up): rays through a layer of cloud, drawn small and
 // joined to what earlier frames showed (shaders/clouds.wgsl). birds.wgsl lays them over its sky. They compile on
 // their own after the rest, so the page never waits for them; until then, or if they fail, the painted clouds of
 // birds.wgsl stand in for them.
@@ -17,6 +17,8 @@ const MAP: [number, number] = [384, 128]; // all of the clouds, for water to mir
 const STRIPS = 16; // frames in which it is all drawn anew
 const WAYS = 16; // how many ways the small picture looks to one side, one a frame
 const WIND = [0.04, 0.017]; // eye heights a second, as CLOUD_WIND in birds.wgsl
+const DAY = 0.4; // how bright the horizon is by day, of 1
+const MOON = 0.18; // how strong the moon is on the clouds, against the sun
 const FADE = 1.5; // seconds they take to come in, once they are compiled
 
 // What the shaders of birds.wgsl read of them, in a bind group of its own.
@@ -202,9 +204,19 @@ export class Clouds {
     data[15] = this.frame % 1024;
     data.set(was, 16);
     data[27] = this.was && view.land ? 1 : 0;
+    // Whether the deck is closed, and how stormy; how bright the day is; and how much of the sun or moon the clouds
+    // get, the moon by far less. Once the sun is down, the glow it leaves over the horizon lights them from the side.
+    const { dir, colour, strength, moon } = sky.light;
+    const down = moon ? 0 : 1 - Math.min(Math.max((dir[1] + 0.06) / 0.12, 0), 1);
+    const [r, g, b] = sky.horizon.map((c) => c ** 2.2);
+    data[3] = sky.cover > 0.85 ? 1 : 0;
+    data[7] = sky.storm;
+    data[19] = Math.min(Math.max((0.3 * r + 0.59 * g + 0.11 * b) / DAY, 0.02), 1);
+    data[23] = strength * (moon ? MOON : 1 - 0.4 * down);
+    data[31] = moon ? 0.55 + 0.4 * strength : 1 - 0.45 * down;
     data.set([
-      ...sky.light.dir, sky.light.strength, ...sky.light.colour, Math.min(sky.cover, 0.42 + (sky.cover - 0.42) * 0.6), // (many clouds, and still blue between them)
-      ...sky.top, steps, ...sky.horizon, sunSteps,
+      dir[0], Math.max(dir[1], 0.03), dir[2], strength, ...colour.map((c, i) => c + (sky.horizon[i] - c) * 0.5 * down), Math.min(sky.cover, 0.42 + (sky.cover - 0.42) * 0.6), // (many clouds, and still blue between them)
+      ...sky.top, moon ? steps * 0.7 : steps, ...sky.horizon, moon ? sunSteps - 2 : sunSteps, // (in the dark, less of it shows)
       ...blown, ((halton(k, 2) - 0.5) * 2) / light.width, ((halton(k, 3) - 0.5) * 2) / light.height,
       light.width, light.height, ...middle,
     ], 32);

@@ -1,5 +1,6 @@
-// The clouds of fair weather, in the round (3D; from Medium up, see clouds.ts). Lengths are in km, against the
-// eye heights of birds.wgsl. Storm, rain, a closed sky and night keep the clouds that birds.wgsl paints.
+// The clouds in the round (3D; from Medium up, see clouds.ts). Lengths are in km, against the eye heights of
+// birds.wgsl. There are two kinds: heaps with the sun or moon on them (dense), and the closed deck of a grey sky,
+// rain and storm, seen from below by the light that comes down through it (deck).
 //  1. noise_*, weather_cs: repeating noise, worked out once.
 //  2. shade_cs: how much sun comes through the clouds to the ground, seen from above.
 //  3. march_fs: rays through the layer of cloud, drawn small. rgb: the clouds' light, a: how much shows through.
@@ -8,14 +9,14 @@
 // birds.wgsl then lays them over its sky, before it draws the land (see volume_over).
 
 struct View {
-  x: vec4f, // the way through a point on the screen: ahead + x * ndc.x + y * ndc.y
-  y: vec4f,
+  x: vec4f, // the way through a point on the screen: ahead + x * ndc.x + y * ndc.y; w: how far the deck is closed
+  y: vec4f, // w: how stormy it is
   ahead: vec4f, // w: 1 if there is a frame before
   eye: vec4f, // x, height, z; w: frame number
-  was_x: vec4f,
-  was_y: vec4f,
+  was_x: vec4f, // w: how bright the day is, 1 at noon
+  was_y: vec4f, // w: how much of the sun or moon reaches the clouds
   was_ahead: vec4f, // w: 1 if the land's last picture tells where it hides the sky
-  was_eye: vec4f,
+  was_eye: vec4f, // w: how much of the sky's glow they get, less once the sun is down
   sun: vec4f, // w: its strength
   sun_colour: vec4f, // w: how much of the sky is covered
   top: vec4f, // w: the most steps along a ray
@@ -172,6 +173,29 @@ fn dense(p: vec3f, m: vec2f, fine: f32) -> f32 {
   return d * mix(d, 1.0, 0.3) * mix(0.6, 1.3, up);
 }
 
+// The same for the deck of a closed sky. It has no gaps, and its underside hangs in lumps: low where there is
+// much cloud over the place, higher and thinner between them; in a storm ragged, with shreds below.
+fn heavy(at: vec2f) -> f32 {
+  let w = textureSampleLevel(weather_tex, again, (at + v.wind.xy) / WEATHER_WIDE, 0.0).rg;
+  let broad = textureSampleLevel(weather_tex, again, (at.yx + v.wind.yx) / (2.7 * WEATHER_WIDE) + 0.37, 0.0).g;
+  return smoothstep(0.3, 0.7, 0.55 * w.r + 0.45 * broad + 0.05);
+}
+fn deck(p: vec3f, m: f32, fine: f32) -> f32 {
+  let h = p.y - BASE;
+  if (h <= 0.0 || h >= TOP - BASE) {
+    return 0.0;
+  }
+  let q = p + vec3f(v.wind.x, 0.0, v.wind.y);
+  let s = textureSampleLevel(shape_tex, again, q * vec3f(1.0, 1.4, 1.0) / SHAPE_WIDE, 0.0);
+  var hang = 0.62 * s.r + 0.38 * s.b;
+  if (fine > 0.0) {
+    let e = textureSampleLevel(detail_tex, again, q / DETAIL_WIDE, 0.0);
+    hang += fine * mix(0.10, 0.2, v.y.w) * (mix(1.0 - e.r, e.g, 0.5) - 0.5);
+  }
+  let d = h - (0.42 - 0.3 * m) - mix(0.55, 0.75, v.y.w) * (0.62 - hang);
+  return clamp(d * mix(4.0, 6.0, v.y.w), 0.0, 1.0);
+}
+
 fn height_at(eye: f32, dy: f32, t: f32) -> f32 {
   return eye + t * dy + t * t * (1.0 - dy * dy) / (2.0 * EARTH);
 }
@@ -258,14 +282,16 @@ fn march(d: vec3f, most: i32, strewn: f32) -> Marched {
     return out;
   }
   let c = dot(d, v.sun.xyz);
-  let sun = linear(v.sun_colour.rgb) * v.sun.w;
+  let sun = linear(v.sun_colour.rgb) * v.was_y.w;
   // Three times over: light that has been scattered more often goes further in, and more evenly round.
   let ph = vec3f(
     0.65 * lobe(c, 0.72) + 0.35 * lobe(c, -0.2),
     0.65 * lobe(c, 0.36) + 0.35 * lobe(c, -0.1),
     1.0);
   let above = mix(linear(v.top.rgb), linear(v.horizon.rgb), 0.45);
-  let below = vec3f(0.10, 0.115, 0.07) * (0.35 + v.sun.w * max(v.sun.y, 0.0));
+  let below = vec3f(0.10, 0.115, 0.07) * (0.35 + v.sun.w * max(v.sun.y, 0.0)) * v.was_x.w;
+  let closed = v.x.w > 0.5;
+  let grey = mix(linear(v.top.rgb), linear(v.horizon.rgb), 0.3);
   let least = (span.y - span.x) / f32(most);
   var t = span.x;
   var light = vec3f(0.0);
@@ -285,9 +311,34 @@ fn march(d: vec3f, most: i32, strewn: f32) -> Marched {
       break;
     }
     let p = vec3f(v.eye.x + d.x * t, height_at(v.eye.y, d.y, t), v.eye.z + d.z * t);
-    let m = mass(p.xz);
     let fine = 1.0 - smoothstep(9.0, 26.0, t);
     var here = 0.0;
+    if (closed) {
+      let m = heavy(p.xz);
+      here = deck(p, m, fine);
+      step = small * select(2.0, 1.4, here > 0.0);
+      if (here > 0.0) {
+        // Light comes from the whole of the deck above: less where it is thick, and least low on what hangs from it.
+        let over = deck(p + vec3f(0.0, 0.2, 0.0), m, 0.0);
+        let high = smoothstep(0.08, 0.72, p.y - BASE);
+        let lets = mix(mix(1.7, 2.0, v.y.w), mix(0.75, 0.36, v.y.w), m) * mix(0.42, 1.9, high) * mix(1.4, 0.8, over);
+        // The sun or moon behind it is a paler patch.
+        let source = grey * lets + sun * (0.02 * ph.y * (1.0 - v.y.w) * (1.0 - 0.7 * m));
+        let kept = exp(-here * THICK * step);
+        let part = clear * (1.0 - kept);
+        light += part * source;
+        off += part * t;
+        weight += part;
+        clear *= kept;
+        if (clear < 0.012) {
+          clear = 0.0;
+          break;
+        }
+      }
+      t += step;
+      continue;
+    }
+    let m = mass(p.xz);
     if (m.x > 0.0) {
       here = dense(p, m, fine);
     }
@@ -297,7 +348,7 @@ fn march(d: vec3f, most: i32, strewn: f32) -> Marched {
       let h = clamp((p.y - BASE) / (TOP - BASE), 0.0, 1.0);
       let lit = ph.x * exp(-gone) + 0.42 * ph.y * exp(-0.32 * gone) + 0.24 * ph.z * exp(-0.09 * gone);
       let glow = above * mix(0.42, 1.0, smoothstep(0.0, 0.7, h)) + below * (1.0 - h);
-      let source = sun * lit * 0.95 + glow * 0.8;
+      let source = sun * lit * 0.95 + glow * 0.8 * v.was_eye.w;
       let kept = exp(-here * THICK * step);
       let part = clear * (1.0 - kept);
       light += part * source;
@@ -319,7 +370,14 @@ fn march(d: vec3f, most: i32, strewn: f32) -> Marched {
     // (The air is of the colour of the sky behind, so it shows more of that and less of the cloud.)
     let shows = (1.0 - haze) * (1.0 - gone);
     light *= shows;
-    clear = mix(1.0, clear, shows);
+    if (closed) {
+      // (Under a closed deck that is grey too: no sun, moon or stars through it.)
+      let air = mix(linear(v.horizon.rgb), linear(v.top.rgb), smoothstep(0.0, 0.8, d.y));
+      light += air * (1.0 - shows) * (1.0 - clear);
+      clear = max(clear - 0.05, 0.0) / 0.95;
+    } else {
+      clear = mix(1.0, clear, shows);
+    }
     out = Marched(vec4f(light, clear), vec4f(off));
   }
   return out;
@@ -444,7 +502,7 @@ fn join_fs(in: Screen) -> @location(0) vec4f {
   if (v.ahead.w < 0.5 || any(old_uv < vec2f(0.0)) || any(old_uv > vec2f(1.0))) {
     return mean;
   }
-  let spread = sqrt(max(square - mean * mean, vec4f(0.0))) * 1.6 + 0.012;
+  let spread = sqrt(max(square - mean * mean, vec4f(0.0))) * 1.6 + 0.012 * v.was_x.w;
   let kept = textureSampleLevel(before, plain, old_uv, 0.0);
   if (kept.a > 1.001) { // (the land hid it)
     return mean;
@@ -461,6 +519,11 @@ fn join_fs(in: Screen) -> @location(0) vec4f {
 @compute @workgroup_size(8, 8)
 fn shade_cs(@builtin(global_invocation_id) id: vec3u) {
   let at = ((vec2f(id.xy) + 0.5) / vec2f(textureDimensions(shade_out)) - 0.5) * SHADE_WIDE + v.small.zw;
+  if (v.x.w > 0.5) {
+    // Under a closed deck there are no shadows, only paler and darker places (their middle as painted_shade has it).
+    textureStore(shade_out, id.xy, vec4f(mix(0.6, 0.75, v.y.w) * mix(1.14, 0.86, heavy(at)), 0.0, 0.0, 1.0));
+    return;
+  }
   let slant = v.sun.xz / max(v.sun.y, 0.12);
   var gone = 0.0;
   for (var i = 0; i < 10; i++) {

@@ -355,8 +355,8 @@ fn clouds_over(c: vec3f, d: vec3f) -> vec3f {
   return mix(painted, volume_over(c, volume_seen(d)), round);
 }
 
-// The clouds in the round, worked out before this is drawn (clouds.wgsl), in
-// fair weather by day at Medium and High. rgb: their light, by the measure of
+// The clouds in the round, worked out before this is drawn (clouds.wgsl), at
+// Medium and High. rgb: their light, by the measure of
 // light, not of the screen; a: how much of the sky shows through.
 @group(1) @binding(0) var volume_sampler: sampler; // repeats
 @group(1) @binding(1) var volume_picture: texture_2d<f32>; // as they are on the screen
@@ -402,7 +402,8 @@ fn volume_shade(p: vec2f) -> f32 {
   let middle = round(look.eye_sea.xy * CLOUD_KM / texel) * texel;
   let uv = (p * CLOUD_KM - middle) / SHADE_WIDE;
   let away = smoothstep(0.38, 0.48, max(abs(uv.x), abs(uv.y)));
-  return mix(textureSampleLevel(volume_shadow, volume_sampler, uv + 0.5, 0.0).r, 0.88, away);
+  let whole = select(0.88, mix(0.6, 0.75, sky_storm()), sky_cover() > 0.85);
+  return mix(textureSampleLevel(volume_shadow, volume_sampler, uv + 0.5, 0.0).r, whole, away);
 }
 
 // Heaped clouds (cumuli) as they stand round the horizon: in rows, the
