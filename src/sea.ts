@@ -25,11 +25,6 @@ const EASE = 5; // seconds or so for the sea to follow a new wind
 // An old swell runs under the wind's own waves, so a calm sea still breathes.
 const SWELL_LONG = 85; // metres from crest to crest
 const SWELL_HIGH = 0.6; // metres (see wavesHigh)
-// How far below the flat sea's level the waves' mean lies, in wave heights and in
-// metres besides: so that not even the highest crest rises over it. Birds and
-// cameras keep above that level, so no wave ever hides or drowns them.
-const SINK = 1.1;
-const SINK_MORE = 0.4;
 // The wind in metres a second for the sky's `wind` of 0 to 1.
 const WINDS_BLOW = [[0, 2.5], [0.12, 5], [0.45, 11.5], [1, 22]];
 
@@ -381,7 +376,7 @@ export class Sea {
       ...over(x), 0,
       ...over(y), 0,
       ...ahead, Math.min(Math.max(above * 0.1, 0.3), 3),
-      view.eye[0] * EYE_HEIGHT, above + SINK * high + SINK_MORE, view.eye[1] * EYE_HEIGHT, this.shown,
+      view.eye[0] * EYE_HEIGHT, above, view.eye[1] * EYE_HEIGHT, this.shown,
       time, since, LEAN, Math.min(Math.max((wind - 4) / 8, 0), 1),
       wind, Math.cos(way), Math.sin(way), high,
       ...SIZES, fine.squares,

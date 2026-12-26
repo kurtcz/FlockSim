@@ -23,10 +23,9 @@ rest is the evaluation it rests on, as written the day before.
   Foam starts at Windy; in a gale it also lies in streaks along the wind. The sea follows a new wind within some 15 seconds.
 - **Three sizes of waves** laid over one another, in squares of 700, 113 and 17.3 m, which do not divide evenly, so the
   repeat is hard to see.
-- **No wave rises above the level of the old flat sea.** The birds, cameras and games still know only that level, so the
-  waves are sunk below it by 1.1 times their height and 0.4 m. That keeps step 1 from breaking the games, but a low bird
-  flies higher over the troughs than it should: in a gale 7.4 m over the middle of the waves. Step 2 is to mend that. Before
-  the 0.4 m was added, 26 million places looked at in each wind had crests up to 0.2 m too high, in all but the gale.
+- **The waves' middle lies at the level of the old flat sea.** The falcon and every camera keep at least 14 m over it
+  (`OVER_SEA` in `camera.ts`), the flock over 100 m, and the highest crests of a gale reach about 7 m. So no wave drowns
+  them, and the CPU need not know the height of the water. Anything that is to fly lower would have to.
 - **The flat sea is only a fallback at Low** (`Flock.judgeSea`). Two poor judgements in a row, of 2 seconds each (over 18 ms
   of GPU time a frame, or under 45 frames a second where that cannot be timed), and Auto goes down one detail level; at Low,
   chosen or come to, the flat sea takes over. If that is not at least a tenth faster, the waves come back for good, as something
@@ -201,9 +200,8 @@ offer no storage buffers there.
    That is the second renderer. It stays at sea: Hills and Mountains keep theirs.
 2. **Wind sets the waves.** The weather and wind settings we have choose the sea state: calm, breeze, gale. A calm sea uses
    the same method with little wind, so there is one sea, not two. Changing the wind means new tables, faded over.
-3. **Birds and cameras must keep clear of the waves.** Falcon 3D lets the falcon down to about 2 m above a flat sea;
-   crests of 8 m would swallow it. The CPU has to know the height of the water, from the few biggest waves or read back
-   from the GPU a frame or two late. This touches the games' rules and is the riskiest part.
+3. **Birds and cameras must keep clear of the waves.** They do as they are: 14 m up at the lowest (this once said 2 m,
+   which was wrong), over crests of 7 m.
 4. **The picture's size.** In low flight the app draws sky and sea smaller, never more than 650,000 pixels, and enlarges
    them. On a 2560×1600 screen that is a sixth of the pixels, so today's sea is cheaper there than the table says. Crests
    have sharp outlines and would like full size, but at 2560×1600 that could take 6 to 12 ms (a guess; 3.7 measured on
@@ -233,7 +231,7 @@ depth so that sea and land meet cleanly. Today it does not have to, and what tha
 | Step | Size | Done when |
 | --- | --- | --- |
 | 1. Waves, mesh, foam, in the app's light; the wind setting drives them (**built**) | L | it stands beside `sea-2` and passes the frame times |
-| 2. Water height for birds and cameras, in FlockSim and Falcon 3D | M | no bird or camera goes through a crest |
+| 2. Birds and cameras clear of the crests, in FlockSim and Falcon 3D (**done**: they keep 14 m up, and crests reach 7) | S | no bird or camera goes through a crest |
 | 3. Storm: spray, blown haze, darker sky | M | it stands beside `sea-1` and `sea-4` |
 | 4. Low, Medium, Auto, phones, Firefox | M | all levels keep their frame rate |
 | 5. Coast: shore map and breakers | L, with the coast | it stands beside photographs of surf, still to be found |
