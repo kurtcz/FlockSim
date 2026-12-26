@@ -2,7 +2,7 @@
 // thread, the trees' kinds side by side in several workers: one after another they take seconds, and the land
 // stands without its trees meanwhile.
 
-import { TREE_COARSE, TREE_FINE, TREE_KINDS, type TreePictures } from './trees';
+import { TREE_COARSE, TREE_FINE, type TreePictures } from './trees';
 
 const WORKERS = 6; // at most
 const SPARE = 2; // cores left to the page and the browser, if there are more than a few
@@ -22,18 +22,29 @@ const atlases: (Promise<TreePictures[]> | undefined)[] = [];
 // The pictures of every kind, in the atlas's order. Call it as soon as it is
 // known which will be wanted: it goes on while the shaders are compiled.
 export function bakedTrees(bare: boolean): Promise<TreePictures[]> {
-  return (atlases[+bare] ??= bakeAll(bare, TREE_COARSE));
+  return (atlases[+bare] ??= bake(ORDER, bare, TREE_COARSE));
+}
+
+// The pictures of some kinds only, in the order asked for: those that take turns in the atlas (see
+// COAST_KINDS in trees.ts). Kept: they are few.
+const some = new Map<string, Promise<TreePictures[]>>();
+export function bakedKinds(kinds: number[], bare: boolean, fine: boolean): Promise<TreePictures[]> {
+  const key = `${kinds} ${bare} ${fine}`;
+  let made = some.get(key);
+  if (!made) some.set(key, (made = bake(kinds, bare, fine ? TREE_FINE : TREE_COARSE).then((baked) => kinds.map((kind) => baked[kind]))));
+  return made;
 }
 
 // And in leaf, with the leaves fine.
-export const bakedFine = (): Promise<TreePictures[]> => bakeAll(false, TREE_FINE);
+export const bakedFine = (): Promise<TreePictures[]> => bake(ORDER, false, TREE_FINE);
 
-function bakeAll(bare: boolean, tile: number): Promise<TreePictures[]> {
+// The pictures of `kinds`, each at its own number.
+function bake(kinds: readonly number[], bare: boolean, tile: number): Promise<TreePictures[]> {
   return new Promise((resolve, reject) => {
     const baked: TreePictures[] = [];
-    const waiting = [...ORDER];
-    let left = TREE_KINDS;
-    const count = Math.min(Math.max((navigator.hardwareConcurrency || 4) - SPARE, 2), WORKERS);
+    const waiting = [...kinds];
+    let left = kinds.length;
+    const count = Math.min(kinds.length, Math.max((navigator.hardwareConcurrency || 4) - SPARE, 2), WORKERS);
     for (let n = 0; n < count; n++) {
       const worker = new Worker(new URL('./trees-worker.ts', import.meta.url), { type: 'module' });
       let kind: number | undefined;

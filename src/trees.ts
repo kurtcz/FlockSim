@@ -83,9 +83,12 @@ interface Kind {
   stems?: number; // a shrub: so many stems from the ground, leaning out all round, and no trunk
   needles?: boolean; // its leaves are tufts of needles, thin and with gaps between them
   airy?: boolean; // a cone open enough to see through, its boughs uneven
+  wind?: number; // grown in a wind that always blows toward +x: how hard it bends each length of branch, and cuts back what stands into it
+  spiny?: boolean; // its shoots clothed in spines, standing up in tufts, their tips in flower (tint 1)
 }
 
-// Tree kinds, in the order the atlas and birds.wgsl (lone_tree_kind) have them.
+// Tree kinds, in the order the atlas and birds.wgsl (lone_tree_kind) have them. The atlas holds the first
+// TREE_KINDS; those after them stand, on the coast, in the places of kinds that it hasn't (see COAST_KINDS).
 const KINDS: Kind[] = [
   // A broad oak, its trunk massive, its crown great and rounded.
   { seed: 11, steps: 9, pitch: 40, roll: 27, shorter: 0.8, thinner: 0.68, droop: 0.04, trunk: 1.2, leaf: 0.85, pairs: 0.3, leader: 0.1, limbs: 4, girth: 1.9, leafFrom: 3, keepsDead: true },
@@ -125,6 +128,17 @@ const KINDS: Kind[] = [
   { seed: 181, steps: 5, pitch: 56, roll: 27, shorter: 0.84, thinner: 0.66, droop: 0.02, trunk: 0.7, leaf: 0.7, pairs: 0.4, leader: 0.3, girth: 0.7, stems: 11, evergreen: true, needles: true },
   // Blackthorn, willow, alpenrose: ragged, twigs and shoots sticking out.
   { seed: 191, steps: 6, pitch: 50, roll: 27, shorter: 0.8, thinner: 0.58, droop: 0.02, trunk: 0.3, leaf: 0.5, pairs: 0.35, leader: 0.35, girth: 0.45, stems: 8 },
+  // A hawthorn on a sea cliff: its trunk leaning from the wind, every shoot
+  // on its windward side burnt back, the crown a flat, dense thatch streaming inland.
+  { seed: 211, steps: 9, pitch: 42, roll: 28, shorter: 0.8, thinner: 0.66, droop: 0.02, trunk: 1.15, leaf: 0.4, pairs: 0.3, leader: 0.15, limbs: 4, girth: 1.0, leafFrom: 3, wind: 0.34 },
+  // Gorse: a mound of many stiff stems, forking close, all spines, its shoots standing up.
+  { seed: 223, steps: 6, pitch: 36, roll: 27, shorter: 0.8, thinner: 0.6, droop: 0, trunk: 0.25, leaf: 0.5, pairs: 0.3, leader: 0.35, girth: 0.4, stems: 13, evergreen: true, spiny: true },
+];
+
+// On the coast, which has no orchards and no dwarf pines: [the place in the atlas, the kind that stands in it].
+export const COAST_KINDS: readonly (readonly [number, number])[] = [
+  [10, 16],
+  [14, 17],
 ];
 
 function grow(kind: Kind, rnd: () => number): string {
@@ -157,7 +171,7 @@ function grow(kind: Kind, rnd: () => number): string {
   // The trunk goes on up through the crown, its limbs leaving it one above
   // another, the higher the younger and so the shorter.
   const limbs = kind.limbs ?? 0;
-  let s = 'I';
+  let s = kind.wind ? 'IIIII' : 'I'; // (bent by the wind, in short lengths)
   for (let n = 0; n < limbs; n++) {
     const young = Math.floor((n * 2) / limbs);
     s += `[&${'"'.repeat(young)}!${bud(kind.steps - 1 - young)}]/////~S`;
@@ -189,16 +203,31 @@ function walk(s: string, kind: Kind, rnd: () => number): { branches: Branch[]; l
   const branches: Branch[] = [];
   const leaves: Leaf[] = [];
   const down: V3 = [0, -1, 0];
+  const wind = kind.wind ?? 0;
+  // What the wind lets stand: under a roof rising from low on the windward side to nearly level.
+  const cut = (p: V3) => p[1] > kind.trunk + 0.6 + 0.85 * Math.sqrt(Math.max(p[0] + 0.6, 0)) || p[0] < -0.5;
+  // Where it left no leaves: whole sprays of them, so that light falls through the crown.
+  const thin = (p: V3) => {
+    if (wind === 0) return false;
+    const chance = Math.sin(Math.floor(p[0] / 0.42) * 127.1 + Math.floor(p[1] / 0.3) * 311.7 + Math.floor(p[2] / 0.42) * 74.7) * 43758.5453;
+    return chance - Math.floor(chance) < 0.42;
+  };
+  let skip = 0; // how deep in a branch cut off
   for (const ch of s) {
+    if (skip > 0) {
+      if (ch === '[') skip++;
+      else if (ch === ']' && --skip === 0) t = stack.pop() ?? t;
+      continue;
+    }
     switch (ch) {
       case 'I':
       case 'S':
       case 'H':
       case 'F': {
-        const step = ch === 'I' ? kind.trunk : t.length * (0.8 + 0.4 * rnd()) * (ch === 'F' ? 0.5 : ch === 'H' ? 0.3 : 0.42);
+        const step = ch === 'I' ? kind.trunk / (wind > 0 ? 5 : 1) : t.length * (0.8 + 0.4 * rnd()) * (ch === 'F' ? 0.5 : ch === 'H' ? 0.3 : 0.42);
         const q = add(t.p, mul(t.h, step));
         // Each thins a little along its length: a branch, to `thinner` in all.
-        const tip = t.width * (ch === 'S' ? 0.78 : Math.pow(kind.thinner, 1 / 3));
+        const tip = t.width * (ch === 'S' ? 0.78 : ch === 'I' && wind > 0 ? 0.95 : Math.pow(kind.thinner, 1 / 3));
         branches.push({ a: t.p, b: q, width: t.width, tip });
         t.width = tip;
         t.p = q;
@@ -209,6 +238,16 @@ function walk(s: string, kind: Kind, rnd: () => number): { branches: Branch[]; l
           t.h = unit(add(t.h, mul(down, kind.droop * 0.6 * len(cross(t.h, down)) * (1 - low) - 0.5 * low)));
           t.u = unit(sub(t.u, mul(t.h, dot(t.u, t.h))));
           t.l = cross(t.u, t.h);
+        }
+        if (wind > 0) {
+          // (The trunk less than its shoots.)
+          t.h = unit(add(t.h, [wind * (ch === 'I' ? 0.5 : 1), 0, 0]));
+          t.u = unit(sub(t.u, mul(t.h, dot(t.u, t.h))));
+          t.l = cross(t.u, t.h);
+          if (cut(t.p) && stack.length > 0) {
+            if (!thin(t.p)) leaves.push({ at: t.p, size: t.length * kind.leaf, tint: rnd() });
+            skip = 1;
+          }
         }
         break;
       }
@@ -258,7 +297,7 @@ function walk(s: string, kind: Kind, rnd: () => number): { branches: Branch[]; l
         const tip = ch === 'A';
         if (tip ? t.depth < (kind.leafFrom ?? 2) : t.depth < 4) break;
         rnd(); // (one drawn and left, so that the trees keep the shapes they were judged by)
-        leaves.push({ at: add(t.p, mul([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], t.length * 0.6)), size: t.length * kind.leaf * (0.7 + 0.6 * rnd()), tint: rnd() });
+        if (!thin(t.p)) leaves.push({ at: add(t.p, mul([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], t.length * 0.6)), size: t.length * kind.leaf * (0.7 + 0.6 * rnd()), tint: rnd(), ...(kind.spiny ? { way: t.h, edge: tip ? 1 : 0 } : {}) });
         break;
       }
     }
@@ -414,6 +453,8 @@ const TWIGS = 0.012; // a bare tree's thinnest twigs, as a share of its trunk's 
 // crown is solid wood. This power of a branch's share of the trunk's width.
 const BARE_THINS = 1.45;
 
+// A tree grown in the wind leans far out from its foot: it stands so much to windward of its picture's middle.
+export const WIND_FOOT = 0.42;
 const footOf = (kind: Kind): number => (kind.stems ? SHRUB_HALF : TREE_HALF);
 
 // A tree of `kind`, scaled to stand in the unit sphere, its foot at -TREE_HALF (a shrub's at -SHRUB_HALF).
@@ -422,6 +463,7 @@ const footOf = (kind: Kind): number => (kind.stems ? SHRUB_HALF : TREE_HALF);
 function tree(kind: Kind, bare: boolean): Tree {
   const rnd = random(kind.seed);
   const half = footOf(kind);
+  const aside = kind.wind ? -WIND_FOOT : 0;
   let { branches, leaves } = kind.whorled === 'pine' ? pined(kind, rnd) : kind.whorled ? whorled(kind, rnd) : walk(grow(kind, rnd), kind, rnd);
   // Too many clumps to draw each: keep enough, a little larger.
   const most = 3500;
@@ -439,8 +481,8 @@ function tree(kind: Kind, bare: boolean): Tree {
   for (const l of leaves) top = Math.max(top, l.at[1] + l.size);
   // As tall as it can be, standing on -half and all in the sphere.
   const fits = (k: number) =>
-    leaves.every((l) => len([l.at[0] * k, l.at[1] * k - half, l.at[2] * k]) + l.size * k <= 0.98) &&
-    branches.every((b) => len([b.b[0] * k, b.b[1] * k - half, b.b[2] * k]) <= 0.98);
+    leaves.every((l) => len([l.at[0] * k + aside, l.at[1] * k - half, l.at[2] * k]) + l.size * k <= 0.98) &&
+    branches.every((b) => len([b.b[0] * k + aside, b.b[1] * k - half, b.b[2] * k]) <= 0.98);
   let lo = 0;
   let k = (2 * half) / top;
   if (!fits(k)) {
@@ -451,7 +493,7 @@ function tree(kind: Kind, bare: boolean): Tree {
     }
     k = lo;
   }
-  const place = (p: V3): V3 => [p[0] * k, p[1] * k - half, p[2] * k];
+  const place = (p: V3): V3 => [p[0] * k + aside, p[1] * k - half, p[2] * k];
   const thinned = (w: number) => (bare ? thickest * Math.pow(w / thickest, BARE_THINS) : w) * k;
   branches = [...branches, ...twigs].map((b) => ({ a: place(b.a), b: place(b.b), width: thinned(b.width), tip: thinned(b.tip) }));
   leaves = leaves.map((l) => ({ ...l, at: place(l.at), size: l.size * k }));
@@ -529,7 +571,7 @@ export function bakeTree(kind: number, bare: boolean, tile: number): TreePicture
   }
   const cone = KINDS[kind].whorled === 'cone';
   const pine = KINDS[kind].whorled === 'pine';
-  const slim = cone ? 0.24 : KINDS[kind].needles || pine ? 0.3 : 0.52; // half a spray's width, over half its length
+  const slim = cone ? 0.24 : KINDS[kind].spiny ? 0.2 : KINDS[kind].needles || pine ? 0.3 : 0.52; // half a spray's width, over half its length
   const balls: Ball[] = [];
   const rnd = random(KINDS[kind].seed + 1);
   const inCrown = (p: V3) => len([(p[0] - t.crown[0]) / t.reach[0], (p[1] - t.crown[1]) / t.reach[1], (p[2] - t.crown[2]) / t.reach[2]]);
@@ -543,6 +585,18 @@ export function bakeTree(kind: number, bare: boolean, tile: number): TreePicture
       continue;
     }
     const jumble = (): V3 => unit([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]);
+    if (l.way && KINDS[kind].spiny) {
+      // Shoots all spines, each standing up and out from its twig, the longest at its tip.
+      for (let n = 0; n < (tile === TREE_COARSE ? 8 : 14); n++) {
+        const along = unit(add(add(mul(l.way, 0.7), [0, 0.35, 0]), mul(jumble(), 0.75)));
+        const across = unit(cross(add(out, jumble()), along));
+        const r = Math.min(Math.max(l.size * (0.45 + 0.35 * rnd()), SPRAY_LEAST), SPRAY_MOST);
+        const far = rnd();
+        const c = add(l.at, add(mul(l.way, l.size * (1.3 * far - 0.7)), mul(jumble(), l.size * 0.5 * rnd())));
+        balls.push({ c, r, out, sky: sky * (0.35 + 0.65 * far), bark: 0, tint: l.edge ? 0.35 + 0.45 * far + 0.2 * l.tint : 0.35 * l.tint, leaf: [along, across, cross(along, across)] });
+      }
+      continue;
+    }
     if (l.way) {
       // A spruce's or a larch's bough: twigs clothed in needles, some lying along
       // it, some hanging from it as a curtain, with gaps between one bough and the next.

@@ -1,6 +1,7 @@
 # A stormy sea with real waves
 
-As of 26 December 2026. **Step 1 is built**: waves and foam, driven by the wind. The question before was whether FlockSim
+As of 26 December 2026. **Built**: waves and foam, driven by the wind (step 1), breaking crests, spray and blown haze (most of
+step 3), and waves that break at the coast (step 5). The question before was whether FlockSim
 can have a rough, stormy sea like the four photographs below, something like *Three.js Water Pro*, without losing its
 frame rate, and what the later coast needs so that waves break at the shore. The next section is what was built; the
 rest is the evaluation it rests on, as written the day before.
@@ -29,7 +30,32 @@ rest is the evaluation it rests on, as written the day before.
   the 0.4 m was added, 26 million places looked at in each wind had crests up to 0.2 m too high, in all but the gale.
 - **The flat sea stays** for a device without all of WebGPU, and until the waves are ready.
 
+### Breaking crests, spray and haze
+
+In the Sea landscape and at the coast alike. The waves' tables cannot curl a crest over, so it is suggested:
+
+- **Steep fronts.** From about 7 m/s of wind a high crest leans over downwind, so that its front stands steeper than its back.
+- **Thick, fresh foam** where a crest folds over: white, lumpy, in tongues down the front, gone in a few seconds. The old
+  foam's web comes after it. `moved` holds both in one number: up to 1 old foam, from 1 to 2 how fresh it is.
+- **Spray**, from 8 m/s of wind: up to 16,000 puffs at High, 6,000 at Medium and 2,000 at Low (`spray` in `src/sea.ts`). They keep no
+  memory: each has its place on the water and shows while the foam there is fresh, whose age tells how far it has blown.
+- **In a gale**, low sheets of blown spray and a haze that lies on the water.
+
+### Waves breaking at the coast
+
+`surf_at` in `sea.wgsl`, all from the time and the map of the shore, so nothing is kept from frame to frame:
+
+- **Rows of breakers**, one every 8 seconds, from 420 m out. They turn to lie along the shore, crowd together, rise, and break where
+  they are about as high as the water is deep. Each stretch of a crest has its own height, so one breaks here and holds there.
+- **A ragged white front** that rolls in, lace behind it, and plumes of spray over the high ones in a strong wind.
+- **The run-up**: a thin sheet with a white edge goes up the shingle, clears, and slides back. The stones it reaches are dark.
+- **At a cliff's foot** the water stays white, and high waves throw spray up the rock.
+- They follow the wind too: low and few in a calm, some 3 m high in a gale.
+
 ### What it costs
+
+(Measured for step 1. What breaking crests, spray and breakers add has not been measured.)
+
 
 GPU time a frame, whole frames of the app with 100 birds, on a MacBook Air M4, the eye tilted 7° down. New and old sea by turns
 in one page, middle value of 8 rounds, most of which lay within 10% of one another. 1280×800, Low at 0.7 of that:
@@ -61,7 +87,8 @@ the sea. While FlockSim is paused the waves should go on moving, as the clouds d
 ### How like the photographs is it?
 
 In a gale under a grey sky it comes near `sea-2`: dark grey-green swell, crests breaking here and there, threads of foam.
-What still lacks: spray, blown haze and a darker sky (step 3), and the steepness of `sea-3`. In the app's own Storm
+With spray, blown haze and white crests it now comes near `sea-4` too, and nearer
+`sea-1`. What still lacks: the darker sky of `sea-1`, a crest that truly curls over, and the full steepness of `sea-3`. In the app's own Storm
 the rain and haze hide much of the waves from 95 m up.
 
 # The evaluation
@@ -225,7 +252,8 @@ waves stand before and behind it as they should.
 
 **Built so far for the coast** (its first step, see [ideas-world-and-predators.md](ideas-world-and-predators.md), section 4):
 the map of the shore (1), which `sea.wgsl` reads; waves that are smaller in the shallows, by the distance to the shore, not
-by depth (2); milky, paler water near the chalk and a thin line of foam that runs up and draws back. No breakers yet (3, 4).
+by depth (2); milky, paler water near the chalk; breakers, the run-up, lace, wet shingle and spray at the rock (3, 4), see
+"Waves breaking at the coast" above.
 At the coast the sea lies 1.5 m low in every wind, for there the tide must not fall as the wind rises. So in a gale crests
 do rise above the level that birds and cameras know, until step 2 is done.
 
@@ -235,9 +263,9 @@ do rise above the level that birds and cameras know, until step 2 is done.
 | --- | --- | --- |
 | 1. Waves, mesh, foam, in the app's light; the wind setting drives them (**built**) | L | it stands beside `sea-2` and passes the frame times |
 | 2. Water height for birds and cameras, in FlockSim and Falcon 3D | M | no bird or camera goes through a crest |
-| 3. Storm: spray, blown haze, darker sky | M | it stands beside `sea-1` and `sea-4` |
+| 3. Storm: spray, blown haze (**built**), darker sky | M | it stands beside `sea-1` and `sea-4` |
 | 4. Low, Medium, Auto, phones, Firefox | M | all levels keep their frame rate |
-| 5. Coast: shore map (**built**) and breakers | L, with the coast | it stands beside photographs of surf, still to be found |
+| 5. Coast: shore map and breakers (**built**) | L, with the coast | it stands beside photographs of surf, still to be found |
 
 After step 1 one can stop: it already is a better sea in every weather.
 

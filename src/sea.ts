@@ -18,6 +18,7 @@ const GRAVITY = 9.81;
 const SIZES = [700, 113, 17.3]; // the sides of the squares of waves, metres
 const LEAN = 1.4; // how far the crests lean together: 0 round, more sharper
 const FAR = 60_000; // metres to the mesh's last ring
+const SPRAY_FROM = 8; // metres a second (as in vs_spray)
 const DOME = 192; // the mirrored sky, pixels across
 const FADE = 1.5; // seconds until the waves have taken the flat sea's place
 const EASE = 5; // seconds or so for the sea to follow a new wind
@@ -34,13 +35,13 @@ const SINK_COAST = 1.5; // metres, at the coast: there the tide can't fall as th
 const WINDS_BLOW = [[0, 2.5], [0.12, 5], [0.45, 11.5], [1, 22]];
 
 // By the level of detail (1 to 3): points along the side of a square, how many
-// squares, and the mesh's rings and columns.
-interface Fineness { n: number; squares: number; rings: number; columns: number }
+// squares, the mesh's rings and columns, and how many puffs of spray there can be.
+interface Fineness { n: number; squares: number; rings: number; columns: number; spray: number }
 const FINENESS: Fineness[] = [
-  { n: 256, squares: 2, rings: 256, columns: 448 }, // (0 isn't used)
-  { n: 128, squares: 2, rings: 192, columns: 320 },
-  { n: 256, squares: 2, rings: 256, columns: 448 },
-  { n: 256, squares: 3, rings: 384, columns: 640 },
+  { n: 256, squares: 2, rings: 256, columns: 448, spray: 6000 }, // (0 isn't used)
+  { n: 128, squares: 2, rings: 192, columns: 320, spray: 2000 },
+  { n: 256, squares: 2, rings: 256, columns: 448, spray: 6000 },
+  { n: 256, squares: 3, rings: 384, columns: 640, spray: 16000 },
 ];
 
 const UNIFORM_FLOATS = 40; // Waves in waves.wgsl
@@ -75,7 +76,7 @@ export function wavesHigh(wind: number): number {
 }
 
 interface Compute { layout: GPUBindGroupLayout; raise: GPUComputePipeline; evolve: GPUComputePipeline; rows: GPUComputePipeline; columns: GPUComputePipeline; gather: GPUComputePipeline; smaller: GPUComputePipeline }
-interface Drawing { layout: GPUBindGroupLayout; dome: GPURenderPipeline; mesh: GPURenderPipeline }
+interface Drawing { layout: GPUBindGroupLayout; dome: GPURenderPipeline; mesh: GPURenderPipeline; spray: GPURenderPipeline }
 const computes = new WeakMap<GPUDevice, Map<number, Promise<Compute>>>();
 const drawings = new WeakMap<GPUDevice, Promise<Drawing>>();
 
@@ -143,7 +144,8 @@ async function compileDrawing(device: GPUDevice, format: GPUTextureFormat, skyCo
       { binding: 56, visibility, texture: {} },
     ],
   });
-  const [dome, mesh] = await Promise.all([
+  const over: GPUBlendState = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } };
+  const [dome, mesh, spray] = await Promise.all([
     device.createRenderPipelineAsync({
       layout: device.createPipelineLayout({ bindGroupLayouts: [domeLayout, clouds] }),
       vertex: { module, entryPoint: 'vs_sky' },
@@ -156,13 +158,20 @@ async function compileDrawing(device: GPUDevice, format: GPUTextureFormat, skyCo
       fragment: {
         module,
         entryPoint: 'fs_waves',
-        targets: [{ format, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }],
+        targets: [{ format, blend: over }],
       },
       primitive: { topology: 'triangle-strip' },
       depthStencil: { format: depth, depthWriteEnabled: true, depthCompare: 'less' },
     }),
+    device.createRenderPipelineAsync({
+      layout: device.createPipelineLayout({ bindGroupLayouts: [layout, clouds] }),
+      vertex: { module, entryPoint: 'vs_spray' },
+      fragment: { module, entryPoint: 'fs_spray', targets: [{ format, blend: over }] },
+      primitive: { topology: 'triangle-strip' },
+      depthStencil: { format: depth, depthWriteEnabled: false, depthCompare: 'less' },
+    }),
   ]);
-  return { layout, dome, mesh };
+  return { layout, dome, mesh, spray };
 }
 
 // The squares of waves at one fineness.
@@ -204,6 +213,7 @@ export class Sea {
   private shown = 0;
   private lastTime = 0;
   private visible = false;
+  private coast = false;
   private map?: GPUTexture;
   private readonly noMap: GPUTexture;
 
@@ -337,6 +347,7 @@ export class Sea {
     this.wind += (blows - this.wind) * (1 - Math.exp(-since / EASE));
     if (Math.abs(blows - this.wind) < 0.01) this.wind = blows;
     this.way = view.way;
+    this.coast = view.coast;
     this.shown = Math.min(this.shown + since / FADE, 1);
     const raise = this.raisedFor[0] !== this.wind || this.raisedFor[1] !== this.way;
     if (raise) {
@@ -379,6 +390,10 @@ export class Sea {
     pass.setPipeline(drawing.mesh);
     pass.setBindGroup(0, squares.drawing);
     pass.draw(2 * (squares.fine.columns + 1), squares.fine.rings);
+    // Spray, where there is wind enough to break the waves, or a shore that does.
+    if (this.wind < SPRAY_FROM && !this.coast) return;
+    pass.setPipeline(drawing.spray);
+    pass.draw(4, squares.fine.spray);
   }
 
   private writeWaves(view: SeaView, fine: Fineness, time: number, since: number): void {

@@ -2915,6 +2915,8 @@ var<private> cropped: vec2f = vec2f(0.0);
 // How far farmland() last found a field that is not ploughed, whatever its colour: stubble
 // and seedbeds stand up from the ground too, if less than grass.
 var<private> stubbly: f32 = 0.0;
+// Where it is grass or stubble whatever its colour, dry in autumn too: only the coast says so (see close_ground).
+var<private> grassy: f32 = 0.0;
 // Bare soil, where farmland() last looked: x, how far it is that (0 under snow); y, how rough, 1
 // ploughed, less where it is harrowed and sown; z, how far across the rows. And the way across them.
 var<private> soil: vec3f = vec3f(0.0);
@@ -5125,6 +5127,7 @@ fn leaves_standing(at: vec3f, d: vec3f) -> f32 {
 // of its pictures' pixels one on the screen spans. Blends the four views round the way to
 // the eye, each where the ray crosses the plane through the tree's middle
 // facing that view.
+var<private> coastal: bool = false; // on the coast, where gorse stands in the dwarf pine's place and a wind-bent hawthorn in the fruit tree's (see COAST_KINDS)
 fn tree_seen(o: vec3f, d: vec3f, kind: i32, texels: f32) -> TreeSeen {
   let lod = tree_blur(texels);
   var out = TreeSeen(false, 0.0, vec3f(0.0, 1.0, 0.0), 1.0, 0.0, 0.0);
@@ -5201,6 +5204,10 @@ fn tree_seen(o: vec3f, d: vec3f, kind: i32, texels: f32) -> TreeSeen {
     // the orchards, where it meets the most of them.)
     enough = mix(select(0.29, 0.22, kind == TREE_FRUIT || shrubby), 0.42, smoothstep(1.0, 4.0, texels)) + 0.22 * boughs;
   }
+  let gorse = coastal && kind == TREE_DWARF_PINE;
+  if (coastal && (gorse || kind == TREE_FRUIT)) {
+    enough += 0.1; // (Thin crowns, that let more light through.)
+  }
   // Nearer than their pictures are fine, conifers get twigs and needles of their own.
   var needles = 0.0;
   var leaved = false;
@@ -5211,15 +5218,16 @@ fn tree_seen(o: vec3f, d: vec3f, kind: i32, texels: f32) -> TreeSeen {
     enough += 0.75 * needles;
   }
   // The rest get leaves of their own.
-  if (close > 0.0 && !bare && (kind < TREE_SPRUCE || kind > TREE_PINE) && kind != TREE_LARCH && kind != TREE_DWARF_PINE) {
+  if (close > 0.0 && !bare && (kind < TREE_SPRUCE || kind > TREE_PINE) && kind != TREE_LARCH && (kind != TREE_DWARF_PINE || gorse)) {
     if (most < enough - 0.35) {
       return out; // (no leaf reaches so far out of its crown)
     }
     // (Laid on the picture itself: across the view they would be drawn out into stripes.)
-    var leaf = leaves_near(facing * 36.0);
+    let small = select(1.0, 1.9, gorse); // (gorse has spines)
+    var leaf = leaves_near(facing * 36.0 * small);
     let finer = smoothstep(0.3, 0.12, texels);
     if (finer > 0.0) {
-      leaf = mix(leaf, 0.4 * leaf + 0.6 * leaves_near(facing * 80.0 + 3.7), finer);
+      leaf = mix(leaf, 0.4 * leaf + 0.6 * leaves_near(facing * 80.0 * small + 3.7), finer);
     }
     needles = (0.42 - leaf) * close;
     leaved = true;
@@ -7285,7 +7293,7 @@ fn close_ground(c: vec3f, p: vec2f, d: vec3f, fp: f32, across: f32) -> vec3f {
   let q = vec2f(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y);
   let wide = fine(noise(q * 38.0 + 0.8 * noise(p * 21.0)), 0.026, fp) - 0.5;
   let small = fine(noise(p * 118.0 + vec2f(4.3, 9.1)), 0.0085, fp) - 0.5;
-  let green = smoothstep(1.15, 1.04, c.r / max(c.g, 0.01)) * smoothstep(0.03, 0.09, c.g - c.b); // (not corn, soil or rock)
+  let green = max(smoothstep(1.15, 1.04, c.r / max(c.g, 0.01)) * smoothstep(0.03, 0.09, c.g - c.b), grassy); // (not corn, soil or rock)
   let turf = past_sward(fp) * max(green, stubbly * smoothstep(0.03, 0.08, c.g - c.b));
   var light = 1.0 + (0.3 * wide + 0.42 * small) * mix(0.6, 1.0, green) * (1.0 - turf);
   // (Blade by blade right before the eye: `across`, a pixel's width there.)

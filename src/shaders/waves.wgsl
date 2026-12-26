@@ -32,7 +32,7 @@ struct Waves {
 @group(0) @binding(2) var<storage, read_write> start: array<vec4f>; // the waves at time 0, likewise
 @group(0) @binding(3) var<storage, read_write> work: array<array<vec4f, 2>>;
 @group(0) @binding(4) var<storage, read_write> foam: array<f32>;
-@group(0) @binding(5) var moved: texture_storage_2d_array<rgba16float, write>; // xyz: how far each point is moved; w: foam
+@group(0) @binding(5) var moved: texture_storage_2d_array<rgba16float, write>; // xyz: how far each point is moved; w: foam, over 1 where it is fresh
 @group(0) @binding(6) var slopes: texture_storage_2d_array<rgba16float, write>; // xy: the slope; zw: how much the points crowd along x and z
 
 const GRAVITY = 9.81;
@@ -153,7 +153,10 @@ fn transform(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_index) t
 }
 
 // Into the textures the sea is drawn from. Where the points crowd so much that
-// the surface all but folds over, a crest breaks: foam, which then fades.
+// the surface all but folds over, a crest breaks: foam, which then fades. Where it
+// breaks hard the foam is fresh, from 1 up to 2: thick white water, and spray
+// over it (see vs_spray in sea.wgsl), for a second or two.
+const FRESH_FADES = 0.8; // of itself a second (as in sea.wgsl)
 @compute @workgroup_size(8, 8)
 fn gather(@builtin(global_invocation_id) g: vec3u) {
   let i = (g.z * N + g.y) * N + g.x;
@@ -162,8 +165,9 @@ fn gather(@builtin(global_invocation_id) g: vec3u) {
   let lean = u.clock.z;
   let room = (1.0 + lean * b.z) * (1.0 + lean * b.w) - lean * lean * a.w * a.w;
   let breaks = vec3f(0.87, 0.65, 0.34)[g.z] * mix(0.8, 1.0, u.clock.w);
-  let fades = vec3f(0.2, 0.33, 0.9)[g.z];
-  let white = max(foam[i] * exp(-u.clock.y * fades), 1.0 - smoothstep(breaks - 0.35, breaks, room));
+  let fades = vec3f(0.38, 0.5, 0.9)[g.z];
+  let fresh = max(max(foam[i] - 1.0, 0.0) * exp(-u.clock.y * FRESH_FADES), 1.0 - smoothstep(breaks - 0.4, breaks - 0.05, room));
+  let white = max(min(foam[i], 1.0) * exp(-u.clock.y * fades), 1.0 - smoothstep(breaks - 0.35, breaks, room)) + fresh;
   foam[i] = white;
   textureStore(moved, g.xy, g.z, vec4f(lean * a.x, a.z, lean * a.y, white));
   textureStore(slopes, g.xy, g.z, vec4f(b.xy, lean * b.zw));

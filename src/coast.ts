@@ -3,7 +3,7 @@
 // then too, so that no other land has to wait for it. Until both are ready, the
 // open sea shows. The waves are those of sea.ts, which read the map for how near the shore is.
 import { cloudsLayout } from './clouds';
-import { COAST_HALF, COAST_SIDE, coastHeight } from './coast-map';
+import { COAST_HALF, COAST_SIDE, PLANTS_ROWS, PLANTS_SIDE, SHRUBS_SIDE, coastHeight } from './coast-map';
 import type { Vec3 } from './camera';
 import type { Gpu } from './gpu';
 import coastCode from './shaders/coast.wgsl?raw';
@@ -13,21 +13,28 @@ const STEPS = [80, 80, 110, 140]; // the most a ray takes, by the level of detai
 
 export class Coast {
   readonly map: GPUTexture;
+  private readonly plants: GPUTexture; // where the trees stand (see coastPlants)
+  private readonly shrubs: GPUTexture; // and the hedges' shrubs and the gorse (see coastShrubs)
   private readonly uniform: GPUBuffer;
   private pipeline?: GPURenderPipeline;
   private group?: GPUBindGroup;
+  private groupWith?: (trees: GPUTexture[]) => GPUBindGroup;
   private filled = false;
   private hidden = false;
   private hiddenFor = '';
   private worker?: Worker;
 
-  constructor(private readonly gpu: Gpu, look: GPUBuffer, noise: GPUTexture, skyCode: string, depth: GPUTextureFormat) {
+  constructor(private readonly gpu: Gpu, look: GPUBuffer, noise: GPUTexture, private trees: GPUTexture[], skyCode: string, depth: GPUTextureFormat) {
     const { device, format } = gpu;
     this.map = device.createTexture({ size: [COAST_SIDE, COAST_SIDE], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    this.plants = device.createTexture({ size: [PLANTS_SIDE, PLANTS_ROWS], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    this.shrubs = device.createTexture({ size: [SHRUBS_SIDE, SHRUBS_SIDE], format: 'rgba8uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.uniform = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.worker = new Worker(new URL('./coast-worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = ({ data }: MessageEvent<Uint16Array<ArrayBuffer>>) => {
-      device.queue.writeTexture({ texture: this.map }, data, { bytesPerRow: COAST_SIDE * 8 }, [COAST_SIDE, COAST_SIDE]);
+    this.worker.onmessage = ({ data: [map, plants, shrubs] }: MessageEvent<[Uint16Array<ArrayBuffer>, Uint16Array<ArrayBuffer>, Uint8Array<ArrayBuffer>]>) => {
+      device.queue.writeTexture({ texture: this.map }, map, { bytesPerRow: COAST_SIDE * 8 }, [COAST_SIDE, COAST_SIDE]);
+      device.queue.writeTexture({ texture: this.plants }, plants, { bytesPerRow: PLANTS_SIDE * 8 }, [PLANTS_SIDE, PLANTS_ROWS]);
+      device.queue.writeTexture({ texture: this.shrubs }, shrubs, { bytesPerRow: SHRUBS_SIDE * 4 }, [SHRUBS_SIDE, SHRUBS_SIDE]);
       this.filled = true;
       this.worker?.terminate();
       this.worker = undefined;
@@ -38,10 +45,15 @@ export class Coast {
     const layout = device.createBindGroupLayout({
       entries: [
         { binding: 2, visibility: visibility | GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
+        { binding: 9, visibility, texture: {} },
+        { binding: 10, visibility, texture: {} },
+        { binding: 11, visibility, sampler: {} },
         { binding: 20, visibility, texture: {} },
         { binding: 56, visibility, texture: {} },
         { binding: 57, visibility, buffer: { type: 'uniform' } },
         { binding: 58, visibility, sampler: {} },
+        { binding: 59, visibility, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 60, visibility, texture: { sampleType: 'uint' } },
       ],
     });
     const module = device.createShaderModule({ code: `${skyCode}\n${coastCode}` });
@@ -52,18 +64,32 @@ export class Coast {
       primitive: { topology: 'triangle-list' },
       depthStencil: { format: depth, depthWriteEnabled: true, depthCompare: 'always' },
     }).then((pipeline) => {
-      this.group = device.createBindGroup({
+      const smooth = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+      const mipped = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
+      this.groupWith = ([treeLook, treeMore]) => device.createBindGroup({
         layout,
         entries: [
           { binding: 2, resource: { buffer: look } },
+          { binding: 9, resource: treeLook.createView() },
+          { binding: 10, resource: treeMore.createView() },
+          { binding: 11, resource: mipped },
           { binding: 20, resource: noise.createView() },
           { binding: 56, resource: this.map.createView() },
           { binding: 57, resource: { buffer: this.uniform } },
-          { binding: 58, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }) },
+          { binding: 58, resource: smooth },
+          { binding: 59, resource: this.plants.createView() },
+          { binding: 60, resource: this.shrubs.createView() },
         ],
       });
+      this.group = this.groupWith(this.trees);
       this.pipeline = pipeline;
     }, (why) => console.warn('No coast:', why));
+  }
+
+  // The trees' pictures, when others take their place (see loadTrees in flock.ts).
+  showTrees(trees: GPUTexture[]): void {
+    this.trees = trees;
+    this.group = this.groupWith?.(trees);
   }
 
   get ready(): boolean {
@@ -99,6 +125,8 @@ export class Coast {
   destroy(): void {
     this.worker?.terminate();
     this.map.destroy();
+    this.plants.destroy();
+    this.shrubs.destroy();
     this.uniform.destroy();
   }
 }

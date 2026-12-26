@@ -22,8 +22,8 @@ import { BIRD_COLOURS, SPECIES, SPECIES_LODS, speciesMeshes, speciesOf } from '.
 import type { Light, SkyColours } from './sky';
 import { autumnIn, springIn, winterIn } from './season';
 import { flatView, type View } from './camera';
-import { TREE_ACROSS, TREE_COARSE, TREE_DOWN, TREE_FINE, TREE_VIEWS, treeLevels, type TreePictures } from './trees';
-import { bakedFine, bakedRock, bakedTrees } from './tree-baking';
+import { COAST_KINDS, TREE_ACROSS, TREE_COARSE, TREE_DOWN, TREE_FINE, TREE_VIEWS, treeLevels, type TreePictures } from './trees';
+import { bakedFine, bakedKinds, bakedRock, bakedTrees } from './tree-baking';
 import { ROCK_LAYERS, ROCK_LEVELS, ROCK_SIDE } from './rock';
 import { Clouds, cloudsLayout } from './clouds';
 
@@ -1197,6 +1197,8 @@ export class Flock {
   private treesHere: boolean | null = null; // whether those in place are bare
   private seasonShown = -1; // the season the land is in (see turnSeason)
   private treesIn = false; // an atlas is in place, or none will come
+  private treesCoastal = false; // the coast's own kinds stand in their places in it (see COAST_KINDS), or are on their way
+  private treesSwap = false; // they, or those they stood in for, are being baked
   private treesFine = false; // the fine one is in place, or on its way, or failed
   unseen = false; // the loading screen still hides the view (see whenDrawn): frames may be held up
 
@@ -1551,7 +1553,8 @@ export class Flock {
     const bare = winterIn(this.settings.season) > 0.5;
     if (this.is3d && bare !== this.treesBare) void this.loadTrees(bare, false);
     // The coarse trees first, soon there; then the fine ones.
-    else if (this.treesIn && !this.treesFine && !this.treeUploads.length && this.hilly && this.wantsFine) void this.loadTrees(bare, true);
+    else if (this.treesIn && !this.treesFine && !this.treeUploads.length && this.wooded && this.wantsFine) void this.loadTrees(bare, true);
+    else if (this.treesIn && !this.treeUploads.length && !this.treesSwap && this.wooded && this.treesCoastal !== this.onCoast) void this.swapTrees();
     for (const upload of this.treeUploads.splice(0, this.unseen ? TREE_HASTE : 1)) upload();
     const warming = this.warming > 0;
     if (warming) {
@@ -1945,7 +1948,7 @@ export class Flock {
   // Whether the land drawn has trees that are still to come.
   get awaitsTrees(): boolean {
     const land = LANDSCAPES[this.settings.landscape];
-    return this.is3d && !this.treesIn && (land === 'Hills' || land === 'Mountains');
+    return this.is3d && !this.treesIn && (land === 'Hills' || land === 'Mountains' || land === 'Coast');
   }
 
   // Whether the trees should be drawn with their leaves fine: not on a phone,
@@ -1953,6 +1956,41 @@ export class Flock {
   private get wantsFine(): boolean {
     const { device, compat } = this.gpu;
     return !compat && !HANDHELD && this.level > 1 && !this.treesBare && device.limits.maxTextureDimension2D >= TREE_FINE * TREE_VIEWS * TREE_ACROSS;
+  }
+
+  private get onCoast(): boolean {
+    return LANDSCAPES[this.settings.landscape] === 'Coast';
+  }
+
+  // Puts the coast's own kinds in the atlas, or, for the other lands, those whose places they took.
+  private async swapTrees(): Promise<void> {
+    // (As the atlas in place is: another may be on its way.)
+    const [look, bare, coastal] = [this.treeLook, this.treesHere!, this.onCoast];
+    const fine = look.width === TREE_FINE * TREE_VIEWS * TREE_ACROSS;
+    this.treesSwap = true;
+    const baked = await bakedKinds(COAST_KINDS.map(([place, kind]) => (coastal ? kind : place)), bare, fine).catch((e) => console.warn('Trees missing: they could not be baked.', e));
+    this.treesSwap = false;
+    // (With another atlas there by now, or going up, it is tried again once that is in place.)
+    if (this.destroyed || this.treeLook !== look || this.treeUploads.length || this.treeStaging.length) return;
+    this.treesCoastal = coastal;
+    COAST_KINDS.forEach(([place], n) => baked && this.uploadTree([this.treeLook, this.treeMore], place, baked[n], fine ? TREE_FINE : TREE_COARSE));
+    // The others at hand, for the way back.
+    if (coastal) void bakedKinds(COAST_KINDS.map(([place]) => place), bare, fine).catch(() => {});
+  }
+
+  // Has a kind's pictures go up to its place in the atlas `into`, in two of the coming frames.
+  private uploadTree(into: GPUTexture[], place: number, pictures: TreePictures, tile: number): void {
+    const kindSide = tile * TREE_VIEWS;
+    const left = (place % TREE_ACROSS) * kindSide;
+    const top = Math.floor(place / TREE_ACROSS) * kindSide;
+    [pictures.look, pictures.more].forEach((levels, i) => {
+      this.treeUploads.push(() =>
+        levels.forEach((data, level) => {
+          const side = kindSide >> level;
+          this.gpu.device.queue.writeTexture({ texture: into[i], mipLevel: level, origin: [left >> level, top >> level] }, data, { bytesPerRow: side * 4 }, [side, side]);
+        }),
+      );
+    });
   }
 
   // Puts the lone trees' atlas in place, in leaf or bare, and `fine` or not. The
@@ -1967,9 +2005,12 @@ export class Flock {
     this.treeUploads = [];
     for (const texture of this.treeStaging) texture.destroy();
     this.treeStaging = [];
+    const coastal = this.onCoast;
     let baked: TreePictures[];
     try {
-      baked = await (fine ? bakedFine() : bakedTrees(bare));
+      const [all, own] = await Promise.all([fine ? bakedFine() : bakedTrees(bare), coastal ? bakedKinds(COAST_KINDS.map(([, kind]) => kind), bare, fine) : []]);
+      baked = [...all];
+      own.forEach((pictures, n) => (baked[COAST_KINDS[n][0]] = pictures));
     } catch (e) {
       console.warn(fine ? 'The trees stay coarse: the fine ones could not be baked.' : 'No trees: they could not be baked.', e);
       if (this.treesBare === bare) this.treesHere = bare; // (the season need not wait for them)
@@ -1977,30 +2018,19 @@ export class Flock {
       return;
     }
     if (this.destroyed || this.treesBare !== bare || this.treesFine !== fine || this.treeStaging.length) return;
-    const { device } = this.gpu;
     const tile = fine ? TREE_FINE : TREE_COARSE;
-    const kindSide = tile * TREE_VIEWS;
     const staging = [this.atlas(tile), this.atlas(tile)];
     this.treeStaging = staging;
-    baked.forEach((pictures, kind) => {
-      const left = (kind % TREE_ACROSS) * kindSide;
-      const top = Math.floor(kind / TREE_ACROSS) * kindSide;
-      [pictures.look, pictures.more].forEach((levels, i) => {
-        this.treeUploads.push(() =>
-          levels.forEach((data, level) => {
-            const side = kindSide >> level;
-            device.queue.writeTexture({ texture: staging[i], mipLevel: level, origin: [left >> level, top >> level] }, data, { bytesPerRow: side * 4 }, [side, side]);
-          }),
-        );
-      });
-    });
+    baked.forEach((pictures, kind) => this.uploadTree(staging, kind, pictures, tile));
     this.treeUploads.push(() => {
       const old = [this.treeLook, this.treeMore];
       [this.treeLook, this.treeMore] = staging;
       this.showTrees();
+      this.coastal?.showTrees([this.treeLook, this.treeMore]);
       for (const texture of old) texture.destroy(); // (once the frames that draw with them are done)
       this.treeStaging = [];
       this.treesHere = bare;
+      this.treesCoastal = coastal;
       this.treesIn = true;
     });
   }
@@ -2009,7 +2039,7 @@ export class Flock {
   // a second or two later: with the old ones, thickets were dotted until then.
   private turnSeason(): void {
     const { season } = this.settings;
-    const waits = this.hilly && this.seasonShown >= 0 && this.treesHere !== null && this.treesHere !== winterIn(season) > 0.5;
+    const waits = this.wooded && this.seasonShown >= 0 && this.treesHere !== null && this.treesHere !== winterIn(season) > 0.5;
     if (!waits) this.seasonShown = season;
   }
 
@@ -2238,13 +2268,18 @@ export class Flock {
   // The coast, while it is the landscape: made when it is first shown.
   private get coast(): Coast | null {
     if (!this.is3d || LANDSCAPES[this.settings.landscape] !== 'Coast') return null;
-    return (this.coastal ??= new Coast(this.gpu, this.look, this.noise, drawCode(this.gpu.compat, ['relief', 'trees', 'land']), DEPTH_FORMAT));
+    return (this.coastal ??= new Coast(this.gpu, this.look, this.noise, [this.treeLook, this.treeMore], drawCode(this.gpu.compat, ['relief', 'trees', 'land']), DEPTH_FORMAT));
   }
 
   // Whether the land has hills and valleys near the eye.
   private get hilly(): boolean {
     const land = LANDSCAPES[this.settings.landscape];
     return land === 'Hills' || land === 'Mountains';
+  }
+
+  // Whether trees from the pictures stand on it.
+  private get wooded(): boolean {
+    return this.hilly || LANDSCAPES[this.settings.landscape] === 'Coast';
   }
 
   private skyLowTarget(scale: number, most: number): SmallSky {

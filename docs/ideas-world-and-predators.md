@@ -415,7 +415,7 @@ reeds 107718403; alpine meadow 149232702; crocuses 40496431.
 
 | Land | Why | Birds and hunters | Effort |
 | --- | --- | --- | --- |
-| **Coast** (first step built, see below) | joins the sea and hill renderers we have; waves breaking at the shore are extra work, see [dynamic-sea.md](dynamic-sea.md); cliffs give lift; mends the odd birds at sea | gulls, jackdaws, pigeons, starlings; peregrine, merlin, white-tailed eagle | L, best value |
+| **Coast** (first step built, see below) | joins the sea and hill renderers we have; waves break at its shore, see [dynamic-sea.md](dynamic-sea.md); cliffs give lift; mends the odd birds at sea | gulls, jackdaws, pigeons, starlings; peregrine, merlin, white-tailed eagle | L, best value |
 | **Big lakes** | the mountains and hills already have small ones; reed beds are real starling roosts | starlings, gulls, later ducks; marsh harrier, hobby, white-tailed eagle | M |
 | **Rivers** | a line to follow through any land; a flight path for levels | as the land around | M, as part of Hills, not a land of its own |
 | **Dense forest** | a new way to fly: gaps, clearings, ambush | pigeons; goshawk, sparrowhawk | L; needs collisions with trees |
@@ -441,10 +441,21 @@ as at Étretat, the Seven Sisters and Beachy Head. The sea is the one with real 
 `src/coast-map.ts`, the drawing in `src/shaders/coast.wgsl`.
 
 - *Beside photographs*: the line of the coast, seen from the air, and the shape of the cliffs come near them. Not
-  yet: the sea near the shore is milkier and greener in photographs, the turf browner and more varied, and the
-  cliffs' upper edge rises and falls more. Close to, turf and shingle are blurred, and at sunset
-  the upright streaks on the chalk are too strong.
-- *What it costs*: GPU time a frame at High with 1,600 birds, on a MacBook Air M4, in the app's own browser pane, middle
+  yet: the sea near the shore is milkier and greener in photographs, and the
+  cliffs' upper edge rises and falls more. The upright streaks on the
+  chalk are too strong at sunset, and by day some stand twice, one above the other.
+- *The land behind the cliffs* is farmed: pasture, meadows, wheat, rape and ploughed fields with the same close
+  detail as in Hills, parted by thick hedges, with trees and small woods. Hawthorn and gorse are grown for it
+  (kinds 16 and 17 in `src/trees.ts`); the other plants are those of Hills. `coastShrubs` in `src/coast-map.ts` says what
+  stands where.
+- *The chalk* is creamy and short of white: it throws back less light than snow. In full sun it should come near 215 of 255,
+  the middle value in the photographs, with nothing at 255.
+- *The chalk close up* has broken ledges, cracks, lines between beds, rows of flints and ochre runs, down to about a
+  hand's breadth (`chalk_relief` in `coast.wgsl`), for the falcon flies some 20 m from the face. It is light and shade only: the
+  outline stays smooth. It costs some
+  speed where rock fills the view: in Firefox, in a large window at the highest detail, about 26 frames a second against 31
+  without it.
+- *What it cost before the land was farmed*: GPU time a frame at High with 1,600 birds, on a MacBook Air M4, in the app's own browser pane, middle
   values, the range where there were several runs:
 
   | View | 1280×800 | 2560×1280 |
@@ -457,16 +468,18 @@ as at Étretat, the Seven Sisters and Beachy Head. The sea is the one with real 
 
   Hills and Mountains took 18 to 20 ms and 28 to 33 ms in the same pane. The chip runs slower when it has
   little to do, so the smaller size is not always the quicker; three views at 2560×1280 are still just over 16.7 ms.
+- *With fields and hedges*: 13 to 17.5 ms in eight views, in one run in a small, hidden browser pane (878 pixels wide).
+  Not compared with the version before, so what the hedges cost is not known.
 - *Other lands*: no difference from before beyond the noise, but for one view of Hills at 1280×800, which read about
   1 ms more (18.8 to 19.1 against 17.8 to 18.2) in few readings. To be timed again before this is merged.
-- *Looked at*: High, Medium and Low in the app's browser pane, High in Firefox. *Not checked*: phones, storms, night, the other winds.
+- *Looked at*: High, Medium and Low in the app's browser pane, High in Firefox. Every season, dusk and night too. *Not checked*: phones, storms, the other winds.
 - *In Falcon 3D*: offered in free flight, in development only, with jackdaws, pigeons, starlings or gulls
   (`src/cliffs.ts`). The cliffs are solid: the falcon glances off the face, rises over the edge when it comes near the
   top, and the camera stays out of the rock. The wind blows in from the sea, within 35° of straight, and rises
   along the edge, from about 150 m out to 85 m in; a calm day has a breeze there, or there would be no lift. The
-  falcon may roam along the cliffs as well as round the flock. No thermals, no level of its own, and birds and
+  falcon may roam along the cliffs and far inland as well as round the flock. No thermals, no level of its own, and birds and
   cameras don't know how high the waves are.
-- *Next*: arch and needle, the ruined pier as a roost, woods in the valleys, breakers, finer turf and shingle.
+- *Next*: arch and needle, the ruined pier as a roost, woods in the valleys, finer shingle.
 - *Later, on the same groundwork*: a dark coast like Reynisfjara in Iceland, with black sand, basalt columns, moss
   and glaciers. Photographs of it are the measure.
 

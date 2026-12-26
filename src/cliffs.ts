@@ -20,13 +20,15 @@ const REACH = 1.3; // and above the cliff's top (as over the hills)
 const BESIDE = 0.3; // eye heights either way over which the edge's way is felt
 
 // Where the falcon may roam over the coast: round about these lines, from the
-// flock's middle to the cliffs and along them. By the landing page's first look:
+// flock's middle to the cliffs, along them, and in over the fields behind. By the landing page's first look:
 // to its right and ahead, in eye heights.
 const TO_CLIFFS: [number, number] = [-7.6, 3];
 const RUNS: [[number, number], [number, number]][] = [
   [[0, 0], TO_CLIFFS],
   [[-9.5, -5], TO_CLIFFS],
   [TO_CLIFFS, [-7.5, 14]],
+  [TO_CLIFFS, [-20, 5]],
+  [[-20, -5], [-20, 16]],
 ];
 export const SEA_BREEZE = 0.6; // radians either way of straight onto the land that the wind sets in from
 

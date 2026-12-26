@@ -128,8 +128,10 @@ is in `src/shaders/birds.wgsl`.
   the baked pictures of grown trees (`tree_seen`), with uneven outlines, gaps and
   boughs. Look at crowns near, on a far crest and against the sky: each is drawn by
   other code, and mending one leaves the others.
-- **The tree atlas is full** with sixteen kinds, four of them shrubs (`TREE_KINDS` in `src/trees.ts`);
-  another kind needs a larger one. Every kind must also stand in `ORDER` in `src/tree-baking.ts`, or it
+- **The tree atlas is full** with sixteen kinds, four of them shrubs (`TREE_KINDS` in `src/trees.ts`).
+  A land with plants of its own lends them the places of kinds it does not use, as the coast does for hawthorn and
+  gorse (`COAST_KINDS`, `swapTrees` in `src/flock.ts`). Go by the atlas that is in place, not the one still being
+  baked, or the wrong trees stand in the next land. Every kind must also stand in `ORDER` in `src/tree-baking.ts`, or it
   is never baked, and the pictures of a new season come a while after it is set: wait
   before judging them. Colour a kind we have before baking another: the first willows and
   alders were maples and limes in other colours.
@@ -176,6 +178,14 @@ is in `src/shaders/birds.wgsl`.
   draws dark spots in the sun and thin bright lines in the shade.
 - **What is found from the square of a grid it stands in must not reach past the squares searched**,
   or it is cut off along straight lines (`shrubs_hit`).
+- **A hedge is a row of grown shrubs, not a raised lump.** Relief gives round, solid blobs; the baked pictures let
+  light through. Plant them from a map that is walked square by square and holds the distance to the
+  nearest hedge, so that open fields are skipped. Leave out a leaning crown by its middle, not its foot.
+- **Say where grass and stubble grow** (`grassy`). Blades were drawn only where the ground was green, so dry autumn
+  grass and stubble were smooth smears close by.
+- **Chalk is not snow.** It throws back less light. Drawn at pure white it loses its beds and ribs: ease the bright end off
+  (`chalk_filmed`), and measure it in good light, since at noon the sun only grazes some cliffs.
+- **Don't read the frame rate in a hidden browser pane.** It is held to between 1 and 36 frames a second there.
 - **Time one thing at a time.** Two timing runs at once made the old version differ from itself by
   over 1 ms; alone, by under 0.2. Always time the old version twice, to know the noise.
 - **Real trees in a wood are cheaper than domes.** Domes raised from the ground are marched
@@ -342,6 +352,17 @@ is in `src/shaders/birds.wgsl`.
   picture. The page may also have reloaded between two edits.
 - **Look at each land** from the opening view in four directions, low over the
   ground, close to every kind of shore, and in every season drawn.
+
+## Rock and water, learned at the coast
+
+- **No cells with an edge all round.** Beds cut by joints on a grid looked like a wall of bricks. Broken ledges came from
+  stretched, bent and leaning noise, with cracks that open in some places only. Where a crack follows a
+  noise's middle value, stretch it to several times its height, or it closes into loops.
+- **Let some of the rock be smooth and some craggy.** The same roughness everywhere looks printed on.
+- **Vary things along the coast by how far along it they are.** The gullies' reach was laid out by `x - z`, which hardly
+  changes along this coast, so all of them opened and closed at one height.
+- **Count the noises in the ray march.** Every step pays for them: two more in `ribs` halved the frame rate in Firefox.
+- **Keep the water above the bottom at a shore.** Troughs of the waves otherwise bare the stones in jagged strips.
 
 ## Before calling it done
 
