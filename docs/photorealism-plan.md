@@ -17,13 +17,11 @@ A new idea gets its line here too, at the place it deserves. Names like `k1` are
 4. **Stubble in autumn** has a grain that stands up, but no single stubs to be made out close by (Hills).
    Look at pictures first. Ground, step 4.
 5. **The forest floor from the air** is soft between the trees (Mountains; m1). Ground, step 5.
-6. **The ranges of the Mountains** are still a little bluer and darker than in photographs (values below), and the nearer
-    grey one keeps faint lines like bedding (m1).
-7. **Falcon 3D's thermals** keep their own small painted clouds under the volumetric ones.
-8. **The nearer of the far fields** could keep a little more grain. Ground, step 6.
-9. **The edge of a field of rape** is a plain dark green strip with a slightly wavy lip, not single stems. See "Rape in flower
+6. **Falcon 3D's thermals** keep their own small painted clouds under the volumetric ones.
+7. **The nearer of the far fields** could keep a little more grain. Ground, step 6.
+8. **The edge of a field of rape** is a plain dark green strip with a slightly wavy lip, not single stems. See "Rape in flower
     and ripe wheat" below.
-10. **Dark rings round the hilltops** in the Hills at Medium, seen straight down from 18 eye heights (about 1.7 km), like contour
+9. **Dark rings round the hilltops** in the Hills at Medium, seen straight down from 18 eye heights (about 1.7 km), like contour
     lines. Not at High, nor at Medium from 9 or lower. They were there before the volumetric clouds. Most likely nobody gets so high.
 
 Done on 26 December 2026, and off the list:
@@ -39,7 +37,12 @@ Done on 26 December 2026, and off the list:
   wheat is finer and more golden (e1 to e3, q3).
 - Leaves right before the eye are sharp (k1), and a bush close by has no cut edge (n1).
 - Hedges from above are closed (r3).
-- The furthest hills and ranges are lighter; spruce slopes match the photographs.
+- The furthest hills are lighter; spruce slopes match the photographs.
+- The ranges of the Mountains stand clear and bright across from the sun, with deep, dark gullies even at noon in summer; their
+  sunlit snow there is white and glitters, in every season, and takes the sun's colour in the evening. Toward the sun they stay hazy. In summer the snow keeps to the summits and gullies, in winter rock shows through it. The
+  lines like bedding are gone. The furthest and highest range looked like a great lump behind the peaks and is no longer drawn
+  (op13, op9, op16, opw). In summer High is about 0.7 ms faster for it
+  and Medium 0.1 to 0.6; in winter High is as fast as before. Under many clouds the ranges stay softer.
 - Clouds have real volume in every weather and at every hour, at Medium and High: an overcast sky, rain and storm hang in lumps
   with paler gaps, the moon gives clouds silver rims, and the evening lights them from the side.
 - Clouds by day are no longer blue.
@@ -221,7 +224,7 @@ sRGB means over patches of photographs from Wikimedia Commons. Few pictures, eac
 | What | Photographs | Ours |
 |---|---|---|
 | Furthest hills | 153,165,190 · 155,171,180 | 125,160,185 (r3) |
-| Ranges | the same | 118,141,164 the far one, 108,134,158 the grey one (m1) |
+| Ranges, toward the sun | 115,145,186 | 102,127,152 with some sky (m1) |
 | Clouds, shaded base · middle · sunlit top | 85,92,98 · 124,141,157 · 197,197,197 and paler | 135,148,158 · 197,205,208 · 245,251,252 (r3) |
 | Open sea by day | 17,104,168 near; 104,129,151 from the air | 31,82,124 |
 | Turquoise lakes | 78,140,161 (Oeschinen) · 16,130,171 (Moiry) | 59,146,149 |
@@ -371,5 +374,7 @@ All at 1280×800, one o'clock, without birds. Lengths are in eye heights of the 
 | n1 | Mountains, summer | 6, −8, 0.4 | 200 | −4 | bushes close by |
 | w3 | Mountains, summer | −6.8, −14.5, 0.25 | −27 | −14 | low over the Mountains |
 | m1 | Mountains, summer | 0, 0, 1.2 | 0 | −12 | over the forest |
+| op13, op9, op16 | Mountains, summer, across from the sun at 13, 9 and 16:30 | 0, 0, 1.2 | 233, 286, 187 | 4 | the ranges |
+| opw | Mountains, winter, 13 h | 0, 0, 1.2 | 233 | 4 | the ranges |
 | p1 | Hills, summer | 2.5, 0, 0.5 | 90 | −18 | low over ploughed land; in spring just sown |
 | p4 | Hills, summer | 2.5, 0, 0.5 | 180 | −18 | the same, along the furrows |
