@@ -270,8 +270,8 @@ export const MODE_KEYS = (Object.keys(defaultSettings) as (keyof FlockSettings)[
 // (The coast is drawn apart, by coast.wgsl; to sky_toward() it is the sea.)
 export const LANDSCAPES = ['Hills', 'Sea', 'Mountains', 'City', 'None', 'Coast'];
 const SEA = LANDSCAPES.indexOf('Sea');
-const UNFINISHED = ['City', 'Coast'];
-// The landscapes on offer: the city and the coast are still being worked on, so only dev builds show them.
+const UNFINISHED = ['City'];
+// The landscapes on offer: the city is still being worked on, so only dev builds show it.
 // The order the menu and the L key offer them in: None, then from sea level up.
 // (The indices stay as they are: they are saved in settings and the shader's.)
 const LANDSCAPE_ORDER = ['None', 'Sea', 'Coast', 'Hills', 'Mountains', 'City'];
