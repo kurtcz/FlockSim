@@ -632,6 +632,7 @@ A new predator is worth it only if it **flies differently**.
 | Cooper's hawk | jestřáb cooperův | near to goshawk and sparrowhawk; America | skip |
 | Sharp-shinned hawk | | near to the sparrowhawk; America | skip |
 | Red-tailed hawk | káně rudoocasá | what our hawk resembles; mostly mammals | keep only as a soaring extra |
+| Common buzzard | káně lesní | the European soarer: circles long, clumsy on the level; mostly voles, and few healthy adult birds [29] | not in; would take the hawk's place in the rising air over the Hills |
 | American kestrel | poštolka pestrá | near to the common kestrel | skip |
 
 The list gave *raroh obecný* for the gyrfalcon; the usual Czech name should be
@@ -655,6 +656,7 @@ The ring marks only birds that one of its attacks could reach. The figures are
 | Goshawk, in | yes, weak | yes, judged | very quick, about 2.6 s | attacks from a perch, from soaring and in fast low flight [15]; steers to cut its prey off [16] |
 | Hobby, in | yes | yes, judged | the longest, about 6 s | fast chases of swifts and swallows [12] |
 | Hawk (buzzard), in | yes | no | **none** | hunts from a perch or soaring [17]; no level chase of flying birds was found |
+| Common buzzard | seldom a steep one; takes most prey on the ground | no | none | mostly drops from a perch, also from soaring or low flight; lacks the agility for most adult birds [29] |
 | Sparrowhawk, in | weak | no | the shortest burst, from cover: its chases last under 5 s on average | [18] |
 | Merlin, in | yes, on a flock | judged | long, follows every turn, most hunts under a minute | [19] |
 | Golden eagle, in | long and slanting | no | none at small birds, which outfly it | [20] |
@@ -1267,6 +1269,7 @@ link was not opened to check that it is the same study.
 26. [Eastern Air Lines Flight 375, Wikipedia](https://en.wikipedia.org/wiki/Eastern_Air_Lines_Flight_375); a fault in a pilot's seat may have played a part too
 27. [Garber 2011, Falconry Should Thrive, Flight Safety Foundation](https://flightsafety.org/asw-article/falconry-should-thrive/), by the former head of JFK's falconry; it quotes the objection from a report by the US Department of Agriculture, 1994
 28. [Erickson, Marsh and Salmon 1990, a review of falconry for driving birds away](https://escholarship.org/uc/item/4sp906r4); not confirmed
+29. [Common buzzard, Wikipedia](https://en.wikipedia.org/wiki/Common_buzzard)
 
 Not found: how large a share rooks and jackdaws have in the goshawk's diet,
 swifts in the hobby's, or gulls in the white-tailed eagle's. Those cells of the
