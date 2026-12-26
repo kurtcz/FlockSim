@@ -17,7 +17,8 @@ struct Look {
   detail: vec4f, // x: how finely the ground near the eye is drawn: 1 flat, 2 in relief, 3 finer and further (DETAILS)
   // Falcon 3D over land, on a day of scattered cloud: a cumulus atop each
   // thermal. x: their flat bases' height over the sea, in eye heights (as
-  // eye_sea); y: how many there are.
+  // eye_sea); y: how many there are. w: 1 while the sea is drawn over the sky's
+  // picture with waves (see sea.wgsl).
   cumulus_base: vec4f,
   // Each: xy where it is over the sea and z how wide, in eye heights; w how
   // far it has grown, 0 (none) to 1.
@@ -727,6 +728,11 @@ fn with_cumuli(c: vec3f, d: vec3f) -> vec3f {
 }
 
 fn dry_sky_seen(d: vec3f) -> vec3f {
+  let waves_over = look.cumulus_base.w > 0.5;
+  if (waves_over && d.y < 0.0) {
+    // The waves cover it, all but a sliver along the horizon.
+    return open_sky(normalize(vec3f(d.x, 0.003, d.z)), false);
+  }
   var c = open_sky(d, true);
   //<clouds>
   c = clouds_over(c, d);
@@ -757,6 +763,9 @@ fn dry_sky_seen(d: vec3f) -> vec3f {
   let land = mix(mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.6) * 0.32, LAND_BY_DAY, day) + look.light.rgb * look.light.w * 0.12 * facing;
   // The air between, lit as the sky just above the horizon.
   let air = open_sky(normalize(vec3f(flat_d.x, 0.06, flat_d.z)), false);
+  if (kind == SEA && waves_over) {
+    return c;
+  }
   if (kind == SEA) {
     // The sea fades into the sky right at the horizon, so they meet in a haze.
     return sea(c, d, elevation, open_sky(normalize(vec3f(flat_d.x, 0.003, flat_d.z)), false));
