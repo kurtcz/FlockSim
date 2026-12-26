@@ -13,24 +13,20 @@ A new idea gets its line here too, at the place it deserves. Names like `k1` are
 
 1. **Green fields, meadows and clearings smear at middle distance** (Hills and Mountains; r3, k2, k7, m1). It is the largest area
    of all. See "Ground still without fine detail" below, step 1.
-2. **Clouds at Low, on phones and on tablets are the same lumps in any weather.** Thin, soft ones would cost about as much as
-   today's. See "Thin clouds, for Low and phones" below.
-3. **Ploughed fields from the air** are blurred brown blots (Hills; h1). Ground, step 2.
-4. **Water and sky** keep their own light; the common tone curve and haze are for the land only.
-5. **Birds** have no spots and no gloss. Every detail must come from photographs of the species.
-6. **Between the vines** the ground is nearly plain green (Hills; h1). Ground, step 3.
-7. **Stubble and harrowed fields in autumn** have no stubble that stands up (Hills). Seen in the code only: look at pictures
+2. **Ploughed fields from the air** are blurred brown blots (Hills; h1). Ground, step 2.
+3. **Water and sky** keep their own light; the common tone curve and haze are for the land only.
+4. **Birds** have no spots and no gloss. Every detail must come from photographs of the species.
+5. **Between the vines** the ground is nearly plain green (Hills; h1). Ground, step 3.
+6. **Stubble and harrowed fields in autumn** have no stubble that stands up (Hills). Seen in the code only: look at pictures
    first. Ground, step 4.
-8. **The forest floor from the air** is soft between the trees (Mountains; m1). Ground, step 5.
-9. **The ranges of the Mountains** are still a little bluer and darker than in photographs (values below), and the nearer
+7. **The forest floor from the air** is soft between the trees (Mountains; m1). Ground, step 5.
+8. **The ranges of the Mountains** are still a little bluer and darker than in photographs (values below), and the nearer
     grey one keeps faint lines like bedding (m1).
-10. **Falcon 3D's thermals** keep their own small painted clouds under the volumetric ones.
-11. **The clouds' shade on the land**, where the painted clouds are left, fits the nearest row of clouds, the row behind less
-    well. Goes away with item 2.
-12. **The nearer of the far fields** could keep a little more grain. Ground, step 6.
-13. **The edge of a field of rape** is a plain dark green strip with a slightly wavy lip, not single stems. See "Rape in flower
+9. **Falcon 3D's thermals** keep their own small painted clouds under the volumetric ones.
+10. **The nearer of the far fields** could keep a little more grain. Ground, step 6.
+11. **The edge of a field of rape** is a plain dark green strip with a slightly wavy lip, not single stems. See "Rape in flower
     and ripe wheat" below.
-14. **Dark rings round the hilltops** in the Hills at Medium, seen straight down from 18 eye heights (about 1.7 km), like contour
+12. **Dark rings round the hilltops** in the Hills at Medium, seen straight down from 18 eye heights (about 1.7 km), like contour
     lines. Not at High, nor at Medium from 9 or lower. They were there before the volumetric clouds. Most likely nobody gets so high.
 
 Done on 26 December 2026, and off the list:
@@ -189,14 +185,9 @@ reach into the clouds, which now always lie behind the land; the 6 to 7 ms above
 
 ### Thin clouds, for Low and phones
 
-A cheaper way, first meant as the fallback. Not built or timed; it should cost about what today's clouds do.
-
-- **Fair weather**: the thin, soft clouds from before commit `f6e08c7`, whose edges melt into the sky. Slightly more ragged edges
-  and a hint of shade underneath, so that they look less flat and smeared.
-- **Heavier weather**: today's heaped shapes, only where the weather calls for them, with softer edges and without the grey
-  mottling that makes them look like lumps of rock.
-- **To check**: the change from one kind to the other as the weather turns, the clouds' shade on the ground, and Falcon 3D, whose
-  thermals want heaped clouds above them.
+Done: Low and phones draw the thin, flat clouds from before commit `f6e08c7` again, in every weather, with their shade on the
+land. The heaped painted clouds are gone. Not done: the ragged edges, the hint of shade underneath, and heaped shapes in
+heavier weather.
 
 ## Rules for every step
 
@@ -218,7 +209,7 @@ A cheaper way, first meant as the fallback. Not built or timed; it should cost a
 | Fields | Patches of other colour, wheel tracks, balks, bales, fences, cattle paths | `patchwork` |
 | Rock and shores | Ledges, joints and stones from two baked textures; shingle, reeds, a lake bed that fades with depth | `rock.ts`, `shingle`, `bed_shows` |
 | Light and air | One tone curve and one haze for the land, long shadows of the hills, eyes that get used to a wood's shade | `as_filmed`, `through_air`, `hill_sun`, `eye_in_wood` |
-| Clouds | At Medium and High layers with real volume, whose shade falls on the land; at Low and on phones separate painted heaps | `clouds.ts`, `clouds.wgsl`; `cloud_heaps`, `cloud_mass` |
+| Clouds | At Medium and High layers with real volume, whose shade falls on the land; at Low and on phones thin flat clouds | `clouds.ts`, `clouds.wgsl`; `clouds_in`, `painted_shade` |
 | Speed | At Medium and High the Hills and Mountains are drawn smaller and joined to the frame before; birds are drawn over them at full size | `steady.wgsl` |
 
 ## Colours still to be reached

@@ -200,6 +200,8 @@ fn sky_storm() -> f32 {
 }
 
 const CLOUD_TOP = 0.5; // radians: they thin out from half this high, and are gone by it
+const CLOUD_TALL = 0.5; // deck heights: how tall the tallest stand
+const CLOUD_STEPS = 5;
 const CLOUD_STAND = 0.09; // how much they stand up rather than lie flat, low in the sky
 const CLOUD_SCALE = 0.4; // how many clouds to a deck height, about
 const CLOUD_DRIFT = vec2f(0.022, 0.009); // cloud widths per second: one passes overhead in under a minute
@@ -250,31 +252,14 @@ fn cloud_field(q: vec2f, fine: f32) -> f32 {
 
 // The light from the sky that fills a shadow on the ground. Under a clear or
 // broken sky the whole blue dome lights what the sun does not reach, so a
+// The light from the sky that fills a shadow on the ground. Under a clear or
+// broken sky the whole blue dome lights what the sun does not reach, so a
 // shadow keeps a good share of the day's light; under a deck of cloud the
 // sky is the only light, and it is set by the grey of the deck itself. (Over
 // snow the light goes up and down between the two: the land is as pale as the sky.)
 fn ground_ambient() -> vec3f {
   let open = 1.0 - smoothstep(0.6, 1.0, sky_cover());
   return mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5) * mix(mix(0.4, 1.05 + 0.4 * laden(), winter()), 1.1, open);
-}
-
-// How much cloud stands over the place `p` of the land in fair weather: the
-// same for the clouds in the sky as for their shadows, so that each shadow has
-// its cloud, straight up toward the sun. The wind carries them over the land.
-const CLOUD_WIND = vec2f(0.04, 0.017); // eye heights per second
-fn cloud_mass(p: vec2f) -> f32 {
-  let t = look.sky_horizon.w;
-  let m = cloud_mass_at(p, t);
-  let seam = smoothstep(CLOUD_PERIOD - CLOUD_SEAM, CLOUD_PERIOD, t);
-  if (seam <= 0.0) {
-    return m;
-  }
-  return mix(m, cloud_mass_at(p, t - CLOUD_PERIOD), seam);
-}
-fn cloud_mass_at(p: vec2f, t: f32) -> f32 {
-  let q = (p + CLOUD_WIND * t) * 0.28;
-  // (The smaller masses drift a little faster, so that the clouds change as they go.)
-  return 0.68 * noise(q + vec2f(40.0, 60.0)) + 0.32 * noise(q * 2.3 + CLOUD_WIND * 0.12 * t + vec2f(3.3, 8.8));
 }
 
 // How much sun reaches the ground at `p` (eye heights from below the eye,
@@ -301,20 +286,11 @@ fn painted_shade(p: vec2f, fp: f32) -> f32 {
     return 1.0;
   }
   let sun = look.sun.xyz;
-  let above = p + sun.xz / max(sun.y, 0.12) * (CLOUD_DECK + 1.0);
-  let closed = smoothstep(0.6, 1.0, cover);
+  let deck = (p + sun.xz / max(sun.y, 0.12) * (CLOUD_DECK + 1.0)) / CLOUD_DECK;
+  let n = cloud_field(deck * CLOUD_SCALE, 1.0 - smoothstep(1.5, 6.0, fp));
   // Softer-edged than the clouds themselves: the sun is not a point.
-  var shadow = 0.0;
-  if (closed < 1.0) {
-    // The heaped clouds that are drawn (see cloud_heaps), their edges uneven.
-    let ragged = 0.09 * (fine(noise(above * 1.5 + vec2f(2.4, 6.6)), 0.7, fp) - 0.5);
-    shadow = smoothstep(-0.03, 0.07, cloud_mass(above) + ragged - (1.02 - cover));
-  }
-  if (closed > 0.0) {
-    let edge = 1.0 - cover;
-    let n = cloud_field(above / CLOUD_DECK * CLOUD_SCALE, 1.0 - smoothstep(1.5, 6.0, fp));
-    shadow = mix(shadow, smoothstep(edge - 0.05, edge + 0.1, n), closed);
-  }
+  let edge = 1.0 - cover;
+  let shadow = smoothstep(edge - 0.05, edge + 0.1, n);
   // Some of the sun still comes through a cloud, and more is scattered down
   // from its sunlit sides and the open sky round it, so a cloud's shadow on
   // the ground is dim, not dark: least so among a few small clouds, more
@@ -406,99 +382,10 @@ fn volume_shade(p: vec2f) -> f32 {
   return mix(textureSampleLevel(volume_shadow, volume_sampler, uv + 0.5, 0.0).r, whole, away);
 }
 
-// Heaped clouds (cumuli) as they stand round the horizon: in rows, the
-// nearer the higher in the sky and the larger, each cloud on a flat base,
-// with a crowded, billowing top. x: how high the row's base is (radians), y:
-// how large its billows are (radians), z: how far off (deck heights).
-const HEAP_ROWS = array<vec3f, 4>(
-  vec3f(0.27, 0.115, 3.0),
-  vec3f(0.145, 0.07, 6.0),
-  vec3f(0.07, 0.042, 11.0),
-  vec3f(0.022, 0.024, 20.0),
-);
-
-// How far a row's cloud reaches over (above 0) or falls short of (below 0)
-// the place `p`: along the row and up from its base, in billows. `top`: how
-// tall the cloud is there. y: how much it bulges there, 0 in a crease.
-fn heap(p: vec2f, top: f32, seed: vec2f, fine_too: bool) -> vec2f {
-  let q = p + seed;
-  // (Each octave turned its own way, or the noise's grid shows as upright streaks.)
-  var bulge = abs(noise(vec2f(0.66 * q.x - 0.56 * q.y, 0.56 * q.x + 0.66 * q.y)) - 0.5) + 0.55 * abs(noise(vec2f(1.0 * q.x + 1.7 * q.y, 1.0 * q.y - 1.7 * q.x) + vec2f(5.2, 1.3)) - 0.5);
-  if (fine_too) {
-    bulge += 0.3 * abs(noise(vec2f(4.3 * q.x - 1.8 * q.y, 1.8 * q.x + 4.3 * q.y) + vec2f(1.7, 7.9)) - 0.5) + 0.16 * abs(noise(vec2f(6.6 * q.x + 7.9 * q.y, 6.6 * q.y - 7.9 * q.x) + vec2f(8.1, 2.6)) - 0.5);
-  } else {
-    bulge += 0.11;
-  }
-  // Well above the cloud's own top only the largest billows reach, so no crumbs float there.
-  return vec2f(top - p.y - 0.8 * max(p.y - top, 0.0) + 2.2 * (bulge - 0.38), bulge);
-}
-
-// The heaped clouds along `d`: x how much cloud is in the way, y how light it
-// is (0 to 1 and a little over), z how far off it is. Each stands over a place
-// of the land, moves with the wind and falls behind as the eye goes by.
-fn cloud_heaps(d: vec3f, elevation: f32, cover: f32, fine_too: bool) -> vec3f {
-  if (elevation > 0.62) {
-    return vec3f(0.0, 0.55, 3.0);
-  }
-  let sun = look.sun.xyz;
-  let az = fract(atan2(d.x, d.z) / 6.2831853) * 6.2831853; // where along the rows
-  // The sun as the clouds see it: to their side, above, and behind the eye or before it.
-  let flat = normalize(vec2f(d.x, d.z) + vec2f(1e-5, 0.0));
-  let aside = vec2f(sun.x * flat.y - sun.z * flat.x, max(sun.y, 0.12));
-  let behind = -dot(flat, sun.xz);
-  // How far the eye has gone along the rows. (Not too far, or the billows are drawn out.)
-  let eye = look.eye_sea.xy;
-  let gone = dot(eye, vec2f(flat.y, -flat.x)) / max(length(eye) / 6.0, 1.0);
-  let way = aside / max(length(aside), 0.2);
-  var seen = 0.0;
-  var light = 0.0;
-  var off = 0.0;
-  for (var k = 0; k < 4; k++) {
-    let row = HEAP_ROWS[k];
-    let v = (elevation - row.x) / row.y;
-    if (v < -0.1 || v > 3.6) {
-      continue;
-    }
-    // Where along the row clouds stand, and how tall: as much cloud as there is over the land there.
-    let seed = vec2f(f32(k) * 17.3 + 40.0, f32(k) * 9.1 + 60.0);
-    let dense = cloud_mass(eye + flat * row.z * CLOUD_DECK) - (1.02 - cover);
-    if (dense <= -0.03) {
-      continue;
-    }
-    let top = 3.4 * sqrt(max(dense + 0.03, 0.0)) - 0.35;
-    if (v > top + 1.1) {
-      continue;
-    }
-    var p = vec2f((az + gone / (row.z * CLOUD_DECK)) / row.y, v);
-    var here = heap(p, top, seed, fine_too);
-    var next = heap(p + way * 0.22, top, seed, fine_too);
-    // Where the ring closes, one end passes into the other.
-    let ends = smoothstep(0.12, 0.0, az);
-    if (ends > 0.0) {
-      p.x += 6.2831853 / row.y;
-      here = mix(here, heap(p, top, seed, fine_too), ends);
-      next = mix(next, heap(p + way * 0.22, top, seed, fine_too), ends);
-    }
-    let a = smoothstep(0.0, 0.13, here.x) * smoothstep(-0.05, 0.12, v + 0.35 * (here.y - 0.38));
-    if (a <= 0.0) {
-      continue;
-    }
-    // White where a billow faces the sun, blue-grey where it is turned away,
-    // in the creases and toward the flat base, which lies in its own shade.
-    let faces = here.x - next.x - 0.22 * way.y;
-    let high = smoothstep(-0.05, 0.9, v / max(top, 0.5));
-    let l = clamp(mix(0.3, 0.72, high) + 0.13 * behind + 0.9 * faces + 0.5 * (here.y - 0.38), 0.12, 1.2);
-    light += l * a * (1.0 - seen);
-    off += row.z * a * (1.0 - seen);
-    seen += a * (1.0 - seen);
-    if (seen > 0.97) {
-      break;
-    }
-  }
-  return vec3f(seen, light / max(seen, 1e-3), off / max(seen, 1e-3));
-}
-
+// The thin, flat clouds, drawn at Low (and while those in the round come).
 fn clouds_in(c: vec3f, d: vec3f, fine_too: bool) -> vec3f {
+  // (What water mirrors takes fewer steps.)
+  let most = select(2, CLOUD_STEPS, fine_too);
   let cover = sky_cover();
   if (cover <= 0.001) {
     return c;
@@ -506,7 +393,7 @@ fn clouds_in(c: vec3f, d: vec3f, fine_too: bool) -> vec3f {
   let overcast = smoothstep(0.6, 1.0, cover);
   let elevation = asin(clamp(d.y, -1.0, 1.0));
   let low = 1.0 - (1.0 - overcast) * smoothstep(0.5 * CLOUD_TOP, CLOUD_TOP, elevation);
-  let up = smoothstep(-0.002, 0.004, elevation);
+  let up = smoothstep(-0.002, 0.004, elevation) * low;
   if (up <= 0.0) {
     return c;
   }
@@ -525,11 +412,38 @@ fn clouds_in(c: vec3f, d: vec3f, fine_too: bool) -> vec3f {
   var lit = 0.55; // and how light it is, 0 to 1
   // (Branches, not select(), which would work out the noise either way.)
   if (blur < 1.0) {
-    // The deck itself, seen where the sky is closed or nearly so.
-    if (overcast > 0.0) {
-      n = cloud_field(q, (1.0 - blur) * (1.0 - 0.7 * smoothstep(3.0, 9.0, far)));
-      seen = smoothstep(-0.03, 0.09, n - edge);
+    // Heaped clouds stand on a flat base, all at one height, and are the
+    // taller the denser. Look up through them in a few steps: first at the
+    // base, grey in its own shadow where the cloud is thick over it; then,
+    // where the line of sight passes by, at the flanks beyond.
+    let tall = CLOUD_TALL * (1.0 - overcast);
+    let steps = select(most, 1, overcast >= 1.0);
+    let from_sun = 0.5 - 0.5 * dot(normalize(at + vec2f(1e-5, 0.0)), flat_sun);
+    var lights = 0.0;
+    for (var i = 0; i < steps; i++) {
+      let z = f32(i) / f32(most - 1) * select(1.0, 0.4, most == 2);
+      let here = q * (1.0 + tall * z);
+      let whole = cloud_field(here, (1.0 - blur) * (1.0 - 0.7 * smoothstep(3.0, 9.0, far)));
+      // In billows, round outward and creased between, large and small.
+      let drift = here + CLOUD_DRIFT * look.sky_horizon.w;
+      let heaps = abs(noise(drift * 7.0 + vec2f(3.1, 8.2 + 2.0 * z)) - 0.5) + 0.5 * abs(noise(drift * 17.0 + vec2f(6.4, 1.9 + 4.0 * z)) - 0.5);
+      let billow = (heaps - 0.17) * (1.0 - smoothstep(3.0, 9.0, far)) * (1.0 - 0.6 * overcast);
+      let dense = whole + 0.3 * billow - edge;
+      if (i == 0) {
+        n = whole;
+      }
+      let a = smoothstep(-0.03, 0.09, dense - 0.2 * z);
+      var light = 0.9 - 0.6 * smoothstep(-0.02, 0.26, dense - 0.15 * billow);
+      if (i > 0) {
+        light = clamp(mix(0.55, 0.85, from_sun) + 0.25 * z + 1.3 * billow, 0.0, 1.0);
+      }
+      lights += light * a * (1.0 - seen);
+      seen += a * (1.0 - seen);
+      if (seen > 0.97) {
+        break;
+      }
     }
+    lit = lights / max(seen, 1e-3);
     if (overcast > 0.0) {
       // Lit from the side the sun is on: denser toward the sun is in shade.
       lit = mix(lit, clamp(0.55 + (n - cloud_field(q + flat_sun * 0.12, 1.0 - blur)) * 5.0, 0.0, 1.0), overcast);
@@ -537,22 +451,12 @@ fn clouds_in(c: vec3f, d: vec3f, fine_too: bool) -> vec3f {
     lit = mix(lit, 0.55, blur);
   }
   // Far off, many clouds to a pixel: what shows is their cover, a haze.
-  var fill = mix(seen, cover * mix(0.8, 1.0, overcast), blur);
-  var off = far;
-  if (overcast < 1.0) {
-    let heaps = cloud_heaps(d, elevation, cover, fine_too);
-    fill = 1.0 - (1.0 - fill * overcast * low) * (1.0 - heaps.x);
-    lit = mix(lit, heaps.y, heaps.x);
-    off = mix(far, heaps.z, heaps.x);
-  }
+  let fill = mix(seen, cover * mix(0.8, 1.0, overcast), blur);
   let strength = look.light.w * select(1.0, 0.35, moon);
   let ambient = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.45 - 0.3 * day_sun()) * 0.8;
-  // A heap by day is lit from all round by the land and the other clouds too, not by
-  // the blue alone: its shade is a grey, and a good deal darker than its sunlit top.
-  let heaped = (1.0 - overcast) * day_sun();
+  // (By day grey in their shade, not blue.)
   let grey = vec3f(dot(ambient, vec3f(0.3, 0.59, 0.11)));
-  let shade = mix(ambient, mix(grey, ambient, 0.3) * 0.62, heaped);
-  var col = shade + look.light.rgb * strength * mix(0.0, mix(0.54, 0.6, heaped), lit);
+  var col = mix(ambient, mix(grey, ambient, 0.3), (1.0 - overcast) * day_sun()) + look.light.rgb * strength * mix(0.0, 0.54, lit);
   // Overcast, the deck is one sheet: thicker patches darker, thinner paler.
   // A storm's is lumpier: dark masses, heavy below, with paler rifts.
   let storm = sky_storm();
@@ -567,8 +471,8 @@ fn clouds_in(c: vec3f, d: vec3f, fine_too: bool) -> vec3f {
   col += look.light.rgb * strength * toward * (1.0 - fill) * fill * 2.5;
 
   // The further off, the more air between: they pale into the sky behind.
-  let haze = 1.0 - exp(-off / CLOUD_FAR * 1.6);
-  col = mix(col, c, haze * mix(0.75, 0.5, heaped));
+  let haze = 1.0 - exp(-far / CLOUD_FAR * 1.6);
+  col = mix(col, c, haze * 0.75);
   return mix(c, col, fill * up);
 }
 
