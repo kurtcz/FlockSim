@@ -245,6 +245,7 @@ const SKY_PIXELS = 650_000; // and of no more pixels than this, so a large windo
 // smaller, and its crests want to be sharp.
 const WAVE_SCALES = [0.8, 1, 0.8, 1];
 const WAVE_PIXELS = [900_000, 500_000, 900_000, 1_600_000];
+const COAST_PIXELS = [900_000, 500_000, 900_000, 1_200_000]; // the same at the coast, whose cliffs cost more for each pixel
 // The landing page's own camera, over Hills or Mountains: the land there is
 // mostly far ranges, dearer to paint than the sky, so on a large or sharp
 // screen it too is drawn smaller than the picture, though less so. Each: the
@@ -2247,7 +2248,8 @@ export class Flock {
   // smaller than the picture (see SKY_SCALES and HOME_SCALES); null, straight
   // into the picture.
   private skySmaller(lowEye: boolean): SmallSky | null {
-    if (this.wavy || this.coast?.ready) return this.skyLowTarget(WAVE_SCALES[this.level], WAVE_PIXELS[this.level]);
+    if (this.coast?.ready) return this.skyLowTarget(WAVE_SCALES[this.level], COAST_PIXELS[this.level]);
+    if (this.wavy) return this.skyLowTarget(WAVE_SCALES[this.level], WAVE_PIXELS[this.level]);
     if (this.steadies) {
       return lowEye
         ? this.skyLowTarget(STEADY_SCALES[this.level], STEADY_PIXELS[this.level])
