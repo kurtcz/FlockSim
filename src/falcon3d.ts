@@ -150,7 +150,7 @@ const LEVELS: Level[] = [
   { goal: 900, rule: 'points', seconds: 150, prey: 'Jackdaw', birds: 2200, crowd: 4, stars: [70, 100], hour: 14.5, land: 'Coast', clouds: 3, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 6, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Pigeon', birds: 2400, crowd: 4, stars: [105, 130], hour: 15.5, until: 17, land: 'Coast', clouds: 1, wind: 3, heat: 2, airOnly: true, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
   // Hedges and gardens
-  { goal: 3, rule: 'below', tip: 'Stay low, under the flock, then dart up at a bird just above you: they do not look for you down there.', seconds: 140, prey: 'Starling', birds: 1600, crowd: 5, stars: [50, 85], hour: 9, land: 'Hills', season: AUTUMN, clouds: 1, aim: { cone: 0.28, range: 0.75, homing: 2 }, jink: 1.2 },
+  { goal: 3, rule: 'below', tip: 'Stay low, under the flock, then dart up at a bird just above you: they do not look for you down there.', seconds: 170, prey: 'Starling', birds: 2400, crowd: 5, stars: [60, 100], hour: 9, land: 'Hills', season: AUTUMN, clouds: 1, aim: { cone: 0.28, range: 0.75, homing: 2.4 }, jink: 0.7 },
   { goal: 5, tip: 'Its burst lasts two seconds. Get close before you attack.', seconds: 150, prey: 'Starling', birds: 2000, crowd: 5, stars: [70, 100], hour: 11, land: 'Hills', season: AUTUMN, clouds: 3, aim: { cone: 0.24, range: 0.65, homing: 1.7 }, jink: 1.5 },
   { goal: 4, misses: 5, seconds: 150, prey: 'Jackdaw', birds: 2000, crowd: 5, stars: [70, 100], hour: 13, land: 'Hills', season: AUTUMN, clouds: 2, wind: 3, aim: { cone: 0.24, range: 0.65, homing: 1.7 }, jink: 1.5 },
   { goal: 3, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2200, crowd: 5, stars: [60, 95], hour: 15, land: 'Hills', season: AUTUMN, clouds: 1, rivals: 1, rival: 'sparrowhawk', aim: { cone: 0.22, range: 0.65, homing: 1.7 }, jink: 1.6 },
@@ -301,6 +301,8 @@ const ZOOM_FULL = 0.35; // of its cruising speed above it: from here it zooms fr
 const GRAVITY = 1.0; // speed lost each second climbing straight up
 const DRAG = 0.3; // of its speed above cruising, lost each second
 // The sprint: a burst after a bird about level with it (Flight.sprint).
+const SPRINT_LEVEL = 0.03; // radians below it a bird may be and still be sprinted after: any lower, it dives
+const STEERED_DOWN = 0.35; // of the way down: steered so far while it attacks, it dives and does not sprint
 const SPRINT_ENDS = 0.3; // radians below it the bird must be for it to dive instead
 const SPRINT_RUSH = 0.4; // how much of a dive's rush the cameras give it
 const PREY_FLEES = 0.3; // how fast the bird it chases gets away, usually
@@ -665,6 +667,7 @@ async function start(): Promise<void> {
   let chased = 0; // and those run down in a sprint
   let below = 0; // and those a sprint took from beneath
   let sprangFrom = 0; // how high the sprint began
+  let divesOnly = false; // steered down while the attack is held, it dives, whatever is ringed, till let go
   let missed = 0; // the attacks on a ringed bird that caught nothing
   let striking = false; // this dive has had a bird ringed, and caught none yet
   let emptyAt = Infinity; // when it counts as missed, unless word of a catch comes first
@@ -1952,14 +1955,21 @@ async function start(): Promise<void> {
     const f = flight();
     const { sprint } = f;
     const fast = speed > DIVE_COASTS * f.cruise;
-    // From the moment it folds its wings it keeps to one bird.
-    const marked = folding ? sighted() : null;
+    const steerKeys = (held('arrowleft') ? 1 : 0) - (held('arrowright') ? 1 : 0);
+    const climbKeys = (held('arrowup') ? 1 : 0) - (held('arrowdown') ? 1 : 0);
+    const pointing = stick.on && !keysLead && !looker?.mouse && !cinema && mode() !== 'overview';
+    // Climbing and sinking, as the player asks.
+    const climb = climbKeys || (pointing ? stick.y * (falconOptions.invertClimb ? -1 : 1) : 0);
+    divesOnly = folding && (divesOnly || climb < -STEERED_DOWN);
+    // From the moment it folds its wings it keeps to one bird; steered down, not to one it would have to sprint after.
+    const seen = folding ? sighted() : null;
+    const marked = seen && divesOnly && !fast && seen.pitch >= -SPRINT_LEVEL ? null : seen;
     // A bird not below it, it sprints after, unless it has a dive's speed to spend.
     if (marked) chasedAt = flown;
     if (!folding && !falcon.diving) lastEmpty = -Infinity; // (once the attack it let go of has been counted)
     const sprang = sprinting;
-    if (!sprinting) sprinting = !!sprint && !!marked && !tired && !fast && Math.sin(marked.pitch) >= -DIVE_FALLS && marked.pitch < 2 * sprint.up;
-    else if (!folding || tired || flown - chasedAt > NEXT_BIRD || (marked && marked.pitch < -SPRINT_ENDS)) sprinting = false;
+    if (!sprinting) sprinting = !!sprint && !!marked && !tired && !fast && !divesOnly && marked.pitch >= -SPRINT_LEVEL && marked.pitch < 2 * sprint.up;
+    else if (!folding || tired || divesOnly || flown - chasedAt > NEXT_BIRD || (marked && marked.pitch < -SPRINT_ENDS)) sprinting = false;
     if (sprinting && !sprang) sprangFrom = falcon.pos[1];
     // Only some kinds strike on the way up out of a dive.
     const diving = folding && !sprinting && (Math.sin(pitch) < -DIVE_FALLS || (fast && (f.swoop || Math.sin(pitch) < CLIMBING)));
@@ -1984,13 +1994,13 @@ async function start(): Promise<void> {
     // What it could get to now, for the ring: up on a dive's speed, or on the level on its wings.
     const spare = (speed * speed - (DIVE_COASTS * f.cruise) ** 2) / (2 * GRAVITY);
     falcon.swoop = fast ? (f.swoop ? SWOOPS * spare : 0) : diving ? 0 : -1e3;
-    falcon.chase = sprint && !tired ? CHASES * (sprint.speed - PREY_FLEES) * sprint.time * wings / (current().heat ?? 1) : 0;
-    falcon.chaseUp = sprint?.up ?? 0;
+    falcon.chase = sprint && !tired && !divesOnly ? CHASES * (sprint.speed - PREY_FLEES) * sprint.time * wings / (current().heat ?? 1) : 0;
+    falcon.chaseUp = sprint ? Math.sin(sprint.up) : 0;
     // Diving, it keeps its eye on a bird that jinks off its line, if the
     // player steers after it: the ring holds over a wider cone.
     falcon.aim = attacking ? Math.min(2 * current().aim.cone, 0.5) : current().aim.cone;
     flown += dt;
-    const target = attacking ? sighted() : null;
+    const target = attacking ? marked : null;
     if (target) nearest = Math.min(nearest, target.distance);
     if (target && flying) striking = true;
     falcon.lock = marked?.at ?? null;
@@ -1998,9 +2008,6 @@ async function start(): Promise<void> {
     const [x, y, z] = falcon.pos;
 
     // Turning: left is toward smaller yaw.
-    const steerKeys = (held('arrowleft') ? 1 : 0) - (held('arrowright') ? 1 : 0);
-    const climbKeys = (held('arrowup') ? 1 : 0) - (held('arrowdown') ? 1 : 0);
-    const pointing = stick.on && !keysLead && !looker?.mouse && !cinema && mode() !== 'overview';
     const steer = steerKeys || (pointing ? -stick.x : 0);
     const rate = attacking ? f.diveTurn : f.turn;
     let wantTurn = -steer * rate;
@@ -2011,8 +2018,6 @@ async function start(): Promise<void> {
       const back = angleTo(yaw, Math.atan2(hz0 - z, hx0 - x));
       if (Math.abs(back) > 0.25) wantTurn = mix(wantTurn, Math.sign(back) * f.turn, smooth((out - SOFT) / (ROAM - SOFT)));
     }
-    // Climbing and sinking, as the player asks.
-    const climb = climbKeys || (pointing ? stick.y * (falconOptions.invertClimb ? -1 : 1) : 0);
     // The homing helps a hand that steers after the ringed bird, and for a
     // while after: a dive just held flies where it was pointed, and one
     // steered away from the bird, or to and fro, loses the help.

@@ -701,8 +701,14 @@ In Falcon 3D a bird of prey gets only the attacks its real counterpart uses:
 - **Sprint:** chasing a bird about level with it on hard beating wings, paid
   for in stamina.
 
-The ring marks only birds that one of its attacks could reach. The figures are
-`sprint` and `swoop` in `raptors.ts`.
+The ring marks only birds that one of its attacks could reach at that moment. A
+bird above is ringed while it has the stamina to sprint up at it, or the speed of
+a dive to swoop up on, as steeply as its kind can go and also while it flies
+level; tired, or of a kind that takes nothing from below, it gets no ring there.
+The figures are `sprint` and `swoop` in `raptors.ts`.
+
+Space dives, unless the ringed bird is level with it or above: then it sprints.
+Steered down while Space is held, it always dives.
 
 | Predator | Dive | Upward swoop | Sprint | From |
 | --- | --- | --- | --- | --- |

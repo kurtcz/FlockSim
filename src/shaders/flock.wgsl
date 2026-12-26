@@ -63,6 +63,7 @@ const PREY_LOCK_CROWD = 4.0;
 const PREY_ONCOMING = 0.3;
 const DIVE_FALLS = 0.1; // as in falcon3d.ts: the slope down from which it dives
 const REACH_SLACK = 0.04;
+const SWOOP_LOOKS = 0.8; // radians up it looks for a bird to swoop up at
 
 fn cell_of(pos: vec3f) -> vec3i {
   let c = vec3i(floor((pos + p.extent) / p.cell));
@@ -588,6 +589,14 @@ fn fear_of(pos: vec3f, threat: vec3f, reach: f32) -> vec4f {
   return vec4f(d / dist * push, t);
 }
 
+// How far up from level the player's falcon can go after a bird now, in
+// radians: sprinting, if it has the stamina, or swooping up out of a dive; 0
+// if it can do neither. It looks for prey that high, though it flies level.
+fn looks_up() -> f32 {
+  let sprints = select(0.0, asin(clamp(p.chase_up, 0.0, 1.0)), p.chase > 0.0);
+  return max(sprints, select(0.0, SWOOP_LOOKS, p.swoop > 0.0));
+}
+
 // Ringing up (3D): a bird that sees a hunting bird of prey below it, or level
 // with it, climbs, as a lark or a pigeon does from a falcon. A falcon needs to
 // be above its prey to stoop, and flapping, a small bird out-climbs it, so the
@@ -1028,9 +1037,12 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     let fwd = dot(rel, ahead);
     let ax = atan2(dot(rel, right), fwd);
     let ay = atan2(dot(rel, up), fwd);
-    let off = length(vec2f(ax, ay));
     // Breaking away close by, the bird it dives on is soon far off its nose: it still sees it.
     let cone = select(PREY_CONE, min(falcon.timer, PREY_CONE), falcon.timer > 0.0 && lock_off >= PREY_LOCK);
+    // Birds above it that it could take from below count as nearer its nose:
+    // the cone reaches up to the steepest it can go after them.
+    let tilt = asin(clamp(ahead.y, -1.0, 1.0));
+    let off = length(vec2f(ax, ay * select(1.0, cone / max(cone, looks_up() - tilt), ay > 0.0)));
     let range = select(min(bitcast<f32>(falcon.seed), PREY_RANGE), PREY_RANGE, lock_off < PREY_LOCK);
     if (dist < range && fwd > 0.0 && off < cone && on_reach(rel, dist, lock_off < PREY_LOCK)) {
       let along = dot(b.vel, ahead) / max(length(b.vel), 1e-4); // 1 flying the falcon's way, -1 at it

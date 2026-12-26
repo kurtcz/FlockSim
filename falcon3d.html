@@ -39,9 +39,19 @@
             const g = canvas.getContext('2d');
             g.fillStyle = '#e6e9f0';
             const frame = (now) => {
-              const s = still ? 0 : now / 1000, w = canvas.width, h = canvas.height;
+              // In Chrome the first frame's time can be a little before 0.
+              const s = still ? 0 : Math.max(now, 0) / 1000, w = canvas.width, h = canvas.height;
               g.setTransform(1, 0, 0, 1, 0, 0);
               g.clearRect(0, 0, w, h);
+              // Air streams by from right to left: its long tail is easily taken for a head, and
+              // this shows that it flies to the right.
+              for (let i = 0; i < 7; i++) {
+                const long = w * (0.22 + 0.05 * (i % 3)), speed = 1.1 + 0.17 * ((i * 3) % 5);
+                const x = w - ((s * speed + i * 0.37) % 1) * (w + long), y = h * (0.2 + 0.1 * ((i * 3) % 7));
+                g.globalAlpha = 0.3 * Math.sin(Math.PI * Math.min(Math.max((x + long / 2) / w, 0), 1));
+                g.fillRect(x, y, long, 4);
+              }
+              g.globalAlpha = 1;
               // It drifts and tilts a little all the while, so that gliding it is not frozen.
               g.translate(w / 2 + 16 * Math.sin(1.3 * s), h / 2 + 18 * Math.sin(2.1 * s));
               g.rotate(0.07 * Math.sin(1.7 * s + 1));

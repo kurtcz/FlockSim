@@ -257,7 +257,7 @@ export const RAPTORS: Raptor[] = [
     soarArch: 0.03,
     drawn: 0.6,
     hunt: { cruiseSpeed: 0.32, cruiseTurn: 1.6, attackTurn: 4.1, stoopSpeed: 1.6, stoopTurn: 2.6, stoopChance: 0.15 },
-    flight: { cruise: 0.4, dive: 0.7, drop: 0.24, turn: 2.75, diveTurn: 2.1, climb: 0.7, climbLoss: 0.24, climbTime: 5, levelRest: 9, glideRest: 4, sprint: { speed: 0.72, gather: 6, time: 2.2, up: 0.45 }, swoop: false },
+    flight: { cruise: 0.4, dive: 0.7, drop: 0.24, turn: 2.75, diveTurn: 2.1, climb: 0.7, climbLoss: 0.24, climbTime: 5, levelRest: 9, glideRest: 4, sprint: { speed: 0.72, gather: 6, time: 2.2, up: 0.65 }, swoop: false },
     lands: { Hills: 'real', Mountains: 'real', City: 'real' },
     prey: { Starling: 'real', Jackdaw: 'rare', Sparrow: 'real', Pigeon: 'rare' },
   },
