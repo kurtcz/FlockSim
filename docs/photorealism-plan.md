@@ -196,8 +196,8 @@ heavier weather.
 
 ## Rules for every step
 
-- The land stays one ray-marched shader; no second renderer is built. The one exception is the open sea, a mesh of its own
-  drawn over the sky (see [dynamic-sea.md](dynamic-sea.md)). (A pass for the clouds is allowed: it draws no land.)
+- The land stays one ray-marched shader; no second renderer is built. (A pass for the clouds is allowed: it draws no land.)
+  The one exception is the open sea, a mesh of its own drawn over the sky (see [dynamic-sea.md](dynamic-sea.md)).
 - At High no view gets more than 0.5 ms dearer, and at Medium the dearest views not at all, or the step pays for itself elsewhere.
 - Time old against new in one page, in both orders: the second one reads up to 0.4 ms too dear, more on a hot chip.
   Other programs using the graphics chip make the figures useless.

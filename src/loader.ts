@@ -10,7 +10,7 @@ import { bakedRock, bakedTrees } from './tree-baking';
 
 const HOLD = 200; // ms the full bar is held before fading, after a wait long enough to notice one
 const NOTICED = 1000; // ms: a load shorter than this is gone without holding
-const TREES_WAIT = 6000; // ms the trees are waited for at most, once the land is drawn
+const TREES_WAIT = 6000; // ms the trees, or the sea's waves, are waited for at most, once the land is drawn
 const COMPILED = 0.92; // how far the bar is once the shaders are compiled, 0 to 1
 const SWEEP = 0.7; // seconds the whole bar would take to fill at the end: what is left of it then fills at that pace
 
@@ -275,7 +275,7 @@ export function whenDrawn(gpu: Gpu, shown?: () => Flock | null | undefined): voi
         last = Math.max(now, last);
         if (waiting) {
           const flock = shown?.();
-          waiting = !!flock?.awaitsTrees && now - drawn < TREES_WAIT;
+          waiting = !!(flock?.awaitsTrees || flock?.awaitsWaves) && now - drawn < TREES_WAIT;
           if (flock) flock.unseen = waiting;
           if (!waiting) {
             // After a wait long enough to have been watched, the bar is seen to

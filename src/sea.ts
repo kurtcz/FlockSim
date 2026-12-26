@@ -1,7 +1,8 @@
 // The open sea with waves that stand up and break into foam, raised by the wind:
 // the waves are worked out on the GPU (waves.wgsl) and drawn as a mesh
 // (sea.wgsl) over the sky's picture, which stays one full-screen triangle. Until
-// it is ready, and wherever it can't be had, the flat sea of birds.wgsl shows.
+// it is ready, wherever it can't be had, and at Low where it is too slow (see
+// Flock.judgeSea), the flat sea of birds.wgsl shows.
 // docs/dynamic-sea.md has why it is done so and what it costs.
 import type { Gpu } from './gpu';
 import type { Vec3 } from './camera';
@@ -25,12 +26,9 @@ const EASE = 5; // seconds or so for the sea to follow a new wind
 // An old swell runs under the wind's own waves, so a calm sea still breathes.
 const SWELL_LONG = 85; // metres from crest to crest
 const SWELL_HIGH = 0.6; // metres (see wavesHigh)
-// How far below the flat sea's level the waves' mean lies, in wave heights and in
-// metres besides: so that not even the highest crest rises over it. Birds and
-// cameras keep above that level, so no wave ever hides or drowns them.
-const SINK = 1.1;
-const SINK_MORE = 0.4;
-const SINK_COAST = 1.5; // metres, at the coast: there the tide can't fall as the wind rises
+// How far below the flat sea's level the waves' middle lies at the coast, in metres:
+// the tide there can't fall as the wind rises.
+const SINK_COAST = 1.5;
 // The wind in metres a second for the sky's `wind` of 0 to 1.
 const WINDS_BLOW = [[0, 2.5], [0.12, 5], [0.45, 11.5], [1, 22]];
 
@@ -190,6 +188,7 @@ export interface SeaView {
   way: number; // which way it blows, radians from x toward z
   storm: number; // 0 to 1
   rain: number;
+  atOnce: boolean; // not fading in over the flat sea, as nobody sees it yet
   eye: [number, number, number]; // x, z and height in eye heights (Flock.sea)
   rays: [Vec3, Vec3, Vec3]; // View.viewRays
   coast: boolean; // whether the shore of the coast's map is there (see Sea.shore)
@@ -231,9 +230,12 @@ export class Sea {
     }, this.fail);
   }
 
-  // Whether it can be drawn yet, and whether the waves are all there is to see of it.
+  // Whether it can be drawn yet, whether it never can be, and whether the waves are all there is to see of it.
   get ready(): boolean {
     return !!this.squares && !this.failed;
+  }
+  get broken(): boolean {
+    return this.failed;
   }
   get whole(): boolean {
     return this.ready && this.shown >= 1;
@@ -336,7 +338,7 @@ export class Sea {
 
   // Moves the waves on to now and works them out, and the sky they mirror: before
   // the pass that draw() draws in, and after `clouds`, the clouds in the round, are worked out.
-  update(encoder: GPUCommandEncoder, view: SeaView, clouds: GPUBindGroup): void {
+  update(encoder: GPUCommandEncoder, view: SeaView, clouds: GPUBindGroup, timed?: GPUComputePassTimestampWrites): void {
     const { squares, drawing, domeGroup } = this;
     if (!squares || !drawing || !domeGroup) return;
     const now = performance.now() / 1000;
@@ -348,7 +350,7 @@ export class Sea {
     if (Math.abs(blows - this.wind) < 0.01) this.wind = blows;
     this.way = view.way;
     this.coast = view.coast;
-    this.shown = Math.min(this.shown + since / FADE, 1);
+    this.shown = view.atOnce ? 1 : Math.min(this.shown + since / FADE, 1);
     const raise = this.raisedFor[0] !== this.wind || this.raisedFor[1] !== this.way;
     if (raise) {
       this.raisedFor = [this.wind, this.way];
@@ -358,7 +360,7 @@ export class Sea {
 
     const { n, squares: count } = squares.fine;
     const { pipelines } = squares;
-    const pass = encoder.beginComputePass();
+    const pass = encoder.beginComputePass({ timestampWrites: timed });
     pass.setBindGroup(0, squares.group);
     const each = (pipeline: GPUComputePipeline, x: number, y: number, z = 1) => {
       pass.setPipeline(pipeline);
@@ -409,7 +411,7 @@ export class Sea {
       ...over(x), 0,
       ...over(y), 0,
       ...ahead, seaNear(view.eye[2]),
-      view.eye[0] * EYE_HEIGHT, above + (view.coast ? SINK_COAST : SINK * high + SINK_MORE), view.eye[1] * EYE_HEIGHT, this.shown,
+      view.eye[0] * EYE_HEIGHT, above + (view.coast ? SINK_COAST : 0), view.eye[1] * EYE_HEIGHT, this.shown,
       time, since, LEAN, Math.min(Math.max((wind - 4) / 8, 0), 1),
       wind, Math.cos(way), Math.sin(way), high,
       ...SIZES, fine.squares,

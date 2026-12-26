@@ -952,7 +952,7 @@ export class Flock {
   // spreads out from the eye or draws in, and its trees do not come or go at once.
   private eased = 2;
   private autoLevel = 2;
-  private judgedAt = 0;
+  private judgedAt = 0; // 0 while not judging
   private judgedFrames = 0;
   private judgedGround = 1; // the least of the view that the ground filled since the last judgement
   private groundShare = 0; // how much of the view the ground fills, 0 to 1 (see writeLook)
@@ -975,7 +975,6 @@ export class Flock {
   }
 
   private judgeDetail(lowEye: boolean): void {
-    const now = performance.now();
     if (this.settings.detail > 0) {
       this.level = this.settings.detail;
       this.judgedAt = 0;
@@ -986,24 +985,10 @@ export class Flock {
       this.judgedAt = 0;
       return;
     }
-    if (!this.judgedAt) {
-      this.judgedAt = now;
-      this.judgedFrames = 0;
-      this.judgedGround = this.groundShare;
-      this.gpuTimes.length = 0;
-      return;
-    }
-    this.judgedFrames++;
-    this.judgedGround = Math.min(this.judgedGround, this.groundShare);
-    const span = now - this.judgedAt;
-    if (span < 2000) return;
-    const fps = (this.judgedFrames * 1000) / span;
-    const times = this.gpuTimes.splice(0).sort((a, b) => a - b);
-    this.judgedAt = now;
-    this.judgedFrames = 0;
-    const mostlyGround = this.judgedGround >= 0.5;
-    this.judgedGround = this.groundShare;
-    if (span > 4000) return; // the page was hidden, or stalled: not a fair test
+    const judged = this.measured();
+    if (!judged) return;
+    const { ms, tooSlow } = judged;
+    const mostlyGround = judged.ground >= 0.5;
     const size = `${this.gpu.canvas.clientWidth}x${this.gpu.canvas.clientHeight}`; // (not the pixels drawn, which Low lessens)
     if (size !== this.spentSize) {
       this.spent.fill(NaN); // a new size costs anew
@@ -1012,10 +997,6 @@ export class Flock {
       this.retryAfter = RETRY_FIRST;
     }
     const level = this.autoLevel;
-    // The GPU's time for a frame, when it can be timed (the median: the odd
-    // flock streaming past close by costs a moment, whatever the detail).
-    const ms = times.length >= 5 ? times[times.length >> 1] : NaN;
-    const tooSlow = Number.isNaN(ms) ? fps < 45 : ms > 18;
     if (!Number.isNaN(ms) && (mostlyGround || tooSlow)) this.spent[level] = ms;
     this.slow = tooSlow ? this.slow + 1 : 0;
     if (this.slow >= 2 && level > 1) {
@@ -1039,6 +1020,89 @@ export class Flock {
     if (this.trial > 0 && --this.trial === 0) this.retryAfter = RETRY_FIRST;
     this.highest = Math.max(this.highest, this.autoLevel);
     this.level = this.autoLevel;
+  }
+
+  // How the last couple of seconds went, once they are over: the GPU's ms for a
+  // frame, NaN if it can't be timed, the ms from frame to frame, whether that is
+  // too slow, and the least of the view that the ground filled.
+  private measured(): { ms: number; between: number; tooSlow: boolean; ground: number } | null {
+    const now = performance.now();
+    if (!this.judgedAt) {
+      this.judgedAt = now;
+      this.judgedFrames = 0;
+      this.judgedGround = this.groundShare;
+      this.gpuTimes.length = 0;
+      return null;
+    }
+    this.judgedFrames++;
+    this.judgedGround = Math.min(this.judgedGround, this.groundShare);
+    const span = now - this.judgedAt;
+    if (span < 2000) return null;
+    const between = span / this.judgedFrames;
+    const times = this.gpuTimes.splice(0).sort((a, b) => a - b);
+    this.judgedAt = now;
+    this.judgedFrames = 0;
+    const ground = this.judgedGround;
+    this.judgedGround = this.groundShare;
+    if (span > 4000) return null; // the page was hidden, or stalled: not a fair test
+    // (The median: the odd flock streaming past close by costs a moment, whatever the detail.)
+    const ms = times.length >= 5 ? times[times.length >> 1] : NaN;
+    return { ms, between, tooSlow: Number.isNaN(ms) ? between > 1000 / 45 : ms > 18, ground };
+  }
+
+  // The sea has waves at every detail. Where they are too slow, Auto first goes
+  // down to Low; and if they still are at Low, chosen or come to, the flat sea of
+  // birds.wgsl takes their place, but only if that is any faster: else it is
+  // something other than the waves that takes the time, and they come back.
+  private flatSea = false;
+  private wavesKept = false; // the flat sea was tried, and no faster
+  private wavesTook = 0; // ms a frame took with waves, while the flat sea is on trial
+  private seaFor = ''; // the canvas size and the detail chosen that all this was found at
+
+  private judgeSea(): void {
+    const chosen = this.settings.detail;
+    const at = `${this.gpu.canvas.clientWidth}x${this.gpu.canvas.clientHeight} ${chosen}`;
+    if (at !== this.seaFor) {
+      this.seaFor = at;
+      this.flatSea = this.wavesKept = false;
+      this.wavesTook = this.slow = this.judgedAt = 0;
+    }
+    this.level = chosen || this.autoLevel;
+    if (this.unseen || (this.flatSea ? !this.wavesTook : !this.waves?.whole || chosen > 1)) {
+      this.judgedAt = 0;
+      return;
+    }
+    const judged = this.measured();
+    if (!judged) return;
+    const { ms, between, tooSlow } = judged;
+    const took = Number.isNaN(ms) ? between : ms;
+    if (this.flatSea) {
+      if (took > this.wavesTook * 0.9) {
+        this.flatSea = false;
+        this.wavesKept = true;
+      }
+      this.wavesTook = this.judgedAt = 0;
+      return;
+    }
+    this.slow = tooSlow ? this.slow + 1 : 0;
+    if (this.slow >= 2) {
+      this.slow = this.judgedAt = 0;
+      if (this.level > 1) {
+        this.autoLevel--;
+      } else if (!this.wavesKept) {
+        this.flatSea = true;
+        this.wavesTook = took;
+      }
+    } else if (!chosen && this.level === 1 && ms * 2.5 < 12) {
+      this.autoLevel = 2; // (lowered over land, or in a harder view)
+      this.judgedAt = 0;
+    }
+    this.level = chosen || this.autoLevel;
+  }
+
+  // Whether the land drawn is the sea, on a device that can have waves on it.
+  private get atSea(): boolean {
+    return this.is3d && !this.gpu.compat && LANDSCAPES[this.settings.landscape] === 'Sea';
   }
 
   private cells = 0;
@@ -1570,6 +1634,7 @@ export class Flock {
     const world = this.growsWorld && this.is3d && this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].size : 1;
     this.world = this.world > 0 ? world + (this.world - world) * Math.exp(-1.5 * dt) : world;
     this.writeParams(dt, camera, sky.light);
+    if (this.atSea) this.judgeSea(); // (before the look, which says whether there are waves)
     this.writeLook(sky, camera);
     if (this.falcon) this.writeFalcon(this.falcon);
     this.writeSoaring();
@@ -1614,7 +1679,7 @@ export class Flock {
     // The eye low over the ground, or hills round it (see fs_sky_low): the sky
     // first, smaller (SKY_SCALES, HOME_SCALES). On Low, the whole picture drawn at LOW_SCALE.
     const lowEye = this.is3d && (this.sea[0] !== 0 || this.sea[1] !== 0 || this.sea[2] !== 1);
-    this.judgeDetail(lowEye);
+    if (!this.atSea) this.judgeDetail(lowEye);
     this.eased += Math.max(-dt / DETAIL_EASE, Math.min(dt / DETAIL_EASE, this.level - this.eased));
     setRenderScale(this.gpu.canvas, this.is3d && this.level === 1 ? LOW_SCALE : 1);
     const low = this.skySmaller(lowEye);
@@ -1639,11 +1704,14 @@ export class Flock {
     const waves = this.wavy;
     const coast = this.coast;
     if (coast?.ready && waves) waves.shore = coast.map;
-    waves?.update(encoder, {
-      wind: sky.wind, way: this.windWay, storm: sky.storm, rain: this.raining,
-      eye: this.sea, rays: camera.viewRays(this.gpu.canvas.width / this.gpu.canvas.height || 1),
-      coast: !!coast?.ready,
-    }, this.clouds.group);
+    if (waves) {
+      waves.update(encoder, {
+        wind: sky.wind, way: this.windWay, storm: sky.storm, rain: this.raining, atOnce: this.unseen,
+        eye: this.sea, rays: camera.viewRays(this.gpu.canvas.width / this.gpu.canvas.height || 1),
+        coast: !!coast?.ready,
+      }, this.clouds.group, started);
+      started = undefined;
+    }
     if (low) {
       const pass = encoder.beginRenderPass({
         colorAttachments: [{ view: low.texture.createView(), loadOp: 'clear', storeOp: 'store' }],
@@ -1949,6 +2017,11 @@ export class Flock {
   get awaitsTrees(): boolean {
     const land = LANDSCAPES[this.settings.landscape];
     return this.is3d && !this.treesIn && (land === 'Hills' || land === 'Mountains' || land === 'Coast');
+  }
+
+  // Whether the sea drawn has waves that are still to come.
+  get awaitsWaves(): boolean {
+    return this.atSea && !this.flatSea && !this.waves?.broken && !this.waves?.whole;
   }
 
   // Whether the trees should be drawn with their leaves fine: not on a phone,
@@ -2259,7 +2332,8 @@ export class Flock {
   // The sea with waves, if it is ready to be drawn in this frame: made when the sea
   // is first shown. Without all of WebGPU, it stays the flat one of birds.wgsl.
   private get wavy(): Sea | null {
-    if (!this.is3d || this.gpu.compat || !['Sea', 'Coast'].includes(LANDSCAPES[this.settings.landscape])) return null;
+    const coast = this.is3d && !this.gpu.compat && LANDSCAPES[this.settings.landscape] === 'Coast';
+    if (!coast && (!this.atSea || this.flatSea)) return null;
     this.waves ??= new Sea(this.gpu, this.look, this.noise, drawCode(false, ['relief', 'trees']), DEPTH_FORMAT);
     this.waves.level = this.level;
     return this.waves.ready ? this.waves : null;

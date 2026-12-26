@@ -14,6 +14,10 @@ import { WheelKind, controlOptions, dragSign, type ViewAction } from './controls
 export type Vec3 = [number, number, number];
 export type Mat4 = Float32Array; // column-major, as WGSL's mat4x4f
 
+// How far over the sea's level a camera and the falcon keep, in 3D: 14 metres, where the
+// highest crest of a gale reaches 7 or so (see sea.ts), so that no wave drowns them.
+export const OVER_SEA = 0.05;
+
 const FOV = (50 * Math.PI) / 180;
 const PITCH_UP = -1.3; // looking up at the flock from below, as far as it goes
 // Always looking up a little: the land is a painted backdrop round the

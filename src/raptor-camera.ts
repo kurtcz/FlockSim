@@ -7,7 +7,7 @@
 // Let go, and the view eases back.
 
 import { raptor } from './raptors';
-import { Rig, type OrbitCamera, type Vec3, type View } from './camera';
+import { OVER_SEA, Rig, type OrbitCamera, type Vec3, type View } from './camera';
 import { coastHeight } from './coast-map';
 import { LANDSCAPES, type Flock } from './flock';
 
@@ -53,7 +53,7 @@ const CIRCLE_PITCH = 1.35; // how steeply a bird is looked up or down at, at mos
 const HIDES = 0.06; // a bird of prey this near the eye is not drawn: it is seen through its eyes
 // How low a camera outside a bird goes: this far over the sea, or over the
 // land's trees, which stand TREES_TALL of the eye's height (as in Falcon 3D).
-const CLEAR = 0.05;
+const CLEAR = OVER_SEA;
 const TREES_TALL = 0.21;
 
 interface Pose {
@@ -252,7 +252,8 @@ export class RaptorCameras {
     rig.far = Math.max(14, this.orbit.distance + 6);
     rig.distance = this.following ? 3.4 : this.orbit.distance;
     rig.boxAlpha = 0;
-    flock.sea = [pose.eye[0] / this.eyeHeight, pose.eye[2] / this.eyeHeight, Math.max(pose.eye[1] - SEA, 0.003) / this.eyeHeight];
+    // (Behind a bird that climbs, or on the way from the whole flock, the eye may be lower than that.)
+    flock.sea = [pose.eye[0] / this.eyeHeight, pose.eye[2] / this.eyeHeight, Math.max(pose.eye[1] - SEA, OVER_SEA) / this.eyeHeight];
     return rig;
   }
 

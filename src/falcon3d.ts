@@ -4,7 +4,7 @@ import './falcon.css';
 import { bakeAhead, prepareGpu, whenDrawn } from './loader';
 import { DETAILS, Flock, LANDSCAPES, MODE_3D, OFFERED_LANDSCAPES, defaultsFor, kindSize, type Falcon, type FlockSettings } from './flock';
 import { WheelKind, allowTilt, canTilt, createControlsPage, dragSign, falconOptions, resetFalconOptions } from './controls';
-import { OrbitCamera, Rig, type Vec3 } from './camera';
+import { OVER_SEA, OrbitCamera, Rig, type Vec3 } from './camera';
 import { Head } from './raptor-camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
 import { RAPTORS, beatRate, climbRest, raptor, type RaptorId } from './raptors';
@@ -304,7 +304,7 @@ const CROWD_HINT = 2.5;
 // flock's box; no higher than CEILING; and within ROAM of the middle, turning
 // back from SOFT on. (Over the coast, round about the cliffs too: see cliffs.ts.)
 const SEA = -1.5;
-const FLOOR = SEA + 0.05;
+const FLOOR = SEA + OVER_SEA;
 // Over land, trees and rocks stand up to this many of the landing page's eye
 // heights above the ground (TREES_TALL in birds.wgsl), and it flies above the
 // highest of them, over hill and valley.
@@ -2324,7 +2324,8 @@ async function start(): Promise<void> {
       // Through its eyes, the falcon itself is not drawn.
       const near = Math.hypot(...([0, 1, 2].map((k) => pose.eye[k] - falcon.pos[k]) as Vec3));
       flock.hideFalcon = near < 0.06;
-      flock.sea = [pose.eye[0] / eyeHeight, pose.eye[2] / eyeHeight, Math.max(pose.eye[1] - SEA, 0.003) / eyeHeight];
+      // (From far round the flock, the eye may be lower than that.)
+      flock.sea = [pose.eye[0] / eyeHeight, pose.eye[2] / eyeHeight, Math.max(pose.eye[1] - SEA, OVER_SEA) / eyeHeight];
       // The thermals' cumuli, their flat bases a little above the ceiling.
       const cu = flock.cumulus;
       cu.fill(0);
