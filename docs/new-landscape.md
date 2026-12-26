@@ -42,6 +42,11 @@ is in `src/shaders/birds.wgsl`.
   slower.
 - `judgeDetail` goes by `hilly` too: Auto never makes a land cheaper that is missing
   there.
+- **A land can have a shader of its own**, as the coast has (`src/coast.ts`,
+  `src/shaders/coast.wgsl`): it is added after `birds.wgsl`, whose sky, light and noise
+  it uses, and compiled only when the land is first shown. The other lands then pay
+  nothing for it, and the points above about `farm` and the baked tables fall away. Its
+  height comes from a map worked out once in a worker, which cameras ask too.
 - Falcon 3D has lists of its own: `FREE_LANDSCAPES` and `FREE_PREY`. The first is
   saved by number as well, so add at the end.
 
@@ -52,6 +57,10 @@ is in `src/shaders/birds.wgsl`.
   flat. A valley with hills around it is what shows as hills.
 - **Then check the opening camera.** The Mountains opened onto a bare hump
   until their layout was chosen by what that camera sees.
+- **Lay a coastline beside photographs from the air.** The coast's first line had short,
+  deep swings and looked like the teeth of a saw. Real chalk coasts run in long, shallow,
+  uneven waves, round at the headlands as in the bays. Rounding the corners was not
+  enough: the swings had to be longer and shallower.
 - **The same hills on every device.** Hashes that take the sine of large numbers
   round differently on each graphics chip. Anything that shapes the ground must
   come from whole numbers (`laid`).
@@ -312,6 +321,10 @@ is in `src/shaders/birds.wgsl`.
   steps and compare both with that: the old picture was the wrong one, once.
 - **Near 16.7 ms the numbers jump**: once a frame is missed the rate halves and the
   time reads higher. Look at the number of frames as well.
+- **The built-in browser slows a page it does not show** to a frame or two a second, and
+  its times then read two or three times too high. Count the frames of each reading, and
+  throw away those with only a few. Wait for the picture before starting: after several
+  reloads in a row the shaders took four minutes to compile.
 - **Do not lift the browser's frame limit** to time it: the readings were useless.
 - **What is the same all over a field is worked out once**, into the ground's texture
   (`field_rows`). Found anew at every point, the way the rows run cost the phone version 1.4 ms

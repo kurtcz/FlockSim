@@ -8,6 +8,7 @@
 
 import { raptor } from './raptors';
 import { Rig, type OrbitCamera, type Vec3, type View } from './camera';
+import { coastHeight } from './coast-map';
 import { LANDSCAPES, type Flock } from './flock';
 
 const SWITCH_TIME = 0.7; // seconds to move from one camera to the next
@@ -341,6 +342,7 @@ export class RaptorCameras {
     const land = LANDSCAPES[flock.settings.landscape];
     if (land === 'None') return -Infinity;
     if (land === 'Sea') return SEA + CLEAR;
+    if (land === 'Coast') return SEA + CLEAR + Math.max(coastHeight(x / this.eyeHeight, z / this.eyeHeight), 0) * this.eyeHeight;
     return SEA + CLEAR + TREES_TALL * this.eyeHeight + (flock.updraught?.groundAt(x, z, land === 'Hills', this.eyeHeight) ?? 0);
   }
 }

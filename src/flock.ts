@@ -6,7 +6,8 @@ import { BIRD_SHAPE } from './bird-shape';
 import { ROADS } from './roads';
 import { LIE_LANDS, LIE_SIDE, Updraught } from './updraught';
 import { setRenderScale, type Gpu } from './gpu';
-import { Sea, SEA_SHADERS } from './sea';
+import { Sea, SEA_SHADERS, seaHaze, seaNear } from './sea';
+import { COAST_SHADERS, Coast } from './coast';
 import commonCode from './shaders/common.wgsl?raw';
 import flockCode from './shaders/flock.wgsl?raw';
 import birdsCode from './shaders/birds.wgsl?raw';
@@ -24,6 +25,7 @@ import { flatView, type View } from './camera';
 import { TREE_ACROSS, TREE_COARSE, TREE_DOWN, TREE_FINE, TREE_VIEWS, treeLevels, type TreePictures } from './trees';
 import { bakedFine, bakedRock, bakedTrees } from './tree-baking';
 import { ROCK_LAYERS, ROCK_LEVELS, ROCK_SIDE } from './rock';
+import { Clouds, cloudsLayout } from './clouds';
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
 const PARAMS_BYTES = 800; // see Params in common.wgsl
@@ -264,12 +266,15 @@ export const MODE_KEYS = (Object.keys(defaultSettings) as (keyof FlockSettings)[
 );
 
 // What lies round the 3D horizon, in the order sky_toward() numbers them.
-export const LANDSCAPES = ['Hills', 'Sea', 'Mountains', 'City', 'None'];
-// The landscapes on offer: the city is still being worked on, so only dev builds show it.
+// (The coast is drawn apart, by coast.wgsl; to sky_toward() it is the sea.)
+export const LANDSCAPES = ['Hills', 'Sea', 'Mountains', 'City', 'None', 'Coast'];
+const SEA = LANDSCAPES.indexOf('Sea');
+const UNFINISHED = ['City', 'Coast'];
+// The landscapes on offer: the city and the coast are still being worked on, so only dev builds show them.
 // The order the menu and the L key offer them in: None, then from sea level up.
 // (The indices stay as they are: they are saved in settings and the shader's.)
-const LANDSCAPE_ORDER = ['None', 'Sea', 'Hills', 'Mountains', 'City'];
-export const OFFERED_LANDSCAPES = LANDSCAPE_ORDER.map((name) => LANDSCAPES.indexOf(name)).filter((i) => import.meta.env.DEV || LANDSCAPES[i] !== 'City');
+const LANDSCAPE_ORDER = ['None', 'Sea', 'Coast', 'Hills', 'Mountains', 'City'];
+export const OFFERED_LANDSCAPES = LANDSCAPE_ORDER.map((name) => LANDSCAPES.indexOf(name)).filter((i) => import.meta.env.DEV || !UNFINISHED.includes(LANDSCAPES[i]));
 // A landscape on offer: the one asked for, else the first.
 export function offeredLandscape(i: number): number {
   return OFFERED_LANDSCAPES.includes(i) ? i : OFFERED_LANDSCAPES[0];
@@ -412,6 +417,7 @@ export interface Soarer {
   bank: number; // radians, positive dropping its left wing
 }
 export interface SoaringGroup {
+  kind: RaptorId;
   size: number; // of a hunting one, 0 to 1
   birds: Soarer[]; // at most SOARERS
 }
@@ -526,7 +532,7 @@ function drawCode(compat: boolean, without: string[]): string {
 // A short mark of the shaders' whole text, another whenever any of it changes (FNV-1a).
 export function shadersMark(): string {
   let mark = 0x811c9dc5;
-  for (const code of [common, flockCode, listenCode, birdsCode, speciesCode, storedCode, texturedCode, steadyCode, ...SEA_SHADERS]) {
+  for (const code of [common, flockCode, listenCode, birdsCode, speciesCode, storedCode, texturedCode, steadyCode, ...SEA_SHADERS, ...COAST_SHADERS]) {
     for (let i = 0; i < code.length; i++) mark = Math.imul(mark ^ code.charCodeAt(i), 0x01000193);
   }
   return (mark >>> 0).toString(16);
@@ -550,13 +556,17 @@ function drawLayouts(device: GPUDevice, compat: boolean) {
   ];
   const layout = (...entries: GPUBindGroupLayoutEntry[]) =>
     device.createPipelineLayout({ bindGroupLayouts: [device.createBindGroupLayout({ entries })] });
+  // What shows the land or its sky sees the clouds in the round, too.
+  const clouds = cloudsLayout(device);
+  const outdoors = (...entries: GPUBindGroupLayoutEntry[]) =>
+    device.createPipelineLayout({ bindGroupLayouts: [device.createBindGroupLayout({ entries }), clouds] });
   return {
-    draw: layout(uniform(0), data(1), uniform(2), uniform(40), ...ground()),
-    species: layout(uniform(0), data(1), uniform(2), data(13), data(14, V | F), ...ground()),
-    predator: layout(uniform(0), data(1), uniform(2), data(3), data(6), ...ground()),
-    sky: layout(uniform(2), ...ground(V | F)),
+    draw: outdoors(uniform(0), data(1), uniform(2), uniform(40), ...ground()),
+    species: outdoors(uniform(0), data(1), uniform(2), data(13), data(14, V | F), ...ground()),
+    predator: outdoors(uniform(0), data(1), uniform(2), data(3), data(6), ...ground()),
+    sky: outdoors(uniform(2), ...ground(V | F)),
     skyBlit: layout(texture(7), sampler(8)),
-    glare: layout(uniform(2), ...ground(V | F)),
+    glare: outdoors(uniform(2), ...ground(V | F)),
     rain: layout(uniform(2)),
     box: layout(uniform(0), uniform(2)),
     land: layout(uniform(0), uniform(2), texture(4), sampler(5)),
@@ -920,6 +930,9 @@ export class Flock {
   private steadyTurn = 0;
   private readonly glarePipeline: GPURenderPipeline; // looking into the sun (3D)
   private glareGroup!: GPUBindGroup;
+  private readonly clouds: Clouds; // in the round (see cloudsRound)
+  private cloudy = 0; // how far they are shown
+  private landSeen: GPUTexture | null = null; // the last frame's small picture, if it notes where it is sky
   private raining = 0; // how hard it rains (3D), as last written to the look
   private readonly rainPipeline: GPURenderPipeline; // rain falling (3D)
   private readonly rainGroup: GPUBindGroup;
@@ -1081,6 +1094,7 @@ export class Flock {
   // where its gusts are up to.
   private windWay = Math.random() * Math.PI * 2;
   private waves?: Sea; // (see wavy)
+  private coastal?: Coast; // (see coast)
   private gustClock = Math.random() * 100;
   // The clouds' clock (seconds), run faster in a wind, and when it last moved on.
   private cloudClock = (performance.now() / 1000) % CLOUD_PERIOD;
@@ -1180,6 +1194,8 @@ export class Flock {
   private treeUploads: (() => void)[] = [];
   private treeStaging: GPUTexture[] = [];
   private treesBare: boolean | null = null; // which atlas is in place, or on its way (see loadTrees)
+  private treesHere: boolean | null = null; // whether those in place are bare
+  private seasonShown = -1; // the season the land is in (see turnSeason)
   private treesIn = false; // an atlas is in place, or none will come
   private treesFine = false; // the fine one is in place, or on its way, or failed
   unseen = false; // the loading screen still hides the view (see whenDrawn): frames may be held up
@@ -1211,6 +1227,7 @@ export class Flock {
       size: MAX_PREDATORS * PREDATOR_BYTES,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
     });
+    this.clouds = new Clouds(device);
     this.look = device.createBuffer({ size: LOOK_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     if (device.features.has('timestamp-query')) {
       this.timer = {
@@ -1338,7 +1355,7 @@ export class Flock {
     this.shadePipeline = pipelines.compute.bakeShade;
     this.shadeGroup = device.createBindGroup({
       layout: this.shadePipeline.getBindGroupLayout(0),
-      entries: [{ binding: 2, resource: { buffer: this.look } }, { binding: 20, resource: noise.createView() }, { binding: 24, resource: { buffer: this.shadeBand } }],
+      entries: [{ binding: 2, resource: { buffer: this.look } }, seen(16, crests, 4), { binding: 20, resource: noise.createView() }, { binding: 24, resource: { buffer: this.shadeBand } }],
     });
     // So are the shrubs, as the eye goes over the land (see bakeShrubs).
     this.shrubTable = device.createBuffer({ size: NOISE_SIDE * NOISE_SIDE * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
@@ -1602,20 +1619,42 @@ export class Flock {
     if (!steady) this.dropSteady();
     // Timed while Auto judges (see judgeDetail): from the start of the first pass to the end of the last.
     const timer = this.judgedAt && this.timer && this.timer.free.length ? this.timer : undefined;
+    let started: GPURenderPassTimestampWrites | undefined = timer && { querySet: timer.set, beginningOfPassWriteIndex: 0 };
+    const clouded = this.cloudy > 0;
+    if (clouded) {
+      const { width, height } = this.gpu.canvas;
+      const [x, z, y] = this.sea;
+      this.clouds.draw(encoder, {
+        width, height, level: this.level, rays: this.lookData.subarray(LOOK_RAYS, LOOK_RAYS + 12), eye: [x, y, z], sky,
+        clock: this.cloudClock, land: steady && this.landSeen === low?.texture ? this.landSeen : null,
+      }, started);
+      started = undefined;
+    } else {
+      this.clouds.forget();
+    }
+    this.landSeen = steady && low ? low.texture : null;
     const waves = this.wavy;
+    const coast = this.coast;
+    if (coast?.ready && waves) waves.shore = coast.map;
     waves?.update(encoder, {
       wind: sky.wind, way: this.windWay, storm: sky.storm, rain: this.raining,
       eye: this.sea, rays: camera.viewRays(this.gpu.canvas.width / this.gpu.canvas.height || 1),
-    });
+      coast: !!coast?.ready,
+    }, this.clouds.group);
     if (low) {
       const pass = encoder.beginRenderPass({
         colorAttachments: [{ view: low.texture.createView(), loadOp: 'clear', storeOp: 'store' }],
         depthStencilAttachment: { view: low.depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
-        timestampWrites: timer && { querySet: timer.set, beginningOfPassWriteIndex: 0 },
+        timestampWrites: started,
       });
-      pass.setPipeline(this.skyPipeline);
-      pass.setBindGroup(0, this.skyGroup);
-      pass.draw(3);
+      pass.setBindGroup(1, this.clouds.group);
+      if (coast?.ready) {
+        coast.draw(pass, seaNear(this.sea[2]), seaHaze(sky.storm, this.raining), !!waves?.whole, this.level);
+      } else {
+        pass.setPipeline(this.skyPipeline);
+        pass.setBindGroup(0, this.skyGroup);
+        pass.draw(3);
+      }
       waves?.draw(pass);
       pass.end();
     }
@@ -1643,8 +1682,9 @@ export class Flock {
         depthLoadOp: 'clear',
         depthStoreOp: 'discard',
       },
-      timestampWrites: timer && { querySet: timer.set, beginningOfPassWriteIndex: low ? undefined : 0, endOfPassWriteIndex: 1 },
+      timestampWrites: timer && { querySet: timer.set, beginningOfPassWriteIndex: low || clouded ? undefined : 0, endOfPassWriteIndex: 1 },
     });
+    render.setBindGroup(1, this.clouds.group);
     if (this.land && !this.is3d) {
       render.setPipeline(this.landPipeline);
       render.setBindGroup(0, this.land.group);
@@ -1677,11 +1717,11 @@ export class Flock {
       render.draw(Math.max(...RAPTOR_VERTICES), MAX_PREDATORS);
     }
     if (!warming) {
-      this.soaring.slice(0, SOARING_GROUPS).forEach(({ size, birds }, k) => {
+      this.soaring.slice(0, SOARING_GROUPS).forEach(({ kind, size, birds }, k) => {
         if (!(size > 0.01) || !birds.length) return;
         render.setPipeline(this.predatorPipeline);
         render.setBindGroup(0, this.soarGroups[k]);
-        render.draw(RAPTOR_VERTICES[raptorNumber('hawk')], Math.min(birds.length, SOARERS), 0, 1);
+        render.draw(RAPTOR_VERTICES[raptorNumber(kind)], Math.min(birds.length, SOARERS), 0, 1);
       });
     }
     if (this.showBox) {
@@ -1689,7 +1729,7 @@ export class Flock {
       render.setBindGroup(0, this.boxGroup);
       render.draw(24);
     }
-    if (this.is3d) {
+    if (this.is3d && !(coast?.ready && coast.hides(sky.light.dir, this.sea))) {
       render.setPipeline(this.glarePipeline);
       render.setBindGroup(0, this.glareGroup);
       render.draw(3);
@@ -1810,7 +1850,7 @@ export class Flock {
   // with their wings and tails spread (see Predator in common.wgsl), and the
   // frame's Params with their size.
   private writeSoaring(): void {
-    this.soaring.slice(0, SOARING_GROUPS).forEach(({ size, birds }, g) => {
+    this.soaring.slice(0, SOARING_GROUPS).forEach(({ kind, size, birds }, g) => {
       if (!(size > 0.01) || !birds.length) return;
       const data = new ArrayBuffer(MAX_PREDATORS * PREDATOR_BYTES);
       const f = new Float32Array(data);
@@ -1821,7 +1861,7 @@ export class Flock {
         f[o + 11] = 1; // CRUISING
         f[o + 16] = bank;
         f[o + 17] = -1; // spread to soar
-        u[o + 18] = raptorNumber('hawk');
+        u[o + 18] = raptorNumber(kind);
       });
       const params = this.paramData.slice(0);
       const v = new DataView(params);
@@ -1932,6 +1972,7 @@ export class Flock {
       baked = await (fine ? bakedFine() : bakedTrees(bare));
     } catch (e) {
       console.warn(fine ? 'The trees stay coarse: the fine ones could not be baked.' : 'No trees: they could not be baked.', e);
+      if (this.treesBare === bare) this.treesHere = bare; // (the season need not wait for them)
       this.treesIn = true;
       return;
     }
@@ -1959,8 +2000,17 @@ export class Flock {
       this.showTrees();
       for (const texture of old) texture.destroy(); // (once the frames that draw with them are done)
       this.treeStaging = [];
+      this.treesHere = bare;
       this.treesIn = true;
     });
+  }
+
+  // The land turns to another season only once its trees are there, bare or in leaf,
+  // a second or two later: with the old ones, thickets were dotted until then.
+  private turnSeason(): void {
+    const { season } = this.settings;
+    const waits = this.hilly && this.seasonShown >= 0 && this.treesHere !== null && this.treesHere !== winterIn(season) > 0.5;
+    if (!waits) this.seasonShown = season;
   }
 
   // Works out how high the hills' shadows reach, a band at a time, once the sun
@@ -2003,6 +2053,7 @@ export class Flock {
 
   private writeLook(sky: SkyColours, camera: View): void {
     const { light } = sky;
+    this.turnSeason();
     const land = this.settings.landscape;
     const hilly = this.is3d && (['Hills', 'Mountains'].includes(LANDSCAPES[land]));
     if (hilly && this.shadeRow >= NOISE_SIDE && light.dir[1] > 0) {
@@ -2028,6 +2079,7 @@ export class Flock {
       }
     }
     this.groundShare = down / 35;
+    this.cloudy = this.cloudsRound(sky);
     this.lookData.set([
       ...sky.top, sky.cover + sky.storm, // 1 to 2: overcast, and how stormy
       ...sky.horizon, this.cloudsNow(sky.wind), // the clouds' clock
@@ -2036,17 +2088,25 @@ export class Flock {
       ...light.colour, light.strength,
       ...x, light.moon ? 1 : 0,
       ...y, (performance.now() / 1000) % 1000,
-      ...ahead, this.settings.landscape,
+      ...ahead, LANDSCAPES[land] === 'Coast' ? SEA : land,
       ...this.sea, (this.hideFalcon ? 1 : 0) + (this.paleOverSea ? 2 : 0) + 4 * (this.hideRaptor + 1),
       // The real bird drawn, if one is: which (1 for the first), the canvas's
       // height for its levels of detail, and where its shape begins.
       this.eased, this.kind + 1, this.gpu.canvas.height, this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind].base : 0,
-      ...this.cumulus,
-      ...this.rainLean(sky.wind), autumnIn(this.settings.season), springIn(this.settings.season),
-      winterIn(this.settings.season), this.shadeIn === land ? 1 : 0, this.shadeRow, this.shrubRow,
-      0, 0, 0, this.wavy?.whole ? 1 : 0, // (see steadied)
+      ...this.cumulus.subarray(0, 3), this.wavy?.whole ? 1 : 0, ...this.cumulus.subarray(4),
+      ...this.rainLean(sky.wind), autumnIn(this.seasonShown), springIn(this.seasonShown),
+      winterIn(this.seasonShown), this.shadeIn === land ? 1 : 0, this.shadeRow, this.shrubRow,
+      0, 0, 0, this.cloudy, // (see steadied)
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
+  }
+
+  // How far the clouds in the round stand in for the painted ones, from
+  // Medium up. Not on phones and tablets, nor on devices of the
+  // compatibility level, where they haven't been tried.
+  private cloudsRound({ cover }: SkyColours): number {
+    if (!this.is3d || this.gpu.compat || HANDHELD || this.level < 2 || cover <= 0.001) return 0;
+    return this.clouds.shown;
   }
 
   // Which way, and how far, the rain leans from upright in the wind (see
@@ -2084,7 +2144,7 @@ export class Flock {
   // smaller than the picture (see SKY_SCALES and HOME_SCALES); null, straight
   // into the picture.
   private skySmaller(lowEye: boolean): SmallSky | null {
-    if (this.wavy) return this.skyLowTarget(WAVE_SCALES[this.level], WAVE_PIXELS[this.level]);
+    if (this.wavy || this.coast?.ready) return this.skyLowTarget(WAVE_SCALES[this.level], WAVE_PIXELS[this.level]);
     if (this.steadies) {
       return lowEye
         ? this.skyLowTarget(STEADY_SCALES[this.level], STEADY_PIXELS[this.level])
@@ -2133,12 +2193,15 @@ export class Flock {
       const shows = pictures.map((picture) =>
         device.createBindGroup({
           layout: this.steadyShowPipeline.getBindGroupLayout(0),
-          entries: [{ binding: 2, resource: picture.createView() }],
+          entries: [
+            { binding: 0, resource: { buffer: this.steadyData } },
+            { binding: 2, resource: picture.createView() },
+          ],
         }),
       );
       s = this.steady = { pictures, joins, shows, small: low.texture, at: 0, land: '', view: null };
     }
-    const land = `${this.settings.landscape} ${this.settings.season}`;
+    const land = `${this.settings.landscape} ${this.seasonShown}`;
     const rays = this.lookData.subarray(LOOK_RAYS, LOOK_RAYS + 12);
     const [x, z, y] = this.sea;
     const view = [...rays, x, Math.max(y, 1e-3), z, 0];
@@ -2148,8 +2211,10 @@ export class Flock {
     const aside = [halton(this.steadyTurn + 1, 2) - 0.5, halton(this.steadyTurn + 1, 3) - 0.5];
     const jitter = [(aside[0] * 2) / low.texture.width, (aside[1] * 2) / low.texture.height];
     view[15] = was ? 1 : 0;
-    device.queue.writeBuffer(this.steadyData, 0, new Float32Array([...view, ...(was ?? view), ...jitter, 0, 0]));
-    device.queue.writeBuffer(this.look, LOOK_BYTES - 16, new Float32Array([...jitter, 1, 0]));
+    // How much of the far snow glitters: less by a low sun, against whose colour each flash stands out more.
+    const glittering = 0.22 + 0.43 * Math.min(Math.max((this.lookData[13] - 0.1) / 0.25, 0), 1);
+    device.queue.writeBuffer(this.steadyData, 0, new Float32Array([...view, ...(was ?? view), ...jitter, this.lookData[LOOK_RAYS + 7], glittering]));
+    device.queue.writeBuffer(this.look, LOOK_BYTES - 16, new Float32Array([...jitter, 1, this.cloudy]));
     s.view = view;
     s.land = land;
     s.at = 1 - s.at;
@@ -2164,10 +2229,16 @@ export class Flock {
   // The sea with waves, if it is ready to be drawn in this frame: made when the sea
   // is first shown. Without all of WebGPU, it stays the flat one of birds.wgsl.
   private get wavy(): Sea | null {
-    if (!this.is3d || this.gpu.compat || LANDSCAPES[this.settings.landscape] !== 'Sea') return null;
+    if (!this.is3d || this.gpu.compat || !['Sea', 'Coast'].includes(LANDSCAPES[this.settings.landscape])) return null;
     this.waves ??= new Sea(this.gpu, this.look, this.noise, drawCode(false, ['relief', 'trees']), DEPTH_FORMAT);
     this.waves.level = this.level;
     return this.waves.ready ? this.waves : null;
+  }
+
+  // The coast, while it is the landscape: made when it is first shown.
+  private get coast(): Coast | null {
+    if (!this.is3d || LANDSCAPES[this.settings.landscape] !== 'Coast') return null;
+    return (this.coastal ??= new Coast(this.gpu, this.look, this.noise, drawCode(this.gpu.compat, ['relief', 'trees', 'land']), DEPTH_FORMAT));
   }
 
   // Whether the land has hills and valleys near the eye.
@@ -2225,11 +2296,13 @@ export class Flock {
     this.destroyed = true;
     for (const buffer of [...this.buffers, ...this.readbacks, ...this.predatorReadbacks]) buffer.destroy();
     this.depth?.destroy();
+    this.clouds.destroy();
     this.skyLow?.texture.destroy();
     this.skyLow?.depth.destroy();
     this.dropSteady();
     this.steadyData.destroy();
     this.waves?.destroy();
+    this.coastal?.destroy();
     this.land?.texture.destroy();
     this.rock.destroy();
     this.treeLook.destroy();

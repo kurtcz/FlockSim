@@ -24,7 +24,7 @@ struct Waves {
   sizes: vec4f, // xyz: the squares' sides, metres; w: how many of them
   swell: vec4f, // xy: the old swell's wave vector; z: its variance; w: how far the wind's waves have run, metres
   grid: vec4f, // for drawing: x: half the mesh's angle; y: how far behind the eye it begins; z: rings; w: columns
-  far: vec4f, // for drawing: x: the first ring's radius; y: the last's; z: metres until haze hides 63%
+  far: vec4f, // for drawing: x: the first ring's radius; y: the last's; z: metres until haze hides 63%; w: 1 on the coast, whose shore the map tells
 }
 
 @group(0) @binding(0) var<uniform> u: Waves;

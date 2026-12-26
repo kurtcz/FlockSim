@@ -1,0 +1,104 @@
+// The chalk coast: its map (coast-map.ts, worked out in a worker when the coast is
+// first shown) and the pipeline that draws it with the sky (coast.wgsl), compiled
+// then too, so that no other land has to wait for it. Until both are ready, the
+// open sea shows. The waves are those of sea.ts, which read the map for how near the shore is.
+import { cloudsLayout } from './clouds';
+import { COAST_HALF, COAST_SIDE, coastHeight } from './coast-map';
+import type { Vec3 } from './camera';
+import type { Gpu } from './gpu';
+import coastCode from './shaders/coast.wgsl?raw';
+
+export const COAST_SHADERS = [coastCode];
+const STEPS = [80, 80, 110, 140]; // the most a ray takes, by the level of detail
+
+export class Coast {
+  readonly map: GPUTexture;
+  private readonly uniform: GPUBuffer;
+  private pipeline?: GPURenderPipeline;
+  private group?: GPUBindGroup;
+  private filled = false;
+  private hidden = false;
+  private hiddenFor = '';
+  private worker?: Worker;
+
+  constructor(private readonly gpu: Gpu, look: GPUBuffer, noise: GPUTexture, skyCode: string, depth: GPUTextureFormat) {
+    const { device, format } = gpu;
+    this.map = device.createTexture({ size: [COAST_SIDE, COAST_SIDE], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    this.uniform = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.worker = new Worker(new URL('./coast-worker.ts', import.meta.url), { type: 'module' });
+    this.worker.onmessage = ({ data }: MessageEvent<Uint16Array<ArrayBuffer>>) => {
+      device.queue.writeTexture({ texture: this.map }, data, { bytesPerRow: COAST_SIDE * 8 }, [COAST_SIDE, COAST_SIDE]);
+      this.filled = true;
+      this.worker?.terminate();
+      this.worker = undefined;
+    };
+    this.worker.onerror = (e) => console.warn('No map of the coast:', e.message);
+
+    const visibility = GPUShaderStage.FRAGMENT;
+    const layout = device.createBindGroupLayout({
+      entries: [
+        { binding: 2, visibility: visibility | GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
+        { binding: 20, visibility, texture: {} },
+        { binding: 56, visibility, texture: {} },
+        { binding: 57, visibility, buffer: { type: 'uniform' } },
+        { binding: 58, visibility, sampler: {} },
+      ],
+    });
+    const module = device.createShaderModule({ code: `${skyCode}\n${coastCode}` });
+    device.createRenderPipelineAsync({
+      layout: device.createPipelineLayout({ bindGroupLayouts: [layout, cloudsLayout(device)] }),
+      vertex: { module, entryPoint: 'vs_sky' },
+      fragment: { module, entryPoint: 'fs_coast', targets: [{ format }] },
+      primitive: { topology: 'triangle-list' },
+      depthStencil: { format: depth, depthWriteEnabled: true, depthCompare: 'always' },
+    }).then((pipeline) => {
+      this.group = device.createBindGroup({
+        layout,
+        entries: [
+          { binding: 2, resource: { buffer: look } },
+          { binding: 20, resource: noise.createView() },
+          { binding: 56, resource: this.map.createView() },
+          { binding: 57, resource: { buffer: this.uniform } },
+          { binding: 58, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }) },
+        ],
+      });
+      this.pipeline = pipeline;
+    }, (why) => console.warn('No coast:', why));
+  }
+
+  get ready(): boolean {
+    return this.filled && !!this.pipeline;
+  }
+
+  // The sky and the land, in a pass with the clouds bound. `near` and `haze`: the
+  // waves' (see sea.ts); `waves`: whether they cover the sea.
+  draw(pass: GPURenderPassEncoder, near: number, haze: number, waves: boolean, level: number): void {
+    if (!this.pipeline || !this.group) return;
+    this.gpu.device.queue.writeBuffer(this.uniform, 0, new Float32Array([near, haze, waves ? 1 : 0, STEPS[level]]));
+    pass.setPipeline(this.pipeline);
+    pass.setBindGroup(0, this.group);
+    pass.draw(3);
+  }
+
+  // Whether the land stands before the sun, the way `sun`, from `eye` (x, z and height, eye heights).
+  hides(sun: ArrayLike<number>, eye: Vec3): boolean {
+    const asked = [...Array.from(sun, (v) => v.toFixed(4)), ...eye.map((v) => v.toFixed(3))].join();
+    if (asked !== this.hiddenFor) {
+      this.hiddenFor = asked;
+      this.hidden = false;
+      for (let t = 0.05; t < COAST_HALF && eye[2] + sun[1] * t < 2.4; t *= 1.06) {
+        if (coastHeight(eye[0] + sun[0] * t, eye[1] + sun[2] * t) > eye[2] + sun[1] * t) {
+          this.hidden = true;
+          break;
+        }
+      }
+    }
+    return this.hidden;
+  }
+
+  destroy(): void {
+    this.worker?.terminate();
+    this.map.destroy();
+    this.uniform.destroy();
+  }
+}

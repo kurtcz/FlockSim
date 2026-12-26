@@ -5,6 +5,7 @@
 // docs/dynamic-sea.md has why it is done so and what it costs.
 import type { Gpu } from './gpu';
 import type { Vec3 } from './camera';
+import { cloudsLayout } from './clouds';
 import seaCode from './shaders/sea.wgsl?raw';
 import smallerCode from './shaders/waves-smaller.wgsl?raw';
 import wavesCode from './shaders/waves.wgsl?raw';
@@ -28,6 +29,7 @@ const SWELL_HIGH = 0.6; // metres (see wavesHigh)
 // cameras keep above that level, so no wave ever hides or drowns them.
 const SINK = 1.1;
 const SINK_MORE = 0.4;
+const SINK_COAST = 1.5; // metres, at the coast: there the tide can't fall as the wind rises
 // The wind in metres a second for the sky's `wind` of 0 to 1.
 const WINDS_BLOW = [[0, 2.5], [0.12, 5], [0.45, 11.5], [1, 22]];
 
@@ -127,6 +129,7 @@ async function compileDrawing(device: GPUDevice, format: GPUTextureFormat, skyCo
     { binding: 2, visibility, buffer: { type: 'uniform' as const } },
     { binding: 20, visibility, texture: {} },
   ];
+  const clouds = cloudsLayout(device); // the clouds in the round, as birds.wgsl reads them
   const domeLayout = device.createBindGroupLayout({ entries: sky });
   const layout = device.createBindGroupLayout({
     entries: [
@@ -137,17 +140,18 @@ async function compileDrawing(device: GPUDevice, format: GPUTextureFormat, skyCo
       { binding: 53, visibility, sampler: {} },
       { binding: 54, visibility, texture: {} },
       { binding: 55, visibility, sampler: {} },
+      { binding: 56, visibility, texture: {} },
     ],
   });
   const [dome, mesh] = await Promise.all([
     device.createRenderPipelineAsync({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [domeLayout] }),
+      layout: device.createPipelineLayout({ bindGroupLayouts: [domeLayout, clouds] }),
       vertex: { module, entryPoint: 'vs_sky' },
       fragment: { module, entryPoint: 'fs_dome', targets: [{ format: 'rgba16float' }] },
       primitive: { topology: 'triangle-list' },
     }),
     device.createRenderPipelineAsync({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+      layout: device.createPipelineLayout({ bindGroupLayouts: [layout, clouds] }),
       vertex: { module, entryPoint: 'vs_waves' },
       fragment: {
         module,
@@ -179,6 +183,7 @@ export interface SeaView {
   rain: number;
   eye: [number, number, number]; // x, z and height in eye heights (Flock.sea)
   rays: [Vec3, Vec3, Vec3]; // View.viewRays
+  coast: boolean; // whether the shore of the coast's map is there (see Sea.shore)
 }
 
 export class Sea {
@@ -199,12 +204,15 @@ export class Sea {
   private shown = 0;
   private lastTime = 0;
   private visible = false;
+  private map?: GPUTexture;
+  private readonly noMap: GPUTexture;
 
   constructor(gpu: Gpu, private readonly look: GPUBuffer, private readonly noise: GPUTexture, skyCode: string, depth: GPUTextureFormat) {
     const { device } = gpu;
     this.device = device;
     this.uniform = device.createBuffer({ size: UNIFORM_FLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.dome = device.createTexture({ size: [DOME, DOME], format: 'rgba16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    this.noMap = device.createTexture({ size: [1, 1], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING });
     drawingFor(gpu, skyCode, depth).then((drawing) => {
       if (this.destroyed) return;
       this.domeGroup = device.createBindGroup({ layout: drawing.dome.getBindGroupLayout(0), entries: this.sky() });
@@ -219,6 +227,13 @@ export class Sea {
   }
   get whole(): boolean {
     return this.ready && this.shown >= 1;
+  }
+
+  // The coast's map, once there is one: how near the shore is (see coast-map.ts).
+  set shore(map: GPUTexture) {
+    if (map === this.map) return;
+    this.map = map;
+    if (this.squares && this.drawing) this.squares.drawing = this.drawingGroup(this.squares.textures, this.drawing);
   }
 
   // The level of detail, 1 to 3.
@@ -285,27 +300,33 @@ export class Sea {
         entries: views.map((resource, binding) => ({ binding, resource })),
       })]);
     }
-    const linear = { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' } as const;
     return {
       fine, pipelines, buffers, textures, group, smaller,
-      drawing: device.createBindGroup({
-        layout: drawing.layout,
-        entries: [
-          ...this.sky(),
-          { binding: 50, resource: { buffer: this.uniform } },
-          { binding: 51, resource: textures[0].createView({ dimension: '2d-array' }) },
-          { binding: 52, resource: textures[1].createView({ dimension: '2d-array' }) },
-          { binding: 53, resource: device.createSampler({ ...linear, addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 }) },
-          { binding: 54, resource: this.dome.createView() },
-          { binding: 55, resource: device.createSampler(linear) },
-        ],
-      }),
+      drawing: this.drawingGroup(textures, drawing),
     };
   }
 
+  private drawingGroup(textures: GPUTexture[], drawing: Drawing): GPUBindGroup {
+    const { device } = this;
+    const linear = { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' } as const;
+    return device.createBindGroup({
+      layout: drawing.layout,
+      entries: [
+        ...this.sky(),
+        { binding: 50, resource: { buffer: this.uniform } },
+        { binding: 51, resource: textures[0].createView({ dimension: '2d-array' }) },
+        { binding: 52, resource: textures[1].createView({ dimension: '2d-array' }) },
+        { binding: 53, resource: device.createSampler({ ...linear, addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 }) },
+        { binding: 54, resource: this.dome.createView() },
+        { binding: 55, resource: device.createSampler(linear) },
+        { binding: 56, resource: (this.map ?? this.noMap).createView() },
+      ],
+    });
+  }
+
   // Moves the waves on to now and works them out, and the sky they mirror: before
-  // the pass that draw() draws in.
-  update(encoder: GPUCommandEncoder, view: SeaView): void {
+  // the pass that draw() draws in, and after `clouds`, the clouds in the round, are worked out.
+  update(encoder: GPUCommandEncoder, view: SeaView, clouds: GPUBindGroup): void {
     const { squares, drawing, domeGroup } = this;
     if (!squares || !drawing || !domeGroup) return;
     const now = performance.now() / 1000;
@@ -346,11 +367,12 @@ export class Sea {
     const dome = encoder.beginRenderPass({ colorAttachments: [{ view: this.dome.createView(), loadOp: 'clear', storeOp: 'store' }] });
     dome.setPipeline(drawing.dome);
     dome.setBindGroup(0, domeGroup);
+    dome.setBindGroup(1, clouds);
     dome.draw(3);
     dome.end();
   }
 
-  // Over the sky, in a pass whose depth is still clear.
+  // Over the sky, in a pass whose depth is still clear, with the clouds bound.
   draw(pass: GPURenderPassEncoder): void {
     const { squares, drawing } = this;
     if (!squares || !drawing || !this.visible) return;
@@ -368,18 +390,17 @@ export class Sea {
     this.visible = angle > 0;
     const over = (v: Vec3) => v.map((c) => c / (v[0] ** 2 + v[1] ** 2 + v[2] ** 2));
     const swell = (2 * Math.PI) / SWELL_LONG;
-    const haze = 6000 / (1 + 2.2 * view.storm + 1.2 * view.rain);
     this.data.set([
       ...over(x), 0,
       ...over(y), 0,
-      ...ahead, Math.min(Math.max(above * 0.1, 0.3), 3),
-      view.eye[0] * EYE_HEIGHT, above + SINK * high + SINK_MORE, view.eye[1] * EYE_HEIGHT, this.shown,
+      ...ahead, seaNear(view.eye[2]),
+      view.eye[0] * EYE_HEIGHT, above + (view.coast ? SINK_COAST : SINK * high + SINK_MORE), view.eye[1] * EYE_HEIGHT, this.shown,
       time, since, LEAN, Math.min(Math.max((wind - 4) / 8, 0), 1),
       wind, Math.cos(way), Math.sin(way), high,
       ...SIZES, fine.squares,
       swell * Math.cos(way + 0.9), swell * Math.sin(way + 0.9), (SWELL_HIGH / 4) ** 2, fetchOf(wind),
       angle, Math.max(14, above * 0.25), fine.rings, fine.columns,
-      Math.max(3, above * 0.08), FAR, haze, 0,
+      Math.max(3, above * 0.08), FAR, seaHaze(view.storm, view.rain), view.coast ? 1 : 0,
     ]);
     this.device.queue.writeBuffer(this.uniform, 0, this.data);
   }
@@ -394,8 +415,13 @@ export class Sea {
     if (this.squares) this.drop(this.squares);
     this.uniform.destroy();
     this.dome.destroy();
+    this.noMap.destroy();
   }
 }
+
+// Where the mesh's depth begins for an eye `height` eye heights up, and how far one sees before haze hides 63%: metres.
+export const seaNear = (height: number) => Math.min(Math.max(height * EYE_HEIGHT * 0.1, 0.3), 3);
+export const seaHaze = (storm: number, rain: number) => 6000 / (1 + 2.2 * storm + 1.2 * rain);
 
 // How far to either side of straight ahead the sea is in view, in radians; 0, not at all.
 function seaAngle([x, y, ahead]: [Vec3, Vec3, Vec3]): number {

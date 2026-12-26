@@ -8,6 +8,7 @@
 @group(0) @binding(53) var round_again: sampler;
 @group(0) @binding(54) var dome: texture_2d<f32>;
 @group(0) @binding(55) var smoothly: sampler;
+@group(0) @binding(56) var shore: texture_2d<f32>; // the coast's map (see coast-map.ts), or nothing
 
 const EYE_HEIGHT = 95.0; // metres to an eye height (as in sea.ts)
 
@@ -25,6 +26,15 @@ fn fs_dome(in: SkyOut) -> @location(0) vec4f {
 
 fn mirrored(d: vec3f) -> vec3f {
   return textureSampleLevel(dome, smoothly, d.xz / (1.0 + d.y) / 1.02 * 0.5 + 0.5, 0.0).rgb;
+}
+
+// How far from the waterline the sea is at `at`, metres; below 0 on land.
+const SHORE_REACH = 60.0; // eye heights, as COAST_HALF in coast-map.ts
+fn offshore(at: vec2f) -> f32 {
+  let p = at / EYE_HEIGHT;
+  let past = p.y - clamp(p.y, -SHORE_REACH, SHORE_REACH); // (as coast_at in coast.wgsl)
+  let m = textureSampleLevel(shore, smoothly, (p - vec2f(0.6841, 1.0) * past) / SHORE_REACH * 0.5 + 0.5, 0.0);
+  return -(m.x + m.z) * EYE_HEIGHT - 12.0; // (the mesh lies 1.5 m low, and the shingle slopes; see SINK_COAST)
 }
 
 struct SeaOut {
@@ -55,6 +65,9 @@ fn vs_waves(@builtin(vertex_index) v: u32, @builtin(instance_index) row: u32) ->
   shift += textureSampleLevel(moved, round_again, at / u.sizes.y, 1, level.y).xyz;
   if (u.sizes.w > 2.5 && cell < 0.5) {
     shift += textureSampleLevel(moved, round_again, at / u.sizes.z, 2, level.z).xyz;
+  }
+  if (u.far.w > 0.5) {
+    shift *= mix(0.15, 1.0, smoothstep(0.0, 70.0, offshore(at))); // (the shallows still the waves)
   }
   var out: SeaOut;
   out.at = at;
@@ -119,7 +132,20 @@ fn fs_waves(in: SeaOut) -> @location(0) vec4f {
   let deep = grey * mix(vec3f(0.2, 0.27, 0.28), vec3f(0.18, 0.45, 0.5), day_sun() * (1.0 - 0.8 * sky_cover())) * mix(0.7, 1.15, sunshine * look.light.w) * DEEP;
   // Light comes through a crest, which is thin at the top.
   let through = grey * vec3f(0.12, 0.36, 0.34) * smoothstep(0.1, 0.9, high) * (0.35 + 0.65 * (1.0 - facing_eye)) * smoothstep(3.0, 12.0, u.wind.x) * (1.0 - 0.7 * sky_cover());
-  var water = mix(deep + through, mirrored(r) * MIRROR, fresnel);
+  // By the shore the bottom shows, and the chalk that the waves wash off makes the water milky.
+  var body = deep + through;
+  var wash = 0.0;
+  if (u.far.w > 0.5) {
+    let out = offshore(in.at);
+    let ragged = out + 26.0 * (noise(in.at * 0.021) - 0.5) + 9.0 * (noise(in.at * 0.09) - 0.5);
+    let lit_here = mix(grey, vec3f(luminance(grey)), 0.75) * mix(0.75, 1.2, sunshine * look.light.w);
+    body = mix(body, lit_here * vec3f(0.17, 0.72, 0.7), 0.85 * exp(-max(ragged, 0.0) / 420.0));
+    body = mix(body, lit_here * vec3f(0.62, 0.98, 0.88), 0.85 * exp(-max(ragged, 0.0) / 55.0));
+    // The wash: it runs up and draws back, and leaves a ragged line of foam.
+    let runs = out + 3.0 * sin(u.clock.x * 0.7 + 5.0 * noise(in.at * 0.013)) + 6.0 * (noise(in.at * 0.12) - 0.5);
+    wash = smoothstep(9.0, 1.0, runs) * smoothstep(0.25, 0.6, foam_web(in.at) + 0.35 * smoothstep(5.0, 0.0, runs));
+  }
+  var water = mix(body, mirrored(r) * MIRROR, fresnel);
 
   // Foam: thick where a crest has just broken, then a web, then streaks along the wind
   // (not close by, where they look like shafts of light).
@@ -138,7 +164,7 @@ fn fs_waves(in: SeaOut) -> @location(0) vec4f {
   let sideways = dot(in.at, vec2f(-u.wind.z, u.wind.y)) + 3.0 * noise(in.at * 0.06);
   let streaks = smoothstep(0.55, 0.8, noise(vec2f(downwind * 0.15, sideways * 2.3)) * 0.5 + noise(vec2f(downwind * 0.7, sideways * 7.0)) * 0.5)
     * noise(in.at * 0.03) * smoothstep(0.45, 0.8, web) * smoothstep(9.0, 20.0, u.wind.x) * 0.3 * (1.0 - 0.7 * blur) * smoothstep(40.0, 160.0, far);
-  let whitened = clamp(torn * 0.92 + streaks, 0.0, 0.95);
+  let whitened = clamp(max(torn * 0.92 + streaks, wash * 0.8), 0.0, 0.95);
   water = mix(water, white, whitened);
   water = rained_on(water, at, wide);
 

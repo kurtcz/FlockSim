@@ -220,7 +220,14 @@ bands of foam rolling in, not yet like surf: too even, and no wave tips over.
 
 This is why the mesh is the right choice for the open sea too: breakers need water whose shape can be pushed about, and
 rocks and beach standing in it. The beach and cliffs would come from the hills' ray-marched land, which must then write its
-depth so that sea and land meet cleanly. Today it does not have to, and what that costs was not measured.
+depth so that sea and land meet cleanly. The chalk coast's land now does (`fs_coast` in `src/shaders/coast.wgsl`), and the
+waves stand before and behind it as they should.
+
+**Built so far for the coast** (its first step, see [ideas-world-and-predators.md](ideas-world-and-predators.md), section 4):
+the map of the shore (1), which `sea.wgsl` reads; waves that are smaller in the shallows, by the distance to the shore, not
+by depth (2); milky, paler water near the chalk and a thin line of foam that runs up and draws back. No breakers yet (3, 4).
+At the coast the sea lies 1.5 m low in every wind, for there the tide must not fall as the wind rises. So in a gale crests
+do rise above the level that birds and cameras know, until step 2 is done.
 
 ## Steps, if we build it
 
@@ -230,7 +237,7 @@ depth so that sea and land meet cleanly. Today it does not have to, and what tha
 | 2. Water height for birds and cameras, in FlockSim and Falcon 3D | M | no bird or camera goes through a crest |
 | 3. Storm: spray, blown haze, darker sky | M | it stands beside `sea-1` and `sea-4` |
 | 4. Low, Medium, Auto, phones, Firefox | M | all levels keep their frame rate |
-| 5. Coast: shore map and breakers | L, with the coast | it stands beside photographs of surf, still to be found |
+| 5. Coast: shore map (**built**) and breakers | L, with the coast | it stands beside photographs of surf, still to be found |
 
 After step 1 one can stop: it already is a better sea in every weather.
 

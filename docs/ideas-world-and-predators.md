@@ -24,6 +24,7 @@ point of view.
 | The city? | Keep it and rebuild its street plan. It is a real hunting ground |
 | Do our predators match their landscapes? | The falcon mostly. The hawk is the wrong kind of hawk for hunting flocks |
 | Ground animals? | Not yet. First a flock feeding on the ground, flushed by the hunter |
+| An airport? | Yes, as a Falcon 3D chapter about clearing the runway, not catching. Try the rules first, over Hills; build the land only if they are fun (section 12) |
 | Lock the landing page behind the game? | No. Make the game more visible instead |
 | Unlock predators one by one? | Yes for new ones; today's two stay open |
 | Keep the box round the birds? | Yes, at today's size. A larger sky was tried and gave nothing; a roost in today's box holds the flock together (section 11) |
@@ -414,14 +415,15 @@ reeds 107718403; alpine meadow 149232702; crocuses 40496431.
 
 | Land | Why | Birds and hunters | Effort |
 | --- | --- | --- | --- |
-| **Coast** | joins the sea and hill renderers we have; waves breaking at the shore are extra work, see [dynamic-sea.md](dynamic-sea.md); cliffs give lift; mends the odd birds at sea | gulls, jackdaws, pigeons, starlings; peregrine, merlin, white-tailed eagle | L, best value |
+| **Coast** (first step built, see below) | joins the sea and hill renderers we have; waves breaking at the shore are extra work, see [dynamic-sea.md](dynamic-sea.md); cliffs give lift; mends the odd birds at sea | gulls, jackdaws, pigeons, starlings; peregrine, merlin, white-tailed eagle | L, best value |
 | **Big lakes** | the mountains and hills already have small ones; reed beds are real starling roosts | starlings, gulls, later ducks; marsh harrier, hobby, white-tailed eagle | M |
 | **Rivers** | a line to follow through any land; a flight path for levels | as the land around | M, as part of Hills, not a land of its own |
 | **Dense forest** | a new way to fly: gaps, clearings, ambush | pigeons; goshawk, sparrowhawk | L; needs collisions with trees |
 | **Desert** | very different look, great thermals, dunes, rock towers | sandgrouse, pigeons; lanner, saker | M to L; none of our birds but the pigeon is typical |
 | **Wetland, tidal flats** | the true home of wader flocks, which twist and flash | dunlin or knot (new birds); peregrine, merlin | M |
+| **Airport** | falcons really work there; a reason to move the whole flock, not catch from it | starlings, gulls, rooks, pigeons; any of our birds of prey, flown by a falconer | L, after a rough test (M); see section 12 |
 
-The last one is an addition to the list. It is flat, so it is cheap to
+The wetland is an addition to the list. It is flat, so it is cheap to
 draw, and wader flocks are nearly as famous as starlings.
 
 Before starting on one, read [new-landscape.md](new-landscape.md): what went wrong
@@ -432,6 +434,35 @@ saved setting is an index. For Falcon 3D a land also needs its height known to
 the updraught code, as Hills and Mountains have.
 
 **Recommendation:** coast first, then a lake with reeds and a river in Hills.
+
+**The chalk coast, first step** (built, offered only in development). White cliffs of 60 to 90 m with
+downs on top, dry valleys that come down to pebble beaches, and headlands one behind the other,
+as at Étretat, the Seven Sisters and Beachy Head. The sea is the one with real waves. The map is in
+`src/coast-map.ts`, the drawing in `src/shaders/coast.wgsl`.
+
+- *Beside photographs*: the line of the coast, seen from the air, and the shape of the cliffs come near them. Not
+  yet: the sea near the shore is milkier and greener in photographs, the turf browner and more varied, and the
+  cliffs' upper edge rises and falls more. Close to, turf and shingle are blurred, and at sunset
+  the upright streaks on the chalk are too strong.
+- *What it costs*: GPU time a frame at High with 1,600 birds, on a MacBook Air M4, in the app's own browser pane, middle
+  values, the range where there were several runs:
+
+  | View | 1280×800 | 2560×1280 |
+  | --- | --- | --- |
+  | Opening | 9.8 to 14.0 ms | 7.4 to 7.5 ms |
+  | Along the cliffs | 10.4 to 15.4 ms | 17.2 ms |
+  | Facing a cliff | 7.7 to 14.0 ms | 16.6 to 17.2 ms |
+  | Over the land | 7.1 to 10.1 ms | 8.9 to 11.3 ms |
+  | From the beach | 12.1 to 17.0 ms | 17.3 to 17.6 ms |
+
+  Hills and Mountains took 18 to 20 ms and 28 to 33 ms in the same pane. The chip runs slower when it has
+  little to do, so the smaller size is not always the quicker; three views at 2560×1280 are still just over 16.7 ms.
+- *Other lands*: no difference from before beyond the noise, but for one view of Hills at 1280×800, which read about
+  1 ms more (18.8 to 19.1 against 17.8 to 18.2) in few readings. To be timed again before this is merged.
+- *Looked at*: High, Medium and Low in the app's browser pane, High in Firefox. *Not checked*: phones, storms, night, the other winds.
+- *Next*: arch and needle, the ruined pier as a roost, woods in the valleys, lift along the cliffs, breakers, finer turf and shingle.
+- *Later, on the same groundwork*: a dark coast like Reynisfjara in Iceland, with black sand, basalt columns, moss
+  and glaciers. Photographs of it are the measure.
 
 **Lake banks in Hills** (done). The crops stop short of the water, at a strip of
 rough grass of uneven width, with beds of reeds at the edge in places, and
@@ -630,6 +661,7 @@ A new predator is worth it only if it **flies differently**.
 | Cooper's hawk | jestřáb cooperův | near to goshawk and sparrowhawk; America | skip |
 | Sharp-shinned hawk | | near to the sparrowhawk; America | skip |
 | Red-tailed hawk | káně rudoocasá | what our hawk resembles; mostly mammals | keep only as a soaring extra |
+| Common buzzard | káně lesní | the European soarer: circles long, clumsy on the level; mostly voles, and few healthy adult birds [29] | not in; would take the hawk's place in the rising air over the Hills |
 | American kestrel | poštolka pestrá | near to the common kestrel | skip |
 
 The list gave *raroh obecný* for the gyrfalcon; the usual Czech name should be
@@ -653,6 +685,7 @@ The ring marks only birds that one of its attacks could reach. The figures are
 | Goshawk, in | yes, weak | yes, judged | very quick, about 2.6 s | attacks from a perch, from soaring and in fast low flight [15]; steers to cut its prey off [16] |
 | Hobby, in | yes | yes, judged | the longest, about 6 s | fast chases of swifts and swallows [12] |
 | Hawk (buzzard), in | yes | no | **none** | hunts from a perch or soaring [17]; no level chase of flying birds was found |
+| Common buzzard | seldom a steep one; takes most prey on the ground | no | none | mostly drops from a perch, also from soaring or low flight; lacks the agility for most adult birds [29] |
 | Sparrowhawk, in | weak | no | the shortest burst, from cover: its chases last under 5 s on average | [18] |
 | Merlin, in | yes, on a flock | judged | long, follows every turn, most hunts under a minute | [19] |
 | Golden eagle, in | long and slanting | no | none at small birds, which outfly it | [20] |
@@ -804,6 +837,79 @@ goshawks really hunt.
 small separate prototype, one field and one minute long. Go on only if the
 hover is fun. Leave out blood and suffering, as now.
 
+### Four ideas compared
+
+All four share one gap. Today the falcon pulls up by itself 0.4 units above
+the ground (`NEAR_GROUND`), and above the tallest trees over land. It can touch
+nothing, so each idea needs a way down.
+
+**A. Flushing a feeding flock** (goshawk or sparrowhawk). Rooks, starlings or
+pigeons feed on a field or a square. Come in low and hidden; the later they see
+you, the closer you get; then they all burst up and you take one.
+
+| Strengths | Weaknesses |
+| --- | --- |
+| uses our birds, their flocking and today's catching | they must walk, peck and take off, which no bird here does |
+| shows a take-off, which we never see | cover must really hide, so the game has to know where each hedge is |
+| one new skill, the approach, then the chase we have | peregrines strike in the air, so it suits the hawks |
+
+| Opportunities | Threats |
+| --- | --- |
+| level 2 of the airport needs the same landed flock (section 12) | birds seen close on the ground need legs and folded wings, from photographs |
+| night roosts, pigeons on city squares, later a landing murmuration | if the burst comes too early or too late every time, it is only luck |
+| larger flocks see the hunter sooner [8], so flock size sets the difficulty | hundreds of standing birds may look like dots |
+
+**B. Kestrel hovering for voles.** Hold still against the wind, read the grass,
+drop.
+
+| Strengths | Weaknesses |
+| --- | --- |
+| hovering is a skill the game does not have | needs a kestrel, voles and grass that stirs |
+| one field and one minute: a small prototype | the flocks, our best thing, play no part |
+| 6 to 7 voles found an hour hovering, 0.3 from a perch [13]: a clear reason to hover | the view from 10 to 20 m is the closest we would ever show; real blades of grass are not done |
+
+| Opportunities | Threats |
+| --- | --- |
+| calm, suits a phone and a short visit | holding still may be dull |
+| wind that changes, mice in winter, tracks in snow | a few pixels of movement may be unreadable on a small screen |
+| vole trails glowing as a game aid | the real thing is doubtful: kestrels react to them in ultraviolet [30], but later measurements found them unlikely to be a usable signal [31], so it must not be called fact |
+
+**C. Golden eagle over the ridge, after marmots and hares.** Fly low along the
+slope, keep a ridge between, come over it and strike before the whistle.
+
+| Strengths | Weaknesses |
+| --- | --- |
+| the eagle and the Mountains are in | needs marmots, burrows and hares that run and double back |
+| terrain becomes the game: ridges hide you | flight close to the rock needs real collisions |
+| fast, and a clear story: seen or not seen | the Mountains differ by season: marmots sleep in winter |
+
+| Opportunities | Threats |
+| --- | --- |
+| hares in winter, marmots in summer | the largest job of the four, with its own animals and ground |
+| failure is normal, about 4 attempts in 5 in one study [32], so near misses can score | so much failure may put players off |
+
+**D. Buzzard from a perch** (perch, wait, drop).
+
+| Strengths | Weaknesses |
+| --- | --- |
+| the buzzard's main method [29] | waiting is most of it |
+| the drop is short and cheap to fly | needs a buzzard from photographs, perches, voles |
+
+| Opportunities | Threats |
+| --- | --- |
+| a perch could serve every predator as a place to rest and look | the least to do of the four; likely dull |
+
+| Idea | Effort | Keeps the flock | Risk | Verdict |
+| --- | --- | --- | --- | --- |
+| A. Flushing a flock | M to L | yes | medium | **first** |
+| B. Kestrel and voles | M | no | medium: is hovering fun? | second, as a prototype |
+| C. Eagle and marmots | L | no | high | later, if B shows ground hunting is liked |
+| D. Buzzard from a perch | M | no | high: dull | not as a game of its own |
+
+Before A, a rough test costs little (S to M): still dots on a field, no walking,
+that burst up when the hunter is seen. If choosing the approach is fun, build
+the walking birds.
+
 ## 8. Should it all become a game?
 
 The proposal: visitors get Falcon 3D, and today's landing page opens only once
@@ -871,13 +977,15 @@ say so; and typing "unlock" still opens everything. The hobby follows these rule
 6. **Photorealism of the land** (L in all, in steps that stand alone). All steps but real blades of grass are done:
    woods, larch, meadows, fields, hedges, shores, rock, clouds, light and haze. What is
    still wrong or too slow is listed in [photorealism-plan.md](photorealism-plan.md).
-7. **Coast** (L).
+7. **Coast** (L). First step built, see section 4.
 8. **Winter** (L), done, and the merlin. Section 3 lists what is still to mend.
 9. **Landed flocks** (M to L). The sparrowhawk is done.
 10. **New city plan** (L), then the night chapter.
 11. Lakes, kestrel prototype, desert. The golden eagle is done.
 12. **Watch and Play on the first page** (S), last of all. Built, on the branch
     `watch-and-play`; to be merged into main only then.
+13. **Airport** (section 12): a rough test of its rules over Hills (M), which
+    can come at any time; the land (L) only if the test is fun.
 
 The lake banks, the hills and valleys, the woods round the lakes and ranges, and
 the large fields and roads (section 4) are done.
@@ -1104,6 +1212,132 @@ Look at an open world again only if players ask to explore, and then start with
 **a journey**, a long corridor along a coast or a valley, as in Migration. It
 gives the feeling of travel for a small part of the cost.
 
+## 12. The airport
+
+Large commercial airports keep falcons and hawks to drive flocks away from the
+runways, so that birds are not sucked into the engines. Some military air bases
+do too; small airfields hardly ever. So the land must be a big airport, and the
+player is its falcon.
+
+### The chapter: Clear the runway
+
+Everywhere else in Falcon 3D the player splits one bird off and catches it.
+Here **the whole flock has to be moved**, and kept together while it moves.
+It is Herding, flown from the falcon's own back.
+
+**The objective:** no birds in the runway's corridor when a plane comes through.
+The corridor is the runway and the air above its end, where planes come in low.
+
+**A round**
+
+1. The flock is over the runway, or feeding beside it. Lights show far off: a
+   plane is coming, and the time it needs is the clock.
+2. The player presses the flock from one side. A dive into the middle splits
+   it, and the parts come back separately.
+3. The plane comes through. With few enough birds in the corridor it lands.
+   With too many it **goes around**: it climbs away overhead and counts as a
+   miss.
+4. The next plane is already on its way. The round is won when the set number
+   have landed, and lost when the misses run out.
+
+**Stars** go by how clear the corridor was over all the landings, not by speed,
+as the planes set the pace.
+
+**Rules that make it more than chasing**
+
+- **Timing.** Birds put up at the last moment fly into the plane's way. This is
+  a real objection to falconry at airports, raised at New York's JFK [27]. Sometimes it is
+  better to leave a flock on the grass until the plane has passed.
+- **Birds get used to a falcon that only circles.** Scaring devices in general
+  lose their effect with time [24]. That a falcon does too is our invention: birds
+  did not get used to a robot falcon in three months of tests [24]. The
+  flock flees less from a falcon that hangs about, and fully again after a real
+  attack. It stops the player from simply hovering over the runway.
+- **They want to come back**, to the grass or their roost. Pushing them a
+  little way is not enough.
+- **Catching counts for nothing.** The aim is to frighten birds away. At JFK the
+  falcons mostly chased a lure swung by the falconer, and only looked like
+  hunting [23]. Flying back to the lure could end a round.
+
+**Five levels**, as in the other chapters. The numbers are first guesses.
+
+| Level | Planes | Birds | What is new |
+| --- | --- | --- | --- |
+| First arrival, dawn | 3, far apart | starlings, small flock | pressing from one side |
+| Breakfast on the grass | 4 | rooks, feeding by the runway | when to leave them alone |
+| Morning rush | 6, ever closer | starlings, large flock | keeping them away, not only clearing once |
+| Crosswind | 5 | gulls | wind carries the flock back over the runway |
+| Two runways | 8, on either | starlings, two flocks | clearing one can fill the other |
+
+**Which bird:** any the player has opened. Toronto's airport has kept peregrines,
+gyrfalcons, Harris's hawks and bald eagles, the eagles for geese [22]; Prague's has
+several kinds too, from small falcons to eagles [25]. The Harris's hawk is not in
+the game, and would be a fitting bird to open here.
+
+**When it can be flown:** falconers cannot fly their birds at night, in strong
+wind, or in rain or fog [28]. So the levels run from dawn to sunset, the
+crosswind is moderate, and mist is only a thin haze over the grass.
+
+**Tone:** nobody dies. No crashes, no birds in engines, no wreckage; a go-around is the
+worst that happens. Real strikes have killed people: in 1960 an airliner that
+met starlings on take-off crashed at Boston [26].
+
+**Do not claim too much.** Whether falcons lower the number of strikes is
+disputed. A study of two seasons at JFK found no clear effect, and asked for more years [23], while the man
+who ran the falcons there credits them with a large one [27]. In the game's texts, say
+that airports use falcons, not that falcons solve the problem.
+
+### The landscape
+
+A calm place, not a busy one: most of a big airport is open grass.
+
+- **Near:** one end of a runway in short grass, with its painted numbers and
+  stripes, edge lights, signs, a windsock and the rows of approach lights.
+- **Far:** the terminal, the control tower and parked planes as a hazy skyline,
+  drawn simply, as the city's is.
+- **One good airliner**, landing lights first, then its shape, low overhead.
+  Seen this close it has to be modelled from photographs and measurements. No
+  real airline's colours or name.
+- **Light:** dawn haze with the approach lights shining through, morning, a
+  low sun in the evening.
+- **Sound:** a far rumble that warns, a roar as the plane passes, then the birds
+  again. The player can hear how much time is left. The roar must not drown the
+  flock for long.
+
+**What is hard about it**
+
+- **Scale.** A runway is kilometres long and the flock's box is small. Show one
+  end only, and let the planes come from outside the arena.
+- **Flat ground.** Flat land where the birds fly was a fault in Hills. Here it
+  is right, but grass, seams, drains, taxiways and lights must give the eye
+  something to hold.
+- **No thermals or slope wind** to lean on beyond the warm air over tarmac and
+  roofs, so stamina needs tuning anew.
+
+### What it needs in the code
+
+| There already | New |
+| --- | --- |
+| The falcon's flight, and birds that flee it | Counting birds in a corridor in 3D; Herding's ring (`zone`) is a circle on a flat sky |
+| A roost that draws birds back (`roost_pull`) | Two flocks, and a roost or feeding place away from the middle |
+| Wind, times of day, chapters, stars, misses | Planes on a timetable, and birds that dodge them; Herding's obstacles are flat too |
+| | Birds feeding on the ground, for level 2: the landed flock of section 7 |
+| | The land itself, at the end of `LANDSCAPES` |
+
+### In which order
+
+1. **The chapter's rules, as a rough test over Hills** (M): a glowing corridor
+   across the middle, where the roost already draws the starlings, a clock that
+   starts again for each plane, and the count. No airport and no plane.
+2. **Let a few people play it.** The open question is whether pushing a flock in
+   3D is fun or only frustrating. If it is not fun after tuning, stop here.
+3. **The landscape and the airliner** (L), then levels 1 and 3.
+4. **Crosswind and the two runways** (M).
+5. **Feeding rooks** (level 2), once landed flocks exist.
+
+**Recommendation:** do step 1 before drawing anything. The land is the expensive
+part, and only the rules can show whether it is worth it.
+
 ## Sources
 
 "Not confirmed" means that the figure came from a search summary and that the
@@ -1130,6 +1364,17 @@ link was not opened to check that it is the same study.
 19. [Buchanan et al. 1988, merlins hunting, Wilson Bulletin](https://cascadiaresearch.org/files/Buchanan_etal_1988_WilsonBulletin.pdf); not confirmed
 20. [Dietary biology of the golden eagle, Wikipedia](https://en.wikipedia.org/wiki/Dietary_biology_of_the_golden_eagle); not confirmed
 21. [Gyrfalcon hunting flights, bioRxiv 2020](https://www.biorxiv.org/content/10.1101/2020.10.06.328260v2.full.pdf); not confirmed
+22. [Birds at Work, Flight Safety Foundation, 2014](https://flightsafety.org/asw-article/birds-at-work/)
+23. [Dolbeer 1998, shooting and falconry at JFK, International Bird Strike Committee](https://falconryheritage.org/uploads/itemUploads/3317/IBSC24%20WP13.pdf); read in full
+24. [Robotic falcon for airports, IEEE Spectrum, 2022](https://spectrum.ieee.org/bird-drone-falcon-airport-safety)
+25. [Falconers at Prague airport, TN.cz, 2019](https://tn.nova.cz/zpravodajstvi/clanek/401802-prazske-letiste-hlidaji-sokolnici-po-arealu-jezdi-s-dravcem-primo-na-ruce)
+26. [Eastern Air Lines Flight 375, Wikipedia](https://en.wikipedia.org/wiki/Eastern_Air_Lines_Flight_375); a fault in a pilot's seat may have played a part too
+27. [Garber 2011, Falconry Should Thrive, Flight Safety Foundation](https://flightsafety.org/asw-article/falconry-should-thrive/), by the former head of JFK's falconry; it quotes the objection from a report by the US Department of Agriculture, 1994
+28. [Erickson, Marsh and Salmon 1990, a review of falconry for driving birds away](https://escholarship.org/uc/item/4sp906r4); not confirmed
+29. [Common buzzard, Wikipedia](https://en.wikipedia.org/wiki/Common_buzzard)
+30. [Viitala et al. 1995, kestrels and vole scent marks in ultraviolet, Nature 373](https://www.doi.org/10.1038/373425A0); not confirmed
+31. [Lind et al. 2013, ultraviolet and colour vision in raptor foraging, Journal of Experimental Biology 216](https://lup.lub.lu.se/search/publication/b41e0120-00fb-4cea-b3c2-c040ff915392); not confirmed
+32. [Dietary biology of the golden eagle, Wikipedia](https://en.wikipedia.org/wiki/Dietary_biology_of_the_golden_eagle): about 20 % of 115 attempts in Idaho; not confirmed
 
 Not found: how large a share rooks and jackdaws have in the goshawk's diet,
 swifts in the hobby's, or gulls in the white-tailed eagle's. Those cells of the
