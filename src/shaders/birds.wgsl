@@ -2753,6 +2753,7 @@ fn tufts(p: vec2f) -> f32 {
 // y, whether a tip.
 const SWARD_TALL = 0.0085; // the tallest
 const SWARD_SEEN = 0.0055; // the pixel's footprint from which it is all a blur
+const SWARD_ENDS = 0.7 * SWARD_SEEN; // and from which turf_tint() alone shows it
 // What grows where farmland() last looked: x, how tall; y, how far in patches,
 // long and short, with flowers. As in the mountains' meadows, unless it says otherwise.
 var<private> growing: vec2f = vec2f(0.75, 1.0);
@@ -2781,7 +2782,7 @@ fn sward(p: vec2f, d: vec3f, tall: f32, fp: f32) -> vec2f {
     q += slip + lean;
   }
   // (Fainter from above, where they are seen end on.)
-  let near = (1.0 - smoothstep(0.35 * SWARD_SEEN, SWARD_SEEN, fp)) * mix(1.0, 0.6, smoothstep(0.3, 0.6, -d.y));
+  let near = (1.0 - smoothstep(0.3 * SWARD_SEEN, SWARD_ENDS, fp)) * mix(1.0, 0.6, smoothstep(0.3, 0.6, -d.y));
   return vec2f(mix(1.0, 0.5 + 0.82 * level, near), near * smoothstep(0.7, 0.95, level));
 }
 
@@ -2858,11 +2859,57 @@ fn blades(p: vec2f, d: vec3f, tall: f32, wide: f32, gap: f32, rows: i32, heads: 
 // wheat. And how high up them the line of sight comes in: 1 over their tops, less through
 // the side of the field.
 var<private> cropped: vec2f = vec2f(0.0);
+// How far farmland() last found a field that is not ploughed, whatever its colour: stubble
+// and seedbeds stand up from the ground too, if less than grass.
+var<private> stubbly: f32 = 0.0;
 var<private> crop_side: f32 = 1.0;
 // How high up what stands there grass_before() last met it, as a share of its height.
 var<private> stood: f32 = 1.0;
 const RAPE_TALL = 1.6; // as a share of SWARD_TALL: some 1.3 m
 const WHEAT_TALL = 1.0;
+
+// The grain of what stands close together at `p`, heads or tufts and the gaps between them,
+// 0 on average, seen along `d`. They stand up, so a slanting line of sight does not flatten
+// them as it does the ground: the grain is drawn out along it, by whole doublings, and is as
+// round on the screen as from above. Where it is finer than a pixel it fades to nothing.
+fn stood_grain(p: vec2f, d: vec3f, fp: f32, across: f32) -> f32 {
+  // (Along the nearest of eight directions, or it would swim as the eye turns.)
+  let turn = 0.3927 * floor(atan2(d.z, d.x) / 0.3927 + noise(p * 0.7 + 5.3));
+  let along = vec2f(cos(turn), sin(turn));
+  let drawn = exp2(floor(clamp(log2(max(fp / across, 1.0)) + 0.9 * noise(p * 9.0) - 0.4, 0.0, 5.0)));
+  let g = vec2f(along.x * p.y - along.y * p.x, dot(along, p) / drawn);
+  let q = vec2f(g.x + 0.31 * g.y, g.y - 0.31 * g.x);
+  let seen = max(across, 0.7 * fp / drawn);
+  var n = 0.0;
+  if (seen < 0.028) {
+    n += 0.12 * (fine(noise(g * 36.0 + vec2f(5.2, 1.4)), 0.028, seen) - 0.5);
+  }
+  if (seen < 0.0125) {
+    n += 0.3 * (fine(noise(q * 80.0 + vec2f(3.3, 8.8)), 0.0125, seen) - 0.5);
+  }
+  if (seen < 0.0055) {
+    n += 0.6 * (fine(noise(g * 185.0 + vec2f(1.9, 6.1)), 0.0055, seen) - 0.5);
+  }
+  if (seen < 0.0024) {
+    n += 1.1 * (fine(noise(q * 420.0 + vec2f(7.7, 2.4)), 0.0024, seen) - 0.5);
+  }
+  return n;
+}
+
+// The same in grass and young corn, as a tint: tufts, and the shade between them. It takes over
+// where sward() ends (see past_sward), with less contrast than in the crops, as in photographs.
+const TURF_SEEN = 0.0125; // a pixel's width there, from which it is all one green
+fn turf_tint(p: vec2f, d: vec3f, fp: f32, across: f32) -> vec3f {
+  // (Fainter nearer by, where a tuft is some pixels wide, or the ground is mottled.)
+  let strong = mix(0.6, 1.0, smoothstep(0.0008, 0.0035, across));
+  return max(1.0 + strong * stood_grain(p, d, fp, across) * vec3f(1.35, 1.16, 1.28), vec3f(0.3));
+}
+
+// How far the grain that lies flat on the ground gives way to that which stands: the
+// line of sight draws the first out into streaks.
+fn past_sward(fp: f32) -> f32 {
+  return smoothstep(0.1 * SWARD_SEEN, 0.5 * SWARD_SEEN, fp);
+}
 
 // Rape in flower, or ripe wheat, at `p`, seen along `d`, as a tint of the field's own colour:
 // heads in the sun and the gaps between them, dark green in the one and brown in the
@@ -2877,29 +2924,7 @@ fn crop_tint(p: vec2f, d: vec3f, fp: f32, across: f32) -> vec3f {
   let steep = smoothstep(0.55, 0.8, -d.y);
   let near = smoothstep(BLADES_SEEN, 0.45 * BLADES_SEEN, across) * (1.0 - steep);
   if (near < 1.0) {
-    // The heads stand up, so a slanting line of sight does not flatten them as it does the
-    // ground: the grain is drawn out along it, by whole doublings, and is as round on the
-    // screen as from above.
-    // (Along the nearest of eight directions, or it would swim as the eye turns.)
-    let turn = 0.3927 * floor(atan2(d.z, d.x) / 0.3927 + noise(p * 0.7 + 5.3));
-    let along = vec2f(cos(turn), sin(turn));
-    let drawn = exp2(floor(clamp(log2(max(fp / across, 1.0)) + 0.9 * noise(p * 9.0) - 0.4, 0.0, 5.0)));
-    let g = vec2f(along.x * p.y - along.y * p.x, dot(along, p) / drawn);
-    let q = vec2f(g.x + 0.31 * g.y, g.y - 0.31 * g.x);
-    let seen = max(across, 0.7 * fp / drawn);
-    var n = 0.0;
-    if (seen < 0.028) {
-      n += 0.12 * (fine(noise(g * 36.0 + vec2f(5.2, 1.4)), 0.028, seen) - 0.5);
-    }
-    if (seen < 0.0125) {
-      n += 0.3 * (fine(noise(q * 80.0 + vec2f(3.3, 8.8)), 0.0125, seen) - 0.5);
-    }
-    if (seen < 0.0055) {
-      n += 0.6 * (fine(noise(g * 185.0 + vec2f(1.9, 6.1)), 0.0055, seen) - 0.5);
-    }
-    if (seen < 0.0024) {
-      n += 1.1 * (fine(noise(q * 420.0 + vec2f(7.7, 2.4)), 0.0024, seen) - 0.5);
-    }
+    let n = stood_grain(p, d, fp, across);
     let lit = clamp(0.68 + n, 0.0, 1.0);
     tint = select(mix(vec3f(0.5, 0.42, 0.32), vec3f(1.235, 1.273, 1.32), lit), mix(vec3f(0.4, 0.58, 0.8), vec3f(1.282, 1.198, 1.094), lit), rape);
     let above = steep * smoothstep(BLADES_SEEN, 0.45 * BLADES_SEEN, across);
@@ -3487,6 +3512,7 @@ fn field_work(p: vec2f, f: Field, i: i32, fp: f32) -> vec3f {
       out *= 1.0 + 0.2 * straw * smoothstep(0.03, 0.01, fp) * calm;
     }
   }
+  stubbly = select(0.7 * (1.0 - winter()), 0.0, ploughed);
   if (fp >= 0.02 || cropped.x + cropped.y > 0.99) {
     return out; // (see crop_tint)
   }
@@ -3514,6 +3540,10 @@ fn field_work(p: vec2f, f: Field, i: i32, fp: f32) -> vec3f {
     }
   } else {
     // (In rows where it is sown or cut, in tufts where it is grass.)
+    // (Further off it stands: see turf_tint.)
+    if (fp >= 0.5 * SWARD_SEEN && winter() < 0.05) {
+      return out;
+    }
     let rows = (sown && i != 4) || stubble;
     let q = select(turned * 78.0, vec2f(x * 150.0, y * 48.0), rows);
     grain += select(0.22, 0.28, rows) * (fine(noise(q + vec2f(3.3, 8.8)), select(0.0128, 0.0067, rows), fp) - 0.5);
@@ -3523,6 +3553,7 @@ fn field_work(p: vec2f, f: Field, i: i32, fp: f32) -> vec3f {
     if (fp < 0.0022) {
       grain += 0.4 * (fine(noise(vec2f(0.6 * p.x + 0.8 * p.y, 0.6 * p.y - 0.8 * p.x) * 440.0), 0.0022, fp) - 0.5);
     }
+    grain *= 1.0 - past_sward(fp) * (1.0 - winter());
   }
   return out * (1.0 + grain * calm);
 }
@@ -3622,6 +3653,7 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32, away: f32) -> vec4f 
   var crop = mix(mix(CROPS[min(i, 6)], sprung, spring()), AUTUMN_CROPS[min(i, 6)], smoothstep(0.0, 0.6, max(autumn(), winter()))) * (0.85 + 0.3 * hash2(f.cell + 7.0));
   // (Lusher and darker in stretches, drier and yellower between them.)
   // (What is in flower or ripe is of one colour from end to end.)
+  stubbly = 0.0;
   cropped = vec2f(select(0.0, 1.0, i == 4), select(0.0, 1.0 - spring(), i == 3)) * (1.0 - smoothstep(0.0, 0.6, max(autumn(), winter())));
   let even = 1.0 - 0.65 * max(cropped.x, cropped.y);
   let lush = fine(noise(p * 0.7 + vec2f(2.0, 0.0)), 1.4, fp);
@@ -6804,16 +6836,21 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
       // (Not on rock, scree or snow.)
       let grass = select(smoothstep(0.05, 0.13, albedo.g - albedo.b), 1.0 - 0.75 * winter(), farm);
       let crop = farm && g.mat == M_GROUND && cropped.x + cropped.y > 0.5;
-      albedo *= mix(1.0, select(0.78, 0.88, farm) + select(0.4, 0.22, farm) * tussock, grass * (1.0 - 0.7 * winter()) * select(1.0, 0.3, crop)) * select(1.0, mix(0.94 + 0.12 * patchy, 1.0, 0.8 * winter()), farm);
+      albedo *= mix(1.0, select(0.78, 0.88, farm) + select(0.4, 0.22, farm) * tussock, grass * (1.0 - 0.7 * winter()) * select(1.0 - 0.8 * past_sward(fp), 0.3, crop)) * select(1.0, mix(0.94 + 0.12 * patchy, 1.0, 0.8 * winter()), farm);
       ao = (0.6 + 0.4 * n.y) * (0.85 + 0.15 * tussock);
       if (crop) {
         if (fp < 0.08) {
           albedo *= 1.0 + 0.2 * (gusts(p) - 0.5) * smoothstep(0.08, 0.03, fp);
         }
         albedo *= crop_tint(p, d, fp, across);
-      } else if (g.mat == M_GROUND && (fp < SWARD_SEEN * 4.0 || across < BLADES_SEEN) && winter() < 0.95) {
+      } else if (g.mat == M_GROUND && across < TURF_SEEN && winter() < 0.95) {
         // What stands on it: not on ploughed land, rock or scree.
         let grows = grass * smoothstep(1.36, 1.2, albedo.r / max(albedo.g, 0.01)) * (1.0 - winter());
+        // (Not on a road. And where there are blades, not over them.)
+        let turf = past_sward(fp) * (1.0 - smoothstep(BLADES_SEEN, 0.45 * BLADES_SEEN, across)) * max(grows, stubbly) * smoothstep(0.03, 0.08, albedo.g - albedo.b);
+        if (turf > 0.0) {
+          albedo *= mix(vec3f(1.0), turf_tint(p, d, fp, across), turf);
+        }
         if (grows > 0.05) {
           // In grass, long patches, gone to seed, and short ones, grazed or trodden.
           let green = smoothstep(1.02, 0.88, albedo.r / max(albedo.g, 0.01));
@@ -6842,7 +6879,7 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
           }
           if (fp < SWARD_SEEN) {
             var stems = vec2f(1.0, 0.0);
-            if (near < 1.0) {
+            if (near < 1.0 && fp < SWARD_ENDS) {
               stems = sward(p, d, long, fp);
               stems = mix(stems, vec2f(1.0, 0.0), near);
             }
@@ -7112,17 +7149,22 @@ fn close_ground(c: vec3f, p: vec2f, d: vec3f, fp: f32, across: f32) -> vec3f {
   let wide = fine(noise(q * 38.0 + 0.8 * noise(p * 21.0)), 0.026, fp) - 0.5;
   let small = fine(noise(p * 118.0 + vec2f(4.3, 9.1)), 0.0085, fp) - 0.5;
   let green = smoothstep(1.15, 1.04, c.r / max(c.g, 0.01)) * smoothstep(0.03, 0.09, c.g - c.b); // (not corn, soil or rock)
-  var light = 1.0 + (0.3 * wide + 0.42 * small) * mix(0.6, 1.0, green);
+  let turf = past_sward(fp) * max(green, stubbly * smoothstep(0.03, 0.08, c.g - c.b));
+  var light = 1.0 + (0.3 * wide + 0.42 * small) * mix(0.6, 1.0, green) * (1.0 - turf);
   // (Blade by blade right before the eye: `across`, a pixel's width there.)
   let near = smoothstep(BLADES_SEEN, 0.45 * BLADES_SEEN, across) * green;
   if (near > 0.0) {
     let blade = blades(p, d, SWARD_TALL * (0.3 + 0.7 * growing.x), blade_width(p, across, BLADE), blade_width(p, 0.5 * fp, 0.0009), 5, 0.0);
     light *= mix(1.0, select(0.35 + 0.35 * blade.x, (0.5 + 0.75 * blade.x) * (0.85 + 0.3 * blade.z), blade.w > 0.0), near);
   }
-  if (fp < SWARD_SEEN && near < 1.0) {
+  if (fp < SWARD_ENDS && near < 1.0) {
     light *= mix(1.0, sward(p, d, growing.x, fp).x, mix(0.35, 0.85, green) * (1.0 - near));
   }
-  return vec3f(mix(1.0, light, bare));
+  var tint = vec3f(light);
+  if (turf * (1.0 - near) > 0.0) {
+    tint *= mix(vec3f(1.0), turf_tint(p, d, fp, across), turf * (1.0 - near));
+  }
+  return mix(vec3f(1.0), tint, bare);
 }
 
 // The ground in front of the nearest ridge, seen from above: with `farm`,
@@ -7208,7 +7250,7 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
     //</painted>
   } else {
     let sun_here = sun_through(p, fp) * select(1.0, hill_sun(p, o.y + d.y * ray.t), on_hills);
-    if (on_hills && relief_reach() < 0.05 && fp < 0.03) {
+    if (on_hills && relief_reach() < 0.05 && (fp < 0.03 || PIXEL_ANGLE * ray.t < TURF_SEEN)) {
       flat_col = vec4f(flat_col.rgb * close_ground(flat_col.rgb, p, d, fp, PIXEL_ANGLE * ray.t), flat_col.a);
     }
     daylit = flat_col.rgb * (land_light(day) * 1.1 * ground_facing(lie) * flat_col.a * sun_here + ambient * sky_side(lie, day)) + snow_glare(flat_col.rgb, lie, d, p, fp, flat_col.a, sun_here);

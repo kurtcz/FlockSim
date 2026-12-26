@@ -11,28 +11,29 @@ A new idea gets its line here too, at the place it deserves. Names like `k1` are
 
 ### Visibly wrong
 
-1. **Green fields, meadows and clearings smear at middle distance** (Hills and Mountains; r3, k2, k7, m1). It is the largest area
-   of all. See "Ground still without fine detail" below, step 1.
-2. **Ploughed fields from the air** are blurred brown blots (Hills; h1). Ground, step 2.
-3. **Water and sky** keep their own light; the common tone curve and haze are for the land only.
-4. **Birds** have no spots and no gloss. Every detail must come from photographs of the species.
-5. **Between the vines** the ground is nearly plain green (Hills; h1). Ground, step 3.
-6. **Stubble and harrowed fields in autumn** have no stubble that stands up (Hills). Seen in the code only: look at pictures
-   first. Ground, step 4.
-7. **The forest floor from the air** is soft between the trees (Mountains; m1). Ground, step 5.
-8. **The ranges of the Mountains** are still a little bluer and darker than in photographs (values below), and the nearer
+1. **Ploughed fields from the air** are blurred brown blots (Hills; h1). See "Ground still without fine detail" below, step 2.
+2. **Water and sky** keep their own light; the common tone curve and haze are for the land only.
+3. **Birds** have no spots and no gloss. Every detail must come from photographs of the species.
+4. **Between the vines** the ground is nearly plain green (Hills; h1). Ground, step 3.
+5. **Stubble and harrowed fields in autumn** have a grain that stands up, but no stubble to be made out close by (Hills).
+   Look at pictures first. Ground, step 4.
+6. **The forest floor from the air** is soft between the trees (Mountains; m1). Ground, step 5.
+7. **The ranges of the Mountains** are still a little bluer and darker than in photographs (values below), and the nearer
     grey one keeps faint lines like bedding (m1).
-9. **Falcon 3D's thermals** keep their own small painted clouds under the volumetric ones.
-10. **The nearer of the far fields** could keep a little more grain. Ground, step 6.
-11. **The edge of a field of rape** is a plain dark green strip with a slightly wavy lip, not single stems. See "Rape in flower
+8. **Falcon 3D's thermals** keep their own small painted clouds under the volumetric ones.
+9. **The nearer of the far fields** could keep a little more grain. Ground, step 6.
+10. **The edge of a field of rape** is a plain dark green strip with a slightly wavy lip, not single stems. See "Rape in flower
     and ripe wheat" below.
-12. **Dark rings round the hilltops** in the Hills at Medium, seen straight down from 18 eye heights (about 1.7 km), like contour
+11. **Dark rings round the hilltops** in the Hills at Medium, seen straight down from 18 eye heights (about 1.7 km), like contour
     lines. Not at High, nor at Medium from 9 or lower. They were there before the volumetric clouds. Most likely nobody gets so high.
 
 Done on 26 December 2026, and off the list:
 
 - Grass and crops stand up against what is behind them, vines and the flowers near the eye have leaves and petals (k4).
   The green band in k4 was a row of vines.
+- Green fields, meadows, orchard grass and the Mountains' clearings keep a fine grain at middle distance, where they were soft blots
+  and sideways streaks (r3, k2, k7, m1); stubble and seedbeds have it too. At High it costs about
+  0.1 ms, over an orchard 0.5 (k7); at Medium and Low about 0.1.
 - Rape in flower has flower heads on green stems, dark gaps and dark green wheel tracks, stands taller and is a warmer yellow; ripe
   wheat is finer and more golden (e1 to e3, q3).
 - Leaves right before the eye are sharp (k1), and a bush close by has no cut edge (n1).
@@ -275,26 +276,44 @@ Photographs, by page number on Commons. Rape: 190988028, 169038693, 89570400 (fr
 ## Ground still without fine detail
 
 Looked over on 26 December 2026 in the shader and in pictures already saved at High, some of them older than the change to the crops.
-Not yet compared with photographs. Close by, green ground is good: blades, seed heads, flowers. The gap begins further off, where
-`sward` ends (`SWARD_SEEN`). The Sea has no fields.
+Only step 1 is done and compared with photographs. The Sea has no fields.
 
 **To do**, worth most first:
 
-1. **Green fields, meadows and clearings at middle distance:** young wheat, pasture, mown meadows and the grass in orchards turn into soft
-   blots and sideways streaks (r3, k2, k7), and the Mountains' clearings are smooth pale patches from above (m1). It is the largest area of
-   all, and shows the more beside finely speckled rape and ripe wheat. Try the grain made for those (`crop_tint`), which is drawn out along
-   the line of sight and so stays round on the screen, in greens and with less contrast. One change should serve both lands.
+1. **Green fields, meadows and clearings at middle distance: done** (26 December 2026), see below.
 2. **Bare soil from the air:** ploughed land has clods and furrows close by, but smeared stripes from higher up (k7, top right). Fields
    just sown in spring are blurred brown blots with faint wheel tracks (h1); in `field_work` they get the grain of a crop, no clods.
 3. **Between the vines:** the strips are nearly plain green (h1). `field_work` leaves vineyards out, and `grown_tall` lets nothing stand there.
-4. **Stubble and harrowed fields in autumn:** swaths, straw and some grain, but no stubble that stands up; the ripe wheat's detail ends when
-   it is cut. Seen in the code only: look at pictures first.
+4. **Stubble and harrowed fields in autumn:** swaths, straw and, from step 1, a grain that stands up further off; but close by no
+   single stubs. Look at pictures first.
 5. **The forest floor in the Mountains from the air:** soft between the trees (m1). Needles, moss and twigs show only close by.
 6. **The nearer of the far fields** could keep a little more grain. Far off, photographs lose it too, so this comes last.
 
-Not built or timed. Green ground fills far more of the picture than rape or wheat, so it needs timings of its own, at r3, k2, k7, k4 and m1,
-at High and Medium. Also to look at: meadows in the Mountains close by at Medium, for which there was no picture. Before each step, compare
-with photographs of that kind of ground.
+Before each step, compare with photographs of that kind of ground, and time it at r3, k2, k7, k4 and m1, at High and Medium.
+
+**How step 1 was done.** The grain of rape and ripe wheat, drawn out along the line of sight so that it stays round on the screen
+(`stood_grain`), now also tints grass and young corn (`turf_tint`), and more faintly stubble and seedbeds (`stubbly`). It takes over
+gradually where the grain that lies flat on the ground would turn into streaks (`past_sward`), and `sward` ends a little sooner, which
+pays for part of it. Low has it too (`close_ground`). Winter is unchanged.
+
+Fine contrast, in % of the brightness, and streaks (1 is round, 2 twice as wide as high), at High:
+
+| Where | Before | Now |
+|---|---|---|
+| r3, the meadow's far end | 2.1, streaks 2.5 | 4.4, streaks 1.35 |
+| r3, its middle | 2.5, streaks 1.6 | 5.0, streaks 1.25 |
+| r3, the hill behind | 1.3, streaks 2.1 | 4.6, streaks 1.5 |
+| k2, the meadow's far end | 1.8, streaks 1.5 | 4.6, streaks 1.2 |
+
+Photographs of meadows have 5 to 13, with streaks of 0.9 to 1.5 (a rough mountain pasture up to 36), so ours is still at the soft end:
+[Port Meadow](https://commons.wikimedia.org/w/index.php?search=geograph+3845653),
+[Saxlingham Green](https://commons.wikimedia.org/w/index.php?search=geograph+3077997),
+[Schönwald](https://commons.wikimedia.org/wiki/File:Sch%C3%B6nwald_im_Schwarzwald,_Escheckstra%C3%9Fe_--_2025_--_0150.jpg).
+More of it looked like dark speckles in the clearings, and showed where the near grass ends.
+
+Timed against commit b537423 in both orders, at 1280×800: at High some 0.5 ms dearer over an orchard (k7), 0.3 low over crops (k4) and
+0.1 or less elsewhere; at Medium about 0.1, in k7 0.15, though its dearest views were to get no dearer; at Low about 0.1. What is left: the nearest band of a meadow is still a little softer than its middle (r3), and whether the grain is calm in
+flight was judged only from pictures of a slow turn in Firefox.
 
 ## The test views
 
