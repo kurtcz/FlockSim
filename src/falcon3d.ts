@@ -1159,7 +1159,7 @@ async function start(): Promise<void> {
   };
 
   // In the card's top corners: the settings, and the way back to the levels.
-  const addCorners = (shown: () => void, back?: () => void) => {
+  const addCorners = (shown: () => void, back?: () => void, backTo = 'Levels') => {
     const cog = el('button', 'falcon-corner cog');
     cog.innerHTML = COG_PICTURE;
     cog.title = 'Settings (S)';
@@ -1167,7 +1167,7 @@ async function start(): Promise<void> {
     cog.addEventListener('click', () => settingsCard(shown));
     card.prepend(cog);
     if (!back) return;
-    const b = el('button', 'falcon-corner back', '‹ Levels');
+    const b = el('button', 'falcon-corner back', `‹ ${backTo}`);
     b.addEventListener('click', back);
     card.prepend(b);
   };
@@ -1182,22 +1182,47 @@ async function start(): Promise<void> {
     store(BEST_KEY, String(LEVELS.length - 1));
     store(BIRDS_KEY, '1');
     unlocked = true;
-    if (card.classList.contains('wide')) levels();
+    if (cardShown === mainMenu || cardShown === levels) cardShown();
   });
 
-  const levels = () => {
-    learning = false;
+  // The first menu: the tutorial, the levels and the free flight.
+  const openCard = (shown: () => void, ...content: HTMLElement[]) => {
+    free = learning = false;
     setUp();
-    cardShown = levels;
+    cardShown = shown;
     inSettings = null;
-    card.classList.remove('controls');
+    card.classList.remove('wide', 'controls');
+    card.replaceChildren(...content);
+    card.hidden = false;
+    hud.style.visibility = 'hidden';
+    playing = false;
+    hint.hidden = true;
+    letGo();
+  };
+  const starTotal = (stars: number[]) => el('p', 'herd-total', `${stars.reduce((a, n) => a + (n || 0), 0)} of ${3 * LEVELS.length} ★`);
+  const mainMenu = () => {
     const stars = loadStars();
-    const total = stars.reduce((a, n) => a + (n || 0), 0);
-    card.replaceChildren(el('h1', '', 'Falcon 3D'), el('p', 'herd-total', `${total} of ${3 * LEVELS.length} ★`));
-    const learnt = localStorage.getItem(LEARNT_KEY) !== null || total > 0;
-    const learnButton = el('button', learnt ? 'falcon-free' : 'falcon-free first', learnt ? 'Tutorial' : 'New here? Start with the tutorial');
-    learnButton.addEventListener('click', tutorial);
-    if (!learnt) card.append(learnButton);
+    const learnt = localStorage.getItem(LEARNT_KEY) !== null || stars.some((n) => n > 0);
+    const menu = el('div', 'falcon-menu');
+    // The one to press next stands out: the tutorial until it is learnt.
+    const [learnButton] = ([
+      ['Tutorial', 'Learn to fly and hunt, a lesson at a time', tutorial, !learnt],
+      ['Levels', 'Catch birds against the clock and earn stars', levels, learnt],
+      ['Free flight', 'No clock and no goal: hunt, or just fly', () => { free = true; freeBrief(); }, false],
+    ] as const).map(([label, title, act, first]) => {
+      const b = el('button', first ? 'falcon-free first' : 'falcon-free', label);
+      b.title = title;
+      b.addEventListener('click', act);
+      menu.append(b);
+      return b;
+    });
+    openCard(mainMenu, el('h1', '', 'Falcon 3D'), starTotal(stars), ...(learnt ? [] : [el('p', '', 'New here? Start with the tutorial.')]), menu);
+    addCorners(mainMenu);
+    (learnt ? menu.children[1] as HTMLButtonElement : learnButton).focus();
+  };
+  const levels = () => {
+    const stars = loadStars();
+    const content: HTMLElement[] = [el('h1', '', 'Levels'), starTotal(stars)];
     let grid = el('div', '');
     let focus: HTMLButtonElement | null = null;
     LEVELS.forEach((_, i) => {
@@ -1208,7 +1233,7 @@ async function start(): Promise<void> {
         const name = el('h2', '', chapter.name);
         if (!open) name.append(el('span', 'falcon-locked', ` · win level ${chapter.after! + 1} to open`));
         else if (chapter.bird && lockedBy(chapter.bird.id, stars)) name.append(el('span', 'falcon-locked', ` · ${starsIn(chapter, stars)} of ${chapter.bird.stars} ★ to open the ${raptor(chapter.bird.id).name}`));
-        card.append(name, grid);
+        content.push(name, grid);
       }
       const b = el('button', '');
       b.append(el('span', 'herd-level-number', String(i + 1)), el('span', 'herd-level-stars', open ? starText(stars[i] ?? 0) : '🔒'));
@@ -1222,23 +1247,10 @@ async function start(): Promise<void> {
       if (open && (i === nextUp() || !focus)) focus = b;
       grid.append(b);
     });
-    const freeButton = el('button', 'falcon-free', 'Free flight');
-    freeButton.title = 'No clock and no goal: hunt, or just fly';
-    freeButton.addEventListener('click', () => {
-      free = true;
-      freeBrief();
-    });
-    const row = el('div', 'falcon-more');
-    row.append(freeButton);
-    if (learnt) row.append(learnButton);
-    card.append(row);
-    addCorners(levels);
+    openCard(levels, ...content);
     card.classList.add('wide');
-    card.hidden = false;
-    hud.style.visibility = 'hidden';
-    playing = false;
-    letGo();
-    (learnt ? focus as HTMLButtonElement | null : learnButton)?.focus();
+    addCorners(levels, mainMenu, 'Menu');
+    (focus as HTMLButtonElement | null)?.focus();
   };
   const play = () => {
     card.hidden = true;
@@ -1841,7 +1853,7 @@ async function start(): Promise<void> {
     ], [
       ['Start', play],
     ], above);
-    addCorners(freeBrief, levels);
+    addCorners(freeBrief, mainMenu, 'Menu');
     cardShown = freeBrief;
   };
   // What a level asks for, on its briefing.
@@ -2010,7 +2022,7 @@ async function start(): Promise<void> {
         brief();
       }],
       ['Again', tutorial],
-      ['Levels', levels],
+      ['Menu', mainMenu],
     ]);
   };
   const scoreLine = () => `${pointsText(score)} points${bestCombo > 1 ? `, best combo ×${bestCombo}` : ''}.`;
@@ -2076,7 +2088,8 @@ async function start(): Promise<void> {
     ]);
   };
   const pause = () => {
-    show('Paused', [learning ? `Tutorial: step ${lesson + 1} of ${LESSONS.length}.` : free ? `Flying for ${clock(played)}, ${birdsText(caught, current().prey)} caught.` : `${clock(left)} left.`], [['Go on', play], ['Start over', brief], ['Levels', levels], ['Settings', () => settingsCard(pause)]]);
+    const out: [string, () => void] = free || learning ? ['Menu', mainMenu] : ['Levels', levels];
+    show('Paused', [learning ? `Tutorial: step ${lesson + 1} of ${LESSONS.length}.` : free ? `Flying for ${clock(played)}, ${birdsText(caught, current().prey)} caught.` : `${clock(left)} left.`], [['Go on', play], ['Start over', brief], out, ['Settings', () => settingsCard(pause)]]);
     cardShown = pause;
   };
   // The clouds, kept with the landing page's settings, as it keeps them.
@@ -2801,7 +2814,7 @@ async function start(): Promise<void> {
     heightFlock.style.top = `calc(100% - ${up(flockAt[1])})`;
   };
 
-  levels();
+  mainMenu();
 
   let last = performance.now();
   const tick = (now: number) => {

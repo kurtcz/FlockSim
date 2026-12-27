@@ -404,9 +404,9 @@ body.falcon-touching #view { touch-action: none; }
 .herd-hud.free .herd-bar { display: none; }
 
 .falcon-free.first { margin-top: 10px; background: #e6e9f0; color: #14162a; }
-.falcon-free.first + .herd-levels { margin-top: 12px; }
-/* Below the levels, side by side: the free flight and the tutorial. */
-.falcon-more { display: flex; gap: 8px; margin-top: 12px; }
+/* The first menu: its three ways to fly, one under another. */
+.falcon-menu { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.falcon-menu .falcon-free.first { margin-top: 0; }
 
 /* In a card's top corners: the way back to the levels, and the settings. */
 .falcon-corner {
