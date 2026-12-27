@@ -142,41 +142,65 @@ body.falcon-touching .falcon-key { display: none; }
 /* A card taller than the screen scrolls. */
 .herd-card { max-height: calc(100dvh - 24px); overflow: auto; }
 
-/* Falcon 3D: the choice of bird to fly, each button with its silhouette. */
-.falcon-birds {
+/* Falcon 3D: the choice of bird to fly, each button with its silhouette, in
+   one line that scrolls sideways, an arrow at either end. */
+.falcon-shelf {
   display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 10px;
+  align-items: stretch;
+  gap: 4px;
   margin-top: 14px;
 }
+.falcon-birds {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.falcon-birds::-webkit-scrollbar { display: none; }
 .falcon-birds button {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  flex: 0 1 96px;
+  /* Two and a half in sight, so that the longest name has room, and the half
+     says there are more. */
+  flex: 0 0 calc((100% - 16px) / 2.5);
   min-width: 0;
-  padding: 8px 4px 7px;
+  padding: 8px 2px 7px;
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.06);
   color: rgba(230, 233, 240, 0.75);
-  font: 600 0.85rem system-ui, sans-serif;
+  font: 600 0.8rem system-ui, sans-serif;
   cursor: pointer;
 }
-@media (max-width: 480px) {
-  .falcon-birds { gap: 8px; }
-  .falcon-birds button { flex-basis: calc((100% - 16px) / 3); } /* three abreast */
-}
-.falcon-birds button svg { width: 84px; max-width: 100%; height: 64px; fill: currentColor; }
-.falcon-birds button:hover:enabled { background: rgba(255, 255, 255, 0.12); color: #e6e9f0; }
-.falcon-birds button:disabled { opacity: 0.45; cursor: default; }
+/* Fewer than fill it stand in the middle. */
+.falcon-birds button:first-child { margin-left: auto; }
+.falcon-birds button:last-child { margin-right: auto; }
+.falcon-birds button svg { width: 84px; max-width: 100%; height: 54px; fill: currentColor; }
+.falcon-birds button:hover:not([aria-disabled]) { background: rgba(255, 255, 255, 0.12); color: #e6e9f0; }
+.falcon-birds button[aria-disabled] { opacity: 0.45; }
 .falcon-birds button.chosen {
   border-color: #e6e9f0;
   background: rgba(255, 255, 255, 0.18);
   color: #fff;
 }
+.falcon-more-birds {
+  flex: none;
+  width: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font: 600 1.5rem system-ui, sans-serif;
+  cursor: pointer;
+}
+.falcon-more-birds:hover { background: rgba(255, 255, 255, 0.24); }
+.falcon-more-birds[hidden] { display: none; }
 
 /* Falcon 3D: a bird just opened, on the winning card. */
 .falcon-unlocked {
@@ -371,6 +395,10 @@ body.falcon-touching #view { touch-action: none; }
 .falcon-choice:has(button:nth-of-type(4)) { flex-wrap: wrap; gap: 6px 5px; }
 .falcon-choice:has(button:nth-of-type(4)) span { width: auto; }
 .falcon-choice:has(button:nth-of-type(4)) button { min-width: 0; padding: 5px 7px; }
+/* Five or six: closer still, to stay in one line. */
+.falcon-choice:has(button:nth-of-type(5)) { gap: 4px 3px; }
+.falcon-choice:has(button:nth-of-type(5)) span { margin-right: 2px; }
+.falcon-choice:has(button:nth-of-type(5)) button { padding: 5px; font-size: 0.8rem; }
 .falcon-choice button:hover { background: rgba(255, 255, 255, 0.12); color: #e6e9f0; }
 .falcon-choice button.chosen { border-color: #e6e9f0; background: rgba(255, 255, 255, 0.18); color: #fff; }
 .herd-hud.free .herd-bar { display: none; }
@@ -552,3 +580,10 @@ body.falcon-touching .falcon-height { bottom: calc(env(safe-area-inset-bottom) +
   pointer-events: none;
 }
 .falcon-skip[hidden] { display: none; }
+
+/* On a narrow phone: less margin, so that Season and Time keep to one line. */
+@media (max-width: 420px) {
+  .herd-card { padding-inline: 10px; }
+  .falcon-choice:has(button:nth-of-type(5)) span { font-size: 0.75rem; margin-right: 0; }
+  .falcon-choice:has(button:nth-of-type(5)) button { padding: 5px 4px; font-size: 0.75rem; }
+}

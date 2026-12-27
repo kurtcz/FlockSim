@@ -1716,42 +1716,87 @@ async function start(): Promise<void> {
     settingsButton.blur();
     openSettings();
   });
-  // The choice of bird, each with its picture; choosing one briefs again. A
-  // chapter made for a bird shows only that one.
+  // The choice of bird, each with its picture, in a strip that scrolls
+  // sideways: a finger swipes it, and an arrow at either end shows that there
+  // are birds that way and moves to them. Choosing one briefs again. A chapter
+  // made for a bird shows only that one.
+  let birdsAt = 0; // how far the strip was scrolled, kept from one briefing to the next
   const birdChoice = () => {
-    const row = el('div', 'falcon-birds');
+    const strip = el('div', 'falcon-birds');
     const made = free ? undefined : birdOf(level);
     const inChapter = chapterOf(level).bird;
-    const locks: string[] = [];
     const notes = [raptor(bird).way + (!made && !overLand && !raptor(bird).lands.Sea ? ' Over the sea, a falcon is more at home.' : '')];
     if (made && lockedBy(made)) {
       notes.push(inChapter ? `You fly the ${raptor(made).name} in this chapter. Win ${inChapter.stars} ★ here to fly it anywhere: you have ${starsIn(chapterOf(level), loadStars())}.`
         : `You fly the ${raptor(made).name} here. Win this level to fly it anywhere.`);
     }
-    for (const { id: kind, name, picture } of RAPTORS) {
-      if (made && kind !== made) continue;
-      const lock = made ? undefined : lockedBy(kind);
+    // What opens a locked bird, told when it is tapped.
+    const opens = el('p', 'falcon-ways', 'Tap a locked bird to see what opens it.');
+    // The open birds first, so that most of those out of sight are locked ones.
+    const birds = RAPTORS.filter(({ id }) => !made || id === made).map((r) => ({ ...r, lock: made ? undefined : lockedBy(r.id) }));
+    birds.sort((a, b) => Number(!!a.lock) - Number(!!b.lock));
+    for (const { id: kind, name, picture, lock } of birds) {
       const b = el('button', kind === bird ? 'chosen' : '');
       b.setAttribute('aria-pressed', String(kind === bird));
       const { box: viewBox, tip, path } = picture;
+      const title = name[0].toUpperCase() + name.slice(1);
       b.innerHTML = `<svg viewBox="${viewBox}" aria-hidden="true"><path transform="${tip}" d="${path}"/></svg>`;
-      b.append(el('span', '', (lock ? '🔒 ' : '') + name[0].toUpperCase() + name.slice(1)));
+      b.append(el('span', '', (lock ? '🔒 ' : '') + title));
       if (lock) {
-        b.disabled = true;
+        b.setAttribute('aria-disabled', 'true'); // not disabled, so that a tap can tell why
         b.title = `Opens with ${lock}`;
-        locks.push(`${name}: ${lock}`);
       }
       b.addEventListener('click', () => {
+        if (lock) {
+          opens.textContent = `${title}: opens with ${lock}.`;
+          return;
+        }
         if (kind === bird) return;
         chosen = kind;
         store(BIRD_KEY, chosen);
         brief();
       });
-      row.append(b);
+      strip.append(b);
     }
-    if (locks.length) notes.push(`Still locked – ${locks.join('; ')}.`);
+    const arrow = (way: -1 | 1, label: string) => {
+      const b = el('button', 'falcon-more-birds', way < 0 ? '‹' : '›');
+      b.setAttribute('aria-label', label);
+      b.addEventListener('click', () => strip.scrollBy({ left: way * strip.clientWidth * 0.8, behavior: 'smooth' }));
+      return b;
+    };
+    const back = arrow(-1, 'Birds before these');
+    const on = arrow(1, 'More birds');
+    // The arrows show only where there is somewhere to go.
+    const mark = () => {
+      const most = strip.scrollWidth - strip.clientWidth;
+      back.style.visibility = strip.scrollLeft > 1 ? '' : 'hidden';
+      on.style.visibility = strip.scrollLeft < most - 1 ? '' : 'hidden';
+      back.hidden = on.hidden = most <= 1;
+    };
+    strip.addEventListener('scroll', () => {
+      birdsAt = strip.scrollLeft;
+      mark();
+    });
+    // Once laid out: where it was left, or further, so that the chosen bird is in sight.
+    let placed = false;
+    new ResizeObserver(() => {
+      if (!strip.clientWidth) return;
+      if (!placed) {
+        placed = true;
+        strip.scrollLeft = birdsAt;
+        const at = strip.querySelector<HTMLElement>('.chosen');
+        if (at) {
+          const left = at.offsetLeft - strip.offsetLeft;
+          strip.scrollLeft = Math.max(left + at.offsetWidth - strip.clientWidth, Math.min(strip.scrollLeft, left));
+        }
+      }
+      mark();
+    }).observe(strip);
+    const shelf = el('div', 'falcon-shelf');
+    shelf.append(back, strip, on);
     const box = el('div', '');
-    box.append(row, ...notes.map((note) => el('p', 'falcon-ways', note)));
+    box.append(shelf, ...notes.map((note) => el('p', 'falcon-ways', note)));
+    if (birds.some(({ lock }) => lock)) box.append(opens);
     return box;
   };
   // A row of choices, one of them chosen, for the free flight's briefing.
@@ -1786,7 +1831,7 @@ async function start(): Promise<void> {
       choiceRow('Flock', FREE_SIZES.map((f) => f.name), freeChoice.size, (i) => { freeChoice.size = i; }),
       choiceRow('Rivals', FREE_RIVALS, freeChoice.hawks, (i) => { freeChoice.hawks = i; }),
       choiceRow('Over', FREE_LANDSCAPES, freeChoice.landscape, (i) => { freeChoice.landscape = i; }),
-      choiceRow('Season', SEASONS_DRAWN.map((i) => SEASONS[i]), SEASONS_DRAWN.indexOf(freeChoice.season), (i) => { freeChoice.season = SEASONS_DRAWN[i]; }),
+      choiceRow('Season', SEASONS_DRAWN.map((i) => SEASONS[i].replace('’s date', '')), SEASONS_DRAWN.indexOf(freeChoice.season), (i) => { freeChoice.season = SEASONS_DRAWN[i]; }),
       choiceRow('Time', [...PRESETS.map((p) => p.name), 'Clock'], time, (i) => { freeChoice.sky = times[i]; }),
       choiceRow('Birds', here.map((name) => name + 's'), here.indexOf(freePrey()), (i) => { freeChoice.prey = here[i]; }),
     );
