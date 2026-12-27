@@ -35,7 +35,8 @@ const PLAIN_KEY = 'flocksim-plain';
 
 const element = (name: string) => document.querySelector<HTMLElement>(name);
 
-// What the screen says, each for its share of the bar. The pages themselves start with the first.
+// What the screen says, each for its share of the bar, unless the page has its
+// own (data-says, parted by |). The pages themselves start with the first.
 const STATUSES = ['Gathering the flock…', 'Catching the updraft…', 'Taking flight!'];
 
 let at = 0.03; // how far the bar is, 0 to 1
@@ -44,7 +45,8 @@ function show(): void {
   element('.loader-fill')?.style.setProperty('--loaded', at.toFixed(4));
   element('#loader')?.setAttribute('aria-valuenow', String(Math.round(at * 100)));
   const line = element('.loader-status');
-  const status = STATUSES[Math.min(Math.floor(at * STATUSES.length), STATUSES.length - 1)];
+  const says = line?.dataset.says?.split('|') ?? STATUSES;
+  const status = says[Math.min(Math.floor(at * says.length), says.length - 1)];
   if (line && line.textContent !== status) line.textContent = status;
 }
 
