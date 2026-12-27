@@ -214,7 +214,7 @@ body.falcon-touching .falcon-key { display: none; }
 .falcon-aim circle { fill: none; stroke: rgba(255, 255, 255, 0.5); stroke-width: 1.5; }
 .falcon-aim circle.tip { fill: rgba(255, 255, 255, 0.7); stroke: none; }
 .falcon-aim line { stroke: rgba(255, 255, 255, 0.4); stroke-width: 1.5; stroke-dasharray: 3 5; }
-.falcon-aim.still line, .falcon-aim.bare line, .falcon-aim.bare circle:not(.tip) { display: none; }
+.falcon-aim.still line { display: none; }
 .falcon-aim.diving circle.tip { fill: rgba(255, 204, 77, 0.9); }
 
 /* On a touchscreen: the stick under the thumb, where it came down. */

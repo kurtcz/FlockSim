@@ -235,8 +235,9 @@ points. That would need another flight model, and the levels tuned again.
 - The setting is `aim` in `FalconOptions` (`controls.ts`); the marks are drawn by
   `drawFlight` in `falcon3d.ts`, at the point on the line of flight as far off as the
   ringed bird. They wait at the screen's edge when a hard turn takes them out.
-- With 5, 7 and 8 the mark at the middle and its dotted line are not drawn; the
-  pointer's dot stays. If the line is missed there, it can be kept.
+- All four keep the tether: the mark at the middle, and the dotted line from it to the
+  pointer's dot. It shows how hard the player steers, for a mouse and for a trackpad's
+  pointer alike (a page can't tell the two apart). It goes when the keys or a finger steer.
 - All are hidden in the view of the whole flock.
 - **Where the ringed bird is** came back every frame before too, but in steps of about
   0.6 degrees. Now its exact place and velocity come, with the time they were true,

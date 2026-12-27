@@ -1455,8 +1455,6 @@ async function start(): Promise<void> {
     aimLine.setAttribute('y2', String(mouseAt.y));
     aimTip.setAttribute('cx', String(mouseAt.x));
     aimTip.setAttribute('cy', String(mouseAt.y));
-    // With a mark where it flies, one at the middle would only mislead.
-    aim.classList.toggle('bare', falconOptions.aim !== 'ring');
     aim.classList.toggle('still', stick.x === 0 && stick.y === 0);
     aim.classList.toggle('diving', falcon.diving);
   };
