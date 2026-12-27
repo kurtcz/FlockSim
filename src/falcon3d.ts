@@ -103,11 +103,13 @@ const freeChoice = (() => {
       landscape: FREE_LANDSCAPES[c.landscape] ? c.landscape : 0,
       season: seasonDrawn(c.season) ? c.season : 0,
       prey: typeof c.prey === 'string' ? c.prey as string : '',
+      // Every bird flies here, opened or not, so its choice is kept apart from the levels'.
+      bird: RAPTORS.find(({ id }) => id === c.bird)?.id,
       // The hour of the sky, or the clock's; the free flight's own evening if null.
       sky: (typeof c.sky === 'number' || c.sky === 'clock' ? c.sky : null) as number | 'clock' | null,
     };
   } catch {
-    return { size: 1, hawks: 0, landscape: 0, season: 0, prey: '', sky: null as number | 'clock' | null };
+    return { size: 1, hawks: 0, landscape: 0, season: 0, prey: '', bird: undefined as RaptorId | undefined, sky: null as number | 'clock' | null };
   }
 })();
 // The bird chosen, if it lives over the land chosen; else the first that does.
@@ -849,7 +851,7 @@ async function start(): Promise<void> {
 
   const setUp = () => {
     const L = current();
-    bird = (!free && !learning && birdOf(level)) || chosen;
+    bird = (learning ? undefined : free ? freeChoice.bird : birdOf(level)) || chosen;
     showCameraLabel();
     hour = L.hour;
     const land = free && !learning ? FREE_LANDSCAPES[freeChoice.landscape] : L.land ?? 'Sea';
@@ -1764,7 +1766,7 @@ async function start(): Promise<void> {
     // What opens a locked bird, told when it is tapped.
     const opens = el('p', 'falcon-ways', 'Tap a locked bird to see what opens it.');
     // The open birds first, so that most of those out of sight are locked ones.
-    const birds = RAPTORS.filter(({ id }) => !made || id === made).map((r) => ({ ...r, lock: made ? undefined : lockedBy(r.id) }));
+    const birds = RAPTORS.filter(({ id }) => !made || id === made).map((r) => ({ ...r, lock: made || free ? undefined : lockedBy(r.id) }));
     birds.sort((a, b) => Number(!!a.lock) - Number(!!b.lock));
     for (const { id: kind, name, picture, lock } of birds) {
       const b = el('button', kind === bird ? 'chosen' : '');
@@ -1783,8 +1785,13 @@ async function start(): Promise<void> {
           return;
         }
         if (kind === bird) return;
-        chosen = kind;
-        store(BIRD_KEY, chosen);
+        if (free) {
+          freeChoice.bird = kind;
+          store(FREE_KEY, JSON.stringify(freeChoice));
+        } else {
+          chosen = kind;
+          store(BIRD_KEY, chosen);
+        }
         brief();
       });
       strip.append(b);
@@ -2088,7 +2095,7 @@ async function start(): Promise<void> {
     words.append(
       el('small', '', 'New bird unlocked'),
       el('strong', '', `The ${name}`),
-      el('span', '', 'Fly it in any level, and in free flight.'),
+      el('span', '', 'Fly it in any level.'),
     );
     box.append(words);
     return box;
