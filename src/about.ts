@@ -39,7 +39,7 @@ const HTML = `
     a saker or a lanner; the arrows or the mouse steer, and Space dives on a bird below, or
     sprints after one level with you or a little above (the hawk and the eagles only dive).
     Steer down while you hold it, and it always dives. A short
-    tutorial teaches the rest. <kbd>Tab</kbd> changes the camera,
+    tutorial teaches the rest. <kbd>C</kbd> or <kbd>Tab</kbd> changes the camera,
     <kbd>T</kbd> the time of day, <kbd>W</kbd> the clouds and, in free flight,
     <kbd>Y</kbd> the season; drag with the
     right button, or swipe on a trackpad, to look around.

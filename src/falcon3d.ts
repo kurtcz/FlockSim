@@ -5,7 +5,7 @@ import { bakeAhead, prepareGpu, whenDrawn } from './loader';
 import { DETAILS, Flock, LANDSCAPES, MODE_3D, OFFERED_LANDSCAPES, defaultsFor, kindSize, type Falcon, type FlockSettings } from './flock';
 import { WheelKind, allowTilt, canTilt, createControlsPage, dragSign, falconOptions, resetFalconOptions, type Aim } from './controls';
 import { OVER_SEA, OrbitCamera, Rig, type Vec3 } from './camera';
-import { Head } from './raptor-camera';
+import { Flyby, Head, OUTSIDE, outsideView } from './raptor-camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
 import { RAPTORS, beatRate, climbRest, raptor, type RaptorId } from './raptors';
 import { speciesOf } from './species-mesh';
@@ -373,10 +373,15 @@ const COG_PICTURE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule
 const PAUSE_PICTURE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 0.7h6.5v22.6H3zM14.5 0.7H21v22.6h-6.5z"/></svg>';
 
 // The cameras, which Tab goes through in turn.
-type CameraMode = 'behind' | 'eye' | 'overview';
+type CameraMode = 'behind' | 'eye' | keyof typeof OUTSIDE | 'flyby' | 'overview';
 const CAMERAS: { mode: CameraMode; name: string }[] = [
   { mode: 'behind', name: 'Behind the falcon' },
   { mode: 'eye', name: 'Through its eyes' },
+  { mode: 'side', name: 'Beside the falcon' },
+  { mode: 'front', name: 'In front of the falcon' },
+  { mode: 'above', name: 'Above the falcon' },
+  { mode: 'below', name: 'Below the falcon' },
+  { mode: 'flyby', name: 'The falcon flies by' },
   { mode: 'overview', name: 'The whole flock' },
 ];
 const SWITCH_TIME = 0.7; // seconds to move from one camera to the next
@@ -611,7 +616,7 @@ async function start(): Promise<void> {
   const lock = el('div', 'falcon-lock');
   lock.hidden = true;
   const cameraLabel = el('button', 'falcon-camera');
-  cameraLabel.title = 'Change the camera (Tab)';
+  cameraLabel.title = 'Change the camera (C or Tab)';
   cameraLabel.hidden = true;
   const card = el('div', 'herd-card');
   card.hidden = true;
@@ -804,6 +809,10 @@ async function start(): Promise<void> {
   // The cameras' own state: each looks the way the falcon flies, lagging a little.
   let behindDir: Vec3 = [1, 0, 0];
   let eyeDir: Vec3 = [1, 0, 0];
+  let course = 0; // its heading over the ground, for the views from outside
+  const flyby = new Flyby();
+  // A drag or a swipe turns the head, or from outside circles the bird.
+  const lookBy = (dx: number, dy: number) => head.lookBy(dx, dy, mode() in OUTSIDE ? Math.PI : undefined);
   let from: Pose | null = null; // while moving from one camera to the next: where it started
   let moved = 1; // and how far along it is, 0 to 1
   let pose: Pose = { eye: orbit.eye, ahead: [0, 0, -1], up: [0, 1, 0], fov: 50 * DEG };
@@ -821,6 +830,8 @@ async function start(): Promise<void> {
     falcon.vel = heading().map((v) => v * speed);
     behindDir = heading();
     eyeDir = heading();
+    course = yaw;
+    flyby.reset();
   };
 
   const setUp = () => {
@@ -1097,13 +1108,15 @@ async function start(): Promise<void> {
     }
     behindDir = heading();
     eyeDir = heading();
+    course = yaw;
+    flyby.reset();
     head.reset();
     looker = null;
     showCameraLabel();
   };
   const showCameraLabel = () => {
     // The key only where there is likely one to press (see falcon.css).
-    cameraLabel.replaceChildren(el('span', 'falcon-key', 'Tab · '), CAMERAS[cameraIndex].name.replace('the falcon', `the ${raptor(bird).name}`));
+    cameraLabel.replaceChildren(el('span', 'falcon-key', 'C · '), CAMERAS[cameraIndex].name.replace(/\b([Tt]he) falcon/, `$1 ${raptor(bird).name}`));
   };
   cameraLabel.addEventListener('click', () => {
     switchCamera();
@@ -1269,7 +1282,7 @@ async function start(): Promise<void> {
     e.preventDefault();
     if (e.ctrlKey || !wheelKind.isTrackpad(e) || falconOptions.gestures.swipe !== 'look') return;
     const k = dragSign();
-    head.lookBy(-e.deltaX * k.x, -e.deltaY * k.y);
+    lookBy(-e.deltaX * k.x, -e.deltaY * k.y);
     lookUntil = performance.now() + 600;
   }, { passive: false });
 
@@ -1312,7 +1325,7 @@ async function start(): Promise<void> {
     if (e.pointerType !== 'touch') mouseButtons(e);
     if (looker && e.pointerId === looker.id) {
       const k = dragSign();
-      head.lookBy((e.clientX - looker.x) * k.x, (e.clientY - looker.y) * k.y);
+      lookBy((e.clientX - looker.x) * k.x, (e.clientY - looker.y) * k.y);
       looker.x = e.clientX;
       looker.y = e.clientY;
       if (looker.mouse) mouseAt = { x: e.clientX, y: e.clientY };
@@ -1599,7 +1612,7 @@ async function start(): Promise<void> {
     const skyAtNow = () => (skyHour === null ? 0 : skyHour === 'clock' ? skies.length - 1 : 1 + PRESETS.findIndex((p) => p.hour === skyHour));
     const cloudOrder = CLOUD_ORDER;
     scenePage.append(
-      menu('Camera', CAMERAS.map((c) => c.name.replace('the falcon', `the ${raptor(bird).name}`)), cameraIndex, (i) => setCamera(i), 'Which camera to fly with (Tab)'),
+      menu('Camera', CAMERAS.map((c) => c.name.replace(/\b([Tt]he) falcon/, `$1 ${raptor(bird).name}`)), cameraIndex, (i) => setCamera(i), 'Which camera to fly with (C or Tab)'),
       menu('Time of day', skies, skyAtNow(), (i) => {
         skyHour = i === 0 ? null : i === skies.length - 1 ? 'clock' : PRESETS[i - 1].hour;
       }, 'The sky of the level, or another (T)'),
@@ -1890,8 +1903,8 @@ async function start(): Promise<void> {
     free = learning = true;
     lesson = 0;
     setUp();
-    // The pointer doesn't steer in the view of the whole flock.
-    if (mode() === 'overview') setCamera(CAMERAS.findIndex((c) => c.mode === 'behind'));
+    // The pointer doesn't steer in the view of the whole flock, and the lessons are flown from behind or through its eyes.
+    if (mode() !== 'eye') setCamera(CAMERAS.findIndex((c) => c.mode === 'behind'));
     hud.style.visibility = '';
     card.classList.remove('wide', 'controls');
     showLesson();
@@ -1925,7 +1938,7 @@ async function start(): Promise<void> {
     show('Ready to hunt', [
       'Birds in the thick of the flock are safe: go for those on their own.',
       ...(flight().swoop ? [`To catch a bird above you, swoop: dive first, then keep holding ${touching() ? 'Attack' : falconOptions.gestures.press === 'dive' ? 'the mouse button or Space' : 'Space'} and climb while you are still fast.`] : []),
-      touching() ? 'The button at the bottom right changes the camera.' : 'Tab changes the camera, T the time of day, W the clouds. Drag with the right button to look around.',
+      touching() ? 'The button at the bottom right changes the camera.' : 'C or Tab changes the camera, T the time of day, W the clouds. Drag with the right button to look around.',
     ], [
       [`Level ${level + 1}`, () => {
         free = learning = false;
@@ -2032,7 +2045,7 @@ async function start(): Promise<void> {
     } else if (key === 's') {
       if (inSettings) inSettings();
       else openSettings();
-    } else if (e.key === 'Tab' && !e.shiftKey && playing) {
+    } else if (((e.key === 'Tab' && !e.shiftKey) || key === 'c') && playing) {
       e.preventDefault();
       switchCamera();
     } else if (key === 't') {
@@ -2128,7 +2141,9 @@ async function start(): Promise<void> {
     const [x, y, z] = falcon.pos;
 
     // Turning: left is toward smaller yaw.
-    const steer = steerKeys || (pointing ? -stick.x : 0);
+    // From in front or below, its left is on the screen's right: it turns the way pushed on the screen.
+    const facing = !cinema && (mode() === 'front' || mode() === 'below');
+    const steer = (steerKeys || (pointing ? -stick.x : 0)) * (facing ? -1 : 1);
     const rate = attacking ? f.diveTurn : f.turn;
     let wantTurn = -steer * rate;
     const [hx0, hz0] = coast ? cliffs.haunt(x, z) : [0, 0];
@@ -2402,6 +2417,7 @@ async function start(): Promise<void> {
     if (!looker && performance.now() > lookUntil) head.ease(real);
     const dir = heading();
     const at = falcon.pos as Vec3;
+    course += angleTo(course, yaw) * (1 - Math.exp(-3.5 * dt));
     if (cinema) {
       // From the side, a little below and in front, drifting forward and closer.
       cinema.dir = norm(mixV(cinema.dir, dir, 1 - Math.exp(-6 * dt)));
@@ -2432,6 +2448,18 @@ async function start(): Promise<void> {
         eyeDir = norm(mixV(eyeDir, dir, 1 - Math.exp(-10 * dt)));
         const ahead = head.turned(eyeDir);
         return { eye: add(add(at, dir, 0.03), buffet(), 0.002), ahead, up: banked(ahead, bank * 0.8 * head.lean + 0.015 * buffet()[0]), fov: (68 + 22 * dived) * DEG };
+      }
+      case 'flyby':
+        return flyby.view(dt, at, dir, speed, course, head, floorAt, 0.3 * Math.max(1, raptor(bird).size) ** 0.6);
+      case 'side':
+      case 'front':
+      case 'above':
+      case 'below': {
+        // As on the landing page, but farther from a big bird, and nearer and wider in a dive.
+        const from = OUTSIDE[mode() as keyof typeof OUTSIDE];
+        const off = from.off * Math.max(1, raptor(bird).size) ** 0.6 * (1 - 0.2 * dived);
+        const view = outsideView(at, course, { ...from, off }, head, floorAt);
+        return { ...view, eye: add(view.eye, buffet(), 0.004), fov: view.fov + 24 * DEG * dived };
       }
       default: {
         orbit.update(real, 3);

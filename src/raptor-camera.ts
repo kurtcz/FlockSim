@@ -25,22 +25,32 @@ const SEA = -1.5;
 // `round` (radians from the way it flies, to its left), `up` (above it, or
 // below 0) and `off` (world units); behind it and through its eyes they look
 // the way it flies; and for a flyby the camera waits ahead (see flyby).
+// Where a camera outside a bird looks at it from (Falcon 3D's too).
+export const OUTSIDE = {
+  side: { round: 80 * DEG, up: 6 * DEG, off: 0.36 },
+  front: { round: 14 * DEG, up: 5 * DEG, off: 0.42 },
+  above: { round: 160 * DEG, up: 62 * DEG, off: 0.36 },
+  below: { round: 20 * DEG, up: -62 * DEG, off: 0.36 },
+};
+export type Outside = (typeof OUTSIDE)['side'];
 interface Angle {
   short: string; // for the button
   name: (bird: string) => string;
-  outside?: { round: number; up: number; off: number };
+  outside?: Outside;
 }
 const ANGLES: Angle[] = [
   { short: 'Behind', name: (b) => `Behind the ${b}` },
   { short: 'Its eyes', name: (b) => `Through the ${b}'s eyes` },
-  { short: 'Side', name: (b) => `Beside the ${b}`, outside: { round: 80 * DEG, up: 6 * DEG, off: 0.36 } },
-  { short: 'Front', name: (b) => `In front of the ${b}`, outside: { round: 14 * DEG, up: 5 * DEG, off: 0.42 } },
-  { short: 'Below', name: (b) => `Below the ${b}`, outside: { round: 20 * DEG, up: -62 * DEG, off: 0.36 } },
+  { short: 'Side', name: (b) => `Beside the ${b}`, outside: OUTSIDE.side },
+  { short: 'Front', name: (b) => `In front of the ${b}`, outside: OUTSIDE.front },
+  { short: 'Above', name: (b) => `Above the ${b}`, outside: OUTSIDE.above },
+  { short: 'Below', name: (b) => `Below the ${b}`, outside: OUTSIDE.below },
   { short: 'Flyby', name: (b) => `The ${b} flies by` },
 ];
-// (From below, the eye is ahead of the bird, so that it flies up the screen.)
+// (From above the eye is behind the bird, from below it is ahead, so that either
+// way it flies up the screen.)
 const EYES = 1; // of ANGLES
-const FLYBY = 5; // of ANGLES
+const FLYBY = 6; // of ANGLES
 const FLYBY_LEAD = 1.4; // seconds of flight ahead of the bird that the camera waits
 const FLYBY_NEAR = 0.8; // but at least so far, world units
 const FLYBY_FAR = 2.2; // and at most
@@ -56,7 +66,7 @@ const HIDES = 0.06; // a bird of prey this near the eye is not drawn: it is seen
 const CLEAR = OVER_SEA;
 const TREES_TALL = 0.21;
 
-interface Pose {
+export interface Pose {
   eye: Vec3;
   ahead: Vec3;
   up: Vec3;
@@ -125,6 +135,61 @@ export class Head {
   }
 }
 
+// How low a camera may go at (x, z).
+type Floor = (x: number, z: number) => number;
+
+// Looking at a bird at `at`, flying on `course`, from outside it. Where the
+// ground is in the way, the camera goes round it higher, as far off as ever.
+export function outsideView(at: Vec3, course: number, from: Outside, head: Head, floorAt: Floor): Pose {
+  const [round, over] = head.circled;
+  const way = course - from.round + round;
+  let up = Math.max(-CIRCLE_PITCH, Math.min(CIRCLE_PITCH, from.up + over));
+  const eyeAt = (): Vec3 => add(at, [Math.cos(up) * Math.cos(way), Math.sin(up), Math.cos(up) * Math.sin(way)], from.off);
+  for (let i = 0; i < 3; i++) {
+    const eye = eyeAt();
+    const least = floorAt(eye[0], eye[2]);
+    if (eye[1] >= least) break;
+    up = Math.min(CIRCLE_PITCH, Math.asin(Math.max(-1, Math.min(1, (least - at[1]) / from.off))));
+  }
+  const eye = eyeAt();
+  return { eye, ahead: norm(add(at, eye, -1)), up: [0, 1, 0], fov: OUTSIDE_FOV };
+}
+
+// Waiting beside a bird's way, turning to watch it come, sweep past and go;
+// then at once ahead of it again, on its other side.
+export class Flyby {
+  // Where the camera waits, how long it has, and on which side of the bird's way.
+  private post: Vec3 | null = null;
+  private waited = 0;
+  private side = 1;
+
+  reset(): void {
+    this.post = null;
+  }
+
+  // `fills`: world units across the bird that the view zooms to hold.
+  view(dt: number, at: Vec3, heading: Vec3, speed: number, course: number, head: Head, floorAt: Floor, fills = FLYBY_FILLS): Pose {
+    const lead = Math.max(FLYBY_NEAR, Math.min(FLYBY_FAR, speed * FLYBY_LEAD));
+    this.waited += dt;
+    const gone = (post: Vec3) => {
+      const to = add(at, post, -1);
+      const leaving = to[0] * heading[0] + to[1] * heading[1] + to[2] * heading[2] > 0;
+      return leaving && Math.hypot(...to) > lead;
+    };
+    if (!this.post || gone(this.post) || this.waited > FLYBY_LASTS) {
+      this.side = -this.side;
+      this.waited = 0;
+      const left: Vec3 = [Math.sin(course), 0, -Math.cos(course)];
+      const post = add(add(add(at, heading, lead), left, FLYBY_ASIDE * this.side), [0, 1, 0], -FLYBY_UNDER);
+      post[1] = Math.max(post[1], floorAt(post[0], post[2]));
+      this.post = post;
+    }
+    const to = add(at, this.post, -1);
+    const fov = 2 * Math.atan(fills / Math.max(Math.hypot(...to), 1e-3));
+    return { eye: this.post, ahead: head.turned(norm(to)), up: [0, 1, 0], fov: Math.max(24 * DEG, Math.min(62 * DEG, fov)) };
+  }
+}
+
 export class RaptorCameras {
   // 0: the whole flock; k > 0: with bird of prey k - 1.
   index = 0;
@@ -137,10 +202,7 @@ export class RaptorCameras {
   private dir: Vec3 = [1, 0, 0]; // the way the followed bird flies, lagging a little
   private course = 0; // its heading over the ground, radians, for the angles outside it, lagging too
   private at: Vec3 | null = null; // where it is, smoothed over each new sighting
-  // The flyby: where the camera waits, how long it has, and on which side of the bird's way.
-  private post: Vec3 | null = null;
-  private waited = 0;
-  private side = 1;
+  private readonly flyby = new Flyby();
   private readonly eyeHeight: number;
   // Looking about, with a bird: the head, whether a drag holds it turned,
   // and the arrows held (-1, 0 or 1).
@@ -205,7 +267,7 @@ export class RaptorCameras {
       this.moved = 0;
     }
     if (!sameBird) this.at = null;
-    this.post = null;
+    this.flyby.reset();
   }
 
   // The view for the frame about to be drawn, `dt` seconds on for the birds
@@ -283,8 +345,9 @@ export class RaptorCameras {
     const { turn, tilt } = this.hold;
     if (turn || tilt) this.lookBy(turn * LOOK_RATE * real / 0.006, tilt * LOOK_RATE * real / 0.006);
     else if (!this.looking && performance.now() > this.lookUntil) this.head.ease(real);
-    if (this.angle === FLYBY) return this.flyby(dt, this.at, heading, speed, flock);
-    if (angle.outside) return this.outside(this.at, angle.outside, flock);
+    const floorAt = (x: number, z: number) => this.floorAt(x, z, flock);
+    if (this.angle === FLYBY) return this.flyby.view(dt, this.at, heading, speed, this.course, this.head, floorAt);
+    if (angle.outside) return outsideView(this.at, this.course, angle.outside, this.head, floorAt);
     const fold = seen.fold;
     if (this.angle === EYES) {
       const ahead = this.head.turned(this.dir);
@@ -296,46 +359,6 @@ export class RaptorCameras {
     const ahead = this.head.turned(forward);
     const roll = seen.bank * 0.5 * this.head.lean;
     return { eye, ahead, up: banked(ahead, roll), fov: (56 + 24 * fold) * DEG };
-  }
-
-  // Looking at a bird at `at` from outside it. Where the ground is in the
-  // way, the camera goes round it higher, as far off as ever.
-  private outside(at: Vec3, from: NonNullable<Angle['outside']>, flock: Flock): Pose {
-    const [round, over] = this.head.circled;
-    const way = this.course - from.round + round;
-    let up = Math.max(-CIRCLE_PITCH, Math.min(CIRCLE_PITCH, from.up + over));
-    const eyeAt = (): Vec3 => add(at, [Math.cos(up) * Math.cos(way), Math.sin(up), Math.cos(up) * Math.sin(way)], from.off);
-    for (let i = 0; i < 3; i++) {
-      const eye = eyeAt();
-      const least = this.floorAt(eye[0], eye[2], flock);
-      if (eye[1] >= least) break;
-      up = Math.min(CIRCLE_PITCH, Math.asin(Math.max(-1, Math.min(1, (least - at[1]) / from.off))));
-    }
-    const eye = eyeAt();
-    return { eye, ahead: norm(add(at, eye, -1)), up: [0, 1, 0], fov: OUTSIDE_FOV };
-  }
-
-  // Waiting beside the bird's way, turning to watch it come, sweep past and go;
-  // then at once ahead of it again, on its other side.
-  private flyby(dt: number, at: Vec3, heading: Vec3, speed: number, flock: Flock): Pose {
-    const lead = Math.max(FLYBY_NEAR, Math.min(FLYBY_FAR, speed * FLYBY_LEAD));
-    this.waited += dt;
-    const gone = (post: Vec3) => {
-      const to = add(at, post, -1);
-      const leaving = to[0] * heading[0] + to[1] * heading[1] + to[2] * heading[2] > 0;
-      return leaving && Math.hypot(...to) > lead;
-    };
-    if (!this.post || gone(this.post) || this.waited > FLYBY_LASTS) {
-      this.side = -this.side;
-      this.waited = 0;
-      const left: Vec3 = [Math.sin(this.course), 0, -Math.cos(this.course)];
-      const post = add(add(add(at, heading, lead), left, FLYBY_ASIDE * this.side), [0, 1, 0], -FLYBY_UNDER);
-      post[1] = Math.max(post[1], this.floorAt(post[0], post[2], flock));
-      this.post = post;
-    }
-    const to = add(at, this.post, -1);
-    const fov = 2 * Math.atan(FLYBY_FILLS / Math.max(Math.hypot(...to), 1e-3));
-    return { eye: this.post, ahead: this.head.turned(norm(to)), up: [0, 1, 0], fov: Math.max(24 * DEG, Math.min(62 * DEG, fov)) };
   }
 
   // How low a camera may go at (x, z).
