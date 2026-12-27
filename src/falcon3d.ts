@@ -350,9 +350,9 @@ const NEAR_CEILING = 0.4; // this close below the ceiling it is tipped down
 const NEAR_GROUND = 0.4; // and this close over the ground it pulls up
 const HEIGHT_EASE = 0.1; // how far the height bar's band goes to each new reading of the flock
 const CLOUD_BASE = 1.95; // where the thermals' cumuli float, a little above the ceiling
-const FLOCK_REACH = 6; // the radius of the flock's circle (see Flock.round); the raptor's is a little wider, to come at it from outside
-const ROAM = 7;
-const SOFT = 6;
+const FLOCK_REACH = 7; // the radius of the flock's circle (see Flock.round); the raptor's is a little wider, to come at it from outside
+const ROAM = 8;
+const SOFT = 7;
 const GLANCE = 5; // radians a second it is turned along a cliff it flies straight at
 const GLANCE_SLOWS = 2.5; // and how fast that takes its speed (per second)
 const BREEZE = WINDS.indexOf('Breeze');
@@ -2613,7 +2613,8 @@ async function start(): Promise<void> {
     rig.up = pose.up;
     rig.fov = pose.fov;
     rig.near = overview ? Math.max(0.05, orbit.distance - 4) : 0.01;
-    rig.far = overview ? orbit.distance + 6 : 10;
+    // (Far enough to see a bird across both circles.)
+    rig.far = overview ? orbit.distance + FLOCK_REACH + 1 : FLOCK_REACH + ROAM + 1;
     rig.distance = overview ? orbit.distance : 3.4;
     rig.boxAlpha = overview ? orbit.boxAlpha : 0;
     // The arrow gives way to the aim's dot only while the pointer steers: not
