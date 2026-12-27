@@ -86,8 +86,7 @@ const FREE_SIZES = [{ name: 'Small', birds: 1200 }, { name: 'Medium', birds: 240
 const FREE_RIVALS = ['None', 'One', 'Two'];
 // (Saved by their place here: a new one goes at the end.)
 const FREE_LANDSCAPES = ['Sea', 'Hills', 'Mountains', 'Coast'].filter((name) => OFFERED_LANDSCAPES.includes(LANDSCAPES.indexOf(name)));
-// The birds that live over each, the most at home first. All are offered
-// everywhere, those in this order and then the rest.
+// The birds to choose from over each: those that live there, the most at home first.
 const FREE_PREY: Record<string, Prey[]> = {
   Sea: ['Starling', 'Gull'],
   Hills: ['Starling', 'Rook', 'Jackdaw', 'Pigeon', 'Swift'],
@@ -113,10 +112,9 @@ const freeChoice = (() => {
     return { size: 1, hawks: 0, landscape: 0, season: 0, prey: '', bird: undefined as RaptorId | undefined, sky: null as number | 'clock' | null };
   }
 })();
-// The bird chosen; else the one most at home over the land chosen.
-const preyOver = (land: string): Prey[] => [...new Set([...FREE_PREY[land], ...Object.keys(PREY) as Prey[]])];
+// The bird chosen, if it lives over the land chosen; else the first that does.
 const freePrey = (): Prey => {
-  const here = preyOver(FREE_LANDSCAPES[freeChoice.landscape]);
+  const here = FREE_PREY[FREE_LANDSCAPES[freeChoice.landscape]];
   return here.find((name) => name === freeChoice.prey) ?? here[0];
 };
 const freeLevel = (): Level => ({
@@ -1861,7 +1859,7 @@ async function start(): Promise<void> {
   };
   const freeBrief = () => {
     setUp();
-    const here = preyOver(FREE_LANDSCAPES[freeChoice.landscape]);
+    const here = FREE_PREY[FREE_LANDSCAPES[freeChoice.landscape]];
     const above = el('div', '');
     // Its own evening shows as the sunset, which it all but is.
     const times = [...PRESETS.map((p) => p.hour), 'clock' as const];
