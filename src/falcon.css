@@ -404,9 +404,12 @@ body.falcon-touching #view { touch-action: none; }
 .herd-hud.free .herd-bar { display: none; }
 
 .falcon-free.first { margin-top: 10px; background: #e6e9f0; color: #14162a; }
-/* The first menu: its three ways to fly, one under another. */
-.falcon-menu { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+/* The first menu: its three ways to fly, tiles side by side. */
+.falcon-menu { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
 .falcon-menu .falcon-free.first { margin-top: 0; }
+/* Each with its picture over its words. */
+.falcon-menu .falcon-free { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 14px 4px; font-size: 1rem; }
+.falcon-menu svg { width: 72px; max-width: 100%; height: 72px; fill: currentColor; }
 
 /* In a card's top corners: the way back to the levels, and the settings. */
 .falcon-corner {
@@ -463,6 +466,10 @@ body.falcon-touching #view { touch-action: none; }
 .herd-card.wide h2 { margin: 8px 0 4px; font-size: 0.85rem; }
 .herd-card.wide .herd-levels button { padding: 5px 0 4px; gap: 0; }
 .falcon-locked { font-weight: 400; opacity: 0.7; }
+/* The levels scroll under the way back to the menu, which stays in its corner
+   (the margins cancel the card's padding and the room it would take). */
+.herd-card.wide .falcon-corner.back { position: sticky; display: block; top: -8px; left: auto; z-index: 1; margin: -8px 0 -32px -12px; background: #1b1a2e; }
+.herd-card.wide .falcon-corner.back:hover, .herd-card.wide .falcon-corner.back:focus-visible { background: #33324a; }
 
 /* In rising air: how strong it is here, and an arrow to its middle. */
 .falcon-air {

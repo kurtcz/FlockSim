@@ -1185,6 +1185,23 @@ async function start(): Promise<void> {
     if (cardShown === mainMenu || cardShown === levels) cardShown();
   });
 
+  // The pictures of the first menu: a nest to leave, a summit to reach with a
+  // star over it, and the falcon against the sun.
+  const menuPicture = (inside: string) => `<svg viewBox="0 0 48 48" aria-hidden="true">${inside}</svg>`;
+  // The falcon leaving: its own solid (see raptor-mesh.ts) with the wings
+  // raised 45 degrees, traced three-quarters on from above and mirrored.
+  const LEAVING = 'M4 2L7 5L10 12L11 6L14 10L18 12L22 18L23 15L28 22L32 26L44 40L49 46L54 49L53 50L56 56L59 60L64 66L73 76L85 91L95 100L101 112L116 108L126 98L135 93L143 92L152 95L170 82L194 61L198 59L197 64L190 74L177 84L166 93L160 99L166 99L165 104L166 106L141 114L130 123L123 132L108 143L93 149L80 149L70 152L71 136L61 126L57 119L48 108L32 87L23 61L16 42L8 25L2 4L5 7z';
+  const NEST_PICTURE = menuPicture('<ellipse cx="12" cy="32" rx="3.6" ry="5" transform="rotate(-12 12 32)"/><ellipse cx="20" cy="32" rx="3.6" ry="5" transform="rotate(12 20 32)"/>'
+    + '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path transform="translate(16 36) scale(.75)" stroke-width="2.6" d="M-18 0Q0 8 18-1M-15 5Q0 13 15 4M-17 3Q0 4 12 11M17 3Q4 5-9 11M-19-2l7 5M19-3l-7 6"/></g>'
+    + `<svg x="19" y="3" width="29" height="23" viewBox="0 0 200 153"><path transform="matrix(-1 0 0 1 200 0)" d="${LEAVING}"/></svg>`);
+  const PEAKS_PICTURE = menuPicture('<path opacity=".5" d="M2 43 14 24l7 11 3 8z"/><path d="M10 43 29 17l17 26zM29 23l-6 9 4-2 3 3 3-3 3 2z" fill-rule="evenodd"/>'
+    + '<path d="m29 1 2.1 4.4 4.9.7-3.5 3.4.8 4.8-4.3-2.3-4.3 2.3.8-4.8L22 6.1l4.9-.7z"/>');
+  const soaringPicture = () => {
+    const { box, tip, path } = raptor('falcon').picture;
+    // The sun going down under it, apart, so that the bird's shape stays clear.
+    return menuPicture('<path opacity=".5" d="M11 41a13 11 0 0 1 26 0zM2 43h44v2H2z"/>'
+      + `<svg x="0" y="0" width="48" height="34" viewBox="${box}"><path transform="${tip}" d="${path}"/></svg>`);
+  };
   // The first menu: the tutorial, the levels and the free flight.
   const openCard = (shown: () => void, ...content: HTMLElement[]) => {
     free = learning = false;
@@ -1206,11 +1223,13 @@ async function start(): Promise<void> {
     const menu = el('div', 'falcon-menu');
     // The one to press next stands out: the tutorial until it is learnt.
     const [learnButton] = ([
-      ['Tutorial', 'Learn to fly and hunt, a lesson at a time', tutorial, !learnt],
-      ['Levels', 'Catch birds against the clock and earn stars', levels, learnt],
-      ['Free flight', 'No clock and no goal: hunt, or just fly', () => { free = true; freeBrief(); }, false],
-    ] as const).map(([label, title, act, first]) => {
-      const b = el('button', first ? 'falcon-free first' : 'falcon-free', label);
+      ['Tutorial', 'Learn to fly and hunt, a lesson at a time', tutorial, !learnt, NEST_PICTURE],
+      ['Levels', 'Catch birds against the clock and earn stars', levels, learnt, PEAKS_PICTURE],
+      ['Free flight', 'No clock and no goal: hunt, or just fly', () => { free = true; freeBrief(); }, false, soaringPicture()],
+    ] as const).map(([label, title, act, first, picture]) => {
+      const b = el('button', first ? 'falcon-free first' : 'falcon-free');
+      b.innerHTML = picture;
+      b.append(el('span', '', label));
       b.title = title;
       b.addEventListener('click', act);
       menu.append(b);
