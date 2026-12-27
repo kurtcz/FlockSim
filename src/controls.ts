@@ -26,19 +26,19 @@ export const ACTION_NAMES: Record<ViewAction, string> = {
 
 // What a gesture does while flying in Falcon 3D, behind the bird or through
 // its eyes: steer it, attack, look about (see Head in raptor-camera.ts), or
-// nothing. Attacking is 'dive' here, as in the settings people have saved. On
+// grab (with Grab by hand on), or nothing. Attacking is 'dive' here, as in the settings people have saved. On
 // its view of the whole flock, the landing page's gestures hold.
-export type FlyAction = 'steer' | 'dive' | 'look' | 'none';
+export type FlyAction = 'steer' | 'dive' | 'look' | 'grab' | 'none';
 export type FlyGesture = 'move' | 'press' | 'right' | 'swipe' | 'finger' | 'second';
 const FLY_GESTURES: { key: FlyGesture; hint: string; can: FlyAction[] }[] = [
   { key: 'move', hint: 'Moving the mouse or trackpad pointer: the further from the middle of the screen, the harder the bird turns, climbs or sinks; the arrows still work', can: ['steer', 'none'] },
-  { key: 'press', hint: 'The mouse button, or the trackpad clicked, held; to look around, drag', can: ['dive', 'look', 'none'] },
-  { key: 'right', hint: 'The right mouse button, or a two-finger click, held; to look around, drag. The bird flies on straight meanwhile', can: ['look', 'dive', 'none'] },
+  { key: 'press', hint: 'The mouse button, or the trackpad clicked, held; to look around, drag', can: ['dive', 'grab', 'look', 'none'] },
+  { key: 'right', hint: 'The right mouse button, or a two-finger click, held; to look around, drag. The bird flies on straight meanwhile', can: ['look', 'dive', 'grab', 'none'] },
   { key: 'swipe', hint: 'A two-finger swipe on a trackpad', can: ['look', 'none'] },
   { key: 'finger', hint: 'A finger put down and moved: steering is as on a stick centred where it landed. With Tilt steers, a touch does what a second finger does', can: ['steer', 'look', 'none'] },
-  { key: 'second', hint: 'Another finger, while the first is down; to look around, move it', can: ['dive', 'look', 'none'] },
+  { key: 'second', hint: 'Another finger, while the first is down; to look around, move it', can: ['dive', 'grab', 'look', 'none'] },
 ];
-const FLY_NAMES: Record<FlyAction, string> = { steer: 'Steers', dive: 'Attacks', look: 'Looks around', none: 'Nothing' };
+const FLY_NAMES: Record<FlyAction, string> = { steer: 'Steers', dive: 'Attacks', look: 'Looks around', grab: 'Grabs', none: 'Nothing' };
 
 export interface ControlOptions {
   // What each gesture does to the landing page's 3D view. A mouse wheel and
@@ -52,6 +52,18 @@ export interface ControlOptions {
   invertX: boolean;
   invertY: boolean;
 }
+// How Falcon 3D shows the aim, besides the gold ring on the bird it could catch:
+// nothing more; a dot where the bird of prey is flying; a square there that
+// shrinks to the ring as the bird comes near; or a circle there, as wide as it
+// catches (see drawFlight in falcon3d.ts).
+export type Aim = 'ring' | 'dot' | 'square' | 'circle';
+const AIMS: [Aim, string][] = [
+  ['ring', 'Ring'],
+  ['dot', 'Ring and flight dot'],
+  ['square', 'Ring and closing square'],
+  ['circle', 'Strike circle'],
+];
+
 export interface FalconOptions {
   // Falcon 3D: what each gesture does while flying.
   gestures: Record<FlyGesture, FlyAction>;
@@ -65,13 +77,17 @@ export interface FalconOptions {
   // Falcon 3D: how far the pointer or a finger moves for a full turn, 0.5
   // (twice as far) to 2 (half as far).
   sensitivity: number;
+  aim: Aim;
+  // Falcon 3D: a bird within reach is not caught by itself; the player has to
+  // grab it, at the right moment (X, or a gesture that grabs).
+  grab: boolean;
 }
 
 const KEY = 'flocksim.controls';
 const FALCON_KEY = 'flocksim.falcon3d.controls';
 const DEFAULT_GESTURES: Record<Gesture, ViewAction> = { move: 'none', drag: 'turn', hold: 'hunt', wheel: 'zoom', swipe: 'turn', pinch: 'zoom' };
 const DEFAULT_FLY: Record<FlyGesture, FlyAction> = { move: 'steer', press: 'dive', right: 'look', swipe: 'look', finger: 'steer', second: 'dive' };
-const FALCON_DEFAULTS: Omit<FalconOptions, 'gestures'> = { tilt: false, invertClimb: false, sensitivity: 1 };
+const FALCON_DEFAULTS: Omit<FalconOptions, 'gestures'> = { tilt: false, invertClimb: false, sensitivity: 1, aim: 'ring', grab: false };
 
 const read = (key: string): Record<string, unknown> | null => {
   try {
@@ -113,12 +129,14 @@ function loadFalcon(): FalconOptions {
   const g = { ...DEFAULT_FLY, ...own } as Record<FlyGesture, FlyAction>;
   // Whether the pointer steers was a tick box, before it had a menu.
   if (!own && saved.pointerSteer === false) g.move = 'none';
-  for (const { key, can } of FLY_GESTURES) if (!can.includes(g[key])) g[key] = DEFAULT_FLY[key];
+  for (const { key, can } of FLY_GESTURES) if (!can.includes(g[key]) || (g[key] === 'grab' && o.grab !== true)) g[key] = DEFAULT_FLY[key];
   return {
     gestures: g,
     tilt: !!o.tilt,
     invertClimb: !!o.invertClimb,
     sensitivity: Math.min(2, Math.max(0.5, Number(o.sensitivity) || 1)),
+    aim: AIMS.some(([a]) => a === o.aim) ? o.aim : FALCON_DEFAULTS.aim,
+    grab: o.grab === true,
   };
 }
 
@@ -263,6 +281,7 @@ const FALCON: Record<Device, [string, string][]> = {
     ['← →', 'Turn'],
     ['↑ ↓', 'Climb and sink (the other way round with Inverted climb axis)'],
     ['Space', 'Attack: dive on a bird below, sprint after one level with you, or swoop up at one out of a dive (the hawk and the eagles only dive). Steer down with it held, and it always dives'],
+    ['X', 'Grab the bird, with Grab by hand on: while attacking, as it comes within reach'],
     ['Tab', 'Change the camera'],
     ['Esc', 'Pause'],
     ['S', 'Settings, paused: the controls, the sound and the scene'],
@@ -281,6 +300,7 @@ const FALCON: Record<Device, [string, string][]> = {
   touch: [
     ['Tip the device (with Tilt steers)', 'Steer: like a steering wheel to turn, its top toward you to climb'],
     ['Hold the Attack button', 'Attack'],
+    ['Grab button (with Grab by hand)', 'Grab: tap it, or slide the thumb onto it from Attack'],
     ['Camera, ❚❚ and cog buttons', 'Change the camera, pause, settings'],
   ],
 };
@@ -296,7 +316,7 @@ function flyGestures(d: Device): Row[] {
     const { hint, can } = FLY_GESTURES.find((g) => g.key === gesture)!;
     return [name, {
       hint,
-      can: can.map((a) => [a, FLY_NAMES[a]]),
+      can: can.filter((a) => a !== 'grab' || falconOptions.grab).map((a) => [a, FLY_NAMES[a]]),
       value: falconOptions.gestures[gesture],
       set(v) {
         falconOptions.gestures = { ...falconOptions.gestures, [gesture]: v as FlyAction };
@@ -364,7 +384,7 @@ export function createControlsPage(section: Section, onChange: () => void = () =
       ways.set(key, menu);
     }
   };
-  const check = (label: string, hint: string, key: 'invertClimb' | 'tilt') => {
+  const check = (label: string, hint: string, key: 'invertClimb' | 'tilt' | 'grab') => {
     const box = el('input');
     box.type = 'checkbox';
     box.addEventListener('change', async () => {
@@ -375,6 +395,7 @@ export function createControlsPage(section: Section, onChange: () => void = () =
         return;
       }
       falconOptions[key] = box.checked;
+      if (key === 'grab') grabGestures(box.checked);
       changed();
     });
     row(label, hint, box).classList.add('check');
@@ -412,6 +433,27 @@ export function createControlsPage(section: Section, onChange: () => void = () =
   sensRow.title = 'Falcon 3D: how little the pointer or a finger has to move to steer hard';
   sensRow.append(el('span', '', 'Steering'), sens, sensOut);
   options.append(sensRow);
+  const aim = el('select');
+  for (const [value, text] of AIMS) {
+    const o = el('option', '', text);
+    o.value = value;
+    aim.append(o);
+  }
+  aim.addEventListener('change', () => {
+    falconOptions.aim = aim.value as Aim;
+    changed();
+  });
+  const grabBox = check('Grab by hand', 'Falcon 3D: a bird within reach is no longer caught by itself. While attacking, grab it at the right moment: X, the right mouse button, or the Grab button on a touchscreen. Too early, and the feet need a moment before the next try', 'grab');
+  // The right button grabs once there is something to grab, and else looks around, unless set otherwise.
+  const grabGestures = (on: boolean) => {
+    const g = { ...falconOptions.gestures };
+    if (on && g.right === 'look') g.right = 'grab';
+    if (!on) for (const { key } of FLY_GESTURES) if (g[key] === 'grab') g[key] = DEFAULT_FLY[key];
+    falconOptions.gestures = g;
+    showList();
+  };
+  shown(grabBox.closest('label'));
+  shown(row('Aim', 'Falcon 3D: a gold ring marks a bird you could catch. Flight dot: also where you are flying; bring it onto the ring. Closing square: also there, it shrinks to the ring as the bird comes within reach. Strike circle: as wide as you can catch, growing as the bird comes near; get the bird inside it', aim));
   shown(invert.closest('label'));
   shown(sensRow);
   addWays();
@@ -489,6 +531,8 @@ export function createControlsPage(section: Section, onChange: () => void = () =
     showList();
     invert.checked = falconOptions.invertClimb;
     tiltBox.checked = falconOptions.tilt;
+    aim.value = falconOptions.aim;
+    grabBox.checked = falconOptions.grab;
     sens.value = String(fromSens(falconOptions.sensitivity));
     sensOut.textContent = falconOptions.sensitivity.toFixed(2);
   }

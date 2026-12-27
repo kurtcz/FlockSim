@@ -71,17 +71,18 @@ const WIND_GUST = 0.09;
 const RAIN_LEAN: [number, number][] = [[0, 0], [0.12, 0.1575], [0.45, 0.35], [1, 1]];
 const CLOUD_RACE = 5;
 const WORKGROUP = 64;
-const STATS_BYTES = 192; // 48 u32, see listen.wgsl
+const STATS_BYTES = 224; // 56 u32, see listen.wgsl
 const HEIGHTS_SLOT = 24; // and HEIGHTS and HEIGHTS_REACH: as in listen.wgsl
 const HEIGHTS = 24;
 const HEIGHTS_REACH = 1.75;
 const HEIGHTS_LEFT_OUT = 0.1; // the share of the birds above the flock's band of heights, and below it
-const PREY_SLOT = 22; // and PREY_RANGE and PREY_CONE: as in flock.wgsl
+const PREY_AT = 48; // as in listen.wgsl
+const PREY_SLOT = 22; // and PREY_RANGE: as in flock.wgsl
 const PREY_RANGE = 1.0;
-const PREY_CONE = 1.3;
 const HEARD_BYTES = 64; // the first 16, cleared for each listen; the rest last the round (Falcon)
 const LISTEN_SCALE = 256; // as in listen.wgsl
-const READBACKS = 3; // buffers in flight back from the GPU; with none free a frame is not heard
+const READBACKS = 3; // buffers in flight back from the GPU; with none free a frame is not watched
+const HEARD_OUT = 8; // and for hearing, at most this many: each frame is heard, so the falcon knows where its prey is
 // Grid cells are at least the view radius; on very wide or tall screens, or
 // in 3D with a small view radius, they grow so the grid stays within this many.
 const MAX_CELLS = 1 << 16;
@@ -356,9 +357,10 @@ export interface Hearing {
   caught: number;
   caughtAt: [number, number];
   caughtWhen: number;
-  // Falcon 3D: the best bird to catch ahead of the falcon, how far it was and
-  // where (world units), or null.
-  prey: { distance: number; at: [number, number, number] } | null;
+  // Falcon 3D: the best bird to catch ahead of the falcon, how far it was,
+  // where, and its velocity (world units and seconds), and when that was
+  // (seconds of flight, as `Flock.flown`), or null.
+  prey: { distance: number; at: [number, number, number]; vel: [number, number, number]; when: number } | null;
   crowdedWhen: number;
   // Falcon 3D: between which heights most of the flock flies (world units), or null.
   heights: [number, number] | null;
@@ -376,19 +378,6 @@ function heightOf(counts: Uint32Array, share: number): number {
     below -= counts[k];
   }
   return 1;
-}
-
-// A bird `right` of and `up` from a falcon's heading (radians), as flock.wgsl
-// measures it: where it is in the world.
-function seenFrom(pos: number[], vel: number[], distance: number, right: number, up: number): NonNullable<Hearing['prey']> {
-  const speed = Math.hypot(vel[0], vel[1], vel[2]) || 1;
-  const [ax, ay, az] = [vel[0] / speed, vel[1] / speed, vel[2] / speed];
-  const flat = Math.hypot(ax, az) || 1;
-  const [rx, rz] = [-az / flat, ax / flat]; // ahead × up
-  const [x, y] = [Math.tan(right), Math.tan(up)];
-  const dir = [ax + rx * x - rz * ay * y, ay + (rz * ax - rx * az) * y, az + rz * x + rx * ay * y];
-  const k = distance / Math.hypot(dir[0], dir[1], dir[2]);
-  return { distance, at: [pos[0] + dir[0] * k, pos[1] + dir[1] * k, pos[2] + dir[2] * k] };
 }
 
 // Migration, the side-scroller: how the player steers the flock (see run in
@@ -448,7 +437,7 @@ export interface Falcon {
   ownEyes?: boolean; // Falcon 3D: seen through its own eyes, so a bird it takes is held where they see it
   jink?: number; // Falcon 3D: how hard a lone bird it dives on breaks away (world units a second, a second)
   lock?: number[] | null; // Falcon 3D: where the bird it is diving on was last seen: it keeps its eye on that one
-  aim?: number; // Falcon 3D: radians off its heading it looks for prey (Hearing.prey), at most PREY_CONE
+  aim?: number; // Falcon 3D: radians off its heading it looks for prey (Hearing.prey), at most PREY_CONE of flock.wgsl
   range?: number; // and how far away, at most PREY_RANGE
   // Falcon 3D: which birds it could get to as it flies now, besides those well below it (see on_reach in flock.wgsl)
   swoop?: number; // no higher above it than this; far below 0, none
@@ -1660,7 +1649,10 @@ export class Flock {
     }
     for (const mirror of this.changing) mirror.copy(encoder);
     // Listening: only while someone wants to hear, and a buffer is free to bring it back.
-    const readback = this.onHear && dt > 0 ? this.readbacks.pop() : undefined;
+    let readback = this.onHear && dt > 0 ? this.readbacks.pop() : undefined;
+    if (this.onHear && dt > 0 && !readback && this.heardOut < HEARD_OUT) {
+      readback = device.createBuffer({ size: STATS_BYTES, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    }
     if (readback) {
       encoder.clearBuffer(this.stats, 0, HEARD_BYTES);
       encoder.clearBuffer(this.stats, HEIGHTS_SLOT * 4, HEIGHTS * 4);
@@ -1857,14 +1849,19 @@ export class Flock {
     );
   }
 
+  private heardOut = 0; // hearings waiting on the GPU
   private hear(readback: GPUBuffer): void {
     // The falcon flies on while the reading is on its way: what it saw is from where it was.
-    const eye = this.falcon ? { pos: [...this.falcon.pos], vel: [...this.falcon.vel] } : null;
+    const eye = this.falcon ? [...this.falcon.pos] : null;
+    const when = this.time;
+    this.heardOut++;
     readback.mapAsync(GPUMapMode.READ).then(
       () => {
-        const u = new Uint32Array(readback.getMappedRange().slice(0));
+        this.heardOut--;
+        const data = readback.getMappedRange().slice(0);
+        const u = new Uint32Array(data);
         readback.unmap();
-        if (this.destroyed) return;
+        if (this.destroyed) return readback.destroy();
         this.readbacks.push(readback);
         const near = u[0] / LISTEN_SCALE;
         const mean = (k: number) => (near > 0 ? Math.min(u[k] / LISTEN_SCALE / near, 1) : 0);
@@ -1879,6 +1876,11 @@ export class Flock {
           if (!counts.some((n) => n > 0)) return null;
           const tall = this.extent()[1] * HEIGHTS_REACH;
           return [(heightOf(counts, HEIGHTS_LEFT_OUT) * 2 - 1) * tall, (heightOf(counts, 1 - HEIGHTS_LEFT_OUT) * 2 - 1) * tall];
+        };
+        const prey = (): Hearing['prey'] => {
+          if (!u[PREY_SLOT] || !eye) return null;
+          const [x, y, z, vx, vy, vz] = new Float32Array(data, PREY_AT * 4, 6);
+          return { distance: Math.hypot(x - eye[0], y - eye[1], z - eye[2]), at: [x, y, z], vel: [vx, vy, vz], when };
         };
         this.onHear?.({
           near,
@@ -1899,16 +1901,10 @@ export class Flock {
           heights: heights(),
           lost: u[20],
           joined: u[21],
-          prey: u[PREY_SLOT] && eye ? seenFrom(
-            eye.pos,
-            eye.vel,
-            ((u[PREY_SLOT] >>> 16) & 0xff) / 255 * PREY_RANGE,
-            (((u[PREY_SLOT] >>> 8) & 0xff) / 255 * 2 - 1) * PREY_CONE,
-            ((u[PREY_SLOT] & 0xff) / 255 * 2 - 1) * PREY_CONE,
-          ) : null,
+          prey: prey(),
         });
       },
-      () => {}, // destroyed while on its way back
+      () => { this.heardOut--; }, // destroyed while on its way back
     );
   }
 

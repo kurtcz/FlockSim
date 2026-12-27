@@ -1024,9 +1024,9 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   // it flies, or the shorter range and narrower cone falcon3d.ts sets in the
   // falcon's seed and timer, and rather one flying its way than at it. It
   // passes over the birds it could not get to (on_reach). Its key is how good
-  // a target it is (high bits, so atomicMax keeps the best) and which way it
-  // lies from the falcon (low bits, an angle right and one up, 8 bits each),
-  // cleared to 0, none, each frame.
+  // a target it is (the high 8 bits, so atomicMax keeps the best) and which bird
+  // it is (the low 24), cleared to 0, none, each frame. Where that one is,
+  // listen.wgsl says.
   if (p.player.x > 0.0 && p.extent.z > 0.0 && !tagged && f32(n) <= crowd_limit) {
     let falcon = predators[0];
     let rel = b.pos - falcon.pos;
@@ -1049,10 +1049,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
       let fresh = clamp(1.0 - 0.5 * (dist / PREY_RANGE + off / cone), 0.0, 1.0) * mix(PREY_ONCOMING, 1.0, smoothstep(-0.5, 0.5, along));
       // The bird it already has its eye on comes before any other.
       let score = select(0.5 * fresh, 1.0 - 0.5 * lock_off / PREY_LOCK, lock_off < PREY_LOCK);
-      let qx = u32(clamp((ax / PREY_CONE * 0.5 + 0.5) * 255.0, 0.0, 255.0));
-      let qy = u32(clamp((ay / PREY_CONE * 0.5 + 0.5) * 255.0, 0.0, 255.0));
-      let qd = u32(clamp(dist / PREY_RANGE * 255.0, 0.0, 255.0));
-      atomicMax(&stats[22], (u32(score * 255.0) << 24u) | (qd << 16u) | (qx << 8u) | qy);
+      atomicMax(&stats[22], (max(u32(score * 255.0), 1u) << 24u) | i);
     }
   }
 

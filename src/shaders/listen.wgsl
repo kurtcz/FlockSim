@@ -7,7 +7,7 @@
 // sums its birds in shared memory first, so there is one atomicAdd per total
 // per workgroup, not per bird.
 
-@group(0) @binding(7) var<storage, read_write> stats: array<atomic<u32>, 48>;
+@group(0) @binding(7) var<storage, read_write> stats: array<atomic<u32>, 56>;
 // Stats 0 to 15 are cleared before each listen; 16 to 19 are the Falcon's
 // and kept for the whole round (see fly in flock.wgsl): birds caught, when the
 // last was (ms of flight), where (x and y in 16 bits each, over the world), and
@@ -16,6 +16,9 @@
 // 24 to 47 are Falcon 3D's, cleared before each listen: how many birds fly at
 // each height, over HEIGHTS_REACH times the height of the flock's box, as some
 // stray above and below it.
+// 48 to 53 are where the bird Falcon 3D aims at is, and how fast it flies (as
+// floats), once it has flown this frame; stats 22 says which it is (see fly).
+const PREY_AT = 48u;
 const HEIGHTS_SLOT = 24u;
 const HEIGHTS = 24u;
 const HEIGHTS_REACH = 1.75;
@@ -62,6 +65,13 @@ fn listen(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_in
     if (p.player.x > 0.0 && p.extent.z > 0.0) {
       let up = clamp((b.pos.y / (p.extent.y * HEIGHTS_REACH) * 0.5 + 0.5) * f32(HEIGHTS), 0.0, f32(HEIGHTS) - 1.0);
       atomicAdd(&stats[HEIGHTS_SLOT + u32(up)], 1u);
+      let prey = atomicLoad(&stats[22]);
+      if (prey != 0u && (prey & 0xffffffu) == i) {
+        for (var k = 0u; k < 3u; k++) {
+          atomicStore(&stats[PREY_AT + k], bitcast<u32>(b.pos[k]));
+          atomicStore(&stats[PREY_AT + 3u + k], bitcast<u32>(b.vel[k]));
+        }
+      }
     }
     // The bird as it was before this frame's flight, in its cell's run.
     let s = slots[i];

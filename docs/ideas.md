@@ -116,6 +116,148 @@ best showcase of the flock splitting.
 - ~~**Starling calls**~~: done, as recordings of each bird in the Kind menu.
   Still open: sparrows (every recording found had city noise behind it).
 
+## Falcon 3D: other ways to aim (December 2026)
+
+Eight ways to show the aim. **Built: 1, 5, 7 and 8**, under *Aim* on the settings'
+Controls tab. Left out: 2, 3, 4 and 6. The verdicts below were reached before
+anything was built, from the code and by working out where things fall on the
+screen; they are opinions to test.
+
+**So far:** Kurt finds today's ring, with its dotted line, intuitive and easy to
+catch prey with. So **1 stays the default**. The others have been run and look right,
+but no player has judged them yet.
+
+### What method 1 shows
+
+- A **gold ring** on the bird the game has picked: near the line of flight, alone
+  enough and within reach. The dive's homing helps toward this bird only.
+- With the mouse, a **faint mark at the middle of the screen**, and a dotted line
+  from it to a dot at the pointer. They show how hard the player steers, not
+  where the bird flies. With the keys or a finger they are not drawn.
+- **Nothing shows where the falcon is flying.** Yet that decides the catch: a bird
+  must be within 0.11 of the falcon, and within 0.05 of its line of flight
+  (`REACH`, `CATCH_SIDE`; steering after the bird stretches the first to 0.15).
+- **Nothing shows the distance.** The ring is 26 px near and far, 18 in an attack.
+
+### The middle of the screen is not where it flies
+
+Worked out for a peregrine and a window 800 px high:
+
+- **Behind the falcon**, the camera sits above it and looks a little down. Flying
+  straight, the line of flight crosses the middle only 0.6 ahead. For a bird 0.2
+  ahead it is some 45 px lower, or 30 in a dive.
+- **Turning**, that camera trails the falcon. At its hardest glide turn (1.7
+  radians a second) it is 28 degrees behind, and a point 0.65 ahead on the line
+  of flight is some 200 px off the middle.
+- **Through its eyes** the camera trails by only 10 degrees in the same turn,
+  about 100 px.
+
+So a mark at the middle is wrong just when aiming is hard. A mark drawn at the
+line of flight moves off the middle by itself, further the sharper the turn, which
+is what method 3 asks for. It needs no invented movement.
+
+### The eight, judged
+
+In all of them the game still picks the bird and homes as now; only what is drawn
+changes. Marks are 1 (poor) to 5 (good), by judgement. Cost: S is hours, M is days.
+
+| Method | Which bird | Where it flies | Depth | Calm screen | Cost | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1. Today: ring on the bird | 5 | 1 | 1 | 4 | none | Keep, as the default for now |
+| 2. Circle fixed at the middle | 1 | 2 | 1 | 5 | S | No |
+| 3. Circle at the line of flight | 1 | 5 | 1 | 5 | S | No, but its idea is right: see 5 |
+| 4. 1 and a dot at the middle | 5 | 2 | 1 | 3 | S | No |
+| 5. 1 and a dot at the line of flight | 5 | 5 | 1 | 3 | S | **Yes, first** |
+| 6. Shrinking square, no ring | 2 | 4 | 3 | 4 | S | No |
+| 7. 1 and the shrinking square | 5 | 4 | 4 | 2 | S | Try it |
+| 8. Strike circle | 5 | 5 | 5 | 3 | S to M | **Yes, the best** |
+
+- **2, circle at the middle.** Familiar from shooting games, where the shot goes to
+  the middle. Here it does not. Through its eyes, flying straight, it is right.
+- **3, circle at the line of flight.** Honest, and as pilots have it. But without
+  the gold ring the player can't tell which bird can be caught, or is being homed
+  on, and the ring also teaches which birds are alone enough.
+- **4, ring and middle dot.** Nearly what the mouse has today, with its faint mark
+  at the middle. It adds the error of 2 and little else.
+- **5, ring and flight dot.** The task becomes plain: bring the dot onto the ring.
+  It works the same for mouse, keys, finger and tilt. It says nothing of depth.
+- **6, shrinking square.** A shrinking frame reads as "closing in", a good
+  countdown. But things that come nearer grow, so as depth it pulls against the
+  bird, which grows meanwhile. With no bird picked it has no distance to show, and
+  among several birds it doesn't say which one it measures.
+- **7, ring and square.** The ring settles which bird, so the square can be a pure
+  countdown. Best if it shrinks to *meet* the ring at the moment of the strike.
+  Two shapes round one small bird may be too much, above all on a phone.
+
+### Method 8: the strike circle
+
+One circle, drawn where the falcon will pass, as wide as it can really catch.
+
+- **Where:** at the point on its line of flight as far off as the ringed bird. With
+  no bird ringed, at the level's aiming range, and fainter.
+- **How big:** the true 0.05 to each side, seen at that distance. So it grows as
+  the bird comes nearer, at the same rate as the bird. Behind the falcon its
+  radius is some 30 px for a bird 0.65 away and 55 at 0.11.
+- **The bird** keeps its gold ring, thinner.
+- **The rule to learn:** get the bird into the circle and hold it there. Inside,
+  the circle turns gold and thicker; within reach it closes on the bird.
+
+The depth is real, and the picture agrees with the rule that decides the catch.
+
+What to watch:
+
+- **Through its eyes** it grows huge, to a radius of 180 to 270 px at the strike.
+  Cap the radius at a fifth of the screen's height (160 px of 800). It is then true
+  until the bird is almost within reach; a smaller cap would call birds outside that
+  can be caught.
+- **"Within reach" is a sign of its own**, a thicker line or one pulse, given at the
+  real reach and not at the cap: behind the falcon the cap is never met.
+- **Which line:** `falcon.vel`, as the catch is measured along it. Gusts, rising air
+  and the swerve move the falcon besides, but the catch ignores them, so the
+  circle must too.
+- **Many birds cross it.** Keep it thin, under the gold ring, and let only the ringed
+  bird turn it gold. (Another bird crossing it within reach is caught as well, if it
+  is alone enough.)
+- **It is a little strict.** Close by, the falcon swerves over to a bird it is
+  steered after, so one just outside the circle may still be caught.
+- **The bird moves on.** The circle shows where the bird is, not where it will be.
+  Leading it is possible now that the bird's velocity comes back too (see below).
+  Leave it for later.
+
+Gemini's comments on this (December 2026) are worked in above: the cap by screen
+height, the sign for reach, the clean circle. Not taken: its cap of 35 to 45% of the
+height, which as a radius would never be met before the strike; and a circle that
+lags behind the nose to show drift, as here the bird flies exactly where its nose
+points. That would need another flight model, and the levels tuned again.
+
+### How it is built
+
+- The setting is `aim` in `FalconOptions` (`controls.ts`); the marks are drawn by
+  `drawFlight` in `falcon3d.ts`, at the point on the line of flight as far off as the
+  ringed bird. They wait at the screen's edge when a hard turn takes them out.
+- With 5, 7 and 8 the mark at the middle and its dotted line are not drawn; the
+  pointer's dot stays. If the line is missed there, it can be kept.
+- All are hidden in the view of the whole flock.
+- **Where the ringed bird is** came back every frame before too, but in steps of about
+  0.6 degrees. Now its exact place and velocity come, with the time they were true,
+  and the game carries it forward by the time since. In play at 60 frames a second a
+  report takes about 15 ms (20 at worst 1 in 20), about one frame.
+
+### The grab by hand (an option, off by default)
+
+*Grab by hand* on the Controls tab: attacking no longer catches by itself. The player
+must also grab, at the right moment: X, the right mouse button, or a Grab button on a
+phone. The talons are out for 0.15 seconds, then rest for 0.8.
+
+The catch is decided on the GPU with the birds' present places, so a press doesn't wait
+for a report. A bot that pressed on coming within reach caught with all 4 of its presses,
+17 to 51 ms after them. How hard it is for people is not known: the 0.15 is the number
+to tune (`SNATCH` in `falcon3d.ts`).
+
+**How to decide:** fly the same three levels with each aim, some with each camera: an
+early one, a swift level and a merlin chase. Compare catches per attack and the time to
+win. A bot can't judge this, as it doesn't look at the screen.
+
 ## Suggested order
 
 1. ~~GPU stats readback (counts, mean speed, density near the camera).~~ Done (listen.wgsl).
@@ -165,4 +307,5 @@ best showcase of the flock splitting.
    (the dev hook falconGame.advance steps the game at a fixed 60 fps).
 6. Obstacles in the box, then Migration if the earlier modes prove fun.
 
-Alongside, as time allows: share links, auto mode, sea glitter.
+Alongside, as time allows: share links, auto mode, sea glitter, and a choice of
+aims in Falcon 3D (the flight dot first, then the strike circle).

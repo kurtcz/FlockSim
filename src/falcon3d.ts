@@ -3,7 +3,7 @@ import './herding.css';
 import './falcon.css';
 import { bakeAhead, prepareGpu, whenDrawn } from './loader';
 import { DETAILS, Flock, LANDSCAPES, MODE_3D, OFFERED_LANDSCAPES, defaultsFor, kindSize, type Falcon, type FlockSettings } from './flock';
-import { WheelKind, allowTilt, canTilt, createControlsPage, dragSign, falconOptions, resetFalconOptions } from './controls';
+import { WheelKind, allowTilt, canTilt, createControlsPage, dragSign, falconOptions, resetFalconOptions, type Aim } from './controls';
 import { OVER_SEA, OrbitCamera, Rig, type Vec3 } from './camera';
 import { Head } from './raptor-camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
@@ -232,6 +232,13 @@ const MISS_APART = 4;
 const WORD_COMES = 0.4; // seconds after a dive by which word of a catch has come
 const GUST = 0.16; // world units a second the hardest gust carries the falcon
 
+// And what it says of the marks where the bird of prey is flying.
+const AIM_TIPS: Record<Aim, string> = {
+  ring: '',
+  dot: ' The dot is where you are flying: bring it onto the ring.',
+  square: ' The square is where you are flying: bring it round the ring. It shrinks as you come near.',
+  circle: ' The circle is where you will strike: get the bird inside it.',
+};
 // The tutorial's flight: a smaller flock, and birds easier to aim at and catch.
 // Over the hills at noon, where there is ground to see on the height line and
 // rising air to soar in.
@@ -255,6 +262,20 @@ const SWERVE_FROM = 0.35; // world units from the bird
 const SWERVE = 0.3; // how fast it slides over at most, world units a second
 const SWERVE_LEAN = 0.6; // radians it leans over at that
 const COOLDOWN = 1.2;
+// With Grab by hand (the settings), it catches only while the player's grab
+// lasts, and then its feet need a moment before the next.
+const SNATCH = 0.15; // seconds a grab lasts
+const SNATCH_REST = 0.8; // seconds from one grab to the next
+const NEVER = 1e6; // seconds between catches, so that none comes by itself
+const SNATCH_THROWS = 0.6; // how far a grab throws the feet forward, of a catch's
+// The marks of the aim, where it is flying (drawFlight; the settings' Aim).
+const CATCH_SIDE = 0.05; // how far to the side of its line a bird is caught, as in flock.wgsl
+const CIRCLE_MOST = 0.2; // the strike circle's radius at most, of the view's height
+const SQUARE_FAR = 0.11; // half the closing square's side with the bird at the edge of its sight, likewise
+const SQUARE_NEAR = 17; // px, half of it once the bird is within reach: just round the gold ring
+const MARK_EDGE = 14; // px the marks keep from the view's edge
+const WORD_LATE = 0.1; // seconds, at most, that the ringed bird is taken to have flown on since the word of it left the GPU
+const MARK_JUMP = 0.06; // the distance changing by more than this in a frame, it is another bird: eased
 // A caught bird is snatched to its feet in GRAB seconds (as in flock.wgsl). It
 // flings them forward, leaning over to the side the bird was on, then lets them
 // hang below it, carrying the bird till it is gone (CARRY in common.wgsl).
@@ -606,6 +627,11 @@ async function start(): Promise<void> {
   aim.classList.add('falcon-aim');
   aim.innerHTML = '<circle r="5"/><line/><circle class="tip" r="3"/>';
   const [aimMiddle, aimLine, aimTip] = Array.from(aim.children) as SVGElement[];
+  // Where the bird of prey is flying, as the settings' Aim has it (drawFlight).
+  const flightMark = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  flightMark.classList.add('falcon-flight');
+  flightMark.innerHTML = '<circle/><rect rx="3"/>';
+  const [flightCircle, flightSquare] = Array.from(flightMark.children) as SVGElement[];
   const stickBase = el('div', 'falcon-stick');
   const stickKnob = el('div', 'falcon-stick-knob');
   stickBase.append(stickKnob);
@@ -617,7 +643,9 @@ async function start(): Promise<void> {
   pauseButton.innerHTML = PAUSE_PICTURE;
   pauseButton.title = 'Pause (Esc)';
   pauseButton.setAttribute('aria-label', 'Pause');
-  touchBar.append(diveButton);
+  const grabButton = el('button', 'falcon-grab', 'Grab');
+  grabButton.title = 'Grab the bird as it comes within reach';
+  touchBar.append(grabButton, diveButton);
   touchBar.hidden = true;
   pauseButton.hidden = true;
   const settingsButton = el('button', 'falcon-settings');
@@ -627,7 +655,7 @@ async function start(): Promise<void> {
   settingsButton.hidden = true;
   const skipLabel = el('div', 'falcon-skip');
   skipLabel.hidden = true;
-  document.body.append(skipLabel, rush, aim, stickBase, ring, lock, hud, lessonBox, hint, airBox, heightBar, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
+  document.body.append(skipLabel, rush, aim, stickBase, ring, flightMark, lock, hud, lessonBox, hint, airBox, heightBar, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
 
   let level = nextUp();
   let free = false; // flying freely, rather than a level
@@ -731,12 +759,14 @@ async function start(): Promise<void> {
   const motes: Vec3[] = [];
   let flown = 0; // seconds, all told
   // The bird it has its eye on: which way it lies (as yaw and pitch), how far, and when seen.
-  let prey: { at: Vec3; seen: number } | null = null;
+  // As the word of it is a frame or two old, with its velocity, and when that was on the flock's clock.
+  let prey: { at: Vec3; vel: Vec3; when: number; seen: number } | null = null;
   // The bird it has its eye on: which way it is, and how far.
   const sighted = () => {
     if (!prey || flown - prey.seen >= SIGHTING) return null;
-    const [x, y, z] = add(prey.at, falcon.pos as Vec3, -1);
-    return { yaw: Math.atan2(z, x), pitch: Math.atan2(y, Math.hypot(x, z)), distance: Math.hypot(x, y, z), at: prey.at };
+    const at = add(prey.at, prey.vel, Math.max(0, Math.min((flock?.flown ?? 0) - prey.when, WORD_LATE)));
+    const [x, y, z] = add(at, falcon.pos as Vec3, -1);
+    return { yaw: Math.atan2(z, x), pitch: Math.atan2(y, Math.hypot(x, z)), distance: Math.hypot(x, y, z), at };
   };
   const keys = new Set<string>();
   // The pointer's steer and climb, -1 to 1 each (right and up), while it
@@ -759,6 +789,14 @@ async function start(): Promise<void> {
     looker = null;
     mousePressed = false;
     stickBase.hidden = true;
+  };
+  // The player's grab (Grab by hand): only while attacking, and not again too soon.
+  let snatchedAt = -Infinity; // when (`flown`)
+  let snatchEarly = false; // at a ringed bird that has not been within reach since
+  const snatch = () => {
+    if (!falconOptions.grab || !playing || cinema || !falcon.diving || flown - snatchedAt < SNATCH_REST) return;
+    snatchedAt = flown;
+    snatchEarly = !!sighted();
   };
   const diveHeld = () => keys.has(' ') || diveBy.size > 0;
   const heading = (): Vec3 => [Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), Math.cos(pitch) * Math.sin(yaw)];
@@ -851,7 +889,7 @@ async function start(): Promise<void> {
       // A bird missed in a dive: a moment passes before the ring marks another.
       const hunted = prey;
       const other = h.prey && prey && diveHeld() && flown - prey.seen < NEXT_BIRD && Math.hypot(...add(h.prey.at, prey.at, -1)) > 0.15;
-      prey = h.prey && !other && h.prey.distance < current().aim.range ? { at: h.prey.at, seen: flown } : prey;
+      prey = h.prey && !other && h.prey.distance < current().aim.range ? { at: h.prey.at, vel: h.prey.vel, when: h.prey.when, seen: flown } : prey;
       if (h.caught > caught) {
         const more = h.caught - caught;
         caught = h.caught;
@@ -887,7 +925,8 @@ async function start(): Promise<void> {
     played = 0;
     caught = 0;
     lastCatch = 0;
-    grabbed = -Infinity;
+    grabbed = snatchedAt = -Infinity;
+    snatchEarly = false;
     onContact = null;
     plumes.length = 0;
     lastCrowd = 0;
@@ -1210,6 +1249,7 @@ async function start(): Promise<void> {
     if (looker?.mouse) keysLead = true;
     looker = null;
   };
+  let mouseGrabs = false; // one of its buttons is down for a grab: one press, one grab
   // What the mouse's buttons now held do. A second button pressed or let go
   // while another is down comes as a move, so moves ask too.
   const mouseButtons = (e: PointerEvent) => {
@@ -1217,6 +1257,8 @@ async function start(): Promise<void> {
     const held = mousePressed && steering() ? [e.buttons & 1 ? g.press : 'none', e.buttons & 2 ? g.right : 'none'] : [];
     if (held.includes('dive')) diveBy.add('mouse');
     else diveBy.delete('mouse');
+    if (held.includes('grab') && !mouseGrabs) snatch();
+    mouseGrabs = held.includes('grab');
     if (!held.includes('look')) {
       if (looker?.mouse) endLook();
     } else if (!looker) startLook(e);
@@ -1305,7 +1347,7 @@ async function start(): Promise<void> {
     if (e.pointerType === 'touch') return;
     mouseAt = null;
     stick.on = false;
-    mousePressed = false;
+    mousePressed = mouseGrabs = false;
     diveBy.delete('mouse');
   });
   canvas.addEventListener('pointerdown', (e) => {
@@ -1327,6 +1369,8 @@ async function start(): Promise<void> {
       } else if (second === 'dive') {
         // A second finger, or any while tilt steers.
         diveBy.add('touch');
+      } else if (second === 'grab') {
+        snatch();
       } else if (second === 'look' && !looker) {
         startLook(e);
       }
@@ -1363,6 +1407,18 @@ async function start(): Promise<void> {
     diveBy.add('button');
   });
   for (const end of ['pointerup', 'pointercancel'] as const) diveButton.addEventListener(end, () => diveBy.delete('button'));
+  // Tapped, or slid onto by the thumb that holds Attack.
+  grabButton.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    snatch();
+  });
+  let onGrab = false;
+  diveButton.addEventListener('pointermove', (e) => {
+    const r = grabButton.getBoundingClientRect();
+    const on = !!r.width && e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
+    if (on && !onGrab) snatch();
+    onGrab = on;
+  });
   pauseButton.addEventListener('click', () => {
     if (playing) pause();
   });
@@ -1387,6 +1443,7 @@ async function start(): Promise<void> {
     skipLabel.hidden = !cinema || !playing;
     // Dive, only while flying: not under a card.
     touchBar.style.visibility = flying ? '' : 'hidden';
+    grabButton.hidden = !falconOptions.grab;
     if (!shown || !mouseAt) return;
     const cx = innerWidth / 2;
     const cy = innerHeight / 2;
@@ -1398,8 +1455,71 @@ async function start(): Promise<void> {
     aimLine.setAttribute('y2', String(mouseAt.y));
     aimTip.setAttribute('cx', String(mouseAt.x));
     aimTip.setAttribute('cy', String(mouseAt.y));
+    // With a mark where it flies, one at the middle would only mislead.
+    aim.classList.toggle('bare', falconOptions.aim !== 'ring');
     aim.classList.toggle('still', stick.x === 0 && stick.y === 0);
     aim.classList.toggle('diving', falcon.diving);
+  };
+
+  // Where the bird of prey is flying: the point on its line as far off as the
+  // ringed bird, or as it can see if there is none. A bird is caught only close
+  // to that line, so the strike circle is as wide as that, seen from here.
+  let markFar = 0; // the distance the mark was last drawn for
+  let markOff = 0; // and what is still left to ease of a jump to another bird's
+  const drawFlight = (dt: number) => {
+    const kind = falconOptions.aim;
+    const shown = kind !== 'ring' && steering();
+    flightMark.style.display = shown ? '' : 'none';
+    if (!shown) return;
+    const bird = sighted();
+    const range = current().aim.range;
+    const far = bird?.distance ?? range;
+    if (markFar && Math.abs(far - markFar) > MARK_JUMP) markOff += markFar - far;
+    markFar = far;
+    markOff *= Math.exp(-10 * dt);
+    const off = Math.max(far + markOff, 0.02);
+
+    const dir = heading();
+    const at = add(falcon.pos as Vec3, dir, off);
+    const view = pageView();
+    const p = onPage(at, view);
+    const to = add(at, pose.eye, -1);
+    const depth = to[0] * pose.ahead[0] + to[1] * pose.ahead[1] + to[2] * pose.ahead[2];
+    if (!p || depth < 0.02) {
+      flightMark.style.display = 'none';
+      return;
+    }
+    // A hard turn may take it off a narrow screen: it waits at the edge, unless the player looks about.
+    const { left, top, right, bottom, height } = view.r;
+    const straight = head.lean > 0.95;
+    const x = straight ? Math.max(left + MARK_EDGE, Math.min(right - MARK_EDGE, p[0])) : p[0];
+    const y = straight ? Math.max(top + MARK_EDGE, Math.min(bottom - MARK_EDGE, p[1])) : p[1];
+
+    // Whether the bird is on its line, by the rule it is caught by, and near enough.
+    const rel = bird ? add(bird.at, falcon.pos as Vec3, -1) : null;
+    const along = rel ? rel[0] * dir[0] + rel[1] * dir[1] + rel[2] * dir[2] : 0;
+    const online = !!rel && along > 0 && Math.hypot(...add(rel, dir, -along)) < CATCH_SIDE;
+    const reach = falcon.reach ?? REACH;
+    flightMark.classList.toggle('idle', !bird);
+    flightMark.classList.toggle('online', online);
+    flightMark.classList.toggle('reached', online && bird!.distance < reach);
+
+    flightCircle.style.display = kind === 'square' ? 'none' : '';
+    flightSquare.style.display = kind === 'square' ? '' : 'none';
+    flightMark.classList.toggle('dot', kind === 'dot');
+    if (kind === 'square') {
+      const k = Math.max(0, Math.min(1, (off - reach) / Math.max(range - reach, 0.01)));
+      const half = mix(SQUARE_NEAR, Math.max(SQUARE_FAR * height, 2 * SQUARE_NEAR), k);
+      flightSquare.setAttribute('x', String(x - half));
+      flightSquare.setAttribute('y', String(y - half));
+      flightSquare.setAttribute('width', String(2 * half));
+      flightSquare.setAttribute('height', String(2 * half));
+    } else {
+      const wide = (CATCH_SIDE / depth / Math.tan(pose.fov / 2)) * (height / 2);
+      flightCircle.setAttribute('cx', String(x));
+      flightCircle.setAttribute('cy', String(y));
+      flightCircle.setAttribute('r', String(kind === 'dot' ? (online ? 5 : 4) : Math.min(wide, CIRCLE_MOST * height)));
+    }
   };
 
   // The settings, on a card of their own, pausing the game: the controls
@@ -1746,12 +1866,12 @@ async function start(): Promise<void> {
       height: true,
     },
     {
-      text: () => 'Aim: from above the flock (the pale band on the line at the right), point at a bird on its own until a gold ring marks it.',
+      text: () => 'Aim: from above the flock (the pale band on the line at the right), point at a bird on its own until a gold ring marks it.' + AIM_TIPS[falconOptions.aim],
       done: () => ringed > 0.5,
       praise: 'On target',
     },
     {
-      text: () => `Catch it: ${touching() ? 'hold Attack' : falconOptions.gestures.press === 'dive' ? 'hold the mouse button or Space' : 'hold Space'} to dive on a bird below${flight().sprint ? ', or sprint after one level with you' : ''}, and keep steering after it as it dodges.`,
+      text: () => `Catch it: ${touching() ? 'hold Attack' : falconOptions.gestures.press === 'dive' ? 'hold the mouse button or Space' : 'hold Space'} to dive on a bird below${flight().sprint ? ', or sprint after one level with you' : ''}, and keep steering after it as it dodges.${falconOptions.grab ? ` ${touching() ? 'Tap Grab' : falconOptions.gestures.right === 'grab' ? 'Press the right mouse button or X' : 'Press X'} just as it comes within reach.` : ''}`,
       done: () => caught > caughtBefore,
       praise: 'Caught!',
     },
@@ -1936,6 +2056,8 @@ async function start(): Promise<void> {
       inSettings();
     } else if (e.key === 'Escape' && playing) {
       pause();
+    } else if (key === 'x' && playing) {
+      if (!e.repeat) snatch();
     } else if (STEER_KEYS.includes(key) && playing) {
       e.preventDefault();
       keys.add(key);
@@ -2039,6 +2161,14 @@ async function start(): Promise<void> {
     // Steered after, a bird can't shake it off so well.
     falcon.jink = current().jink * (1 - HAND_HOLDS * hand);
     falcon.reach = REACH * (1 + HAND_REACH * hand);
+    // By hand, it catches only during a grab; one that was over before the bird came within reach was too early.
+    const snatching = flown - snatchedAt < SNATCH;
+    falcon.cooldown = falconOptions.grab && !snatching ? NEVER : COOLDOWN;
+    if (snatchEarly && (sighted()?.distance ?? Infinity) < falcon.reach) snatchEarly = false;
+    if (snatchEarly && !snatching) {
+      snatchEarly = false;
+      if (flying) showHint('Too early', 700);
+    }
     if (target) wantTurn += Math.max(-homing, Math.min(homing, angleTo(yaw, target.yaw) * 6));
     turning += (wantTurn - turning) * Math.min(5 * dt, 1);
     yaw += turning * dt;
@@ -2190,6 +2320,9 @@ async function start(): Promise<void> {
     const was = falcon.fold ?? 0;
     falcon.fold = was + ((falcon.stoop ? 1 : -spread) - was) * Math.min((falcon.stoop || attacking || sprinting || was > 0 ? 4 : 2.5) * dt, 1);
     falcon.strike = smooth(since / STRIKE_OUT) * (1 - smooth((since - STRIKE_HOLDS) / STRIKE_IN));
+    // A grab throws its feet out too, caught or not.
+    const grabs = flown - snatchedAt;
+    if (grabs < SNATCH_REST) falcon.strike = Math.max(falcon.strike, SNATCH_THROWS * smooth(grabs / STRIKE_OUT) * (1 - smooth((grabs - SNATCH) / STRIKE_IN)));
     falcon.bank = bank + swerving + STRIKE_LEAN * grabSide * falcon.strike;
     falcon.caught = lastCatch;
     falcon.ownEyes = !cinema && mode() === 'eye';
@@ -2601,6 +2734,7 @@ async function start(): Promise<void> {
     drawHeight();
     drawRush();
     drawAim();
+    drawFlight(dt);
     // Seen from afar, a ring round the falcon, so it isn't lost among the birds.
     const at = mode() === 'overview' && !cinema ? onPage(falcon.pos as Vec3) : null;
     ring.hidden = !at;
@@ -2617,6 +2751,7 @@ async function start(): Promise<void> {
       lock.style.left = `${at2[0]}px`;
       lock.style.top = `${at2[1]}px`;
       lock.classList.toggle('diving', falcon.diving);
+      lock.classList.toggle('thin', falconOptions.aim === 'circle');
     }
     frame = document.hidden ? 0 : requestAnimationFrame(tick);
   };
@@ -2667,13 +2802,14 @@ async function start(): Promise<void> {
         get lesson() { return learning ? lesson : -1; },
         set level(n: number) { level = n; brief(); },
         start() { (card.querySelector('.herd-buttons button') as HTMLButtonElement | null)?.click(); },
-        // Plays on at 60 frames a second, for tuning with a bot: steer(t) is called each frame.
+        // Plays on at 60 frames a second, for tuning with a bot: steer(t) is called
+        // each frame, once the GPU is done with the last, so the word of the prey is as late as in play.
         async advance(seconds: number, steer?: (t: number) => void) {
           tuning = true;
           for (let k = 0; k < seconds * 60 && playing; k++) {
             steer?.(played);
             step(1 / 60);
-            if (k % 6 === 5) await gpu.device.queue.onSubmittedWorkDone();
+            await gpu.device.queue.onSubmittedWorkDone();
           }
           tuning = false;
           return { caught, played, playing };
