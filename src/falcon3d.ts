@@ -69,15 +69,17 @@ const rivalIn = (L: Level): RaptorId => L.rival ?? rivalOver(L.land ?? 'Sea');
 // The birds to hunt. Bigger birds fly faster and further apart in the flock's
 // rules, by their size; here their speed is `pace` times a starling's instead,
 // so that the falcon can catch them all. `together` is how closely they
-// keep in step and to the flock's middle, beside a starling.
+// keep in step and to the flock's middle, beside a starling; `share` is how
+// many of a level's or free flight's birds there are, where not all: gulls
+// are so big that the full number fills the box from wall to wall.
 type Prey = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Pigeon' | 'Gull';
-const PREY: Record<Prey, { one: string; many: string; pace: number; together: number }> = {
+const PREY: Record<Prey, { one: string; many: string; pace: number; together: number; share?: number }> = {
   Starling: { one: 'starling', many: 'starlings', pace: 1, together: 1 },
   Rook: { one: 'rook', many: 'rooks', pace: 0.85, together: 0.8 },
   Jackdaw: { one: 'jackdaw', many: 'jackdaws', pace: 0.95, together: 0.8 },
   Swift: { one: 'swift', many: 'swifts', pace: 1.05, together: 0.9 },
   Pigeon: { one: 'pigeon', many: 'pigeons', pace: 1, together: 0.9 },
-  Gull: { one: 'gull', many: 'gulls', pace: 0.8, together: 0.7 },
+  Gull: { one: 'gull', many: 'gulls', pace: 0.8, together: 0.7, share: 1 / 10 },
 };
 
 // Free flight: no clock, goal or stars; the player picks the flock's size and
@@ -335,8 +337,8 @@ const CHASES = 0.8; // the share of the way it could close that it trusts itself
 const SWOOPS = 0.75; // and of the height its speed would carry it to
 const CROWD_HINT = 2.5;
 // Where it may fly: over the sea, which lies SEA below the middle of the
-// flock's box; no higher than CEILING; and within ROAM of the middle, turning
-// back from SOFT on. (Over the coast, round about the cliffs too: see cliffs.ts.)
+// flock's circle; no higher than CEILING; and within ROAM of the middle,
+// turning back from SOFT on.
 const SEA = -1.5;
 const FLOOR = SEA + OVER_SEA;
 // Over land, trees and rocks stand up to this many of the landing page's eye
@@ -348,8 +350,9 @@ const NEAR_CEILING = 0.4; // this close below the ceiling it is tipped down
 const NEAR_GROUND = 0.4; // and this close over the ground it pulls up
 const HEIGHT_EASE = 0.1; // how far the height bar's band goes to each new reading of the flock
 const CLOUD_BASE = 1.95; // where the thermals' cumuli float, a little above the ceiling
-const ROAM = 2.8;
-const SOFT = 2.2;
+const FLOCK_REACH = 6; // the radius of the flock's circle (see Flock.round); the raptor's is a little wider, to come at it from outside
+const ROAM = 7;
+const SOFT = 6;
 const GLANCE = 5; // radians a second it is turned along a cliff it flies straight at
 const GLANCE_SLOWS = 2.5; // and how fast that takes its speed (per second)
 const BREEZE = WINDS.indexOf('Breeze');
@@ -859,7 +862,7 @@ async function start(): Promise<void> {
     levelWind = L.wind ?? null;
     settings.landscape = LANDSCAPES.indexOf(land);
     settings.season = free && !learning ? freeChoice.season : L.season ?? 0;
-    const { pace, together } = PREY[L.prey];
+    const { pace, together, share = 1 } = PREY[L.prey];
     const usual = defaultsFor(MODE_3D);
     settings.birdColour = BIRD_COLOURS.find(({ name }) => name === L.prey)!.colour;
     settings.minSpeed = usual.minSpeed * pace / kindSize(L.prey);
@@ -880,7 +883,8 @@ async function start(): Promise<void> {
     from = null;
     sinceCatch = Infinity;
     flock?.destroy();
-    flock = new Flock(gpu, { ...settings, count: L.birds, predators: 1 + (L.rivals ?? 0), hour });
+    flock = new Flock(gpu, { ...settings, count: Math.round(L.birds * share), predators: 1 + (L.rivals ?? 0), hour });
+    flock.round = FLOCK_REACH;
     flock.falcon = falcon;
     flock.paleOverSea = true;
     if (coast) flock.windWay = cliffs.onshore() + (Math.random() * 2 - 1) * SEA_BREEZE;
@@ -2253,11 +2257,10 @@ async function start(): Promise<void> {
     const steer = (steerKeys || (pointing ? -stick.x : 0)) * (facing ? -1 : 1);
     const rate = attacking ? f.diveTurn : f.turn;
     let wantTurn = -steer * rate;
-    const [hx0, hz0] = coast ? cliffs.haunt(x, z) : [0, 0];
-    const out = Math.hypot(x - hx0, z - hz0);
+    const out = Math.hypot(x, z);
     if (out > SOFT) {
       // Far out, it is turned back toward the middle, the further out the harder.
-      const back = angleTo(yaw, Math.atan2(hz0 - z, hx0 - x));
+      const back = angleTo(yaw, Math.atan2(-z, -x));
       if (Math.abs(back) > 0.25) wantTurn = mix(wantTurn, Math.sign(back) * f.turn, smooth((out - SOFT) / (ROAM - SOFT)));
     }
     // The homing helps a hand that steers after the ringed bird, and for a
@@ -2407,9 +2410,8 @@ async function start(): Promise<void> {
       pos[1] = CEILING;
       pitch = Math.min(pitch, 0);
     }
-    const [rx, rz] = coast ? cliffs.haunt(pos[0], pos[2]) : [0, 0];
-    const r = Math.hypot(pos[0] - rx, pos[2] - rz);
-    if (r > ROAM) pos = [rx + (pos[0] - rx) / r * ROAM, pos[1], rz + (pos[2] - rz) / r * ROAM];
+    const r = Math.hypot(pos[0], pos[2]);
+    if (r > ROAM) pos = [pos[0] / r * ROAM, pos[1], pos[2] / r * ROAM];
     if (dt > 0) climbRate += ((pos[1] - y) / dt - climbRate) * Math.min(4 * dt, 1);
     // An attack takes the camera back at once, to aim by.
     const lifted = soaring && !attacking && !calm.matches ? Math.min(Math.max(climbRate / CLIMB_FULL, 0), 1) : 0;

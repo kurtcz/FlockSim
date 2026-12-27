@@ -19,17 +19,7 @@ const LANDWARD = 0.3; // and in from it
 const REACH = 1.3; // and above the cliff's top (as over the hills)
 const BESIDE = 0.3; // eye heights either way over which the edge's way is felt
 
-// Where the falcon may roam over the coast: round about these lines, from the
-// flock's middle to the cliffs, along them, and in over the fields behind. By the landing page's first look:
-// to its right and ahead, in eye heights.
-const TO_CLIFFS: [number, number] = [-7.6, 3];
-const RUNS: [[number, number], [number, number]][] = [
-  [[0, 0], TO_CLIFFS],
-  [[-9.5, -5], TO_CLIFFS],
-  [TO_CLIFFS, [-7.5, 14]],
-  [TO_CLIFFS, [-20, 5]],
-  [[-20, -5], [-20, 16]],
-];
+const TO_CLIFFS: [number, number] = [-7.6, 3]; // to its right and ahead, in eye heights
 export const SEA_BREEZE = 0.6; // radians either way of straight onto the land that the wind sets in from
 
 const smooth = (t: number) => {
@@ -38,12 +28,13 @@ const smooth = (t: number) => {
 };
 
 export class Cliffs {
-  private runs: [number, number, number, number][];
+  private nearest: [number, number]; // the cliffs' edge by the middle, where the landing page first looks
 
   constructor(private eyeHeight: number) {
     // As coast-map.ts turns them, the other way.
     const [c, s] = [Math.cos(YAW) * eyeHeight, Math.sin(YAW) * eyeHeight];
-    this.runs = RUNS.map(([[u0, v0], [u1, v1]]) => [c * u0 - s * v0, -s * u0 - c * v0, c * u1 - s * v1, -s * u1 - c * v1]);
+    const [u, v] = TO_CLIFFS;
+    this.nearest = [c * u - s * v, -s * u - c * v];
   }
 
   // How high the ground lies at (x, z) above the sea's level, the rock reaching out by OUT.
@@ -117,22 +108,8 @@ export class Cliffs {
 
   // The way a wind off the sea blows onto the cliffs (radians, from x to z).
   onshore(): number {
-    const [, , x, z] = this.runs[0];
+    const [x, z] = this.nearest;
     const [wx, wz] = this.face(x, z).way;
     return Math.atan2(wz, wx);
-  }
-
-  // The nearest of the places it roams round about to (x, z).
-  haunt(x: number, z: number): [number, number] {
-    let best: [number, number] = [0, 0];
-    let least = Infinity;
-    for (const [ax, az, bx, bz] of this.runs) {
-      const [dx, dz] = [bx - ax, bz - az];
-      const t = Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0), 1);
-      const at: [number, number] = [ax + dx * t, az + dz * t];
-      const far = Math.hypot(x - at[0], z - at[1]);
-      if (far < least) [least, best] = [far, at];
-    }
-    return best;
   }
 }

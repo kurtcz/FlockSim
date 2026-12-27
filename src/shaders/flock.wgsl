@@ -441,6 +441,13 @@ fn edge_steer(pos: vec3f) -> vec3f {
   let inner = p.extent - p.edge_margin;
   let depth = max(abs(pos) - inner, vec3f(0.0)) / p.edge_margin;
   var push = -sign(pos) * depth * depth * p.edge_turn;
+  if (p.round > 0.0) {
+    // Round walls: turned straight back toward the middle.
+    let out = length(pos.xz);
+    let past = max(out - (p.round - p.edge_margin), 0.0) / p.edge_margin;
+    let in_from = -pos.xz / max(out, 1e-6) * past * past * p.edge_turn;
+    push = vec3f(in_from.x, push.y, in_from.y);
+  }
   // Migration: nothing holds birds up off the ground but the player.
   if (running() && pos.y < 0.0) {
     push.y = 0.0;

@@ -1513,8 +1513,8 @@ fn bake_crests(@builtin(global_invocation_id) id: vec3u) {
 // its slopes (see updraught.ts), worked out once: over the mountains, then
 // over the hills, LIE_SIDE points a side, LIE_HALF eye heights either way; and
 // after these the mountains' bare ground, to keep the raptor above it.
-const LIE_SIDE = 176u;
-const LIE_HALF = 11.0;
+const LIE_SIDE = 416u;
+const LIE_HALF = 26.0;
 @group(0) @binding(18) var<storage, read_write> lie_baked: array<f32>;
 
 @compute @workgroup_size(64)

@@ -9,9 +9,9 @@
 // The ground is the one you see: its shape comes from the drawing (bake_lie
 // in birds.wgsl), read back once. The raptor and its cameras keep above it too.
 
-export const LIE_SIDE = 176; // points a side, for each landscape
+export const LIE_SIDE = 416; // points a side, for each landscape
 export const LIE_LANDS = 3; // the mountains, their woods adding to the height, then the hills; then the mountains' bare ground
-const LIE_HALF = 11; // eye heights either way of the middle
+const LIE_HALF = 26; // eye heights either way of the middle: past where the raptor may fly (ROAM in falcon3d.ts)
 const FELT = 3; // points round about that the wind feels the ground over
 
 const LIFT: [number, number] = [19, 24]; // lift for each unit of the wind's speed up a slope of 1, over the mountains and the hills: the hills are lower, but as good to soar over

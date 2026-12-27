@@ -1184,6 +1184,10 @@ export class Flock {
   // On the landing page, in 3D, a flock of bigger birds has a bigger world
   // to fly in (see worldScale); the games keep theirs as it is.
   growsWorld = false;
+  // In 3D, above 0, the flock flies in a circle of this radius about the
+  // middle instead of the box, no taller: Falcon 3D gives its flocks more
+  // room, and they and the falcon share its shape.
+  round = 0;
   // The 2D games: the flock flies just as the game sets it, whatever the kind
   // of bird. Its birds pack as close as their personal space lets them, wings
   // overlapping, and every kind is a starling's size, as fast and as close
@@ -1306,7 +1310,7 @@ export class Flock {
       this.soarBirds.push(device.createBuffer({ size: MAX_PREDATORS * PREDATOR_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
     }
     this.buffers = [this.params, this.look, birds, sorted, cellCount, cellStart, slots, predators, this.stats, ...this.soarParams, ...this.soarBirds];
-    device.queue.writeBuffer(birds, 0, randomBirds(count, this.extent(), this.settings, start));
+    device.queue.writeBuffer(birds, 0, randomBirds(count, this.extent(), this.settings, start, this.round > 0));
     device.queue.writeBuffer(predators, 0, randomPredators(this.extent()));
 
     // A buffer as the drawing shaders read it: itself or, at the compatibility
@@ -2396,7 +2400,7 @@ export class Flock {
   private extent(): [number, number, number] {
     const aspect = this.gpu.canvas.width / this.gpu.canvas.height || 1;
     const w = this.worldScale;
-    return this.is3d ? [EXTENT_3D[0] * w, EXTENT_3D[1] * w, EXTENT_3D[2] * w] : [aspect, 1, 0];
+    return this.is3d ? [this.round || EXTENT_3D[0] * w, EXTENT_3D[1] * w, this.round || EXTENT_3D[2] * w] : [aspect, 1, 0];
   }
 
   destroy(): void {
@@ -2604,6 +2608,7 @@ export class Flock {
     f(W + 30, fa?.chase ?? 0);
     f(W + 31, fa?.chaseUp ?? 0);
     f(W + 32, this.kind >= 0 && !this.packs ? SPECIES[this.kind].beat.rate : 0);
+    f(W + 33, this.is3d ? this.round : 0);
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }
@@ -2631,7 +2636,7 @@ export function turbineTurn(o: Obstacle, time: number): number {
 
 // Birds scattered through the world, each flying a random way. In 2D (where
 // the extent's z is 0) they stay flat: z and its velocity are 0.
-function randomBirds(count: number, extent: [number, number, number], s: FlockSettings, start?: FlockStart): Float32Array {
+function randomBirds(count: number, extent: [number, number, number], s: FlockSettings, start?: FlockStart, round = false): Float32Array {
   const data = new Float32Array(count * 8);
   const flat = extent[2] === 0;
   for (let i = 0; i < count; i++) {
@@ -2652,6 +2657,13 @@ function randomBirds(count: number, extent: [number, number, number], s: FlockSe
       data[o + 1] = (Math.random() * 2 - 1) * extent[1];
     }
     data[o + 2] = (Math.random() * 2 - 1) * extent[2];
+    if (round && !flat) {
+      // Evenly over the circle.
+      const at = Math.random() * Math.PI * 2;
+      const out = extent[0] * Math.sqrt(Math.random());
+      data[o] = Math.cos(at) * out;
+      data[o + 2] = Math.sin(at) * out;
+    }
     data[o + 3] = Math.random() * Math.PI * 2; // wing phase
     data[o + 4] = Math.cos(angle) * r * speed;
     data[o + 5] = Math.sin(angle) * r * speed;

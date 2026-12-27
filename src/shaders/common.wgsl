@@ -154,6 +154,9 @@ struct Params {
   // How often the flock's kind of bird beats its wings, beats a second on the
   // level (species-mesh.ts), or 0 for the plain bird (see wing_pace).
   beat_rate: f32,
+  // Falcon 3D: above 0, the walls stand round: a circle of this radius about
+  // the middle (see edge_steer in flock.wgsl).
+  round: f32,
 }
 
 // The air's own motion, world units a second, which carries birds and birds
