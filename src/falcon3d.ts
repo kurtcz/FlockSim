@@ -103,9 +103,11 @@ const freeChoice = (() => {
       landscape: FREE_LANDSCAPES[c.landscape] ? c.landscape : 0,
       season: seasonDrawn(c.season) ? c.season : 0,
       prey: typeof c.prey === 'string' ? c.prey as string : '',
+      // The hour of the sky, or the clock's; the free flight's own evening if null.
+      sky: (typeof c.sky === 'number' || c.sky === 'clock' ? c.sky : null) as number | 'clock' | null,
     };
   } catch {
-    return { size: 1, hawks: 0, landscape: 0, season: 0, prey: '' };
+    return { size: 1, hawks: 0, landscape: 0, season: 0, prey: '', sky: null as number | 'clock' | null };
   }
 })();
 // The bird chosen, if it lives over the land chosen; else the first that does.
@@ -734,8 +736,19 @@ async function start(): Promise<void> {
   let tired = false; // tired out: it can't climb until they are RESTED
   let played = 0;
   let hour = LEVELS[0].hour; // the level's
-  let skyHour: number | 'clock' | null = null; // the sky T chose instead, if any
-  const skyNow = () => (skyHour === null ? hour : skyHour === 'clock' ? clockHour() : skyHour);
+  let levelSky: number | 'clock' | null = null; // the sky T chose instead of a level's, if any
+  // The sky chosen: the free flight keeps its own, chosen on its briefing too.
+  const skyChoice = () => (free && !learning ? freeChoice.sky : levelSky);
+  const chooseSky = (sky: number | 'clock' | null) => {
+    if (free && !learning) {
+      freeChoice.sky = sky;
+      store(FREE_KEY, JSON.stringify(freeChoice));
+    } else levelSky = sky;
+  };
+  const skyNow = () => {
+    const sky = skyChoice();
+    return sky === null ? hour : sky === 'clock' ? clockHour() : sky;
+  };
   let toastTimer = 0;
   const toast = el('div', '');
   toast.id = 'toast';
@@ -819,7 +832,7 @@ async function start(): Promise<void> {
 
   const placeFalcon = () => {
     // In from the side away from the sun, toward the flock with the sun beyond it.
-    const sun = skyAt(hour, autumnIn(settings.season), springIn(settings.season), winterIn(settings.season)).light.dir;
+    const sun = skyAt(skyNow(), autumnIn(settings.season), springIn(settings.season), winterIn(settings.season)).light.dir;
     const toSun = Math.atan2(sun[2], sun[0]);
     yaw = toSun + (Math.random() - 0.5) * 0.6;
     falcon.pos = [-Math.cos(yaw) * 2.3, 0.5, -Math.sin(yaw) * 2.3];
@@ -1609,12 +1622,15 @@ async function start(): Promise<void> {
     // The scene: the camera, the sky and the clouds.
     const scenePage = el('fieldset', '');
     const skies = ["The level's own", ...PRESETS.map((p) => p.name), 'Clock'];
-    const skyAtNow = () => (skyHour === null ? 0 : skyHour === 'clock' ? skies.length - 1 : 1 + PRESETS.findIndex((p) => p.hour === skyHour));
+    const skyAtNow = () => {
+      const sky = skyChoice();
+      return sky === null ? 0 : sky === 'clock' ? skies.length - 1 : 1 + PRESETS.findIndex((p) => p.hour === sky);
+    };
     const cloudOrder = CLOUD_ORDER;
     scenePage.append(
       menu('Camera', CAMERAS.map((c) => c.name.replace(/\b([Tt]he) falcon/, `$1 ${raptor(bird).name}`)), cameraIndex, (i) => setCamera(i), 'Which camera to fly with (C or Tab)'),
       menu('Time of day', skies, skyAtNow(), (i) => {
-        skyHour = i === 0 ? null : i === skies.length - 1 ? 'clock' : PRESETS[i - 1].hour;
+        chooseSky(i === 0 ? null : i === skies.length - 1 ? 'clock' : PRESETS[i - 1].hour);
       }, 'The sky of the level, or another (T)'),
       menu('Weather', cloudOrder.map((c) => cloudsName(c, winterIn(settings.season) > 0.5)), cloudOrder.indexOf(cloudsNow()), (i) => setClouds(cloudOrder[i]), 'The clouds, and rain or snow (W)'),
       menu('Wind', WINDS, levelWind ?? settings.wind, (i) => setWind(i), 'How hard the wind blows: as the weather has it, or as strong as you choose'),
@@ -1762,12 +1778,16 @@ async function start(): Promise<void> {
     setUp();
     const here = FREE_PREY[FREE_LANDSCAPES[freeChoice.landscape]];
     const above = el('div', '');
+    // Its own evening shows as the sunset, which it all but is.
+    const times = [...PRESETS.map((p) => p.hour), 'clock' as const];
+    const time = times.indexOf(freeChoice.sky ?? PRESETS.find((p) => p.name === 'Sunset')!.hour);
     above.append(
       birdChoice(),
       choiceRow('Flock', FREE_SIZES.map((f) => f.name), freeChoice.size, (i) => { freeChoice.size = i; }),
       choiceRow('Rivals', FREE_RIVALS, freeChoice.hawks, (i) => { freeChoice.hawks = i; }),
       choiceRow('Over', FREE_LANDSCAPES, freeChoice.landscape, (i) => { freeChoice.landscape = i; }),
       choiceRow('Season', SEASONS_DRAWN.map((i) => SEASONS[i]), SEASONS_DRAWN.indexOf(freeChoice.season), (i) => { freeChoice.season = SEASONS_DRAWN[i]; }),
+      choiceRow('Time', [...PRESETS.map((p) => p.name), 'Clock'], time, (i) => { freeChoice.sky = times[i]; }),
       choiceRow('Birds', here.map((name) => name + 's'), here.indexOf(freePrey()), (i) => { freeChoice.prey = here[i]; }),
     );
     show('Free flight', [
@@ -2050,10 +2070,13 @@ async function start(): Promise<void> {
       switchCamera();
     } else if (key === 't') {
       // The level's own sky, then each named sky, then the clock, then the level's again.
-      const at = skyHour === null ? -1 : skyHour === 'clock' ? PRESETS.length : PRESETS.findIndex((p) => p.hour === skyHour);
+      const sky = skyChoice();
+      const at = sky === null ? -1 : sky === 'clock' ? PRESETS.length : PRESETS.findIndex((p) => p.hour === sky);
       const next = at + 1;
-      skyHour = next < PRESETS.length ? PRESETS[next].hour : next === PRESETS.length ? 'clock' : null;
-      showToast(`Sky: ${skyHour === null ? "The level's own" : skyHour === 'clock' ? 'Clock' : PRESETS[next].name}`);
+      const chosenSky = next < PRESETS.length ? PRESETS[next].hour : next === PRESETS.length ? 'clock' : null;
+      chooseSky(chosenSky);
+      if (!playing && !inSettings && cardShown === freeBrief) freeBrief();
+      showToast(`Sky: ${chosenSky === null ? "The level's own" : chosenSky === 'clock' ? 'Clock' : PRESETS[next].name}`);
     } else if (key === 'w') {
       setClouds(nextClouds(cloudsNow()));
       showToast(`Clouds: ${cloudsName(settings.clouds, winterIn(settings.season) > 0.5)}`);
