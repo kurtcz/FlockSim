@@ -207,7 +207,7 @@ const DEVICES: [Device, string][] = [
   ['mouse', 'Mouse'],
   ['trackpad', 'Trackpad'],
   ['touch', 'Touch'],
-  ['controller', 'PS4 controller'], // Falcon 3D's only
+  ['controller', 'Gamepad controller'], // Falcon 3D's only
 ];
 export type Section = 'watch' | 'falcon';
 
