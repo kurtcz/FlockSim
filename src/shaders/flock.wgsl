@@ -578,6 +578,10 @@ const DODGE_WIDE = 2.0;
 const DODGE_PERIOD = 1.2;
 const DODGE_DROP = 1.2;
 
+// How frightened (fear_of's w) a bird is that lets nothing draw it nearer.
+const AFRAID = 0.3;
+const WARY = 4.0; // per second: how fast it sheds any heading toward what it fears
+
 // How far birds flee the pointer in 3D, as a share of how far they flee a hawk.
 const POINTER_REACH_3D = 0.7;
 
@@ -930,6 +934,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     flee = vec4f(flee.xyz + f.xyz, max(flee.w, f.w));
     ring = max(ring, ringing_up(b.pos, predators[k], k, dazzled));
   }
+  let hunted = flee; // by birds of prey alone, not the pointer
   // Ringing up, it is alarmed enough to climb steeply (see calm_descent).
   flee.w = max(flee.w, RING_ALARM * ring);
   if (p.cursor_on > 0.0) {
@@ -1003,6 +1008,17 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   if (p.waver > 0.0) {
     accel += turn_push(b.vel, waver(i));
   }
+  // Nothing draws a frightened bird toward the bird of prey that frightens it:
+  // not its neighbours, its lining up with them, nor its roost. Only the edges
+  // of the world and the wings beside it may turn it that way. And flying
+  // toward it, the bird turns off that way, so none trails after a hunter.
+  if (hunted.w > 0.0) {
+    let outward = hunted.xyz / max(length(hunted.xyz), 1e-6);
+    let own = edge + select(vec3f(0.0), WING_PUSH * p.max_speed * bump, followed > 0u);
+    let afraid = smoothstep(0.0, AFRAID, hunted.w);
+    accel -= outward * min(dot(accel - own, outward), 0.0) * afraid;
+    accel -= outward * min(dot(b.vel, outward), 0.0) * WARY * afraid;
+  }
 
   // Falcon: a bird within the diving falcon's reach is caught, unless it is in the
   // thick of the flock, where the falcon can't pick it out: it must be split
@@ -1067,6 +1083,7 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   // choosing afresh every DODGE_PERIOD (each bird its own). A dive held
   // straight through the flock finds the air empty before it; the player has
   // to pick a bird and steer after it.
+  var dodging = false;
   if (p.player.x > 1.5 && p.extent.z > 0.0 && !tagged) {
     let falcon = predators[0];
     let rel = b.pos - falcon.pos;
@@ -1085,17 +1102,22 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
       let hard = smoothstep(0.0, 0.3, 1.0 - left / DODGE_TIME);
       accel = mix(accel, edge + WING_PUSH * p.max_speed * bump + side * falcon.crowd, hard);
       alarm = 1.0; // it flies its fastest
+      dodging = true;
     }
   }
 
   var vel = limit_speed(b.vel + accel * p.dt, alarm);
   var steered = vel;
-  if (p.arcs > 0.0 || p.copy_turns == 1.0) {
+  // Alarmed among birds of prey, it turns in an arc whatever it does when
+  // calm: a bird in full flight can't turn on the spot. Only the dodge from a
+  // diving falcon, a roll and a break, is sharper than that.
+  let arcs = p.arcs > 0.0 || (alarm > 0.0 && p.predators > 0u && !dodging);
+  if (arcs || p.copy_turns == 1.0) {
     // Slipping aside from the wings beside it is no turn: it isn't held to an
     // arc, nor copied.
     let aside = select(vec3f(0.0), WING_PUSH * p.max_speed * bump * p.dt, followed > 0u);
     steered = limit_speed(b.vel + accel * p.dt - aside, alarm);
-    if (p.arcs > 0.0) {
+    if (arcs) {
       // Hurried, by a hawk or the edge of the world, it turns harder.
       steered = in_an_arc(b.vel, steered, max(alarm, min(length(edge) / p.edge_turn, 1.0)));
     }

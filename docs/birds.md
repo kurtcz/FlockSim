@@ -114,6 +114,13 @@ a bird decides to join is not, so the second is our guess.
 
 Alarm weakens both, so fleeing comes first.
 
+**Near a bird of prey** a frightened bird is never drawn toward it: not by its
+neighbours, lining up with them or the roost, only by the edge of the box or the
+wings beside it. If it is flying toward the hunter it turns off that way, so
+none trails after one. And alarmed, it turns in an arc (up to 9 radians a
+second, as *In arcs* below) whether or not that is chosen, except for Falcon
+3D's last-moment dodge.
+
 **How a starling turns, its spacing and its height.** Five more choices under Rules for starlings, off by
 default and not in the games. No bird leads: each goes only by itself and those
 it follows. What they do, measured, is in
