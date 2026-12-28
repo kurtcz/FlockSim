@@ -424,6 +424,8 @@ body.falcon-touching #view { touch-action: none; }
   font: 600 0.9rem system-ui, sans-serif;
   cursor: pointer;
 }
+/* Moved about with a controller, what has the focus is outlined. */
+.falcon-pad .herd-card :focus { outline: 2px solid #ffcc4d; outline-offset: 2px; }
 .falcon-corner.back { left: 10px; }
 .falcon-corner.cog { right: 10px; width: 40px; padding: 0; }
 .falcon-corner svg { display: block; width: 22px; height: 22px; margin: auto; fill: currentColor; }

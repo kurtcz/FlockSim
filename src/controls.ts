@@ -201,12 +201,13 @@ export class WheelKind {
 }
 
 // What each device does, for the list.
-export type Device = 'keyboard' | 'mouse' | 'trackpad' | 'touch';
+export type Device = 'keyboard' | 'mouse' | 'trackpad' | 'touch' | 'controller';
 const DEVICES: [Device, string][] = [
   ['keyboard', 'Keyboard'],
   ['mouse', 'Mouse'],
   ['trackpad', 'Trackpad'],
   ['touch', 'Touch'],
+  ['controller', 'PS4 controller'], // Falcon 3D's only
 ];
 export type Section = 'watch' | 'falcon';
 
@@ -233,6 +234,7 @@ const WATCH: Record<Device, [string, string][]> = {
   mouse: [],
   trackpad: [],
   touch: [],
+  controller: [],
 };
 
 // The pointer's part of the list: each gesture with its menu (what it does
@@ -249,6 +251,7 @@ const VIEW_GESTURE_NAMES: Record<Device, Partial<Record<Gesture, string>>> = {
   mouse: { move: 'Pointer toward an edge', drag: 'Drag', hold: 'Press, hold still, then move', wheel: 'Wheel' },
   trackpad: { move: 'Pointer toward an edge', swipe: 'Two-finger swipe', pinch: 'Pinch', drag: 'Click and drag', hold: 'Click, hold still, then move' },
   touch: { drag: 'Drag', hold: 'Press and hold, then move', pinch: 'Pinch' },
+  controller: {},
 };
 function viewMenu(gesture: Gesture, hunts = true): Menu {
   const { hint, can } = GESTURES.find((g) => g.key === gesture)!;
@@ -303,6 +306,15 @@ const FALCON: Record<Device, [string, string][]> = {
     ['Grab button (with Grab by hand)', 'Grab: tap it, or slide the thumb onto it from Attack'],
     ['Camera, ❚❚ and cog buttons', 'Change the camera, pause, settings'],
   ],
+  controller: [
+    ['Left stick', 'Turn, climb and sink (the other way round with Inverted climb axis)'],
+    ['Right stick', 'Look around; let go and it looks ahead again. With the camera on the whole flock, turn the view'],
+    ['△', 'Change the camera'],
+    ['OPTIONS', 'Pause'],
+    ['In menus: D-pad or left stick', 'Move; left and right change a menu or a slider'],
+    ['In menus: ✕, L1 or L2', 'Choose'],
+    ['In menus: ○', 'Back'],
+  ],
 };
 // Falcon 3D's gestures while flying, each with its menu, then what is fixed.
 function flyGestures(d: Device): Row[] {
@@ -311,6 +323,8 @@ function flyGestures(d: Device): Row[] {
     mouse: { move: 'Move the pointer', press: 'Hold the button', right: 'Hold the right button, drag' },
     trackpad: { move: 'Move the pointer', swipe: 'Two-finger swipe', press: 'Click and hold', right: 'Two-finger click, hold and drag' },
     touch: { finger: 'Put a finger down and move it', second: 'Hold a second finger' },
+    // As the mouse's two buttons, and set with them.
+    controller: { press: 'Hold L1 or L2', right: 'Hold R1 or R2' },
   };
   const menus = (Object.entries(names[d]) as [FlyGesture, string][]).map(([gesture, name]): Row => {
     const { hint, can } = FLY_GESTURES.find((g) => g.key === gesture)!;
@@ -333,6 +347,7 @@ const flockGestures = (d: Device): Row[] =>
 
 // The device to show first: the one this screen is most likely used with.
 function likelyDevice(): Device {
+  if (navigator.getGamepads?.().some((p) => p)) return 'controller';
   if (matchMedia('(hover: none)').matches) return 'touch';
   return 'mouse';
 }
@@ -430,7 +445,7 @@ export function createControlsPage(section: Section, onChange: () => void = () =
     changed();
   });
   const sensRow = el('label');
-  sensRow.title = 'Falcon 3D: how little the pointer or a finger has to move to steer hard';
+  sensRow.title = 'Falcon 3D: how little the pointer, a finger or a controller\'s stick has to move to steer hard';
   sensRow.append(el('span', '', 'Steering'), sens, sensOut);
   options.append(sensRow);
   const aim = el('select');
@@ -443,7 +458,7 @@ export function createControlsPage(section: Section, onChange: () => void = () =
     falconOptions.aim = aim.value as Aim;
     changed();
   });
-  const grabBox = check('Grab by hand', 'Falcon 3D: a bird within reach is no longer caught by itself. While attacking, grab it at the right moment: X, the right mouse button, or the Grab button on a touchscreen. Too early, and the feet need a moment before the next try', 'grab');
+  const grabBox = check('Grab by hand', 'Falcon 3D: a bird within reach is no longer caught by itself. While attacking, grab it at the right moment: X, the right mouse button (R1 or R2 on a controller), or the Grab button on a touchscreen. Too early, and the feet need a moment before the next try', 'grab');
   // The right button grabs once there is something to grab, and else looks around, unless set otherwise.
   const grabGestures = (on: boolean) => {
     const g = { ...falconOptions.gestures };
@@ -464,11 +479,12 @@ export function createControlsPage(section: Section, onChange: () => void = () =
   const device = el('select');
   device.setAttribute('aria-label', 'Show the controls for');
   for (const [value, text] of DEVICES) {
+    if (value === 'controller' && !falcon) continue;
     const o = el('option', '', text);
     o.value = value;
     device.append(o);
   }
-  device.value = likelyDevice();
+  device.value = !falcon && likelyDevice() === 'controller' ? 'mouse' : likelyDevice();
   const deviceRow = el('label', 'wide');
   deviceRow.append(el('span', '', 'Show for'), device);
   list.append(deviceRow);
@@ -496,7 +512,9 @@ export function createControlsPage(section: Section, onChange: () => void = () =
         addRows(flock, 'Whole flock: ');
       }
     }
-    if (d !== 'keyboard') {
+    if (d === 'controller') {
+      tables.append(el('p', 'controls-foot', 'L1 and L2 do what the mouse button does, R1 and R2 what the right mouse button does: a choice made here holds for both. Looking around is the right stick\'s.'));
+    } else if (d !== 'keyboard') {
       tables.append(el('p', 'controls-foot', section === 'watch'
         ? 'A gesture does the same on every device that has it: a drag with the mouse, the trackpad or a finger.'
         : 'The whole flock\'s gestures, and which way looking around goes, are the same as on FlockSim\'s own page.'));

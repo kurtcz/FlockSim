@@ -1,5 +1,6 @@
 import './style.css';
 import './herding.css';
+import { padChoose, padMove, readPad, type Way } from './gamepad';
 import './falcon.css';
 import { bakeAhead, prepareGpu, whenDrawn } from './loader';
 import { DETAILS, Flock, LANDSCAPES, MODE_3D, OFFERED_LANDSCAPES, defaultsFor, kindSize, type Falcon, type FlockSettings } from './flock';
@@ -808,7 +809,7 @@ async function start(): Promise<void> {
   // steers; how the dive is held other than with Space; and whether the
   // keys have taken over from the pointer, until it next moves.
   const stick = { x: 0, y: 0, on: false };
-  const diveBy = new Set<string>(); // 'mouse', 'touch', 'button'
+  const diveBy = new Set<string>(); // 'mouse', 'touch', 'button', 'pad'
   let keysLead = false;
   // Looking about: the head, the pointer or finger whose drag turns it, and
   // until when a trackpad's swipe holds it turned.
@@ -1004,7 +1005,7 @@ async function start(): Promise<void> {
     letGo();
     hint.hidden = true;
     toast.classList.remove('shown');
-    skipLabel.textContent = touching() ? 'Tap to skip' : 'Any key to skip';
+    skipLabel.textContent = padding() ? 'Press a button to skip' : touching() ? 'Tap to skip' : 'Any key to skip';
     document.body.classList.add('falcon-cinema');
   };
   const endCinema = () => {
@@ -1947,9 +1948,16 @@ async function start(): Promise<void> {
   const READ = 4; // seconds to read a lesson, for one who has done it already
   let lowest = Infinity; // the lowest ground it has flown over, this lesson
   let soared = 0; // seconds in a thermal, this lesson
+  // Whether a controller was the last thing played with, and how to attack.
+  const padding = () => document.body.classList.contains('falcon-pad');
+  const attackButton = () => {
+    const { press, right } = falconOptions.gestures;
+    if (padding() && (press === 'dive' || right === 'dive')) return press === 'dive' ? 'L1 or L2' : 'R1 or R2';
+    return touching() ? 'Attack' : press === 'dive' ? 'the mouse button or Space' : 'Space';
+  };
   const LESSONS: { text: () => string; done: () => boolean; praise: string; stamina?: boolean; height?: boolean; heat?: number; begin?: () => void }[] = [
     {
-      text: () => (touching() ? 'Steer: slide your thumb left, then right.' : 'Steer: move the mouse left, then right. Or press ← and →.'),
+      text: () => (padding() ? 'Steer: push the left stick left, then right.' : touching() ? 'Steer: slide your thumb left, then right.' : 'Steer: move the mouse left, then right. Or press ← and →.'),
       done: () => turnedLeft > 0.4 && turnedRight > 0.4,
       praise: 'Well steered',
     },
@@ -1968,7 +1976,7 @@ async function start(): Promise<void> {
       height: true,
     },
     {
-      text: () => `Climb until the green bar at the top, your stamina, runs out: ${touching() ? 'slide your thumb' : 'move the mouse'} ${falconOptions.invertClimb ? 'down' : 'up'}${touching() ? '' : ', or press ↑'}.`,
+      text: () => `Climb until the green bar at the top, your stamina, runs out: ${padding() ? 'push the left stick' : touching() ? 'slide your thumb' : 'move the mouse'} ${falconOptions.invertClimb ? 'down' : 'up'}${padding() || touching() ? '' : ', or press ↑'}.`,
       done: () => tired,
       praise: 'Worn out: no more climbing until you rest',
       stamina: true,
@@ -2004,7 +2012,7 @@ async function start(): Promise<void> {
       praise: 'On target',
     },
     {
-      text: () => `Catch it: ${touching() ? 'hold Attack' : falconOptions.gestures.press === 'dive' ? 'hold the mouse button or Space' : 'hold Space'} to dive on a bird below${flight().sprint ? ', or sprint after one level with you' : ''}, and keep steering after it as it dodges.${falconOptions.grab ? ` ${touching() ? 'Tap Grab' : falconOptions.gestures.right === 'grab' ? 'Press the right mouse button or X' : 'Press X'} just as it comes within reach.` : ''}`,
+      text: () => `Catch it: hold ${attackButton()} to dive on a bird below${flight().sprint ? ', or sprint after one level with you' : ''}, and keep steering after it as it dodges.${falconOptions.grab ? ` ${padding() && falconOptions.gestures.right === 'grab' ? 'Press R1 or R2' : touching() ? 'Tap Grab' : falconOptions.gestures.right === 'grab' ? 'Press the right mouse button or X' : 'Press X'} just as it comes within reach.` : ''}`,
       done: () => caught > caughtBefore,
       praise: 'Caught!',
     },
@@ -2059,9 +2067,9 @@ async function start(): Promise<void> {
     lessonBox.hidden = true;
     show('Ready to hunt', [
       'Birds in the thick of the flock are safe: go for those on their own.',
-      ...(flight().sprint ? [`Level with the flock or below it, hold ${touching() ? 'Attack' : falconOptions.gestures.press === 'dive' ? 'the mouse button or Space' : 'Space'} to flap over to it, even with no ring yet. Steer down to dive instead.`] : []),
-      ...(flight().swoop ? [`To catch a bird above you, swoop: dive first, then keep holding ${touching() ? 'Attack' : falconOptions.gestures.press === 'dive' ? 'the mouse button or Space' : 'Space'} and climb while you are still fast.`] : []),
-      touching() ? 'The button at the bottom right changes the camera.' : 'C or Tab changes the camera, T the time of day, W the clouds. Drag with the right button to look around.',
+      ...(flight().sprint ? [`Level with the flock or below it, hold ${attackButton()} to flap over to it, even with no ring yet. Steer down to dive instead.`] : []),
+      ...(flight().swoop ? [`To catch a bird above you, swoop: dive first, then keep holding ${attackButton()} and climb while you are still fast.`] : []),
+      padding() ? '△ changes the camera, OPTIONS pauses. Look around with the right stick.' : touching() ? 'The button at the bottom right changes the camera.' : 'C or Tab changes the camera, T the time of day, W the clouds. Drag with the right button to look around.',
     ], [
       [`Level ${level + 1}`, () => {
         free = learning = false;
@@ -2156,6 +2164,92 @@ async function start(): Promise<void> {
     saveSettings({ ...loadSettings(defaultsFor(MODE_3D), STORAGE_KEY), detail: settings.detail }, STORAGE_KEY);
   };
 
+  // A game controller (see gamepad.ts). Flying: the left stick steers, the
+  // right one looks about (the head eases back once it is let go), L and R do
+  // what the mouse's buttons are set to, △ changes the camera and OPTIONS
+  // pauses. On a card: the pad or the left stick moves, ✕, L1 or L2 chooses,
+  // ○ goes back.
+  const PAD_LOOK = 2.4; // radians a second, the right stick right over
+  const PAD_REPEAT = [0.4, 0.14]; // s, a way held on a card: before it moves again, and then each time
+  const padSteer = { x: 0, y: 0 }; // right and up
+  const padButtons = new Set<'l' | 'r'>(); // those pressed in flight, and not let go since
+  let padWay: Way | null = null;
+  let padAgain = Infinity; // s, until the way held moves again
+  const padStep = (dt: number) => {
+    const pad = readPad();
+    const flying = playing && !cinema;
+    padSteer.x = padSteer.y = 0;
+    orbit.hold = { turn: 0, tilt: 0, zoom: 0 };
+    diveBy.delete('pad');
+    if (!pad) {
+      padButtons.clear();
+      return;
+    }
+    const [lx, ly] = pad.left;
+    const [rx, ry] = pad.right;
+    const way: Way | null = pad.held.has('up') || ly < -0.6 ? 'up' : pad.held.has('down') || ly > 0.6 ? 'down'
+      : pad.held.has('left') || lx < -0.6 ? 'left' : pad.held.has('right') || lx > 0.6 ? 'right' : null;
+    const turned = way !== padWay;
+    padWay = way;
+    if (pad.hit.size || lx || ly || rx || ry) document.body.classList.add('falcon-pad');
+    if (cinema) {
+      if (pad.hit.size && skippable() && cinema.t > CINEMA_GRACE) cinemaOver();
+      padButtons.clear();
+      padAgain = Infinity;
+      return;
+    }
+    if (flying) {
+      padAgain = Infinity; // a stick still over when a card comes up does not move on it
+      if (pad.hit.has('options')) {
+        pause();
+        return;
+      }
+      if (pad.hit.has('triangle')) switchCamera();
+      if (lx || ly) {
+        const k = falconOptions.sensitivity;
+        padSteer.x = Math.max(-1, Math.min(1, lx * k));
+        padSteer.y = Math.max(-1, Math.min(1, -ly * k));
+        keysLead = true; // the pointer steers again once it moves
+      }
+      if (rx || ry) {
+        if (mode() === 'overview') orbit.hold = { turn: -rx, tilt: ry, zoom: 0 };
+        else {
+          lookBy((-rx * PAD_LOOK * dt) / 0.006, (ry * PAD_LOOK * dt) / 0.006);
+          lookUntil = Math.max(lookUntil, performance.now() + 80);
+        }
+      }
+      for (const [button, act] of [['l', falconOptions.gestures.press], ['r', falconOptions.gestures.right]] as const) {
+        if (pad.hit.has(button)) {
+          padButtons.add(button);
+          if (act === 'grab') snatch();
+        }
+        if (!pad.held.has(button)) padButtons.delete(button);
+        else if (padButtons.has(button) && act === 'dive') diveBy.add('pad');
+      }
+      return;
+    }
+    padButtons.clear();
+    if (card.hidden) return;
+    if (ry) card.scrollBy({ top: ry * 600 * dt });
+    if (way && turned) {
+      padAgain = PAD_REPEAT[0];
+      padMove(card, way);
+    } else if (way && (padAgain -= dt) <= 0) {
+      padAgain = PAD_REPEAT[1];
+      padMove(card, way);
+    }
+    if (pad.hit.has('cross') || pad.hit.has('l')) padChoose(card);
+    else if (pad.hit.has('circle') || pad.hit.has('options')) {
+      if (inSettings) inSettings();
+      else if (cardShown === pause) play();
+      else if (pad.hit.has('circle')) card.querySelector<HTMLButtonElement>('.falcon-corner.back')?.click();
+    }
+  };
+  addEventListener('gamepadconnected', () => showToast('Controller connected'));
+  for (const type of ['pointerdown', 'pointermove', 'keydown']) {
+    addEventListener(type, () => document.body.classList.remove('falcon-pad'), { capture: true });
+  }
+
   const STEER_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '];
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -2222,7 +2316,7 @@ async function start(): Promise<void> {
     const climbKeys = (held('arrowup') ? 1 : 0) - (held('arrowdown') ? 1 : 0);
     const pointing = stick.on && !keysLead && !looker?.mouse && !cinema && mode() !== 'overview';
     // Climbing and sinking, as the player asks.
-    const climb = climbKeys || (pointing ? stick.y * (falconOptions.invertClimb ? -1 : 1) : 0);
+    const climb = climbKeys || (padSteer.y || (pointing ? stick.y : 0)) * (falconOptions.invertClimb ? -1 : 1);
     divesOnly = folding && (divesOnly || climb < -STEERED_DOWN);
     // From the moment it folds its wings it keeps to one bird; steered down, not to one it would have to sprint after.
     const seen = folding ? sighted() : null;
@@ -2284,7 +2378,7 @@ async function start(): Promise<void> {
     // Turning: left is toward smaller yaw.
     // From in front or below, its left is on the screen's right: it turns the way pushed on the screen.
     const facing = !cinema && (mode() === 'front' || mode() === 'below');
-    const steer = (steerKeys || (pointing ? -stick.x : 0)) * (facing ? -1 : 1);
+    const steer = (steerKeys || (padSteer.x ? -padSteer.x : pointing ? -stick.x : 0)) * (facing ? -1 : 1);
     const rate = attacking ? f.diveTurn : f.turn;
     let wantTurn = -steer * rate;
     const out = Math.hypot(x, z);
@@ -2890,6 +2984,7 @@ async function start(): Promise<void> {
   const tick = (now: number) => {
     const dt = Math.min((now - last) / 1000, 1 / 30);
     last = now;
+    padStep(dt);
     step(dt);
     const L = current();
     hudStars.textContent = free ? '' : starText(starsFor(L, played));
