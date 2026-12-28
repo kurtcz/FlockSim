@@ -332,6 +332,10 @@ const SPRINT_LEVEL = 0.03; // radians below it a bird may be and still be sprint
 const STEERED_DOWN = 0.35; // of the way down: steered so far while it attacks, it dives and does not sprint
 const SPRINT_ENDS = 0.3; // radians below it the bird must be for it to dive instead
 const SPRINT_RUSH = 0.4; // how much of a dive's rush the cameras give it
+// The approach: with the attack held and no bird ringed, a bird that sprints
+// flaps hard on the level toward the flock, unless it is this far above the
+// top of the flock's band, or steered down: then it dives.
+const DIVE_ABOVE = 0.1;
 const PREY_FLEES = 0.3; // how fast the bird it chases gets away, usually
 const CHASES = 0.8; // the share of the way it could close that it trusts itself to
 const SWOOPS = 0.75; // and of the height its speed would carry it to
@@ -729,6 +733,9 @@ async function start(): Promise<void> {
   let steered = [0, 0]; // the steer and climb of the step before
   let hand = 0; // how much the player has steered this dive, of late, 0 to 1: it brings the homing
   let sprinting = false; // chasing a bird on the level
+  let approaching = false; // flapping hard toward the flock, with no bird ringed yet: no attack
+  let dropping = false; // this hold of the attack is a dive: it does not turn into an approach
+  let flapSpeed = false; // its speed above cruising came from the approach, not from a dive
   let chasing = 0; // the same, eased, for its wings
   let borne = 0; // how far rising air carries it, 0 to 1, eased, for its wings
   let laden = 0; // how hard it beats them carrying a bird off, 0 to 1, eased
@@ -902,6 +909,7 @@ async function start(): Promise<void> {
     falcon.swoop = -1e3; // nothing is in reach, so no ring, until it has flown a frame
     falcon.chase = 0;
     sprinting = false;
+    approaching = dropping = flapSpeed = false;
     chasing = 0;
     borne = 0;
     climbRate = liftLag = liftView = 0;
@@ -2044,6 +2052,7 @@ async function start(): Promise<void> {
     lessonBox.hidden = true;
     show('Ready to hunt', [
       'Birds in the thick of the flock are safe: go for those on their own.',
+      ...(flight().sprint ? [`Level with the flock or below it, hold ${touching() ? 'Attack' : falconOptions.gestures.press === 'dive' ? 'the mouse button or Space' : 'Space'} to flap over to it, even with no ring yet. Steer down to dive instead.`] : []),
       ...(flight().swoop ? [`To catch a bird above you, swoop: dive first, then keep holding ${touching() ? 'Attack' : falconOptions.gestures.press === 'dive' ? 'the mouse button or Space' : 'Space'} and climb while you are still fast.`] : []),
       touching() ? 'The button at the bottom right changes the camera.' : 'C or Tab changes the camera, T the time of day, W the clouds. Drag with the right button to look around.',
     ], [
@@ -2198,7 +2207,9 @@ async function start(): Promise<void> {
     const folding = flying && diveHeld(); // it means to dive, and tips down to
     const f = flight();
     const { sprint } = f;
-    const fast = speed > DIVE_COASTS * f.cruise;
+    // Speed it flapped up on the approach is no dive's speed, to swoop or coast on.
+    if (speed <= DIVE_COASTS * f.cruise) flapSpeed = false;
+    const fast = speed > DIVE_COASTS * f.cruise && !flapSpeed;
     const steerKeys = (held('arrowleft') ? 1 : 0) - (held('arrowright') ? 1 : 0);
     const climbKeys = (held('arrowup') ? 1 : 0) - (held('arrowdown') ? 1 : 0);
     const pointing = stick.on && !keysLead && !looker?.mouse && !cinema && mode() !== 'overview';
@@ -2215,9 +2226,14 @@ async function start(): Promise<void> {
     if (!sprinting) sprinting = !!sprint && !!marked && !tired && !fast && !divesOnly && marked.pitch >= -SPRINT_LEVEL && marked.pitch < 2 * sprint.up;
     else if (!folding || tired || divesOnly || flown - chasedAt > NEXT_BIRD || (marked && marked.pitch < -SPRINT_ENDS)) sprinting = false;
     if (sprinting && !sprang) sprangFrom = falcon.pos[1];
+    // Held with no bird ringed: from above the flock it dives, else it flaps over to it.
+    dropping = folding && (dropping || divesOnly || (!approaching && !!flockAt && falcon.pos[1] > flockAt[1] + DIVE_ABOVE));
+    approaching = folding && !!sprint && !!flockAt && !marked && !sprinting && !dropping && (!fast || sprang); // (nor is a sprint's speed, its bird lost)
+    const flapsOver = approaching && !tired; // tired out, it glides on level till they are rested
     // Only some kinds strike on the way up out of a dive.
-    const diving = folding && !sprinting && (Math.sin(pitch) < -DIVE_FALLS || (fast && (f.swoop || Math.sin(pitch) < CLIMBING)));
+    const diving = folding && !sprinting && !approaching && (Math.sin(pitch) < -DIVE_FALLS || (fast && (f.swoop || Math.sin(pitch) < CLIMBING)));
     const attacking = diving || sprinting;
+    if (approaching) flapSpeed = true;
     if (attacking && !falcon.diving) {
       divedFrom = falcon.pos[1];
       nearest = missedAt = Infinity;
@@ -2234,6 +2250,12 @@ async function start(): Promise<void> {
     // A sprint is no dive, however high it ends.
     if (sprinting) divedFrom = falcon.pos[1];
     else if (diving) divedFrom = Math.max(divedFrom, falcon.pos[1]);
+    // A dive that has fallen some way stays a dive; a short dip at a bird, lost, or a sprint, does not.
+    if (sprinting) dropping = false;
+    else if (diving && divedFrom - falcon.pos[1] > MISS_FALLS) {
+      dropping = true;
+      flapSpeed = false;
+    }
     falcon.diving = attacking;
     // What it could get to now, for the ring: up on a dive's speed, or on the level on its wings.
     const spare = (speed * speed - (DIVE_COASTS * f.cruise) ** 2) / (2 * GRAVITY);
@@ -2302,7 +2324,7 @@ async function start(): Promise<void> {
     const zoom = smooth((speed - f.cruise) / (ZOOM_FULL * f.cruise));
     const steepest = mix(f.climb, ZOOM_PITCH, zoom);
     // Diving, a little climb only lifts the stoop a little.
-    let wantPitch = climb !== 0 ? (diving ? mix(-STOOP, Math.sign(climb) * f.climb, Math.abs(climb)) : climb * (climb > 0 ? steepest : f.climb)) : sprinting ? marked?.pitch ?? 0 : folding ? (marked ? Math.min(marked.pitch, fast ? ZOOM_PITCH : -DIVE_TIPS) : -STOOP) : 0;
+    let wantPitch = climb !== 0 ? (diving ? mix(-STOOP, Math.sign(climb) * f.climb, Math.abs(climb)) : climb * (climb > 0 ? steepest : f.climb)) : sprinting ? marked?.pitch ?? 0 : approaching ? 0 : folding ? (marked ? Math.min(marked.pitch, fast ? ZOOM_PITCH : -DIVE_TIPS) : -STOOP) : 0;
     if (target && homing > 0) wantPitch = pitch + Math.max(-homing * dt, Math.min(homing * dt, target.pitch - pitch)) + climb * PITCH_RATE * dt;
     if (sprinting && sprint) wantPitch = Math.min(wantPitch, sprint.up);
     // Its wings tired out, it can only fly level or glide down, or zoom up on its speed.
@@ -2336,9 +2358,11 @@ async function start(): Promise<void> {
       showToast('Rising air: circle round its middle, where the arrow points, to climb for free', 3.5);
     }
     // Sprinting tires them soonest of all.
-    const flapping = flying && (sprinting || (rise > CLIMBING && zoom < 1 && !pulledUp && !soaring));
+    const flapping = flying && (sprinting || flapsOver || (rise > CLIMBING && zoom < 1 && !pulledUp && !soaring));
     if (flapping) {
-      const effort = sprinting && sprint ? dt / sprint.time : (dt / f.climbTime) * (rise / Math.sin(f.climb)) * (1 - zoom);
+      // The approach tires them no faster than a climb, so there is strength left for the chase.
+      const climbs = (rise / Math.sin(f.climb)) * (1 - zoom);
+      const effort = sprinting && sprint ? dt / sprint.time : (dt / f.climbTime) * (flapsOver ? Math.max(climbs, 1) : climbs);
       const before = wings;
       wings = Math.max(wings - effort * ((learning ? LESSONS[lesson]?.heat : current().heat) ?? 1), 0);
       if (sprinting) sprintSpent += before - wings;
@@ -2357,12 +2381,12 @@ async function start(): Promise<void> {
     falcon.sprinting = sprinting;
 
     const own = f.cruise * (1 - f.climbLoss * Math.max(rise, 0));
-    const want = diving ? mix(own, f.dive * (1 + f.drop * Math.max(-rise, 0)), Math.min(Math.max(-rise, 0) / DIVE_SLOPE, 1)) : sprinting && sprint ? sprint.speed * (1 - f.climbLoss * Math.max(rise, 0)) : own;
+    const want = diving ? mix(own, f.dive * (1 + f.drop * Math.max(-rise, 0)), Math.min(Math.max(-rise, 0) / DIVE_SLOPE, 1)) : (sprinting || flapsOver) && sprint ? sprint.speed * (1 - f.climbLoss * Math.max(rise, 0)) : own;
     if (speed > want) {
       // Faster than it flies on its own wings: climbing, gravity takes its
       // speed, and the air takes a little more, until it flies as it would.
       speed = Math.max(speed - (GRAVITY * Math.max(rise, 0) + DRAG * (speed - want)) * dt, want);
-    } else speed += (want - speed) * Math.min((sprinting && sprint ? sprint.gather : EASE) * dt, 1);
+    } else speed += (want - speed) * Math.min(((sprinting || flapsOver) && sprint ? sprint.gather : EASE) * dt, 1);
     const dir = heading();
     let pos: Vec3 = add([x, y, z], dir, speed * dt);
     pos[1] += lift * dt;
@@ -2422,8 +2446,8 @@ async function start(): Promise<void> {
     falcon.stoop = diving && pitch < -0.15;
     // Swinging up on its speed it does not beat its wings; climbing, it rests them between bursts.
     steepFor = rise > 0.35 && zoom < 0.5 && !soaring ? steepFor + dt : 0;
-    // Sprinting, it beats them all the while.
-    chasing += ((sprinting ? 1 : 0) - chasing) * Math.min(6 * dt, 1);
+    // Sprinting or on the approach, it beats them all the while.
+    chasing += ((sprinting || flapsOver ? 1 : 0) - chasing) * Math.min(6 * dt, 1);
     // Nor does it rest them with a bird in its feet.
     const since = flown - grabbed;
     levelFor = Math.abs(rise) < LEVEL_RISE ? levelFor + dt : 0;
@@ -2438,9 +2462,9 @@ async function start(): Promise<void> {
     // Soaring, in rising air or circling, it spreads them and its tail wide,
     // slower; straight on, sinking, fast or attacking, it glides.
     const circling = smooth((Math.abs(bank) / BANK - 0.4) / 0.4);
-    const spread = attacking || sprinting ? 0 : Math.max(soaring ? 1 : 0, circling) * (1 - zoom) * (1 - smooth((-rise - 0.1) / 0.15));
+    const spread = attacking || flapsOver ? 0 : Math.max(soaring ? 1 : 0, circling) * (1 - zoom) * (1 - smooth((-rise - 0.1) / 0.15));
     const was = falcon.fold ?? 0;
-    falcon.fold = was + ((falcon.stoop ? 1 : -spread) - was) * Math.min((falcon.stoop || attacking || sprinting || was > 0 ? 4 : 2.5) * dt, 1);
+    falcon.fold = was + ((falcon.stoop ? 1 : -spread) - was) * Math.min((falcon.stoop || attacking || flapsOver || was > 0 ? 4 : 2.5) * dt, 1);
     falcon.strike = smooth(since / STRIKE_OUT) * (1 - smooth((since - STRIKE_HOLDS) / STRIKE_IN));
     // A grab throws its feet out too, caught or not.
     const grabs = flown - snatchedAt;
