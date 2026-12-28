@@ -979,13 +979,13 @@ fn fs_coast(in: SkyOut) -> CoastOut {
     }
     let deep = dot(d, look.ahead.xyz) * t * COAST_METRES;
     out.depth = clamp((deep * 1.000004 - coast.near) / max(deep, 1e-3), 0.0, 0.9999999);
-    c = mix(c, open_sky(low, false), 1.0 - exp(-t * COAST_METRES / coast.haze));
+    c = mix(c, eased(open_sky(low, false)), 1.0 - exp(-t * COAST_METRES / coast.haze));
   } else if (coast.waves > 0.5 && d.y < 0.0) {
-    c = open_sky(low, false); // (the waves cover it, all but a sliver along the horizon)
+    c = eased(open_sky(low, false)); // (the waves cover it, all but a sliver along the horizon)
   } else {
-    c = with_cumuli(clouds_over(open_sky(d, true), d), d);
+    c = eased(with_cumuli(clouds_over(open_sky(d, true), d), d));
     if (coast.waves < 0.5) {
-      c = sea(c, d, asin(clamp(d.y, -1.0, 1.0)), open_sky(low, false));
+      c = sea(c, d, asin(clamp(d.y, -1.0, 1.0)), eased(open_sky(low, false)));
       if (d.y < -0.0005) {
         // Milky by the shore, as in sea.wgsl.
         let far = eye.y / -d.y;
@@ -993,7 +993,7 @@ fn fs_coast(in: SkyOut) -> CoastOut {
         let out_m = max(-(m.x + m.z), 0.0) * COAST_METRES;
         let grey = luminance(mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.3));
         let near = (0.45 * exp(-out_m / 420.0) + 0.35 * exp(-out_m / 40.0)) * exp(-far * COAST_METRES / coast.haze) * (1.0 - pow(1.0 + d.y, 5.0));
-        c = mix(c, grey * mix(vec3f(0.17, 0.72, 0.7), vec3f(0.62, 0.98, 0.88), exp(-out_m / 40.0)), near);
+        c = mix(c, as_filmed(grey * mix(vec3f(0.17, 0.72, 0.7), vec3f(0.62, 0.98, 0.88), exp(-out_m / 40.0)), full_day()), near);
       }
     }
   }

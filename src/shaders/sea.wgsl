@@ -197,7 +197,7 @@ fn vs_waves(@builtin(vertex_index) v: u32, @builtin(instance_index) row: u32) ->
   out.pos = vec4f(dot(r, u.ray_x.xyz), dot(r, u.ray_y.xyz), deep * 1.000004 - u.ahead.w, deep);
   let level_way = normalize(vec3f(r.x, 0.0, r.z) + vec3f(1e-5, 0.0, 0.0));
   let low = normalize(vec3f(level_way.x, 0.003, level_way.z));
-  out.air = open_sky(low, false);
+  out.air = eased(open_sky(low, false));
   if (sky_rain() > 0.0) {
     out.air = in_rain(out.air, low, sky_rain());
   }
@@ -384,7 +384,7 @@ fn fs_waves(in: SeaOut) -> @location(0) vec4f {
 
   let haze = sea_haze(far);
   water += gold * look.light.w * glint * up * (1.0 - hidden) * mix(0.1, 1.0, sunshine) * (1.0 - whitened);
-  return vec4f(mix(water, in.air, haze) + dither(in.pos.xy), u.eye.w * covers);
+  return vec4f(sea_in_air(as_filmed(water, full_day()), in.air, haze) + dither(in.pos.xy), u.eye.w * covers);
 }
 
 const DEEP = 0.8; // how light the water itself is, against the flat sea's
@@ -537,7 +537,7 @@ fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> S
   let sky = mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.6);
   let white = look.light.rgb * look.light.w * max(look.sun.y, 0.0) * 0.75 + sky * 1.05;
   let low = normalize(vec3f(view.x, 0.003, view.z));
-  out.colour = vec4f(mix(white, open_sky(low, false), sea_haze(far)), strength);
+  out.colour = vec4f(sea_in_air(as_filmed(white, full_day()), eased(open_sky(low, false)), sea_haze(far)), strength);
   return out;
 }
 

@@ -82,9 +82,51 @@ const SKY_HIGH = 0.78;
 const SUN_SIZE = 0.03; // radians across the disc, larger than life
 const MOON_SIZE = 0.03;
 
-// The 3D sky seen along `d` (a unit vector). Toward the sun it glows, most of
-// all along the horizon when the sun is low, and the far side of the sky is a
-// little deeper. The moon glows far less.
+// What is brighter than a camera takes in, eased toward white as film does, not cut
+// off at it. All that is drawn in 3D goes through this one curve: the land and the
+// water by as_filmed, with more exposure, and the sky by eased.
+fn film_curve(c: vec3f) -> vec3f {
+  return select(0.65 + 0.35 * (1.0 - exp((0.65 - c) * 2.4)), c, c <= vec3f(0.65));
+}
+
+// `c` through that curve. Taken whole it keeps its colour, taken red, green and blue
+// apart it pales: `pales` of it does, and all where it is far too bright, as toward the
+// sun and on its path over the water, which burn out.
+fn on_film(c: vec3f, pales: f32) -> vec3f {
+  let top = max(max(c.r, c.g), c.b);
+  if (top <= 0.65) {
+    return c;
+  }
+  return mix(c * film_curve(vec3f(top)).x / top, film_curve(c), mix(pales, 1.0, smoothstep(1.0, 2.0, top)));
+}
+
+// The sky as filmed. (Kept whole, a blue sky would only darken; all apart, it would turn green.)
+fn eased(c: vec3f) -> vec3f {
+  return on_film(c, 0.4);
+}
+
+// The other way round: the light that comes out as `c`, near enough, where it is near white.
+fn before_easing(c: vec3f) -> vec3f {
+  return select(0.65 - log(1.0 - (min(c, vec3f(0.99)) - 0.65) / 0.35) / 2.4, c, c <= vec3f(0.65));
+}
+
+// The sky low over the horizon along `d`, `up` above it, as filmed: the colour of the
+// haze before what is far off, and of the sky it stands before.
+fn horizon_air(d: vec3f, up: f32) -> vec3f {
+  let flat_d = normalize(vec3f(d.x, 0.0, d.z) + vec3f(1e-5, 0.0, 0.0));
+  return eased(open_sky(normalize(vec3f(flat_d.x, up, flat_d.z)), false));
+}
+
+// Water of colour `c`, as filmed, through the haze over it, `lost` of it: its colour
+// goes before light and dark do, as the land's (see through_air), and at the horizon it is the sky.
+fn sea_in_air(c: vec3f, air: vec3f, lost: f32) -> vec3f {
+  return mix(mix(c, vec3f(dot(c, vec3f(0.3, 0.59, 0.11))), 0.6 * lost), air, lost);
+}
+
+// The 3D sky seen along `d` (a unit vector), before it is filmed (see eased), which
+// is how water mirrors it. Toward the sun it glows, most of all along the horizon
+// when the sun is low, and the far side of the sky is a little deeper. The moon
+// glows far less.
 fn open_sky(d: vec3f, with_disc: bool) -> vec3f {
   let elevation = asin(clamp(d.y, -1.0, 1.0));
   var c = sky_at((elevation - SKY_LOW) / (SKY_HIGH - SKY_LOW));
@@ -120,12 +162,12 @@ fn open_sky(d: vec3f, with_disc: bool) -> vec3f {
 
   let size = select(SUN_SIZE, MOON_SIZE, moon) * 0.5;
   let disc = smoothstep(cos(size * select(1.3, 1.08, moon)), cos(size), k) * smoothstep(-0.004, 0.004, d.y);
-  var face = mix(look.light.rgb, vec3f(1.0, 0.98, 0.92), 0.7) * 1.3;
+  var face = mix(look.light.rgb, vec3f(1.0, 0.98, 0.92), 0.7) * 3.0;
   if (moon && with_disc && disc > 0.0) {
     // Where on the disc, -1 to 1 across, with up as near the sky's up as it goes.
     let right = normalize(cross(sun, vec3f(0.0, 1.0, 0.0)) + vec3f(1e-5, 0.0, 0.0));
     let up = cross(right, sun);
-    face = moon_face(vec2f(dot(d, right), dot(d, up)) / size);
+    face = before_easing(moon_face(vec2f(dot(d, right), dot(d, up)) / size));
   }
   return mix(c, face, disc * min(strength * 3.0, 1.0) * select(0.0, 1.0, with_disc));
 }
@@ -544,7 +586,7 @@ fn in_rain(c: vec3f, d: vec3f, rain: f32) -> vec3f {
     let grazing = pow(clamp(1.0 + d.y, 0.0, 1.0), 10.0);
     w = mix(w, look.sky_horizon.rgb, paved * grazing * below);
   }
-  let veil = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.3) * 0.94;
+  let veil = eased(mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.3) * 0.94);
   return mix(w, veil, rain * mix(0.55, 0.75, winter()) * exp(-abs(d.y) * mix(9.0, 6.0, winter())));
 }
 
@@ -731,13 +773,14 @@ fn dry_sky_seen(d: vec3f) -> vec3f {
   let waves_over = look.cumulus_base.w > 0.5;
   if (waves_over && d.y < 0.0) {
     // The waves cover it, all but a sliver along the horizon.
-    return open_sky(normalize(vec3f(d.x, 0.003, d.z)), false);
+    return horizon_air(d, 0.003);
   }
   var c = open_sky(d, true);
   //<clouds>
   c = clouds_over(c, d);
   c = with_cumuli(c, d);
   //</clouds>
+  c = eased(c);
   //<land>
   let elevation = asin(clamp(d.y, -1.0, 1.0));
   let kind = i32(look.ahead.w + 0.5);
@@ -762,13 +805,13 @@ fn dry_sky_seen(d: vec3f) -> vec3f {
   let day = full_day();
   let land = mix(mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.6) * 0.32, LAND_BY_DAY, day) + look.light.rgb * look.light.w * 0.12 * facing;
   // The air between, lit as the sky just above the horizon.
-  let air = open_sky(normalize(vec3f(flat_d.x, 0.06, flat_d.z)), false);
+  let air = horizon_air(d, 0.06);
   if (kind == SEA && waves_over) {
     return c;
   }
   if (kind == SEA) {
     // The sea fades into the sky right at the horizon, so they meet in a haze.
-    return sea(c, d, elevation, open_sky(normalize(vec3f(flat_d.x, 0.003, flat_d.z)), false));
+    return sea(c, d, elevation, horizon_air(d, 0.003));
   }
   // Away from the landing page's own viewpoint the land is laid out afresh
   // (see open_country); on the way there, one turns into the other.
@@ -795,7 +838,7 @@ fn plain_land(c: vec3f, d: vec3f) -> vec3f {
   }
   let sky = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.6);
   let near = select(mix(sky * mix(0.32, 0.6, winter()), mix(LAND_BY_DAY, LYING_SNOW * 0.8, winter()), full_day()), sky * vec3f(0.4, 0.5, 0.55), kind == SEA);
-  let below = mix(near, look.sky_horizon.rgb, 0.7 * exp(min(d.y, 0.0) * 12.0));
+  let below = mix(near, eased(look.sky_horizon.rgb), 0.7 * exp(min(d.y, 0.0) * 12.0));
   return mix(c, below, smoothstep(0.002, -0.002, d.y));
 }
 
@@ -7247,17 +7290,17 @@ fn ice_open(p: vec2f, deep_in: f32) -> f32 {
   return min(winding - 0.56, 1.5 * (deep_in - 0.1)) - 0.6 * laden();
 }
 
-// The land by day as a camera takes it: a little lighter than it is lit (hardly
-// so in winter, the snow being bright enough), its colours a little calmer,
-// and the brightest eased toward white, as film does, not cut off at it: a
-// field of rape or a slope of snow keeps its colour and its shapes.
+// The land and the water by day as a camera takes them: a little lighter than
+// they are lit (hardly so in winter, the snow being bright enough), their colours
+// a little calmer, and the brightest eased toward white, as film does, not cut off
+// at it: a field of rape or a slope of snow keeps its colour and its shapes.
 fn as_filmed(c: vec3f, day: f32) -> vec3f {
-  let taken = mix(vec3f(dot(c, vec3f(0.3, 0.59, 0.11))), c, 1.0 - 0.14 * day) * (1.0 + mix(0.28, 0.04, winter()) * day);
-  let top = max(max(taken.r, taken.g), taken.b);
-  if (top <= 0.65) {
-    return taken;
-  }
-  return taken * (0.65 + 0.35 * (1.0 - exp((0.65 - top) * 2.4))) / top;
+  return on_film(mix(vec3f(dot(c, vec3f(0.3, 0.59, 0.11))), c, 1.0 - 0.14 * day) * exposure(day), 0.0);
+}
+
+// How much lighter it takes the land and the water than they are lit.
+fn exposure(day: f32) -> f32 {
+  return 1.0 + mix(0.28, 0.04, winter()) * day;
 }
 
 // The land `c` through the air along `d`, `thick` of it lost in the haze
@@ -7419,7 +7462,7 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
     let up = vec3f(0.0, 1.0, 0.0);
     let sun_here = sun_through(p, fp);
     let light = land_light(day) * 1.1 * ground_facing(up) * sun_here + ambient;
-    here = mix(here, mix(land, ice * light + snow_glare(ice, up, d, p, fp, 1.0, sun_here), land_shows(day)), lake);
+    here = mix(here, mix(land, as_filmed(ice * light + snow_glare(ice, up, d, p, fp, 1.0, sun_here), day), land_shows(day)), lake);
   }
 
   // The water: the sky mirrored, more so at a glancing angle, over dark water;
@@ -7430,7 +7473,8 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
     let tilted = normalize(vec3f(-waves.x, 1.0, -waves.y));
     var mirror = reflect(d, tilted);
     mirror = normalize(vec3f(mirror.x, max(mirror.y, 0.004), mirror.z));
-    var mirrored = with_clouds(open_sky(mirror, false), mirror);
+    // (As light as the sky itself is filmed, which gets none of the land's exposure.)
+    var mirrored = with_clouds(open_sky(mirror, false), mirror) / exposure(day);
     let fresnel = 0.03 + 0.97 * pow(1.0 - clamp(-dot(d, tilted), 0.0, 1.0), 6.0);
     // Looking down into it, the light the water scatters back up, as the
     // sea's (in sea()): a deep green-blue lit by the sky and the sun, less
@@ -7439,7 +7483,7 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
     // (Turquoise in the mountains, where glaciers feed it, with the rock they
     // grind to flour. All the lakes there lie in one valley and share its water,
     // so they are of one colour.)
-    var deep = mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.3) * select(vec3f(0.2, 0.32, 0.3), mix(vec3f(0.5, 0.92, 0.55), vec3f(0.12, 0.27, 0.25), winter()), !farm) * mix(0.7, 1.15, sunshine * look.light.w);
+    var deep = mix(look.sky_top.rgb, look.sky_horizon.rgb, 0.3) * select(vec3f(0.16, 0.25, 0.235), mix(vec3f(0.42, 0.79, 0.52), vec3f(0.12, 0.27, 0.25), winter()), !farm) * mix(0.7, 1.15, sunshine * look.light.w);
     // The bottom: mud and silt, lit as the land is (not the field painted
     // where the water lies, which would show through).
     let lit = look.light.rgb * 1.1 * max(look.sun.y, 0.0) * sunshine + ambient;
@@ -7464,7 +7508,7 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
     }
     var water = rained_on(mix(mix(deep, bottom, 0.85 * bed_shows), mirrored, fresnel * 0.9), p, fp);
     water += lake_glints(d, waves, sunshine);
-    here = mix(here, water, water_shows);
+    here = mix(here, as_filmed(water, day), water_shows);
   }
 
   // The air between, thicker far off.
@@ -8183,8 +8227,7 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   water = mix(water, white, foam * 0.9);
   water = rained_on(water, at, footprint);
   // A haze where it meets the sky, thickest along the horizon.
-  let haze = exp(-down * 25.0) * 0.9;
-  water = mix(water, air, haze);
+  var haze = exp(-down * 25.0) * 0.9;
   // The sun on it: the waves that face halfway between the sun and the eye
   // send it into the eye. How many of them do, out of the slopes we see plus
   // the spread of those too fine to see, makes the glints near and the
@@ -8242,7 +8285,10 @@ fn sea(c: vec3f, d: vec3f, elevation: f32, air: vec3f) -> vec3f {
   let gold = mix(look.light.rgb, hot, smoothstep(0.3, 2.5, glint) * (1.0 - day_sun()));
   // Overcast, the sun is hidden: no glitter path.
   let hidden = smoothstep(0.6, 1.0, sky_cover());
-  water += gold * look.light.w * glint * up * (1.0 - 0.5 * haze) * (1.0 - hidden) * mix(0.1, 1.0, sunshine) * (1.0 - foam);
+  let glints = gold * look.light.w * glint * up * (1.0 - hidden) * mix(0.1, 1.0, sunshine) * (1.0 - foam);
+  // (They shine through the haze.)
+  haze *= 1.0 - 0.5 * min(luminance(glints), 1.0);
+  water = sea_in_air(as_filmed(water + glints, full_day()), air, haze);
   return mix(c, water, smoothstep(0.0005, -0.0005, elevation));
 }
 
@@ -8519,7 +8565,7 @@ fn vs_glare(@builtin(vertex_index) v: u32) -> GlareOut {
   out.clear = 0.0;
   if (look.sun.w > 0.5 && look.ray_x.w < 0.5 && look.light.w * GLARE >= 0.002) {
     let sun = look.sun.xyz;
-    out.clear = smoothstep(0.6, 0.95, luminance(sky_toward(sun)) / max(luminance(open_sky(sun, true)), 1e-4));
+    out.clear = smoothstep(0.6, 0.95, luminance(sky_toward(sun)) / max(luminance(eased(open_sky(sun, true))), 1e-4));
   }
   return out;
 }

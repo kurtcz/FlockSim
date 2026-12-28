@@ -1,6 +1,6 @@
 # Photorealism of the land: what is outstanding
 
-As of 26 December 2026. What is finished is only summed up here; the plan as it was first written, Gemini's
+As of 28 December 2026. What is finished is only summed up here; the plan as it was first written, Gemini's
 assessments and the older timings are in this file's git history (up to commit 44c6205). How we compare with RDR2 and
 UE5 is in [realism-comparison.md](realism-comparison.md), how the land is built in [new-landscape.md](new-landscape.md).
 
@@ -11,18 +11,24 @@ A new idea gets its line here too, at the place it deserves. Names like `k1` are
 
 ### Visibly wrong
 
-1. **Water and sky** keep their own light; the common tone curve and haze are for the land only.
-2. **Birds** have no spots and no gloss. Every detail must come from photographs of the species.
-3. **Between the vines** the ground is nearly plain green (Hills; h1). See "Ground still without fine detail" below, step 3.
-4. **Stubble in autumn** has a grain that stands up, but no single stubs to be made out close by (Hills).
+1. **Birds** have no spots and no gloss. Every detail must come from photographs of the species.
+2. **Between the vines** the ground is nearly plain green (Hills; h1). See "Ground still without fine detail" below, step 3.
+3. **Stubble in autumn** has a grain that stands up, but no single stubs to be made out close by (Hills).
    Look at pictures first. Ground, step 4.
-5. **The forest floor from the air** is soft between the trees (Mountains; m1). Ground, step 5.
-6. **Falcon 3D's thermals** keep their own small painted clouds under the volumetric ones.
-7. **The nearer of the far fields** could keep a little more grain. Ground, step 6.
-8. **The edge of a field of rape** is a plain dark green strip with a slightly wavy lip, not single stems. See "Rape in flower
+4. **The forest floor from the air** is soft between the trees (Mountains; m1). Ground, step 5.
+5. **Falcon 3D's thermals** keep their own small painted clouds under the volumetric ones.
+6. **The nearer of the far fields** could keep a little more grain. Ground, step 6.
+7. **The edge of a field of rape** is a plain dark green strip with a slightly wavy lip, not single stems. See "Rape in flower
     and ripe wheat" below.
-9. **Dark rings round the hilltops** in the Hills at Medium, seen straight down from 18 eye heights (about 1.7 km), like contour
+8. **Dark rings round the hilltops** in the Hills at Medium, seen straight down from 18 eye heights (about 1.7 km), like contour
     lines. Not at High, nor at Medium from 9 or lower. They were there before the volumetric clouds. Most likely nobody gets so high.
+
+Done on 28 December 2026, and off the list:
+
+- Water and sky go through the land's tone curve, and the sea fades into its haze as the land does: first its colour, then its light
+  and dark. That holds for the lakes, the Sea, the Coast and the flat sea that stands in for the waves. Snow on a frozen lake keeps
+  its shapes where it was plain white (w3w), the sun's path no longer burns out to flat yellow, cloud tops are no longer cut off at
+  white, and the open sea is lighter. The land itself did not change. See "One curve for water and sky" below.
 
 Done on 26 December 2026, and off the list:
 
@@ -89,6 +95,24 @@ What this cost, against commit 7205bcd at 1280×800: at High 0.1 to 0.7 ms (k4 +
 ### If there is time to spare
 
 A faint bloom round the sun and its glitter. It needs further full-screen passes.
+
+## One curve for water and sky
+
+Built on 28 December 2026 (`film_curve`, `on_film`, `eased`, `as_filmed`, `sea_in_air` in `src/shaders/birds.wgsl`, also used by
+`sea.wgsl` and `coast.wgsl`).
+
+- Water gets the land's exposure and curve (`as_filmed`). The sky gets the curve alone (`eased`): with the exposure too it would only
+  be paler. What water mirrors is the sky before the curve, or it would go through it twice.
+- Two simpler ways failed. A curve that keeps the hue made the sun's path at sunset red-orange and its glow flat. One for red, green
+  and blue apart turned the blue sky teal. So the sky mixes the two, and what is far too bright pales altogether (`on_film`).
+- The lakes' own colour was darkened to make up for the exposure they now get.
+
+Timed against commit b6a8471 in both orders, at 1280×800, on a MacBook Air M4: nothing measurable over land and lakes (r3, m1, w3), at
+High or Medium. Over the sea about 0.1 to 0.35 ms at High and 0.15 to 0.25 at Medium, whose dearest views are those of the land. The
+chip kept changing between two speeds over the sea, so only times at the same speed were compared.
+
+All ten shader versions compile in Chrome and Firefox. In Firefox the Sea, the Coast, the Hills, rain, and the Mountains in summer and
+winter look as in Chrome, and FlockSim and Falcon 3D's start page show no errors. Not checked: a phone, a whole game, and Low by eye.
 
 ## Volumetric clouds
 
@@ -214,7 +238,7 @@ heavier weather.
 | Ground close up | Grass and crops that stand up near the eye; blades, clods, reeds, litter and moss, each faded out where finer than a pixel; wind in the grass | `grass_before`, `blades`, `gusts` |
 | Fields | Patches of other colour, wheel tracks, balks, bales, fences, cattle paths | `patchwork` |
 | Rock and shores | Ledges, joints and stones from two baked textures; shingle, reeds, a lake bed that fades with depth | `rock.ts`, `shingle`, `bed_shows` |
-| Light and air | One tone curve and one haze for the land, long shadows of the hills, eyes that get used to a wood's shade | `as_filmed`, `through_air`, `hill_sun`, `eye_in_wood` |
+| Light and air | One tone curve for land, water and sky, a haze that takes the colour first, long shadows of the hills, eyes that get used to a wood's shade | `as_filmed`, `eased`, `through_air`, `sea_in_air`, `hill_sun`, `eye_in_wood` |
 | Clouds | At Medium and High layers with real volume, whose shade falls on the land; at Low and on phones thin flat clouds | `clouds.ts`, `clouds.wgsl`; `clouds_in`, `painted_shade` |
 | Speed | At Medium and High the Hills and Mountains are drawn smaller and joined to the frame before; birds are drawn over them at full size | `steady.wgsl` |
 
@@ -224,14 +248,14 @@ sRGB means over patches of photographs from Wikimedia Commons. Few pictures, eac
 
 | What | Photographs | Ours |
 |---|---|---|
-| Furthest hills | 153,165,190 · 155,171,180 | 125,160,185 (r3) |
+| Furthest hills | 153,165,190 · 155,171,180 | 128,160,180 (r3) |
 | Ranges, toward the sun | 115,145,186 | 102,127,152 with some sky (m1) |
-| Clouds, shaded base · middle · sunlit top | 85,92,98 · 124,141,157 · 197,197,197 and paler | 135,148,158 · 197,205,208 · 245,251,252 (r3) |
-| Open sea by day | 17,104,168 near; 104,129,151 from the air | 31,82,124 |
-| Turquoise lakes | 78,140,161 (Oeschinen) · 16,130,171 (Moiry) | 59,146,149 |
+| Clouds, shaded base · middle · sunlit top | 85,92,98 · 124,141,157 · 197,197,197 and paler | 143,163,181 · 179,189,200 · 190,198,206 (r3) |
+| Open sea by day | 17,104,168 near; 104,129,151 from the air | 33,77,113 near, 68,109,147 far off; 41,83,118 from the air |
+| Turquoise lakes | 78,140,161 (Oeschinen) · 16,130,171 (Moiry) | 84,145,166 (w3) · 80,141,163 (op13) |
 
-Hills, ranges and clouds were measured on 26 December 2026, sea and lakes before the last changes to light and haze, so
-measure those again before setting anything. Spruce slopes (50,67,51 for 47,67,46), fields, woods in leaf and autumn
+Measured on 28 December 2026, the ranges two days before. The clouds' tops and the lakes now fit; the clouds' bases and middles are
+still too light, and the open sea is too dark. Spruce slopes (50,67,51 for 47,67,46), fields, woods in leaf and autumn
 larches fit their photographs and are not listed.
 
 ## What not to do
