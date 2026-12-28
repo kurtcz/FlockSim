@@ -139,11 +139,11 @@ const PICTURES = [
   // As the game has it striking, braking with its feet forward.
   ['hawk', 'Charging, its broad wings thrown up and its talons reaching ahead.', M.HAWK,
     { strike: 1 }, { elev: 0, yaw: 55, tilt: 15, bank: -10 }],
-  // As the game has it in a dive, its wings folded 0.65 of the way: its glide
+  // As the game has it in a dive, its wings folded 0.45 of the way: its glide
   // of -2 degrees turned toward 0.18, its hands drawn back 0.9, its tail 0.2
   // closed (the falcon's figures in raptors.ts).
   ['falcon', 'In a dive, its pointed wings folded back.', M.FALCON,
-    { tuck: 0.65, angle: mix(-2 * rad, 0.18, 0.65), arch: M.FALCON.wingArch, drawn: 0.9, close: 0.2 }, { elev: -50, yaw: 25, bank: 25, tilt: 40 }],
+    { tuck: 0.45, angle: mix(-2 * rad, 0.18, 0.45), arch: M.FALCON.wingArch, drawn: 0.9, close: 0.2 }, { elev: -50, yaw: 25, bank: 25, tilt: 40 }],
   ['goshawk', 'Banking, seen from beneath.', M.GOSHAWK, { angle: 0.08 }, { elev: -62, yaw: 60, tilt: -15 }],
   ['hobby', 'Half stooping, its wings swept back like scythes.', M.HOBBY, { tuck: 0.3, drawn: 0.6 }, { tilt: 40 }],
   ['merlin', 'At the top of its up-stroke.', M.MERLIN, { angle: 0.75, tip: 0.25 }, { elev: 14, yaw: 40 }],
