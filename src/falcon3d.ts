@@ -3,6 +3,7 @@ import './herding.css';
 import { padChoose, padMove, readPad, type Way } from './gamepad';
 import './falcon.css';
 import { bakeAhead, prepareGpu, whenDrawn } from './loader';
+import { note, startDiagnostics } from './diag';
 import { DETAILS, Flock, LANDSCAPES, MODE_3D, OFFERED_LANDSCAPES, defaultsFor, kindSize, type Falcon, type FlockSettings } from './flock';
 import { WheelKind, allowTilt, canTilt, createControlsPage, dragSign, falconOptions, resetFalconOptions, type Aim } from './controls';
 import { OVER_SEA, OrbitCamera, Rig, type Vec3 } from './camera';
@@ -519,8 +520,9 @@ interface Pose {
 
 async function start(): Promise<void> {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
+  const { light } = await startDiagnostics();
   bakeAhead(0); // the levels are made for summer
-  const gpu = await prepareGpu(canvas);
+  const gpu = await prepareGpu(canvas, light);
   gpu.device.lost.then((info) => showMessage(`The GPU device was lost: ${info.message}`));
 
   const saved = loadSettings(defaultsFor(MODE_3D), STORAGE_KEY);
@@ -896,9 +898,11 @@ async function start(): Promise<void> {
     from = null;
     sinceCatch = Infinity;
     flock?.destroy();
+    note('making the land and the flock');
     flock = new Flock(gpu, { ...settings, count: Math.round(L.birds * share), predators: 1 + (L.rivals ?? 0), hour });
     flock.round = FLOCK_REACH;
     flock.falcon = falcon;
+    note('land and flock made');
     flock.paleOverSea = true;
     if (coast) flock.windWay = cliffs.onshore() + (Math.random() * 2 - 1) * SEA_BREEZE;
     armLong = 1;
@@ -3110,6 +3114,7 @@ function showMessage(text: string): void {
   const m = document.getElementById('message')!;
   m.textContent = text;
   m.hidden = false;
+  note(`shown to the player: ${text}`);
 }
 
 start().catch((err: unknown) => showMessage(err instanceof Error ? err.message : String(err)));

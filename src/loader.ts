@@ -7,6 +7,7 @@ import { initGpu, type Gpu } from './gpu';
 import { preparePipelines, preparePlainly, shadersMark, type Flock, type Watcher } from './flock';
 import { winterIn } from './season';
 import { bakedRock, bakedTrees } from './tree-baking';
+import { breathe, diagnosing, loaded, note } from './diag';
 
 const HOLD = 200; // ms the full bar is held before fading, after a wait long enough to notice one
 const NOTICED = 1000; // ms: a load shorter than this is gone without holding
@@ -99,7 +100,13 @@ class CompileBar implements Watcher {
     this.began = performance.now();
   }
 
+  async starting(name: string): Promise<void> {
+    note(`compiling ${name}`);
+    await breathe();
+  }
+
   ready(name: string): void {
+    note(`compiled ${name}`);
     this.pending.delete(name);
     this.learn(name, (performance.now() - this.began) / 1000);
     this.go();
@@ -215,16 +222,32 @@ async function again(canvas: HTMLCanvasElement): Promise<Gpu> {
 
 // Starts baking the trees as setting `season` has them, before there is a flock to ask for them.
 export function bakeAhead(season: number): void {
-  bakedTrees(winterIn(season) > 0.5).catch(() => {}); // the flock that wants them will hear of it
-  bakedRock().catch(() => {});
+  // The flock that wants them will hear of a failure.
+  note('baking trees and rock');
+  bakedTrees(winterIn(season) > 0.5).then(() => note('trees baked'), (e) => note(`trees failed: ${e?.message ?? e}`));
+  bakedRock().then(() => note('rock baked'), (e) => note(`rock failed: ${e?.message ?? e}`));
+}
+
+function watchGpu({ device, chip, compat, format, canvas }: Gpu): void {
+  note(`graphics chip: ${chip}${compat ? ' (compatibility level)' : ''}, ${format}, canvas ${canvas.width}x${canvas.height}, largest texture ${device.limits.maxTextureDimension2D}`);
+  void device.lost.then((info) => note(`the GPU device was lost: ${info.reason} ${info.message}`));
+  device.addEventListener('uncapturederror', (e) => note(`GPU error: ${e.error.message}`));
 }
 
 // Sets up WebGPU and compiles the flock's shaders, showing how far it has got.
-export async function prepareGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
+// `light`: with the lightest shaders, asked for when diagnosing.
+export async function prepareGpu(canvas: HTMLCanvasElement, light = false): Promise<Gpu> {
+  note('setting up WebGPU');
+  await breathe();
   let gpu = await initGpu(canvas);
+  watchGpu(gpu);
+  await breathe();
   // Compiling the shaders: the long part, on a first visit.
-  let bar = new CompileBar(plain());
-  if (plain()) {
+  let bar = new CompileBar(diagnosing || plain());
+  if (diagnosing) {
+    await preparePlainly(gpu, bar, light);
+  } else if (plain()) {
+    note('the lightest shaders, as this browser failed at the full ones before');
     await preparePlainly(gpu, bar);
   } else {
     try {
@@ -235,6 +258,7 @@ export async function prepareGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
       bar.stop();
       const kept = keepPlain();
       console.warn('Starting again with the lightest shaders:', e);
+      note(`starting again with the lightest shaders: ${e instanceof Error ? e.message : String(e)}`);
       gpu.device.destroy();
       const { chip } = gpu;
       try {
@@ -253,6 +277,8 @@ export async function prepareGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
     }
   }
   bar.stop();
+  note('all shaders compiled');
+  await breathe();
   return gpu;
 }
 
@@ -260,11 +286,14 @@ export async function prepareGpu(canvas: HTMLCanvasElement): Promise<Gpu> {
 // it, the loading screen fades away. Given the flock on show, it stays until
 // the trees are in place too, if the land has any, so that they come with it.
 export function whenDrawn(gpu: Gpu, shown?: () => Flock | null | undefined): void {
+  note('first frame asked for, waiting for the GPU');
   requestAnimationFrame(() => {
     void gpu.device.queue.onSubmittedWorkDone().then(() => {
+      note('first frame drawn');
       const loader = element('#loader');
       if (!loader) return;
       const fade = () => {
+        loaded();
         loader.classList.add('done');
         loader.addEventListener('transitionend', () => loader.remove(), { once: true });
       };

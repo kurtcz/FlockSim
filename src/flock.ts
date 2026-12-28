@@ -749,6 +749,7 @@ async function compiled<T>(name: string, reason: unknown, tries: (() => Promise<
 export interface Watcher {
   asked(names: string[]): Promise<void>;
   ready(name: string): void;
+  starting?(name: string): Promise<void>; // told only when compiling one at a time
 }
 
 // Compiles the flock's pipelines for `gpu` in the background.
@@ -810,10 +811,11 @@ export function preparePipelines(gpu: Gpu, watcher?: Watcher): Promise<void> {
 }
 
 // As preparePipelines, for a driver that failed at that: only the lightest
-// shaders, one at a time. Should some fail still, the error says which.
-export async function preparePlainly(gpu: Gpu, watcher?: Watcher): Promise<void> {
+// shaders, one at a time. Should some fail still, the error says which. For
+// diagnostics (diag.ts), the full shaders one at a time too.
+export async function preparePlainly(gpu: Gpu, watcher?: Watcher, light = true): Promise<void> {
   const { device } = gpu;
-  const d = pipelineDescriptors(gpu, LIGHTER[LIGHTER.length - 1]);
+  const d = pipelineDescriptors(gpu, light ? LIGHTER[LIGHTER.length - 1] : []);
   await watcher?.asked([...Object.keys(d.compute), ...Object.keys(d.render)]);
   const failed: string[] = [];
   let why = '';
@@ -822,6 +824,7 @@ export async function preparePlainly(gpu: Gpu, watcher?: Watcher): Promise<void>
     const made: Record<string, T> = {};
     for (const [name, descriptor] of Object.entries(descriptors)) {
       try {
+        await watcher?.starting?.(name);
         made[name] = await make(descriptor);
         watcher?.ready(name);
       } catch (e) {
