@@ -442,6 +442,10 @@ body.falcon-touching #view { touch-action: none; }
   white-space: nowrap;
 }
 .falcon-bar-label.tired { color: #ff8a7a; opacity: 1; }
+/* Attack held with no stamina left: its word and the empty bar flash. */
+.falcon-bar-label.flash { color: #ff8a7a; opacity: 1; font-weight: 600; animation: falcon-spent 0.4s 3; }
+.falcon-wings.flash { background: #ff8a7a; animation: falcon-spent 0.4s 3; }
+@keyframes falcon-spent { 50% { opacity: 0.25; } }
 .falcon-bar-label + .herd-bar,
 .falcon-bar-label + .herd-meter { grid-column: 2 / -1; align-self: center; height: 6px; border-radius: 3px; }
 .herd-hud.free .falcon-bar-label:has(+ .herd-bar) { display: none; }

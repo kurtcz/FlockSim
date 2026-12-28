@@ -318,7 +318,9 @@ const cinemaPace = (t: number) => 0.15 + 0.15 * smooth((t - 0.3) / 0.3) + 0.3 * 
 const DIVE_SLOPE = 0.3; // the sine of the slope from which a dive reaches its speed
 const DIVE_FALLS = 0.1; // falling at least this steeply, it is diving
 const DIVE_COASTS = 1.25; // or while still this much faster than it cruises
-const RESTED = 0.3; // its wings, tired out, climb again only from here
+// What the stamina bar says, in turn, when the attack is held with none left.
+const SPENT_WORDS = ['No stamina', 'Tired', 'Winded', 'Blown', 'Spent'];
+const SPENT_SHOWS = 1.2; // seconds it flashes
 const CLIMBING = 0.05; // the sine of the slope from which climbing tires its wings (it is drawn flapping only in a steep climb: STEEP in common.wgsl)
 // The zoom climb: pulling up out of a dive, it swings its speed back into
 // height, steeply and without a wingbeat, as a real falcon throws up. Climbing
@@ -745,7 +747,10 @@ async function start(): Promise<void> {
   let steepFor = 0; // seconds it has been climbing steeply on its wings
   let sprintSpent = 0; // the strength this attack's sprint has cost
   let chasedAt = -Infinity; // when the bird it sprints after was last seen
-  let tired = false; // tired out: it can't climb until they are RESTED
+  let tired = false; // tired out: it can't climb until the player lets go and some strength is back
+  let dry = false; // the attack is held with its wings tired out
+  let spentFor = 0; // seconds the bar still flashes so
+  let spentWord = -1; // which of SPENT_WORDS it says
   let played = 0;
   let hour = LEVELS[0].hour; // the level's
   let levelSky: number | 'clock' | null = null; // the sky T chose instead of a level's, if any
@@ -975,6 +980,8 @@ async function start(): Promise<void> {
     hinted = -Infinity;
     wings = 1;
     tired = false;
+    dry = false;
+    spentFor = 0;
     hint.hidden = true;
     lessonBox.hidden = true;
     hud.classList.remove('stamina');
@@ -2229,7 +2236,7 @@ async function start(): Promise<void> {
     // Held with no bird ringed: from above the flock it dives, else it flaps over to it.
     dropping = folding && (dropping || divesOnly || (!approaching && !!flockAt && falcon.pos[1] > flockAt[1] + DIVE_ABOVE));
     approaching = folding && !!sprint && !!flockAt && !marked && !sprinting && !dropping && (!fast || sprang); // (nor is a sprint's speed, its bird lost)
-    const flapsOver = approaching && !tired; // tired out, it glides on level till they are rested
+    const flapsOver = approaching && !tired; // tired out, it glides on level till the key is let go
     // Only some kinds strike on the way up out of a dive.
     const diving = folding && !sprinting && !approaching && (Math.sin(pitch) < -DIVE_FALLS || (fast && (f.swoop || Math.sin(pitch) < CLIMBING)));
     const attacking = diving || sprinting;
@@ -2376,9 +2383,18 @@ async function start(): Promise<void> {
       }
     } else if (playing && (soaring || !current().airOnly)) {
       wings = Math.min(wings + dt / (diving || soaring || rise < -CLIMBING ? f.glideRest : f.levelRest), 1);
-      if (tired && wings >= RESTED) tired = false;
     }
+    // Run dry, any strength regained serves once the attack and the climb are
+    // let go: held on, its wings would stutter on each sliver that came back.
+    if (tired && wings > 0 && !folding && climb < 0.1) tired = false;
     falcon.sprinting = sprinting;
+    // Run dry with the attack held, or pressed while dry: the bar says why nothing happens.
+    spentFor = Math.max(spentFor - dt, 0);
+    if (folding && tired && !dry) {
+      spentFor = SPENT_SHOWS;
+      spentWord = (spentWord + 1) % SPENT_WORDS.length;
+    }
+    dry = folding && tired;
 
     const own = f.cruise * (1 - f.climbLoss * Math.max(rise, 0));
     const want = diving ? mix(own, f.dive * (1 + f.drop * Math.max(-rise, 0)), Math.min(Math.max(-rise, 0) / DIVE_SLOPE, 1)) : (sprinting || flapsOver) && sprint ? sprint.speed * (1 - f.climbLoss * Math.max(rise, 0)) : own;
@@ -2890,6 +2906,10 @@ async function start(): Promise<void> {
     wingMeter.classList.toggle('low', !tired && wings < 0.25);
     wingMeter.classList.toggle('soaring', playing && soaring);
     wingLabel.classList.toggle('tired', tired);
+    const spent = playing && spentFor > 0;
+    wingLabel.textContent = spent ? SPENT_WORDS[spentWord] : 'Stamina';
+    wingLabel.classList.toggle('flash', spent);
+    wingMeter.classList.toggle('flash', spent);
     drawAir();
     drawHeight();
     drawRush();
