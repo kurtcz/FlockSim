@@ -2069,7 +2069,7 @@ async function start(): Promise<void> {
       'Birds in the thick of the flock are safe: go for those on their own.',
       ...(flight().sprint ? [`Level with the flock or below it, hold ${attackButton()} to flap over to it, even with no ring yet. Steer down to dive instead.`] : []),
       ...(flight().swoop ? [`To catch a bird above you, swoop: dive first, then keep holding ${attackButton()} and climb while you are still fast.`] : []),
-      padding() ? '△ changes the camera, OPTIONS pauses. Look around with the right stick.' : touching() ? 'The button at the bottom right changes the camera.' : 'C or Tab changes the camera, T the time of day, W the clouds. Drag with the right button to look around.',
+      padding() ? '△ changes the camera, ○ pauses. Look around with the right stick.' : touching() ? 'The button at the bottom right changes the camera.' : 'C or Tab changes the camera, T the time of day, W the clouds. Drag with the right button to look around.',
     ], [
       [`Level ${level + 1}`, () => {
         free = learning = false;
@@ -2166,9 +2166,9 @@ async function start(): Promise<void> {
 
   // A game controller (see gamepad.ts). Flying: the left stick steers, the
   // right one looks about (the head eases back once it is let go), L and R do
-  // what the mouse's buttons are set to, △ changes the camera and OPTIONS
-  // pauses. On a card: the pad or the left stick moves, ✕, L1 or L2 chooses,
-  // ○ goes back.
+  // what the mouse's buttons are set to, △ changes the camera, ○ pauses and
+  // OPTIONS opens the settings. On a card: the pad or the left stick moves, ✕,
+  // L1 or L2 chooses, ○ goes back, and OPTIONS opens or closes the settings.
   const PAD_LOOK = 2.4; // radians a second, the right stick right over
   const PAD_REPEAT = [0.4, 0.14]; // s, a way held on a card: before it moves again, and then each time
   const padSteer = { x: 0, y: 0 }; // right and up
@@ -2201,6 +2201,10 @@ async function start(): Promise<void> {
     if (flying) {
       padAgain = Infinity; // a stick still over when a card comes up does not move on it
       if (pad.hit.has('options')) {
+        openSettings();
+        return;
+      }
+      if (pad.hit.has('circle')) {
         pause();
         return;
       }
@@ -2239,10 +2243,13 @@ async function start(): Promise<void> {
       padMove(card, way);
     }
     if (pad.hit.has('cross') || pad.hit.has('l')) padChoose(card);
-    else if (pad.hit.has('circle') || pad.hit.has('options')) {
+    else if (pad.hit.has('options')) {
+      if (inSettings) inSettings();
+      else openSettings();
+    } else if (pad.hit.has('circle')) {
       if (inSettings) inSettings();
       else if (cardShown === pause) play();
-      else if (pad.hit.has('circle')) card.querySelector<HTMLButtonElement>('.falcon-corner.back')?.click();
+      else card.querySelector<HTMLButtonElement>('.falcon-corner.back')?.click();
     }
   };
   addEventListener('gamepadconnected', () => showToast('Controller connected'));
