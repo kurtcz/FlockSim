@@ -737,7 +737,7 @@ async function start(): Promise<void> {
   let sprinting = false; // chasing a bird on the level
   let approaching = false; // flapping hard toward the flock, with no bird ringed yet: no attack
   let dropping = false; // this hold of the attack is a dive: it does not turn into an approach
-  let flapSpeed = false; // its speed above cruising came from the approach, not from a dive
+  let flapSpeed = false; // its speed above cruising came from its wings, not from a dive
   let chasing = 0; // the same, eased, for its wings
   let borne = 0; // how far rising air carries it, 0 to 1, eased, for its wings
   let laden = 0; // how hard it beats them carrying a bird off, 0 to 1, eased
@@ -2214,7 +2214,8 @@ async function start(): Promise<void> {
     const folding = flying && diveHeld(); // it means to dive, and tips down to
     const f = flight();
     const { sprint } = f;
-    // Speed it flapped up on the approach is no dive's speed, to swoop or coast on.
+    // Speed it flapped up, on the approach or in a sprint, is no dive's speed, to swoop or coast on.
+    if (!folding && falcon.sprinting) flapSpeed = true; // (let go of the sprint just now)
     if (speed <= DIVE_COASTS * f.cruise) flapSpeed = false;
     const fast = speed > DIVE_COASTS * f.cruise && !flapSpeed;
     const steerKeys = (held('arrowleft') ? 1 : 0) - (held('arrowright') ? 1 : 0);
