@@ -744,9 +744,9 @@ fn fs_species(in: VOut) -> @location(0) vec4f {
   let night = smoothstep(0.25, 0.5, dot(look.bird.rgb, vec3f(0.3, 0.59, 0.11)));
   let tone = clamp(0.8 + 0.9 * (dot(feathers, vec3f(0.3, 0.59, 0.11)) - 0.3), 0.6, 1.2);
   colour = mix(colour, look.bird.rgb * tone * mix(0.8, 1.0, in.shade), 0.85 * night);
-  if ((u32(look.eye_sea.w) & 2u) != 0u) {
+  let below = paled(in.view);
+  if (below > 0.0) {
     // As fs: seen against the sea from above, its back catches the sky's light.
-    let below = smoothstep(0.0, -0.06, normalize(in.view).y);
     let pale = max(look.sky_horizon.rgb * 1.15, vec3f(0.62, 0.58, 0.55));
     colour = mix(colour, pale * mix(0.6, 1.0, in.shade), 0.5 * below);
   }

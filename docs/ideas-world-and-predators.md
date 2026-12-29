@@ -498,7 +498,8 @@ its helpers, and the drawing in `src/shaders/canyon.wgsl`, made ready by `src/ca
 - *From high above*: rust, cream, chocolate and grey-violet country, branching dry washes with bushes along them, pale rims,
   and past the map's edge more plain, three ranks of mesas and a low blue line of high ground (tall
   snowy mountains were tried: too big, and out of place). The far country is only
-  painted: nobody can fly there. On the tops stand domes, fins, needles and benches, and these are solid.
+  painted: nobody can fly there. The tops have low swells and broken ledges, with fins and
+  needles standing here and there, and all of it is solid.
 - *Cost*: frames take as long as before, within the scatter of the timings (12 to 16 ms at 1440 by 860, on a Mac). Making
   the map takes about a second longer.
 - *Not on* devices without all of WebGPU, which show the sky alone. *Not checked*: phones.

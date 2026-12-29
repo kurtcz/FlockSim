@@ -398,7 +398,12 @@ is in `src/shaders/birds.wgsl`.
   darker than the grass. The far tone must use the same density, or the belt closes up with distance.
 - **Good from inside is not good from above.** From high up the canyon was one even orange with flat tops and nothing
   past the map's edge. What helped, in this order: colour over stretches of a kilometre (`country_at`), dry washes that
-  branch and run to the river (`washesOf`), pale bare rims, domes and fins on the tops (`reliefOn`), and a far country.
+  branch and run to the river (`washesOf`), pale bare rims, low swells, broken ledges and fins on the tops (`reliefOn`), and a far country.
+- **Nothing evenly spaced, seen from above.** The first mesa tops had a round dome to each square of a grid, ridges at an
+  even distance, beds of one height (which lay on every dome as rings, like a stepped pyramid) and benches side by
+  side. Photographs from the air (Wikimedia Commons, "Canyonlands aerial") show something else: mostly flats dark with
+  low scrub, a ragged band of pale rock along the rims, here broad and there next to nothing, and short ledges that
+  break off or sink into a slope. Compare with such photographs before showing a new shape.
 - **Paint what is far with the same code as what is near.** The first far mesas had a recipe of their own, and looked
   striped, evenly lit and pasted on. Now `far_country` calls `wall_look` and `wall_relief` with a scaled place, so that
   streaks, rims and clefts match in every light.

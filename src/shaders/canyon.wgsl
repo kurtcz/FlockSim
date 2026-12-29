@@ -216,6 +216,11 @@ fn canyon_ground(p: vec2f, m: vec4f, fp: f32, y: f32) -> f32 {
   }
   return max(h, 0.0); // (the river lies at 0)
 }
+// How high a top stands at `p`, `y` in the map. (No steps where beds end: evenly high, they lay on every swell
+// as rings and stripes.)
+fn top_height(p: vec2f, y: f32) -> f32 {
+  return y + 0.1 * (noise(p * 2.1 + 3.0) - 0.5) + 0.07 * (noise(p * 3.7 + 50.0) - 0.5) + 0.03 * (noise(p * 7.3) - 0.5);
+}
 
 // How far `q` is out from the wall's face (x), over the top (y) and over the ground (z). Inside the rock
 // both of the first are below 0.
@@ -229,13 +234,8 @@ fn canyon_gaps(q: vec3f, m: vec4f, fp: f32) -> vec3f {
     out -= wall_relief(q, m, out, fp);
   }
   if (over < 0.12 && m.x > -0.2) {
-    // The top: swells of bare rock, stepped where a bed ends.
-    let n1 = noise(q.xz * 2.1 + 3.0);
-    // (Some stretches show their beds, some are worn smooth.)
-    let worn = 0.85 * smoothstep(0.45, 0.7, n1);
-    let b = (m.y + 0.1 * (n1 - 0.5) + 0.03 * (noise(q.xz * 7.3) - 0.5)) / 0.03;
-    let up_b = fract(b);
-    over = q.y - 0.03 * (b + worn * (smoothstep(0.6, 0.95, up_b) - up_b)) - 0.006 * (fine(noise(q.xz * 29.0), 0.034, fp) - 0.5);
+    // The top: sand and bare rock, nowhere quite even.
+    over = q.y - top_height(q.xz, m.y) - 0.006 * (fine(noise(q.xz * 29.0), 0.034, fp) - 0.5);
   }
   var ground = q.y - m.z - 0.2;
   if (ground < 0.12) {
@@ -250,7 +250,7 @@ fn canyon_gap(q: vec3f, fp: f32) -> f32 {
 }
 
 const WASH_REACH = 0.6; // as in canyon-map.ts
-const TOP_STEEP = 1.3; // how steep the domes and benches on the tops may be (see reliefOn in canyon-map.ts)
+const TOP_STEEP = 1.3; // how steep the swells and benches on the tops may be (see reliefOn in canyon-map.ts)
 const TIP_SLOPE = 2.0; // how fast the gap may close in on a thin tip and open again
 const BUSH_TOP = 0.021; // no bush is taller
 const BANK_TOP = 0.04; // but the willows by the river, which grow only where the plain is lower than BANK_LOW
@@ -404,10 +404,7 @@ struct Plant {
 fn plant_foot(foot: vec2f) -> f32 {
   let m = canyon_at(foot);
   if (m.x > 0.0) {
-    let n1 = noise(foot * 2.1 + 3.0);
-    let b = (m.y + 0.1 * (n1 - 0.5) + 0.03 * (noise(foot * 7.3) - 0.5)) / 0.03;
-    let up = fract(b);
-    return 0.03 * (b + 0.85 * smoothstep(0.45, 0.7, n1) * (smoothstep(0.6, 0.95, up) - up)) + 0.006 * (noise(foot * 29.0) - 0.5);
+    return top_height(foot, m.y) + 0.006 * (noise(foot * 29.0) - 0.5);
   }
   return canyon_ground(foot, m, 0.004, NO_BLOCKS);
 }
@@ -929,14 +926,20 @@ fn ground_look(q: vec3f, n: vec3f, m: vec4f, d: vec3f, on: f32, top: bool, fp: f
     // Bare slickrock, pale, with sand gathered in its hollows.
     let slick = mix(PALE_ROCK, RED_ROCK, 0.35 + 0.4 * n1) * (0.94 + 0.7 * mottle) * mix(vec3f(1.0), country, 0.7);
     c = mix(slick, c, 0.75 * smoothstep(0.42, 0.62, 0.6 * n2 + 0.4 * n3 + 0.3 * wash) * smoothstep(0.8, 0.95, n.y));
-    // Along the rims, and on the domes, rain and wind keep the rock bare: bleached, and parted by joints.
-    let rim = smoothstep(0.5, 0.2, m.x + 0.35 * (n2 - 0.5) + 0.12 * (n3 - 0.5));
-    let bald = max(rim, 0.8 * smoothstep(0.97, 0.88, n.y));
+    // Along the rims, and on the swells, rain and wind keep the rock bare: bleached, and parted by joints.
+    // (From the air: a ragged band, here broad and there next to nothing, its beds' edges running along it.)
+    let rim = smoothstep(0.62, 0.3, m.x + 1.5 * (n1 - 0.5) + 0.8 * (n2 - 0.5) + 0.3 * (n3 - 0.5));
+    // Further in, the edges of thin beds: short pale ledges, broken off, between flats dark with low scrub.
+    let thin = abs(noise(p * 0.9 + 0.5 * vec2f(n2, n3) + 21.0) - 0.5);
+    let ledge = smoothstep(0.05, 0.015, thin + 0.07 * (n3 - 0.5) + 0.05 * (n4 - 0.5)) * smoothstep(0.5, 0.62, noise(p * 0.7 + 260.0));
+    let scrub = smoothstep(0.36, 0.62, 0.55 * noise(p * 0.33 + 410.0) + 0.25 * n2 + 0.2 * n4) * (1.0 - wash);
+    c = mix(c, vec3f(0.36, 0.2, 0.13) * (1.0 + 1.1 * mottle), 0.5 * scrub);
+    let bald = max(max(rim, 0.75 * ledge), 0.8 * smoothstep(0.97, 0.88, n.y));
     let bent = p + 0.12 * vec2f(n2, n3);
     let one = abs(fract(dot(bent, vec2f(0.89, 0.45)) * 2.3 + 0.8 * n1) - 0.5);
     let two = abs(fract(dot(bent, vec2f(-0.45, 0.89)) * 1.5 + 1.3 * n1) - 0.5);
-    let joint = max(smoothstep(0.022 + 1.2 * wide, 0.008, one), smoothstep(0.016 + 0.8 * wide, 0.005, two)) * smoothstep(0.06, 0.02, wide);
-    c = mix(c, mix(PALE_ROCK, vec3f(0.8, 0.66, 0.52), 0.6) * (1.0 + 0.6 * mottle) * mix(vec3f(1.0), country, 0.25) * (1.0 - 0.45 * joint), 0.8 * bald * (1.0 - 0.6 * wash));
+    let joint = max(smoothstep(0.022 + 1.2 * wide, 0.008, one), smoothstep(0.016 + 0.8 * wide, 0.005, two)) * smoothstep(0.06, 0.02, wide) * smoothstep(0.45, 0.65, noise(p * 0.9 + 77.0));
+    c = mix(c, mix(PALE_ROCK, vec3f(0.8, 0.66, 0.52), 0.6) * (1.0 + 0.6 * mottle) * mix(vec3f(1.0), country, 0.25) * (1.0 - 0.35 * joint) * (1.0 - 0.3 * rim * smoothstep(0.5, 0.66, fine(noise(vec2f(m.x * 11.0 + 2.0 * n2, 3.0 * n1 + 1.5 * n2)), 0.09, wide))), 0.8 * bald * (1.0 - 0.6 * wash));
   } else {
     // Slabs of it show through on the plain.
     let slab = smoothstep(0.6, 0.68, noise(p * 1.9 + 130.0) + 0.16 * (n3 - 0.5) + 0.1 * (n4 - 0.5)) * (1.0 - sloped);

@@ -1086,6 +1086,7 @@ const HILLS = 0;
 const SEA = 1;
 const MOUNTAINS = 2;
 const CITY = 3;
+const NOTHING = 4; // also the canyon, which draws its own land
 const NO_HORIZON = 4;
 
 fn hash1(x: f32) -> f32 {
@@ -9147,6 +9148,19 @@ fn bird_vertex(shape: vec3f, height: f32, profile: bool, root: f32, pos: vec3f, 
 }
 
 const BACK = vec3f(0.2, 0.17, 0.145); // a dark bird's back in daylight
+// How far a bird seen below the horizon is painted pale in Falcon 3D, 0 to 1 (see fs). Pale stands out from dark
+// water, woods and fields, but is lost against sunlit sandstone: over the canyon, birds keep their own
+// dark colours by day, and pale only as the sun goes down and the rock darkens.
+fn paled(view: vec3f) -> f32 {
+  if ((u32(look.eye_sea.w) & 2u) == 0u) {
+    return 0.0;
+  }
+  // (Over quickly, and only when the sun is low: half way they are as grey as the rock.)
+  let sunny = i32(look.ahead.w + 0.5) == NOTHING && look.ray_x.w < 0.5;
+  let bright = select(0.0, smoothstep(0.15, 0.22, look.sun.y), sunny);
+  return smoothstep(0.0, -0.06, normalize(view).y) * (1.0 - bright);
+}
+
 const TAG_GOLD = vec3f(1.0, 0.8, 0.3);
 const LEADER_COLOUR = vec3f(1.0, 0.35, 0.2); // Migration's lead bird
 const LEADER_SIZE = 2.2; // times a bird
@@ -9169,9 +9183,9 @@ fn fs(in: VOut) -> @location(0) vec4f {
   }
   // Falcon 3D looks down on the flock, whose backs, dark at sunset, would be
   // lost against the dark sea: seen below the horizon, a bird's back catches
-  // the pale light of the sky, as a gull's does, and stands out from the water.
-  if ((u32(look.eye_sea.w) & 2u) != 0u) {
-    let below = smoothstep(0.0, -0.06, normalize(in.view).y);
+  // the pale light of the sky, as a gull's does, and stands out from the water (but see paled).
+  let below = paled(in.view);
+  if (below > 0.0) {
     let pale = max(look.sky_horizon.rgb * 1.15, vec3f(0.62, 0.58, 0.55));
     colour = mix(colour, pale * mix(0.7, 1.0, in.shade), 0.8 * below);
   }

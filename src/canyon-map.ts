@@ -159,7 +159,7 @@ const RELIEF_TOP = 2.5; // what is laid on a top reaches no higher
 const FALL_LEAST = 0.06; // see canyonMap
 
 // How much higher than the plain table the tops stand at (u, v), `line` in from the edge of the rock: benches,
-// domes of bare rock where the bed is massive, and long low whalebacks where joints run side by side. Nowhere
+// and swells of bare rock where the bed is massive, long and low where joints run through it. Nowhere
 // steeper than about TOP_STEEP in canyon.wgsl, or a line of sight would leap through it. As it is part of
 // `whole`, a falcon meets it as ground.
 function reliefOn(u: number, v: number, line: number): number {
@@ -169,33 +169,29 @@ function reliefOn(u: number, v: number, line: number): number {
   const wv = v + 3 * (noise(u * 0.16 + 90, v * 0.16 + 560) - 0.5) + 1.2 * (noise(u * 0.5 + 890, v * 0.5 + 60) - 0.5) + 0.35 * (noise(u * 1.7 + 470, v * 1.7 + 52) - 0.5);
   let storey = -9;
   for (const one of STOREYS) if (wu > one.box![0] && wu < one.box![2] && wv > one.box![1] && wv < one.box![3]) storey = Math.max(storey, within(one, wu, wv));
+  storey += 1.6 * (noise(u * 0.42 + 510, v * 0.42 + 77) - 0.5) + 0.7 * (noise(u * 1.1 + 48, v * 1.1 + 303) - 0.5);
   storey = Math.min(storey, 1.6 * (line - 0.7)); // (never over the rim)
-  const wide = 0.9 + 1.6 * noise(u * 0.3 + 44, v * 0.3 + 18);
-  let up = 0.24 * smoothstep(0, 0.3, storey) + 0.2 * smoothstep(wide, wide + 0.26, storey) + 0.13 * smoothstep(wide * 2.6, wide * 2.6 + 0.2, storey);
-  // Domes: each about a point of its own, one to a square, some with a smaller one leaning on it.
-  const bald = smoothstep(0.5, 0.62, noise(u * 0.13 + 215, v * 0.13 + 540)) * (1 - 0.7 * smoothstep(0, 0.4, storey));
+  // An edge is a ledge for a short way and then lies buried under its own waste, a slope; the second stands
+  // only here and there, now close to the first and now far back. (As in photographs from the air: two edges
+  // side by side all the way looked like a road's embankments. Narrower than 0.6 the map's points show as ribs.)
+  const [buried, buried2] = [smoothstep(0.38, 0.6, noise(u * 0.36 + 144, v * 0.36 + 618)), smoothstep(0.38, 0.6, noise(u * 0.4 + 914, v * 0.4 + 218))];
+  const wide = 0.7 + 6 * smoothstep(0.25, 0.75, noise(u * 0.2 + 44, v * 0.2 + 18));
+  let up = 0.26 * smoothstep(0, 0.6 + 1.8 * buried, storey)
+    + 0.24 * smoothstep(0.45, 0.62, noise(u * 0.15 + 404, v * 0.15 + 33)) * smoothstep(wide, wide + 0.6 + 1.6 * buried2, storey);
+  // Bare rock worn into swells: rounded backs of every size and shape that run into one another, sand in the
+  // hollows between them; in some stretches drawn out along the joints. (Not a round dome to each square, nor
+  // ridges at an even distance: from the air those looked made by hand.)
+  const swell = (n: number) => Math.sqrt((2 * n - 1) ** 2 + 0.012) - 0.11;
+  const bald = smoothstep(0.48, 0.72, noise(u * 0.13 + 215, v * 0.13 + 540)) * (1 - 0.7 * smoothstep(0, 0.4, storey));
   if (bald > 0) {
-    let dome = 0;
-    for (const [size, salt] of [[1.55, 731], [0.8, 741]]) {
-      const [p, q] = [(u + 0.25 * (wu - u)) / size, (v + 0.25 * (wv - v)) / size];
-      const [ci, cj] = [Math.floor(p), Math.floor(q)];
-      for (let j = cj - 1; j <= cj + 1; j++) {
-        for (let i = ci - 1; i <= ci + 1; i++) {
-          const own = ihash(i, j, salt);
-          if (own > 0.7) continue;
-          const wide = 0.42 + 0.33 * (own / 0.7); // of a square
-          const far = Math.hypot(i + 0.2 + 0.6 * ihash(i, j, salt + 1) - p, (j + 0.2 + 0.6 * ihash(i, j, salt + 2) - q) * 1.15) / wide;
-          if (far < 1) dome = Math.max(dome, (1 - far * far) * wide * size * 0.5);
-        }
-      }
-    }
-    up += dome * bald;
+    const [p, q] = [0.6 * u + 0.4 * wu, 0.6 * v + 0.4 * wv];
+    const broad = swell(noise(p * 0.42 + 12, q * 0.42 + 87));
+    up += bald * (0.34 * broad + (0.05 + 0.16 * broad) * swell(noise(p * 1.15 + 61, q * 1.15 + 9)));
   }
-  const jointed = smoothstep(0.54, 0.64, noise(u * 0.12 + 815, v * 0.12 + 140)) * (1 - bald);
+  const jointed = smoothstep(0.52, 0.72, noise(u * 0.12 + 815, v * 0.12 + 140)) * (1 - bald);
   if (jointed > 0) {
-    const across = (0.86 * u - 0.51 * v + 0.35 * (wu - u)) / 0.72;
-    const long = noise((0.51 * u + 0.86 * v) * 0.45 + 60, Math.round(across) * 7.3);
-    up += jointed * 0.23 * smoothstep(0.25, 0.6, long) * Math.cos(Math.PI * (across - Math.round(across))) ** 2;
+    const [across, along] = [0.86 * wu - 0.51 * wv, 0.51 * wu + 0.86 * wv];
+    up += jointed * 0.2 * swell(noise(across * 0.75 + 33, along * 0.24 + 60)) * (0.4 + 1.2 * noise(across * 0.3 + 5, along * 0.3 + 71));
   }
   return up * back;
 }

@@ -72,14 +72,14 @@ const rivalIn = (L: Level): RaptorId => L.rival ?? rivalOver(L.land ?? 'Sea');
 // rules, by their size; here their speed is `pace` times a starling's instead,
 // so that the falcon can catch them all. `together` is how closely they
 // keep in step and to the flock's middle, beside a starling; `share` is how
-// many birds there are for each of a level's or free flight's: ten swifts, and gulls
+// many birds there are for each of a level's or free flight's: five swifts, and gulls
 // a tenth, being so big that the full number fills the box from wall to wall.
 type Prey = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Pigeon' | 'Gull';
 const PREY: Record<Prey, { one: string; many: string; pace: number; together: number; share?: number; parties?: number }> = {
   Starling: { one: 'starling', many: 'starlings', pace: 1, together: 1 },
   Rook: { one: 'rook', many: 'rooks', pace: 0.85, together: 0.8 },
   Jackdaw: { one: 'jackdaw', many: 'jackdaws', pace: 0.95, together: 0.8 },
-  Swift: { one: 'swift', many: 'swifts', pace: 1.05, together: 0.9, share: 10, parties: 12 }, // (they hunt and scream about in parties, not one flock)
+  Swift: { one: 'swift', many: 'swifts', pace: 1.05, together: 0.9, share: 5, parties: 12 }, // (they hunt and scream about in parties, not one flock)
   Pigeon: { one: 'pigeon', many: 'pigeons', pace: 1, together: 0.9 },
   Gull: { one: 'gull', many: 'gulls', pace: 0.8, together: 0.7, share: 1 / 10 },
 };
