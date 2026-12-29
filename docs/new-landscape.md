@@ -411,6 +411,32 @@ is in `src/shaders/birds.wgsl`.
 - **Keep the horizon low.** Tall snowy mountains behind the mesas dwarfed them and looked out of place.
 - **What the haze has as good as swallowed must go over into the sky behind it**, clouds and all, or in rain pale
   hills stand before dark cloud.
+- **Never plant in a lattice, by a river least of all.** The great cottonwoods stood one to a square of 19 m, and since a ray
+  looks only into its own square, each crown had to stay within it: the bigger the tree, the nearer the square's middle,
+  and the bank was planted like an orchard. Moving the plants about a little in their squares does not cure that.
+  Now `canyonPlants` puts a tree anywhere there is room, and every square its crown reaches into has a copy of it, its place told from
+  that square's corner. (What adds up over squares, such as shade, must then count only the one its foot is in.) The willows stand
+  anywhere in their squares, and a ray looks into the squares beside too (`bushes_ray`), or crowns are cut off straight at the edge.
+- **A valley floor slopes to its river.** The first was level. The floor of Professor Valley on the Colorado is, by its survey
+  heights, 6 m up at 100 m from the river, 16 at 250, 31 at 500 and 41 at 700. Built just so, it still looked level in every
+  picture: a slope of one in ten does not show from the air, with the light on it. It is about twice as steep now (`floorRise`), and climbs in
+  river terraces, benches with a soft bank between them (`terraced`), which show it best. Look from low by the water towards the walls.
+  What stands on the floor has to rise with it, or the slopes at the walls' feet drown.
+- **No stairs on a slope.** Ledges set at every so many metres of height were single and few while the floor was level. Once it
+  sloped they lay in rows, a flight of stairs down to the river, and the banks of the terraces were steep enough to be drawn as bare red
+  rock, in long parallel strips. Fewer and broken ones were no better: short red squiggles, worst of all in snow. Now
+  only the foot of the rock has ledges, the open floor none, and its banks stay under a slope of about 0.65. After any
+  change of slope look down on the floor from some 300 m up, in winter too: from low by the water it had looked natural all along.
+- **Rock hanging in the air may be a hole in the rock behind it.** Rays that skimmed along a wall ran out of steps and showed the sky, and what
+  lay beyond the hole seemed to float. Give the march far more steps first: if the hole closes, no shape is at fault. Rays going up
+  now get as many steps again (`last` in `canyon_ray`); the others end on the ground anyway.
+- **Measure how the river winds.** The first was a smooth, even wave: its bends all of a length and of a turn. Seven measures tell it
+  from a real one, lengths in river widths. Real desert rivers: 1.3 to 2.9 times as long as the straight way, 15 to 37 from bend to bend
+  with a spread of 0.5 to 1.0 of the mean, a turn of 65 to 146 degrees with a spread of 0.4 to 0.7, and the tightest bend
+  of a radius of 2.5 to 4.2. Ours had a spread of 0.4 and 0.34, and no bend tighter than 7.3; now 0.57, 0.55 and 3.7. So: long
+  straight reaches, then a tight bend, then a slack one. Its width varies too, and it lays sand inside its bends and cuts the bank outside.
+- **The green belt is not one width.** A ribbon of even width looks drawn with a pen. It is broad on the insides of bends and on low ground, a
+  fringe on the outside and where rock comes near: 12 to 120 m here, half of it under 27 (`beltOf`). It narrows, but never breaks off.
 - **Test a season only once it is there.** Winter waits for the bare trees to load; a picture taken before shows summer.
 
 ## Before calling it done
@@ -419,6 +445,8 @@ is in `src/shaders/birds.wgsl`.
 - [ ] Looked at in Firefox too, which reads shaders with other rules than Chrome. If there is
   only a plain grey ground, the browser fell back to the lightest shader: its console says why
 - [ ] Every river and lake followed along both banks: the vegetation never breaks off, near or far
+- [ ] Seen from straight above, no plants in rows or squares, by the river least of all; belt and river not of one width
+- [ ] From low by the water, the ground plainly climbs away from the river
 - [ ] Pictures looked at: every land touched, every season, shores close up
 - [ ] And at dawn, noon, dusk, night and in a storm, all the way round, low and from high up
 - [ ] Flown toward a wood, a hedge and a shore: nothing pops in or changes place

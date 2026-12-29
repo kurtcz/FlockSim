@@ -44,11 +44,11 @@ export class Canyon {
 
   constructor(private readonly gpu: Gpu, look: GPUBuffer, noise: GPUTexture, private trees: GPUTexture[], skyCode: string, depth: GPUTextureFormat) {
     const { device, format } = gpu;
-    // The map, the coarser one, where the trees stand, and how far off any rock is, with the dry washes.
-    this.maps = [CANYON_SIDE, COARSE_SIDE, PLANTS_SIDE, CANYON_SIDE].map((side, n) => ({
+    // The map, the coarser one, where the trees stand, and how far off any rock is, with the dry washes; and how wide the green belt by the river is.
+    this.maps = [CANYON_SIDE, COARSE_SIDE, PLANTS_SIDE, CANYON_SIDE, COARSE_SIDE].map((side, n) => ({
       side,
-      bytes: n === 3 ? 2 : 8,
-      texture: device.createTexture({ size: [side, side], format: n === 3 ? 'rg8unorm' : 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }),
+      bytes: [8, 8, 8, 2, 1][n],
+      texture: device.createTexture({ size: [side, side], format: n === 4 ? 'r8unorm' : n === 3 ? 'rg8unorm' : 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }),
     }));
     this.uniform = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     mapOfCanyon().then((data) => {
@@ -71,6 +71,7 @@ export class Canyon {
         { binding: 59, visibility, texture: {} },
         { binding: 60, visibility, texture: { sampleType: 'unfilterable-float' } },
         { binding: 61, visibility, texture: {} },
+        { binding: 62, visibility, texture: {} },
       ],
     });
     const module = device.createShaderModule({ code: `${skyCode}\n${canyonCode}` });
@@ -83,7 +84,7 @@ export class Canyon {
     }).then((pipeline) => {
       const smooth = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
       const mipped = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
-      const [map, coarse, plants, clear] = this.maps.map(({ texture }) => texture.createView());
+      const [map, coarse, plants, clear, belt] = this.maps.map(({ texture }) => texture.createView());
       this.groupWith = ([treeLook, treeMore]) => device.createBindGroup({
         layout,
         entries: [
@@ -98,6 +99,7 @@ export class Canyon {
           { binding: 59, resource: coarse },
           { binding: 60, resource: plants },
           { binding: 61, resource: clear },
+          { binding: 62, resource: belt },
         ],
       });
       this.group = this.groupWith(this.trees);

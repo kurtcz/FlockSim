@@ -10,6 +10,7 @@
 @group(0) @binding(59) var canyon_wide: texture_2d<f32>; // x: how far off the river's bank is; y: how much of the sky is seen; z: a gentle tent over the tops' height, were none of it broken off; w: how far in from the edge, were it unbroken
 @group(0) @binding(60) var canyon_plants: texture_2d<f32>; // the trees (see canyonPlants)
 @group(0) @binding(61) var canyon_clear: texture_2d<f32>; // x: how far off any rock is, at least, in CLEAR_MOSTs; y: the dry washes (see wash_at)
+@group(0) @binding(62) var canyon_belt: texture_2d<f32>; // how wide the green belt by the river is, in BELT_MOSTs (see beltOf in canyon-map.ts)
 
 struct Canyon {
   near: f32, // where the depth begins, metres
@@ -192,17 +193,14 @@ fn canyon_ground(p: vec2f, m: vec4f, fp: f32, y: f32) -> f32 {
   let n2 = fine(noise(p * 6.1 + 40.0), 0.16, fp);
   h -= high * 0.2 * steep * (1.0 - 0.75 * on) * (1.0 - smoothstep(0.0, 0.4, off_line(0.7 * n1 + 0.3 * n2)));
   h += (0.012 + 0.03 * steep) * (n2 - 0.5);
-  // The harder beds stand out: a bench, then a step up. On the plain low ones, here and there.
+  // The harder beds stand out: a bench, then a step up. (Only at the foot of the rock: on the sloping floor they made stairs,
+  // and the few left of them looked like worms.)
   let fallen = rubble(p);
   if (on > 0.03) {
     let b = (h + 0.05 * (n1 - 0.5)) / 0.105 + 0.8 * noise(vec2f(h * 5.0, 61.5));
     let up = fract(b);
     let step = smoothstep(0.68, 0.94, up);
     h += 0.105 * (step - up) * steep * (0.92 - 0.75 * fallen);
-  } else {
-    let b = (h + 0.022 * (n2 - 0.5)) / 0.034;
-    let up = fract(b);
-    h += 0.034 * (smoothstep(0.72, 0.97, up) - up) * smoothstep(0.52, 0.68, noise(p * 0.8 + 71.0)) * smoothstep(0.0, 0.03, m.w - 0.04);
   }
   if (fp < 0.03) {
     h += (0.004 + 0.012 * steep) * (fine(noise(p * 17.0), 0.06, fp) - 0.5) + (0.0012 + 0.004 * steep) * (fine(noise(p * 47.0 + 5.0), 0.021, fp) - 0.5);
@@ -254,7 +252,8 @@ const TOP_STEEP = 1.3; // how steep the swells and benches on the tops may be (s
 const TIP_SLOPE = 2.0; // how fast the gap may close in on a thin tip and open again
 const BUSH_TOP = 0.021; // no bush is taller
 const BANK_TOP = 0.04; // but the willows by the river, which grow only where the plain is lower than BANK_LOW
-const BANK_LOW = 0.15;
+const BANK_LOW = 0.2;
+const BELT_MOST = 1.25; // as in canyon-map.ts
 var<private> low_from: f32 = 0.0; // where the ray last came down among the bushes
 var<private> low_first: vec2f = vec2f(0.0); // and where it first did, and rose again: over a swell's crest, past the bushes on it
 
@@ -282,7 +281,10 @@ fn canyon_ray(eye: vec3f, d: vec3f, from_t: f32, to_t: f32, steps: i32, wide: f3
   var among = false;
   low_from = t;
   low_first = vec2f(-1.0);
-  for (var i = 0; i < steps && t < most; i++) {
+  // (One going up that has skimmed a wall all the way gets as many again, ever longer: given up there, it showed the
+  // sky, a hole through the rock behind, and what was left of that hung in the air.)
+  let last = select(steps, 2 * steps, exact && d.y > 0.0);
+  for (var i = 0; i < last && t < most; i++) {
     let q = eye + d * t;
     let fp = t * wide;
     let m = canyon_fit(q.xz, fp);
@@ -497,14 +499,15 @@ struct Bush {
   kind: i32,
   chance: f32,
 }
-// How far `p` is in the belt of willows and tamarisks that lines the river without a break, 0 to 1: from the
-// mud at the water's edge to where the ground gets dry, its width uneven.
+// How far `p` is in the belt of willows and tamarisks that lines the river without a break, 0 to 1: from above the
+// mud at the water's edge to where the ground gets dry; wide inside the bends, a fringe outside them and by the rock.
 fn bank_grows(p: vec2f, m: vec4f) -> f32 {
   if (m.w > BANK_LOW || m.x > -0.02) {
     return 0.0;
   }
-  let wide = 0.24 + 0.24 * noise(p * 1.1 + 27.0) + 0.07 * (noise(p * 9.0) - 0.5);
-  return smoothstep(0.007, 0.013, m.w) * smoothstep(wide, 0.55 * wide, wide_at(p).x);
+  let own = BELT_MOST * textureSampleLevel(canyon_belt, canyon_sampler, p / CANYON_REACH * 0.5 + 0.5, 0.0).x;
+  let wide = own * (0.8 + 0.4 * noise(p * 2.3 + 27.0)) + min(0.4 * own, 0.12) * (noise(p * 9.0) - 0.5);
+  return smoothstep(0.012, 0.022, m.w) * smoothstep(wide, 0.55 * wide, wide_at(p).x);
 }
 // How thickly the bushes stand in it, 0 to 1, where bank_grows is `bank`: in clumps with grass between them, closest by the water.
 fn thicket_stands(p: vec2f, bank: f32) -> f32 {
@@ -533,8 +536,8 @@ fn bush_at(c: vec2f) -> Bush {
   let bank = bank_grows(b.foot, m);
   if (bank > 0.0 && own < thicket_stands(b.foot, bank)) {
     // (Anywhere in its square, and of all sizes, the tall ones in clumps: alike and near the squares' middles
-    // they stand in rows, as in a vineyard.)
-    b.foot = (c + 0.08 + 0.84 * vec2f(ihash(c, 613u), ihash(c, 615u))) * BUSH_GRID;
+    // they stand in rows, as in a vineyard. Their crowns reach into the squares beside: see bushes_ray.)
+    b.foot = (c + vec2f(ihash(c, 613u), ihash(c, 615u))) * BUSH_GRID;
     b.kind = BANK_WILLOW;
     let own_size = ihash(c, 619u);
     let size = 0.5 * own_size * own_size + 0.5 * smoothstep(0.25, 0.75, noise(b.foot * 9.0 + 51.0));
@@ -568,6 +571,53 @@ fn bush_ground(foot: vec2f, fp: f32) -> f32 {
   return canyon_ground(foot, m, max(fp, 0.001), NO_BLOCKS);
 }
 
+// The bush `b`, if the ray meets it nearer than `out`; `fp`, a pixel's width there.
+fn meet_bush(out: ptr<function, Plant>, b: Bush, o: vec3f, d: vec3f, fp: f32) {
+  if (b.tall <= 0.0) {
+    return;
+  }
+  let grown = 1.0 - smoothstep(0.75 * BUSH_LAST, BUSH_LAST, fp);
+  let ground = bush_ground(b.foot, fp);
+  if (fp < BUSH_FINE) {
+    let shape = SHRUB_SHAPE[b.kind - TREE_SHRUBS];
+    let big = 1.08 * b.tall / shape.x;
+    var best: ReliefHit;
+    best.t = (*out).t;
+    take_tree(&best, o, d, Standing(vec3f(b.foot.x, ground - 0.06 * b.tall, b.foot.y), big, 1.0, select(1.0, -1.0, b.chance < 0.5) * clamp(b.wide / (big * shape.y), 0.6, 1.5), 6.2831853 * fract(b.chance * 17.0), 0.0), b.kind, vec2f(0.0));
+    if (best.found && !gives_way(o + d * best.t, vec3f(b.foot.x, ground, b.foot.y), b.tall, b.wide)) {
+      *out = Plant(true, best.t, best.n, best.g.up, select(0.0, 1.0, best.g.mat == M_TRUNK), fract(best.g.id.y), b.kind, b.chance, clamp((o.y + d.y * best.t - ground) / b.tall, 0.0, 1.0));
+    }
+    return;
+  }
+  // A cushion: the ray's way past its middle, in its own measure.
+  let into = vec3f(1.0 / b.wide, 1.9 / b.tall, 1.0 / b.wide) / max(grown, 0.05);
+  let a = (o - vec3f(b.foot.x, ground + 0.4 * b.tall * grown, b.foot.y)) * into;
+  let v = d * into;
+  let vv = dot(v, v);
+  let near = -dot(a, v) / vv;
+  let off = a + v * near;
+  let r2 = dot(off, off);
+  var ragged = 0.8 + 0.5 * (noise(vec2f(off.x - off.z, off.y) * 2.6 + b.chance * 60.0) - 0.5);
+  let shaggy = b.kind == BANK_WILLOW;
+  if (shaggy) {
+    ragged += 0.55 * (noise(vec2f(off.x - off.z, off.y) * 6.5 + b.chance * 40.0) - 0.5);
+  }
+  if (r2 > ragged) {
+    return;
+  }
+  let hit = near - sqrt((ragged - r2) / vv);
+  if (hit <= 0.0 || hit > (*out).t + 0.3 * b.tall) {
+    return;
+  }
+  var n = a + v * hit;
+  if (shaggy) {
+    // Many stems, not one ball: its face is broken into sprays.
+    let at = vec2f(n.x - n.z, n.y + 0.5 * n.x) * 3.6 + b.chance * 70.0;
+    n += 1.1 * (vec3f(noise(at), noise(at + 17.0), noise(at + 41.0)) - 0.5);
+  }
+  *out = Plant(true, min(hit, (*out).t), normalize(n * into), clamp(0.55 + 0.45 * n.y, 0.12, 1.0), 0.0, noise(vec2f(n.x + n.y, n.z - n.y) * 3.1 + b.chance * 90.0), b.kind, b.chance, clamp(0.5 + 0.5 * n.y, 0.0, 1.0));
+}
+
 fn bushes_ray(o: vec3f, d: vec3f, from_t: f32, to_t: f32, steps: i32, wide: f32) -> Plant {
   var out = Plant(false, to_t, vec3f(0.0, 1.0, 0.0), 1.0, 0.0, 0.0, 0, 0.0, 0.0);
   var t = max(from_t - BUSH_GRID, 0.0);
@@ -582,51 +632,23 @@ fn bushes_ray(o: vec3f, d: vec3f, from_t: f32, to_t: f32, steps: i32, wide: f32)
     t += max(min(edge.x, edge.y), 0.0) + 0.0001;
     let b = bush_at(c);
     let fp = here * wide;
-    if (b.tall <= 0.0) {
-      continue;
-    }
-    let grown = 1.0 - smoothstep(0.75 * BUSH_LAST, BUSH_LAST, fp);
-    let ground = bush_ground(b.foot, fp);
-    if (fp < BUSH_FINE) {
-      let shape = SHRUB_SHAPE[b.kind - TREE_SHRUBS];
-      let big = 1.08 * b.tall / shape.x;
-      var best: ReliefHit;
-      best.t = out.t;
-      take_tree(&best, o, d, Standing(vec3f(b.foot.x, ground - 0.06 * b.tall, b.foot.y), big, 1.0, select(1.0, -1.0, b.chance < 0.5) * clamp(b.wide / (big * shape.y), 0.6, 1.5), 6.2831853 * fract(b.chance * 17.0), 0.0), b.kind, vec2f(0.0));
-      if (best.found && !gives_way(o + d * best.t, vec3f(b.foot.x, ground, b.foot.y), b.tall, b.wide)) {
-        out = Plant(true, best.t, best.n, best.g.up, select(0.0, 1.0, best.g.mat == M_TRUNK), fract(best.g.id.y), b.kind, b.chance, clamp((o.y + d.y * best.t - ground) / b.tall, 0.0, 1.0));
-        break;
+    // On the river's bank the crowns are wider than a square, so those beside are looked at too: across the ray's way,
+    // and for one from high up, along it as well. (Or each crown is cut off at its square, and the squares show.)
+    let middle = q + 0.5 * (t - here) * d.xz / BUSH_GRID;
+    let p = middle * BUSH_GRID;
+    meet_bush(&out, b, o, d, fp);
+    if (wide_at(p).x < BELT_MOST && bank_grows(p, canyon_at(p)) > 0.0) {
+      let side = select(vec2f(-1.0), vec2f(1.0), middle - c > vec2f(0.5));
+      let flat_x = abs(d.x) > abs(d.z);
+      meet_bush(&out, bush_at(c + select(vec2f(side.x, 0.0), vec2f(0.0, side.y), flat_x)), o, d, fp);
+      if (d.y < -0.5) {
+        meet_bush(&out, bush_at(c + select(vec2f(0.0, side.y), vec2f(side.x, 0.0), flat_x)), o, d, fp);
+        meet_bush(&out, bush_at(c + side), o, d, fp);
       }
-      continue;
     }
-    // A cushion: the ray's way past its middle, in its own measure.
-    let into = vec3f(1.0 / b.wide, 1.9 / b.tall, 1.0 / b.wide) / max(grown, 0.05);
-    let a = (o - vec3f(b.foot.x, ground + 0.4 * b.tall * grown, b.foot.y)) * into;
-    let v = d * into;
-    let vv = dot(v, v);
-    let near = -dot(a, v) / vv;
-    let off = a + v * near;
-    let r2 = dot(off, off);
-    var ragged = 0.8 + 0.5 * (noise(vec2f(off.x - off.z, off.y) * 2.6 + b.chance * 60.0) - 0.5);
-    let shaggy = b.kind == BANK_WILLOW;
-    if (shaggy) {
-      ragged += 0.55 * (noise(vec2f(off.x - off.z, off.y) * 6.5 + b.chance * 40.0) - 0.5);
+    if (out.found) {
+      break;
     }
-    if (r2 > ragged) {
-      continue;
-    }
-    let hit = near - sqrt((ragged - r2) / vv);
-    if (hit <= 0.0 || hit > out.t + 0.3 * b.tall) {
-      continue;
-    }
-    var n = a + v * hit;
-    if (shaggy) {
-      // Many stems, not one ball: its face is broken into sprays.
-      let at = vec2f(n.x - n.z, n.y + 0.5 * n.x) * 3.6 + b.chance * 70.0;
-      n += 1.1 * (vec3f(noise(at), noise(at + 17.0), noise(at + 41.0)) - 0.5);
-    }
-    out = Plant(true, min(hit, out.t), normalize(n * into), clamp(0.55 + 0.45 * n.y, 0.12, 1.0), 0.0, noise(vec2f(n.x + n.y, n.z - n.y) * 3.1 + b.chance * 90.0), b.kind, b.chance, clamp(0.5 + 0.5 * n.y, 0.0, 1.0));
-    break;
   }
   return out;
 }
@@ -668,6 +690,10 @@ fn trees_shade(q: vec3f, sun: vec3f, fp: f32) -> vec2f {
     }
     let one = textureLoad(canyon_plants, c, 0);
     if (one.w < 0.0) {
+      continue;
+    }
+    // (A tree that only reaches in from the square next to it is met there.)
+    if (any(one.xy < vec2f(0.0)) || any(one.xy >= vec2f(1.0))) {
       continue;
     }
     let foot = (vec2f(c) + one.xy) * PLANT_GRID - CANYON_REACH;

@@ -42,7 +42,7 @@ const rows = (n: number) => new Promise<Float32Array<ArrayBuffer>>((done) => {
 });
 
 Promise.all(Array.from({ length: SHARES }, (_, n) => rows(n))).then((parts) => {
-  const { map, coarse, clear } = canyonMap(parts);
-  const all = [halves(map), halves(coarse), halves(canyonPlants(map, clear)), clear];
+  const { map, coarse, clear, belt } = canyonMap(parts);
+  const all = [halves(map), halves(coarse), halves(canyonPlants(map, clear, belt)), clear, belt];
   (self as unknown as Worker).postMessage(all, all.map((one) => one.buffer));
 });
