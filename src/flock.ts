@@ -7,6 +7,7 @@ import { ROADS } from './roads';
 import { LIE_LANDS, LIE_SIDE, Updraught } from './updraught';
 import { setRenderScale, type Gpu } from './gpu';
 import { Sea, SEA_SHADERS, seaHaze, seaNear } from './sea';
+import { CANYON_SHADERS, Canyon } from './canyon';
 import { COAST_SHADERS, Coast } from './coast';
 import commonCode from './shaders/common.wgsl?raw';
 import flockCode from './shaders/flock.wgsl?raw';
@@ -22,7 +23,7 @@ import { BIRD_COLOURS, SPECIES, SPECIES_LODS, speciesMeshes, speciesOf } from '.
 import type { Light, SkyColours } from './sky';
 import { autumnIn, springIn, winterIn } from './season';
 import { flatView, type View } from './camera';
-import { COAST_KINDS, TREE_ACROSS, TREE_COARSE, TREE_DOWN, TREE_FINE, TREE_VIEWS, treeLevels, type TreePictures } from './trees';
+import { CANYON_KINDS, COAST_KINDS, TREE_ACROSS, TREE_COARSE, TREE_DOWN, TREE_FINE, TREE_VIEWS, treeLevels, type TreePictures } from './trees';
 import { bakedFine, bakedKinds, bakedRock, bakedTrees } from './tree-baking';
 import { ROCK_LAYERS, ROCK_LEVELS, ROCK_SIDE } from './rock';
 import { Clouds, cloudsLayout } from './clouds';
@@ -247,13 +248,14 @@ const SKY_PIXELS = 650_000; // and of no more pixels than this, so a large windo
 const WAVE_SCALES = [0.8, 1, 0.8, 1];
 const WAVE_PIXELS = [900_000, 500_000, 900_000, 1_600_000];
 const COAST_PIXELS = [900_000, 500_000, 900_000, 1_200_000]; // the same at the coast, whose cliffs cost more for each pixel
+const CANYON_LOW_PIXELS = 320_000; // and at the canyons at Low, whose walls cost more still (at Medium and High see STEADY_SCALES)
 // The landing page's own camera, over Hills or Mountains: the land there is
 // mostly far ranges, dearer to paint than the sky, so on a large or sharp
 // screen it too is drawn smaller than the picture, though less so. Each: the
 // share of the picture's size, across and down, and the most pixels.
 const HOME_SCALES = [0.7, 0.7, 0.7, 1];
 const HOME_PIXELS = [1_000_000, 650_000, 1_000_000, 1_300_000];
-// At Medium and High the hills and mountains are drawn smaller still, and
+// At Medium and High the hills, mountains and canyons are drawn smaller still, and
 // enlarged with what the frames before showed of them (see Steady): the share
 // of the picture's size and the most pixels, for a low eye and the landing page's.
 const STEADY_SCALES = [0.36, 0.5, 0.36, 0.55];
@@ -268,14 +270,18 @@ export const MODE_KEYS = (Object.keys(defaultSettings) as (keyof FlockSettings)[
 );
 
 // What lies round the 3D horizon, in the order sky_toward() numbers them.
-// (The coast is drawn apart, by coast.wgsl; to sky_toward() it is the sea.)
-export const LANDSCAPES = ['Hills', 'Sea', 'Mountains', 'City', 'None', 'Coast'];
+// (The coast is drawn apart, by coast.wgsl; to sky_toward() it is the sea. So is the canyon, by canyon.wgsl; to it that is nothing.)
+export const LANDSCAPES = ['Hills', 'Sea', 'Mountains', 'City', 'None', 'Coast', 'Canyon'];
 const SEA = LANDSCAPES.indexOf('Sea');
+const NOTHING = LANDSCAPES.indexOf('None');
 const UNFINISHED = ['City'];
+// The kinds of tree a land has of its own: [the place in the atlas, the kind that stands in it].
+type OwnKinds = readonly (readonly [number, number])[];
+const NO_KINDS: OwnKinds = [];
 // The landscapes on offer: the city is still being worked on, so only dev builds show it.
 // The order the menu and the L key offer them in: None, then from sea level up.
 // (The indices stay as they are: they are saved in settings and the shader's.)
-const LANDSCAPE_ORDER = ['None', 'Sea', 'Coast', 'Hills', 'Mountains', 'City'];
+const LANDSCAPE_ORDER = ['None', 'Sea', 'Coast', 'Hills', 'Mountains', 'Canyon', 'City'];
 export const OFFERED_LANDSCAPES = LANDSCAPE_ORDER.map((name) => LANDSCAPES.indexOf(name)).filter((i) => import.meta.env.DEV || !UNFINISHED.includes(LANDSCAPES[i]));
 // A landscape on offer: the one asked for, else the first.
 export function offeredLandscape(i: number): number {
@@ -522,7 +528,7 @@ function drawCode(compat: boolean, without: string[]): string {
 // A short mark of the shaders' whole text, another whenever any of it changes (FNV-1a).
 export function shadersMark(): string {
   let mark = 0x811c9dc5;
-  for (const code of [common, flockCode, listenCode, birdsCode, speciesCode, storedCode, texturedCode, steadyCode, ...SEA_SHADERS, ...COAST_SHADERS]) {
+  for (const code of [common, flockCode, listenCode, birdsCode, speciesCode, storedCode, texturedCode, steadyCode, ...SEA_SHADERS, ...COAST_SHADERS, ...CANYON_SHADERS]) {
     for (let i = 0; i < code.length; i++) mark = Math.imul(mark ^ code.charCodeAt(i), 0x01000193);
   }
   return (mark >>> 0).toString(16);
@@ -1152,6 +1158,7 @@ export class Flock {
   windWay = Math.random() * Math.PI * 2;
   private waves?: Sea; // (see wavy)
   private coastal?: Coast; // (see coast)
+  private canyons?: Canyon; // (see canyon)
   private gustClock = Math.random() * 100;
   // The clouds' clock (seconds), run faster in a wind, and when it last moved on.
   private cloudClock = (performance.now() / 1000) % CLOUD_PERIOD;
@@ -1258,7 +1265,7 @@ export class Flock {
   private treesHere: boolean | null = null; // whether those in place are bare
   private seasonShown = -1; // the season the land is in (see turnSeason)
   private treesIn = false; // an atlas is in place, or none will come
-  private treesCoastal = false; // the coast's own kinds stand in their places in it (see COAST_KINDS), or are on their way
+  private treesOwn: OwnKinds = NO_KINDS; // the kinds of the coast's or the canyon's own that stand in others' places in it, or are on their way
   private treesSwap = false; // they, or those they stood in for, are being baked
   private treesFine = false; // the fine one is in place, or on its way, or failed
   unseen = false; // the loading screen still hides the view (see whenDrawn): frames may be held up
@@ -1615,7 +1622,7 @@ export class Flock {
     if (this.is3d && bare !== this.treesBare) void this.loadTrees(bare, false);
     // The coarse trees first, soon there; then the fine ones.
     else if (this.treesIn && !this.treesFine && !this.treeUploads.length && this.wooded && this.wantsFine) void this.loadTrees(bare, true);
-    else if (this.treesIn && !this.treeUploads.length && !this.treesSwap && this.wooded && this.treesCoastal !== this.onCoast) void this.swapTrees();
+    else if (this.treesIn && !this.treeUploads.length && !this.treesSwap && this.wooded && this.treesOwn !== this.ownKinds) void this.swapTrees();
     for (const upload of this.treeUploads.splice(0, this.unseen ? TREE_HASTE : 1)) upload();
     const warming = this.warming > 0;
     if (warming) {
@@ -1719,7 +1726,10 @@ export class Flock {
         timestampWrites: started,
       });
       pass.setBindGroup(1, this.clouds.group);
-      if (coast?.ready) {
+      const canyon = this.canyon;
+      if (canyon?.ready) {
+        canyon.draw(pass, sky.storm, this.raining, this.level);
+      } else if (coast?.ready) {
         coast.draw(pass, seaNear(this.sea[2]), seaHaze(sky.storm, this.raining), !!waves?.whole, this.level);
       } else {
         pass.setPipeline(this.skyPipeline);
@@ -1800,7 +1810,8 @@ export class Flock {
       render.setBindGroup(0, this.boxGroup);
       render.draw(24);
     }
-    if (this.is3d && !(coast?.ready && coast.hides(sky.light.dir, this.sea))) {
+    const before = coast ?? this.canyon; // (what may stand before the sun)
+    if (this.is3d && !(before?.ready && before.hides(sky.light.dir, this.sea))) {
       render.setPipeline(this.glarePipeline);
       render.setBindGroup(0, this.glareGroup);
       render.draw(3);
@@ -2020,7 +2031,7 @@ export class Flock {
   // Whether the land drawn has trees that are still to come.
   get awaitsTrees(): boolean {
     const land = LANDSCAPES[this.settings.landscape];
-    return this.is3d && !this.treesIn && (land === 'Hills' || land === 'Mountains' || land === 'Coast');
+    return this.is3d && !this.treesIn && (land === 'Hills' || land === 'Mountains' || land === 'Coast' || land === 'Canyon');
   }
 
   // Whether the sea drawn has waves that are still to come.
@@ -2035,24 +2046,27 @@ export class Flock {
     return !compat && !HANDHELD && this.level > 1 && !this.treesBare && device.limits.maxTextureDimension2D >= TREE_FINE * TREE_VIEWS * TREE_ACROSS;
   }
 
-  private get onCoast(): boolean {
-    return LANDSCAPES[this.settings.landscape] === 'Coast';
+  private get ownKinds(): OwnKinds {
+    const land = LANDSCAPES[this.settings.landscape];
+    return land === 'Coast' ? COAST_KINDS : land === 'Canyon' ? CANYON_KINDS : NO_KINDS;
   }
 
-  // Puts the coast's own kinds in the atlas, or, for the other lands, those whose places they took.
+  // Puts the land's own kinds in the atlas, and back those whose places the last land's took.
   private async swapTrees(): Promise<void> {
     // (As the atlas in place is: another may be on its way.)
-    const [look, bare, coastal] = [this.treeLook, this.treesHere!, this.onCoast];
+    const [look, bare, before, own] = [this.treeLook, this.treesHere!, this.treesOwn, this.ownKinds];
     const fine = look.width === TREE_FINE * TREE_VIEWS * TREE_ACROSS;
     this.treesSwap = true;
-    const baked = await bakedKinds(COAST_KINDS.map(([place, kind]) => (coastal ? kind : place)), bare, fine).catch((e) => console.warn('Trees missing: they could not be baked.', e));
+    const places = new Map(before.map(([place]) => [place, place]));
+    for (const [place, kind] of own) places.set(place, kind);
+    const baked = await bakedKinds([...places.values()], bare, fine).catch((e) => console.warn('Trees missing: they could not be baked.', e));
     this.treesSwap = false;
     // (With another atlas there by now, or going up, it is tried again once that is in place.)
     if (this.destroyed || this.treeLook !== look || this.treeUploads.length || this.treeStaging.length) return;
-    this.treesCoastal = coastal;
-    COAST_KINDS.forEach(([place], n) => baked && this.uploadTree([this.treeLook, this.treeMore], place, baked[n], fine ? TREE_FINE : TREE_COARSE));
+    this.treesOwn = own;
+    [...places.keys()].forEach((place, n) => baked && this.uploadTree([this.treeLook, this.treeMore], place, baked[n], fine ? TREE_FINE : TREE_COARSE));
     // The others at hand, for the way back.
-    if (coastal) void bakedKinds(COAST_KINDS.map(([place]) => place), bare, fine).catch(() => {});
+    if (own.length) void bakedKinds(own.map(([place]) => place), bare, fine).catch(() => {});
   }
 
   // Has a kind's pictures go up to its place in the atlas `into`, in two of the coming frames.
@@ -2082,12 +2096,12 @@ export class Flock {
     this.treeUploads = [];
     for (const texture of this.treeStaging) texture.destroy();
     this.treeStaging = [];
-    const coastal = this.onCoast;
+    const kinds = this.ownKinds;
     let baked: TreePictures[];
     try {
-      const [all, own] = await Promise.all([fine ? bakedFine() : bakedTrees(bare), coastal ? bakedKinds(COAST_KINDS.map(([, kind]) => kind), bare, fine) : []]);
+      const [all, own] = await Promise.all([fine ? bakedFine() : bakedTrees(bare), kinds.length ? bakedKinds(kinds.map(([, kind]) => kind), bare, fine) : []]);
       baked = [...all];
-      own.forEach((pictures, n) => (baked[COAST_KINDS[n][0]] = pictures));
+      own.forEach((pictures, n) => (baked[kinds[n][0]] = pictures));
     } catch (e) {
       console.warn(fine ? 'The trees stay coarse: the fine ones could not be baked.' : 'No trees: they could not be baked.', e);
       if (this.treesBare === bare) this.treesHere = bare; // (the season need not wait for them)
@@ -2104,10 +2118,11 @@ export class Flock {
       [this.treeLook, this.treeMore] = staging;
       this.showTrees();
       this.coastal?.showTrees([this.treeLook, this.treeMore]);
+      this.canyons?.showTrees([this.treeLook, this.treeMore]);
       for (const texture of old) texture.destroy(); // (once the frames that draw with them are done)
       this.treeStaging = [];
       this.treesHere = bare;
-      this.treesCoastal = coastal;
+      this.treesOwn = kinds;
       this.treesIn = true;
     });
   }
@@ -2195,7 +2210,7 @@ export class Flock {
       ...light.colour, light.strength,
       ...x, light.moon ? 1 : 0,
       ...y, (performance.now() / 1000) % 1000,
-      ...ahead, LANDSCAPES[land] === 'Coast' ? SEA : land,
+      ...ahead, LANDSCAPES[land] === 'Coast' ? SEA : LANDSCAPES[land] === 'Canyon' ? NOTHING : land,
       ...this.sea, (this.hideFalcon ? 1 : 0) + (this.paleOverSea ? 2 : 0) + 4 * (this.hideRaptor + 1),
       // The real bird drawn, if one is: which (1 for the first), the canvas's
       // height for its levels of detail, and where its shape begins.
@@ -2251,6 +2266,7 @@ export class Flock {
   // smaller than the picture (see SKY_SCALES and HOME_SCALES); null, straight
   // into the picture.
   private skySmaller(lowEye: boolean): SmallSky | null {
+    if (this.canyon?.ready && !this.steadies) return this.skyLowTarget(WAVE_SCALES[this.level], CANYON_LOW_PIXELS);
     if (this.coast?.ready) return this.skyLowTarget(WAVE_SCALES[this.level], COAST_PIXELS[this.level]);
     if (this.wavy) return this.skyLowTarget(WAVE_SCALES[this.level], WAVE_PIXELS[this.level]);
     if (this.steadies) {
@@ -2269,7 +2285,7 @@ export class Flock {
   // the sea, whose waves and glitter never look the same twice; nor at Low, nor
   // on devices of the compatibility level, where it hasn't been tried.
   private get steadies(): boolean {
-    return this.is3d && this.hilly && this.level > 1 && !this.gpu.compat;
+    return this.is3d && (this.hilly || !!this.canyon?.ready) && this.level > 1 && !this.gpu.compat;
   }
 
   // Sets the small picture to look to another side in this frame, and where
@@ -2350,6 +2366,12 @@ export class Flock {
     return (this.coastal ??= new Coast(this.gpu, this.look, this.noise, [this.treeLook, this.treeMore], drawCode(this.gpu.compat, ['relief', 'trees', 'land']), DEPTH_FORMAT));
   }
 
+  // The red canyons, so too. Without all of WebGPU they aren't drawn.
+  private get canyon(): Canyon | null {
+    if (!this.is3d || this.gpu.compat || LANDSCAPES[this.settings.landscape] !== 'Canyon') return null;
+    return (this.canyons ??= new Canyon(this.gpu, this.look, this.noise, [this.treeLook, this.treeMore], drawCode(false, ['relief', 'trees', 'land']), DEPTH_FORMAT));
+  }
+
   // Whether the land has hills and valleys near the eye.
   private get hilly(): boolean {
     const land = LANDSCAPES[this.settings.landscape];
@@ -2358,7 +2380,7 @@ export class Flock {
 
   // Whether trees from the pictures stand on it.
   private get wooded(): boolean {
-    return this.hilly || LANDSCAPES[this.settings.landscape] === 'Coast';
+    return this.hilly || ['Coast', 'Canyon'].includes(LANDSCAPES[this.settings.landscape]);
   }
 
   private skyLowTarget(scale: number, most: number): SmallSky {
@@ -2417,6 +2439,7 @@ export class Flock {
     this.steadyData.destroy();
     this.waves?.destroy();
     this.coastal?.destroy();
+    this.canyons?.destroy();
     this.land?.texture.destroy();
     this.rock.destroy();
     this.treeLook.destroy();

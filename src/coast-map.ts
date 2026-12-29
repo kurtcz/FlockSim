@@ -129,7 +129,7 @@ const NO_HEDGE = 4; // as far as it is told how far off one is
 const HEDGE_REACH = 0.15; // the hedges reach so far from their middles
 
 // A number from 0 to 1 for a square, as ihash() in birds.wgsl.
-function ihash(x: number, y: number, salt: number): number {
+export function ihash(x: number, y: number, salt: number): number {
   let h = Math.imul(x, 1597334677) ^ Math.imul(y, 3812015801) ^ Math.imul(salt, 2654435769);
   h = Math.imul(h ^ (h >>> 16), 2246822519);
   h = Math.imul(h ^ (h >>> 13), 3266489917);
@@ -339,7 +339,7 @@ export function coastShrubs(map: Float32Array): Uint8Array<ArrayBuffer> {
   return shrubs;
 }
 
-const smoothstep = (a: number, b: number, x: number) => {
+export const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
   return t * t * (3 - 2 * t);
 };
@@ -363,7 +363,7 @@ function laid(i: number, j: number): number {
   }
   return (table[at] = value);
 }
-function noise(x: number, y: number): number {
+export function noise(x: number, y: number): number {
   const [i, j] = [Math.floor(x), Math.floor(y)];
   const [f, g] = [x - i, y - j];
   const [u, v] = [f * f * (3 - 2 * f), g * g * (3 - 2 * g)];

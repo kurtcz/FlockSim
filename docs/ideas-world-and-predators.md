@@ -20,7 +20,7 @@ point of view.
 | More vegetation in the Mountains? | Yes, in belts by height. Good value |
 | Four seasons? | Yes. The strongest idea here: it changes every landscape and decides which birds are about |
 | More predators? | Yes, but first make room in the code for more than two |
-| More landscapes? | Yes: coast first, then lakes and river; dense forest and desert later |
+| More landscapes? | Yes: coast first, then lakes and river; dense forest later. A desert, the red canyons, is built |
 | The city? | Keep it and rebuild its street plan. It is a real hunting ground |
 | Do our predators match their landscapes? | The falcon mostly. The hawk is the wrong kind of hawk for hunting flocks |
 | Ground animals? | Not yet. First a flock feeding on the ground, flushed by the hunter |
@@ -420,7 +420,7 @@ reeds 107718403; alpine meadow 149232702; crocuses 40496431.
 | **Big lakes** | the mountains and hills already have small ones; reed beds are real starling roosts | starlings, gulls, later ducks; marsh harrier, hobby, white-tailed eagle | M |
 | **Rivers** | a line to follow through any land; a flight path for levels | as the land around | M, as part of Hills, not a land of its own |
 | **Dense forest** | a new way to fly: gaps, clearings, ambush | pigeons; goshawk, sparrowhawk | L; needs collisions with trees |
-| **Desert** | very different look, great thermals, dunes, rock towers | sandgrouse, pigeons; lanner, saker | M to L; none of our birds but the pigeon is typical |
+| **Desert** (built as the red canyons, without dunes) | very different look, great thermals, dunes, rock towers | sandgrouse, pigeons; lanner, saker | M to L; none of our birds but the pigeon is typical |
 | **Wetland, tidal flats** | the true home of wader flocks, which twist and flash | dunlin or knot (new birds); peregrine, merlin | M |
 | **Airport** | falcons really work there; a reason to move the whole flock, not catch from it | starlings, gulls, rooks, pigeons; any of our birds of prey, flown by a falconer | L, after a rough test (M); see section 12 |
 
@@ -488,6 +488,14 @@ as at Étretat, the Seven Sisters and Beachy Head. The sea is the one with real 
 - *Next*: arch and needle, the ruined pier as a roost, woods in the valleys, finer shingle.
 - *Later, on the same groundwork*: a dark coast like Reynisfjara in Iceland, with black sand, basalt columns, moss
   and glaciers. Photographs of it are the measure.
+
+**The red canyons** (built). Walls and towers of red sandstone over a plain with junipers and desert bushes, and a
+river between the walls, after photographs. The map is in `src/canyon-map.ts`, worked out by `src/canyon-worker.ts` and
+its helpers, and the drawing in `src/shaders/canyon.wgsl`, made ready by `src/canyon.ts` when the land is first chosen.
+
+- *In Falcon 3D*: offered in free flight. The rock is solid, thermals are strong over the plain, and the wind rises along
+  the walls (`src/cliffs.ts`). No chapter of its own yet.
+- *Not on* devices without all of WebGPU, which show the sky alone. *Not checked*: phones.
 
 **Lake banks in Hills** (done). The crops stop short of the water, at a strip of
 rough grass of uneven width, with beds of reeds at the edge in places, and
@@ -678,7 +686,7 @@ A new predator is worth it only if it **flies differently**.
 | Common kestrel | poštolka obecná | hovers | with ground hunting |
 | Gyrfalcon | raroh lovecký | biggest falcon, fast in level flight, snow | **done**, a bonus flight in winter |
 | Saker | raroh velký | steppe; low and fast; mostly ground squirrels | **done**, a bonus flight |
-| Lanner | raroh jižní | desert and dry hills; said to hunt in pairs, not confirmed | **done**, a bonus flight over the Hills, as there is no desert |
+| Lanner | raroh jižní | desert and dry hills; said to hunt in pairs, not confirmed | **done**, a bonus flight over the Hills; there was no desert then, the canyons could now take it |
 | Marsh harrier | moták pochop | slow, low, over reeds | later, as an AI hunter at the lake |
 | Hen / northern harrier | moták pilich | slow, low, over fields; common at starling roosts [10] | later, as an AI hunter |
 | Bald eagle | orel bělohlavý | near to the white-tailed eagle | **done**, with a shape of its own; a bonus flight |
@@ -1012,7 +1020,7 @@ say so; and typing "unlock" still opens everything. The hobby follows these rule
 8. **Winter** (L), done, and the merlin. Section 3 lists what is still to mend.
 9. **Landed flocks** (M to L). The sparrowhawk is done.
 10. **New city plan** (L), then the night chapter.
-11. Lakes, kestrel prototype, desert. The golden eagle is done.
+11. Lakes, kestrel prototype. The desert (the red canyons) and the golden eagle are done.
 12. **Watch and Play on the first page** (S), last of all. Built, on the branch
     `watch-and-play`; to be merged into main only then.
 13. **Airport** (section 12): a rough test of its rules over Hills (M), which

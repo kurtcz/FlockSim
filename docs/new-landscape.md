@@ -368,6 +368,19 @@ is in `src/shaders/birds.wgsl`.
 - **Shingle needs stones of several sizes, and grain beyond them.** One size, faded out early, is a dark blur from a few
   metres up. Once the stones are too small to draw, patches of warm and blue grain at several scales still read as pebbles.
 
+## Sheer walls and open desert, learned at the canyon
+
+- **No loop within the march's loop.** Halving down to the exact hit, or a search about a thin tip, holds up all the pixels
+  worked out beside it, whether they need it or not. The halving now runs once after the loop, and tips are met by stepping back
+  and going on with short steps in the same loop. That and leaving out blocks far overhead took close views from about 130 to 68 ms.
+- **Then draw fewer pixels, shifted a little each frame** (`steadies` in `src/flock.ts`). A shader of a land's own can join: it looks
+  through `look.aside.xy` and writes its distance with `far_code`. Views went from 36 to 64 ms to 24 to 44, and still pictures became *sharper*.
+- **Hold on to workers started by a worker.** In Firefox about one map in eleven never came, without an error: a helper nothing
+  pointed to was cleared away at its work. Make the map twenty times over; once proves nothing.
+- **Stand inside a tree.** Dense junipers left scraps of leaf and bark hanging in the air. A plant now gives way as the eye comes in (`gives_way`).
+- **A changed shader is slow to appear the first time.** Do not take a picture of the plain sky for a fault, nor a fault for that: time
+  the shader and the map apart.
+
 ## Before calling it done
 
 - [ ] `npm run build` passes, and all ten versions of the shader compile

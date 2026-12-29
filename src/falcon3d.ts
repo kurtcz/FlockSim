@@ -46,7 +46,7 @@ interface Level {
   aim: { cone: number; range: number; homing: number };
   jink: number; // how hard a bird about to be struck dodges (see flock.wgsl)
   // Over the hills the sun raises thermals, whatever sky the player looks at.
-  land?: 'Hills' | 'Mountains' | 'Coast';
+  land?: 'Hills' | 'Mountains' | 'Coast' | 'Canyon';
   clouds?: number; // the sky it opens with (an index into CLOUDS), rather than the player's own
   wind?: number; // and its wind (an index into WINDS), likewise
   season?: number; // an index into SEASONS; summer if left out
@@ -65,7 +65,7 @@ interface Level {
 }
 
 // The kind of bird of prey that hunts against the player over a land.
-const rivalOver = (land: string): RaptorId => (land === 'Sea' || land === 'Coast' ? 'falcon' : 'hawk');
+const rivalOver = (land: string): RaptorId => (land === 'Sea' || land === 'Coast' || land === 'Canyon' ? 'falcon' : 'hawk');
 const rivalIn = (L: Level): RaptorId => L.rival ?? rivalOver(L.land ?? 'Sea');
 
 // The birds to hunt. Bigger birds fly faster and further apart in the flock's
@@ -89,13 +89,14 @@ const PREY: Record<Prey, { one: string; many: string; pace: number; together: nu
 const FREE_SIZES = [{ name: 'Small', birds: 1200 }, { name: 'Medium', birds: 2400 }, { name: 'Large', birds: 4000 }];
 const FREE_RIVALS = ['None', 'One', 'Two'];
 // (Saved by their place here: a new one goes at the end.)
-const FREE_LANDSCAPES = ['Sea', 'Hills', 'Mountains', 'Coast'].filter((name) => OFFERED_LANDSCAPES.includes(LANDSCAPES.indexOf(name)));
+const FREE_LANDSCAPES = ['Sea', 'Hills', 'Mountains', 'Coast', 'Canyon'].filter((name) => OFFERED_LANDSCAPES.includes(LANDSCAPES.indexOf(name)));
 // The birds to choose from over each: those that live there, the most at home first.
 const FREE_PREY: Record<string, Prey[]> = {
   Sea: ['Starling', 'Gull'],
   Hills: ['Starling', 'Rook', 'Jackdaw', 'Pigeon', 'Swift'],
   Mountains: ['Swift', 'Jackdaw'],
   Coast: ['Jackdaw', 'Pigeon', 'Starling', 'Gull'], // the first two nest in the cliffs
+  Canyon: ['Swift', 'Pigeon'], // both nest in the walls
 };
 const FREE_KEY = 'flocksim.falcon3d.free';
 const freeChoice = (() => {
@@ -551,8 +552,9 @@ async function start(): Promise<void> {
   let floor = FLOOR; // where the ground lies lowest
   const cliffs = new Cliffs(eyeHeight);
   let coast = false; // over the coast: the sea, and cliffs beside it
+  let walled = false; // there or in the canyons: rock to fly beside, not through
   const floorAt = (x: number, z: number) =>
-    coast ? floor + cliffs.groundAt(x, z) : overLand ? floor + (flock?.updraught?.groundAt(x, z, LANDSCAPES[settings.landscape] === 'Hills', eyeHeight) ?? 0) : floor;
+    walled ? floor + cliffs.groundAt(x, z) : overLand ? floor + (flock?.updraught?.groundAt(x, z, LANDSCAPES[settings.landscape] === 'Hills', eyeHeight) ?? 0) : floor;
   // Over land, rising air to soar in (none over the sea).
   const thermals = new Thermals(FLOOR, CEILING);
   let soaring = false; // in rising air, this frame
@@ -562,14 +564,14 @@ async function start(): Promise<void> {
   let levelClouds: number | null = null; // the level's own sky, until the player picks another
   const cloudsNow = () => levelClouds ?? settings.clouds;
   let levelWind: number | null = null; // and its own wind
-  // At the coast a still day has its breeze off the sea, or there would be no lift along the cliffs.
-  const windNow = () => levelWind ?? (coast && settings.wind === 0 && [0, 1].includes(cloudsNow()) ? BREEZE : settings.wind);
+  // At the coast a still day has its breeze off the sea, and in the canyons one up from the plain, or there would be no lift along the rock.
+  const windNow = () => levelWind ?? (walled && settings.wind === 0 && [0, 1].includes(cloudsNow()) ? BREEZE : settings.wind);
   let toldOfSlope = false;
   let toldOfStamina = false;
   let toldOfTired = false;
   // How fast the wind rises up the land's slopes at x, y, z (updraught.ts).
   const slopeLift = (x: number, y: number, z: number) =>
-    coast ? (flock ? cliffs.liftAt(x, y, z, flock.wind, SEA, CEILING) : 0) : overLand ? (flock?.updraught?.liftAt(x, y, z, LANDSCAPES[settings.landscape] === 'Hills', flock.wind, eyeHeight, SEA, CEILING) ?? 0) : 0;
+    walled ? (flock ? cliffs.liftAt(x, y, z, flock.wind, SEA, CEILING) : 0) : overLand ? (flock?.updraught?.liftAt(x, y, z, LANDSCAPES[settings.landscape] === 'Hills', flock.wind, eyeHeight, SEA, CEILING) ?? 0) : 0;
   const rig = new Rig();
   const sound = new FlockSound();
   sound.stealthy = true;
@@ -887,7 +889,10 @@ async function start(): Promise<void> {
     settings.roost = 1; // starlings gather over their roost (the others have none, see flock.ts): one flock, not strays all over the sky
     sound.setBird(L.prey);
     coast = land === 'Coast';
-    floor = land === 'Sea' || coast ? FLOOR : SEA + TREES_TALL * eyeHeight + 0.05;
+    cliffs.canyon = land === 'Canyon';
+    walled = coast || cliffs.canyon;
+    // (The canyons' few trees are lower than that.)
+    floor = land === 'Sea' || walled ? FLOOR : SEA + TREES_TALL * eyeHeight + 0.05;
     thermals.reset(land !== 'Sea' && !coast && !learning, floor, land === 'Mountains'); // the tutorial raises its own, when it comes to it
     toldOfLift = learning; // a lesson has it soar
     overLand = land !== 'Sea' && !coast;
@@ -1900,6 +1905,7 @@ async function start(): Promise<void> {
     show('Free flight', [
       'No clock and no goal: hunt, or just fly.',
       ...(FREE_LANDSCAPES[freeChoice.landscape] === 'Coast' ? ['The wind off the sea rises along the cliffs: fly beside them to climb for free.'] : []),
+      ...(FREE_LANDSCAPES[freeChoice.landscape] === 'Canyon' ? ['The sun raises strong thermals over the plain, and the wind rises along the walls.'] : []),
     ], [
       ['Start', play],
     ], above);
@@ -2465,7 +2471,7 @@ async function start(): Promise<void> {
     soaring = lift > 0.03;
     if (flying && upSlope > 0.08 && !toldOfSlope) {
       toldOfSlope = true;
-      showToast(coast ? 'Cliff lift: the wind rises up the cliff here. Fly along it to climb for free' : 'Slope lift: the wind rises up the slope here. Turn into it to hang there', 3.5);
+      showToast(walled ? 'Cliff lift: the wind rises up the cliff here. Fly along it to climb for free' : 'Slope lift: the wind rises up the slope here. Turn into it to hang there', 3.5);
     } else if (flying && lift - upSlope > 0.08 && !toldOfLift) {
       toldOfLift = true;
       showToast('Rising air: circle round its middle, where the arrow points, to climb for free', 3.5);
@@ -2535,7 +2541,7 @@ async function start(): Promise<void> {
       if (w > 0) pos = add(pos, [wx / w, 0.25 * Math.sin(played * 2.6), wz / w], GUST * gusts * blows * dt);
     }
     // It can't fly into a cliff: it glances off along the face, slower the more squarely it came.
-    const wall = coast ? cliffs.meets([x, y, z], pos, floor) : null;
+    const wall = walled ? cliffs.meets([x, y, z], pos, floor) : null;
     if (wall) {
       pos = wall.at;
       const [wx, wz] = wall.way;
@@ -2742,14 +2748,14 @@ async function start(): Promise<void> {
     // Behind the falcon, the camera stays above the ground too.
     const overview = !cinema && mode() === 'overview';
     // Beside a cliff, it comes nearer the falcon rather than go into the rock, and falls back slowly.
-    if (coast && !overview) {
+    if (walled && !overview) {
       const at = falcon.pos as Vec3;
       const clear = Math.max(cliffs.clear(at, pose.eye, floor) - 0.03, 0.05);
       armLong = clear < Math.min(armLong, 0.96) ? clear : Math.min(armLong + (1 - armLong) * Math.min(2.5 * real, 1), clear > 0.96 ? 1 : clear);
       if (armLong < 0.999) pose = { ...pose, eye: mixV(at, pose.eye, armLong) };
     }
     const least = floorAt(pose.eye[0], pose.eye[2]);
-    if (overview && coast && pose.eye[1] < least) {
+    if (overview && walled && pose.eye[1] < least) {
       const eye: Vec3 = [pose.eye[0], least, pose.eye[2]];
       pose = { ...pose, eye, ahead: norm(eye.map((v) => -v) as Vec3) };
     }
@@ -2942,7 +2948,7 @@ async function start(): Promise<void> {
     const middle = !onSlope && near!.middle;
     airBox.classList.toggle('middle', middle);
     airArrow.hidden = onSlope || middle;
-    airText.textContent = onSlope ? (coast ? 'Cliff wind' : 'Slope wind') : middle ? 'Middle of the rising air' : near!.fill > 0.02 ? 'Rising air' : 'Rising air nearby';
+    airText.textContent = onSlope ? (walled ? 'Cliff wind' : 'Slope wind') : middle ? 'Middle of the rising air' : near!.fill > 0.02 ? 'Rising air' : 'Rising air nearby';
     airFill.style.width = `${(onSlope ? Math.min(upSlope / SLOPE_FULL, 1) : near!.fill) * 100}%`;
     if (airArrow.hidden) return;
     // As seen from the camera: up is ahead.

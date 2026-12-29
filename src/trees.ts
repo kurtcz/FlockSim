@@ -84,6 +84,7 @@ interface Kind {
   needles?: boolean; // its leaves are tufts of needles, thin and with gaps between them
   airy?: boolean; // a cone open enough to see through, its boughs uneven
   wind?: number; // grown in a wind that always blows toward +x: how hard it bends each length of branch, and cuts back what stands into it
+  trees?: boolean; // though of many stems, as tall as a tree's picture (it stands on the tree's foot, not a shrub's)
   spiny?: boolean; // its shoots clothed in spines, standing up in tufts, their tips in flower (tint 1)
 }
 
@@ -133,12 +134,31 @@ const KINDS: Kind[] = [
   { seed: 211, steps: 9, pitch: 42, roll: 28, shorter: 0.8, thinner: 0.66, droop: 0.02, trunk: 1.15, leaf: 0.4, pairs: 0.3, leader: 0.15, limbs: 4, girth: 1.0, leafFrom: 3, wind: 0.34 },
   // Gorse: a mound of many stiff stems, forking close, all spines, its shoots standing up.
   { seed: 223, steps: 6, pitch: 36, roll: 27, shorter: 0.8, thinner: 0.6, droop: 0, trunk: 0.25, leaf: 0.5, pairs: 0.3, leader: 0.35, girth: 0.4, stems: 13, evergreen: true, spiny: true },
+  // A Utah juniper: a dense, rounded crown nearly to the ground, on a few short, twisted stems.
+  { seed: 241, steps: 7, pitch: 43, roll: 31, shorter: 0.8, thinner: 0.7, droop: 0.01, trunk: 0.42, leaf: 0.5, pairs: 0.3, leader: 0.12, girth: 1.5, stems: 6, evergreen: true, needles: true, trees: true },
+  // An old one, open and ragged, much of its grey wood bare.
+  { seed: 263, steps: 7, pitch: 47, roll: 33, shorter: 0.79, thinner: 0.72, droop: -0.01, trunk: 0.7, leaf: 0.42, pairs: 0.5, leader: 0.2, girth: 2.1, stems: 4, leafFrom: 4, evergreen: true, needles: true, trees: true },
+  // Sagebrush: twisted, half-bare stems under a ragged top of upright, silvery shoots.
+  { seed: 277, steps: 6, pitch: 36, roll: 27, shorter: 0.82, thinner: 0.62, droop: -0.04, trunk: 0.5, leaf: 0.4, pairs: 0.45, leader: 0.35, girth: 0.6, stems: 9, leafFrom: 3, evergreen: true, needles: true },
+  // Rabbitbrush: a dome of many fine stems, all rising from the foot.
+  { seed: 293, steps: 6, pitch: 24, roll: 27, shorter: 0.86, thinner: 0.62, droop: -0.03, trunk: 0.3, leaf: 0.34, pairs: 0.45, leader: 0.45, girth: 0.32, stems: 16, evergreen: true, needles: true },
+  // Bunchgrass: a tuft of blades, arching over.
+  { seed: 307, steps: 3, pitch: 14, roll: 27, shorter: 0.95, thinner: 0.6, droop: 0.12, trunk: 0.1, leaf: 0.3, pairs: 0.5, leader: 0.5, girth: 0.16, stems: 34, evergreen: true, needles: true },
 ];
 
 // On the coast, which has no orchards and no dwarf pines: [the place in the atlas, the kind that stands in it].
 export const COAST_KINDS: readonly (readonly [number, number])[] = [
   [10, 16],
   [14, 17],
+];
+
+// In the red canyons, which have no conifers of the north and no hedges: so too.
+export const CANYON_KINDS: readonly (readonly [number, number])[] = [
+  [5, 18],
+  [6, 19],
+  [14, 20],
+  [12, 21],
+  [13, 22],
 ];
 
 function grow(kind: Kind, rnd: () => number): string {
@@ -455,7 +475,7 @@ const BARE_THINS = 1.45;
 
 // A tree grown in the wind leans far out from its foot: it stands so much to windward of its picture's middle.
 export const WIND_FOOT = 0.42;
-const footOf = (kind: Kind): number => (kind.stems ? SHRUB_HALF : TREE_HALF);
+const footOf = (kind: Kind): number => (kind.stems && !kind.trees ? SHRUB_HALF : TREE_HALF);
 
 // A tree of `kind`, scaled to stand in the unit sphere, its foot at -TREE_HALF (a shrub's at -SHRUB_HALF).
 // `bare`, with its twigs, and without its leaves (but for an oak's dead ones): it stands as large as in

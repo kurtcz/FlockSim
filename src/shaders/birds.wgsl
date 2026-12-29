@@ -5166,10 +5166,33 @@ fn leaves_standing(at: vec3f, d: vec3f) -> f32 {
   return 0.12;
 }
 
+// Straight twigs running up and out from the crown's foot, one or so to each square of `size`.
+fn twigs_near(p: vec2f, size: f32, thick: f32, texels: f32) -> f32 {
+  let home = floor(p / size);
+  var most = 0.0;
+  for (var j = -1; j <= 1; j++) {
+    for (var i = -1; i <= 1; i++) {
+      let cell = home + vec2f(f32(i), f32(j));
+      let chance = vec3f(ihash(cell, 71u), ihash(cell, 72u), ihash(cell, 73u));
+      let c = (cell + chance.xy) * size;
+      let away = c - vec2f(select(select(0.0, 3.0, p.x > 1.7), 7.0, p.x > 5.0), select(select(-0.5, 2.5, p.x > 1.7), 6.5, p.x > 5.0));
+      let turn = atan2(away.x, max(away.y, 0.02)) + 1.5 * (chance.z - 0.5);
+      let way = vec2f(sin(turn), cos(turn));
+      let along = clamp(dot(p - c, way) / size, -0.8, 0.8);
+      let wide = thick * (0.75 - 0.5 * along);
+      let far = length(p - c - way * along * size);
+      let soft = 0.0045 * texels + 0.0006;
+      most = max(most, 1.0 - smoothstep(wide - soft, wide + soft, far));
+    }
+  }
+  return most;
+}
+
 // Tree `kind` along the ray `o` + `d` t, both in its frame; `texels`, how many
 // of its pictures' pixels one on the screen spans. Blends the four views round the way to
 // the eye, each where the ray crosses the plane through the tree's middle
 // facing that view.
+var<private> desert: bool = false; // in the canyons, where junipers stand in the northern conifers' places and sagebrush in the dwarf pine's (see CANYON_KINDS)
 var<private> coastal: bool = false; // on the coast, where gorse stands in the dwarf pine's place and a wind-bent hawthorn in the fruit tree's (see COAST_KINDS)
 fn tree_seen(o: vec3f, d: vec3f, kind: i32, texels: f32) -> TreeSeen {
   let lod = tree_blur(texels);
@@ -5255,18 +5278,24 @@ fn tree_seen(o: vec3f, d: vec3f, kind: i32, texels: f32) -> TreeSeen {
   var needles = 0.0;
   var leaved = false;
   let close = smoothstep(0.9, 0.35, texels);
-  if (close > 0.0 && (kind == TREE_SPRUCE || kind == TREE_PINE || kind == TREE_LARCH)) {
+  if (close > 0.0 && !desert && (kind == TREE_SPRUCE || kind == TREE_PINE || kind == TREE_LARCH)) {
     let q = vec2f(middle.x - 0.7 * middle.z, middle.y + 0.25 * abs(middle.x + middle.z));
     needles = (0.6 * noise(q * vec2f(44.0, 78.0)) + 0.4 * noise(q.yx * vec2f(150.0, 105.0)) - 0.5) * close;
     enough += 0.75 * needles;
   }
+  // A bare crown seen so near gets twigs of its own, running out from its middle.
+  if (close > 0.0 && desert && bare && kind < TREE_SPRUCE) {
+    let twig = max(twigs_near(facing, 0.17, 0.011, texels), max(twigs_near(facing + 3.0, 0.085, 0.0055, texels), twigs_near(facing + 7.0, 0.045, 0.0032, texels)));
+    needles = 0.5 * (0.3 - twig) * close;
+    enough += (0.75 * (1.0 - twig) - 0.08) * close * (1.0 - smoothstep(0.8, 0.97, most));
+  }
   // The rest get leaves of their own.
-  if (close > 0.0 && !bare && (kind < TREE_SPRUCE || kind > TREE_PINE) && kind != TREE_LARCH && (kind != TREE_DWARF_PINE || gorse)) {
+  if (close > 0.0 && !bare && (desert || ((kind < TREE_SPRUCE || kind > TREE_PINE) && kind != TREE_LARCH && (kind != TREE_DWARF_PINE || gorse)))) {
     if (most < enough - 0.35) {
       return out; // (no leaf reaches so far out of its crown)
     }
     // (Laid on the picture itself: across the view they would be drawn out into stripes.)
-    let small = select(1.0, 1.9, gorse); // (gorse has spines)
+    let small = select(1.0, 1.9, gorse || (desert && (kind == TREE_SPRUCE || kind == TREE_PINE || kind == TREE_DWARF_PINE))); // (gorse has spines, juniper and sagebrush the smallest leaves)
     var leaf = leaves_near(facing * 36.0 * small);
     let finer = smoothstep(0.3, 0.12, texels);
     if (finer > 0.0) {
