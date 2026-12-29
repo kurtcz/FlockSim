@@ -32,6 +32,19 @@ const turned = (u: number, v: number, long: number, wide: number, turn: number, 
   return { line: corners.map(([a, b]) => [u + a * (long - round) * c - b * (wide - round) * s, v + a * (long - round) * s + b * (wide - round) * c]), round, top, foot };
 };
 const spire = (u: number, v: number, wide: number, top: number, foot: number): Block => ({ line: [[u - wide * 0.3, v], [u + wide * 0.3, v + wide * 0.2], [u, v + wide * 0.3]], round: wide * 0.75, top, foot });
+// Fins side by side across `turn`, the middle ones longest and highest; and slender spires strewn about one place.
+const fins = (u: number, v: number, turn: number, count: number, long: number, top: number, foot: number): Block[] =>
+  Array.from({ length: count }, (_, k) => {
+    const [aside, own, other] = [(k - (count - 1) / 2) * 0.68, ihash(k, count, 721), ihash(k, count, 723)];
+    const size = 1 - 0.45 * (Math.abs(k - (count - 1) / 2) / (count / 2)) ** 2;
+    const along = (own - 0.5) * 0.9;
+    return turned(u - aside * Math.sin(turn) + along * Math.cos(turn), v + aside * Math.cos(turn) + along * Math.sin(turn), long * size * (0.75 + 0.5 * other), 0.17 + 0.07 * own, turn + 0.12 * (other - 0.5), 0.12, foot + (top - foot) * size * (0.8 + 0.25 * own), foot);
+  });
+const needles = (u: number, v: number, count: number, top: number, foot: number): Block[] =>
+  Array.from({ length: count }, (_, k) => {
+    const [turn, far, own] = [k * 2.4 + ihash(k, count, 725), 0.34 * Math.sqrt(k), ihash(k, count, 727)];
+    return spire(u + far * Math.cos(turn), v + 0.7 * far * Math.sin(turn), 0.11 + 0.09 * own, foot + (top - foot) * (0.55 + 0.45 * own), foot);
+  });
 
 const BLOCKS: Block[] = [
   // The canyon's walls, to the left and to the right, with their bays, points and side canyons.
@@ -53,6 +66,13 @@ const BLOCKS: Block[] = [
   spire(-6.4, 12.4, 0.2, 1.22, 0.5),
   turned(-7.35, 12.5, 0.45, 0.22, 0.15, 0.12, 1.4, 0.55),
   turned(8.4, 11.8, 0.6, 0.17, 1.2, 0.1, 1.45, 0.58),
+  // Rows of fins, where joints side by side have weathered open: walls of rock with lanes between them.
+  ...fins(17.5, 29, 0.95, 7, 1.7, 1.35, 0.5),
+  ...fins(4.6, -30.5, 0.35, 5, 1.1, 1.15, 0.45),
+  ...fins(-30, 43.5, 0.5, 6, 1.6, 1.5, 0.6),
+  // Needles, close together on one rise.
+  ...needles(-9.5, 34.5, 9, 1.55, 0.75),
+  ...needles(24, 36.5, 8, 1.8, 0.85),
   // The long mesas across the far plain.
   { line: [[-46, 47], [-33, 45], [-29, 48], [-19, 51.5], [-15, 55], [-22, 60], [-46, 61]], round: 0.5, top: 2.5, foot: 1.3 },
   { line: [[15, 50], [19, 45.5], [30, 44], [38, 40], [52, 41], [70, 48], [60, 66], [22, 62]], round: 0.5, top: 2.4, foot: 1.2 },
@@ -112,6 +132,72 @@ function cutBy(u: number, v: number, cuts: typeof CUTS): number {
     }
   }
   return least;
+}
+
+// What stands on the high ground: the outlines of a second storey, set well back from the rims, which rises
+// in steps (benches), as Canyonlands' do. Seen from the river it is hidden; from the air it is what parts one
+// stretch of the tops from the next.
+const STOREYS: Block[] = (
+  [
+    [[-24, -7.5], [-22.5, -2], [-25, 4], [-31, 6], [-38, 3.5], [-41, -3], [-34, -8.5]],
+    [[-17, -17], [-15, -22], [-18.5, -28], [-27, -27.5], [-35, -23], [-33, -15.5], [-24, -17]],
+    [[-35, 11.5], [-33, 18], [-37, 23], [-46, 22.5], [-58, 27], [-60, 10], [-46, 7]],
+    [[-42, -12], [-50, -8], [-62, -12], [-60, -34], [-46, -28]],
+    [[-20, -38], [-32, -37], [-44, -42], [-42, -58], [-28, -56], [-20, -51]],
+    [[17.5, -4], [18.5, -10], [24, -12.5], [33, -11], [38, -5.5], [30, -2.5], [23, -3.5]],
+    [[16, -33], [25, -32], [34, -35], [37, -40], [27, -39], [18, -42]],
+    [[31, 5.5], [40, 3], [50, 5], [60, 1], [62, -14], [46, -10], [40, -2]],
+    [[30, 13], [33, 17.5], [27, 17], [26.5, 14]],
+    [[33, -17], [45, -18], [58, -24], [60, -44], [46, -40], [36, -27]],
+  ] as [number, number][][]
+).map((line) => ({ line, round: 0.6, top: 0, foot: 0 }));
+for (const one of STOREYS) {
+  const [us, vs] = [one.line.map(([u]) => u), one.line.map(([, v]) => v)];
+  one.box = [Math.min(...us) - 3, Math.min(...vs) - 3, Math.max(...us) + 3, Math.max(...vs) + 3];
+}
+const RELIEF_TOP = 2.5; // what is laid on a top reaches no higher
+const FALL_LEAST = 0.06; // see canyonMap
+
+// How much higher than the plain table the tops stand at (u, v), `line` in from the edge of the rock: benches,
+// domes of bare rock where the bed is massive, and long low whalebacks where joints run side by side. Nowhere
+// steeper than about TOP_STEEP in canyon.wgsl, or a line of sight would leap through it. As it is part of
+// `whole`, a falcon meets it as ground.
+function reliefOn(u: number, v: number, line: number): number {
+  const back = smoothstep(0.25, 1.1, line);
+  if (back <= 0) return 0;
+  const wu = u + 3 * (noise(u * 0.16 + 700, v * 0.16 + 20) - 0.5) + 1.2 * (noise(u * 0.5 + 330, v * 0.5 + 620) - 0.5) + 0.35 * (noise(u * 1.7 + 30, v * 1.7 + 912) - 0.5);
+  const wv = v + 3 * (noise(u * 0.16 + 90, v * 0.16 + 560) - 0.5) + 1.2 * (noise(u * 0.5 + 890, v * 0.5 + 60) - 0.5) + 0.35 * (noise(u * 1.7 + 470, v * 1.7 + 52) - 0.5);
+  let storey = -9;
+  for (const one of STOREYS) if (wu > one.box![0] && wu < one.box![2] && wv > one.box![1] && wv < one.box![3]) storey = Math.max(storey, within(one, wu, wv));
+  storey = Math.min(storey, 1.6 * (line - 0.7)); // (never over the rim)
+  const wide = 0.9 + 1.6 * noise(u * 0.3 + 44, v * 0.3 + 18);
+  let up = 0.24 * smoothstep(0, 0.3, storey) + 0.2 * smoothstep(wide, wide + 0.26, storey) + 0.13 * smoothstep(wide * 2.6, wide * 2.6 + 0.2, storey);
+  // Domes: each about a point of its own, one to a square, some with a smaller one leaning on it.
+  const bald = smoothstep(0.5, 0.62, noise(u * 0.13 + 215, v * 0.13 + 540)) * (1 - 0.7 * smoothstep(0, 0.4, storey));
+  if (bald > 0) {
+    let dome = 0;
+    for (const [size, salt] of [[1.55, 731], [0.8, 741]]) {
+      const [p, q] = [(u + 0.25 * (wu - u)) / size, (v + 0.25 * (wv - v)) / size];
+      const [ci, cj] = [Math.floor(p), Math.floor(q)];
+      for (let j = cj - 1; j <= cj + 1; j++) {
+        for (let i = ci - 1; i <= ci + 1; i++) {
+          const own = ihash(i, j, salt);
+          if (own > 0.7) continue;
+          const wide = 0.42 + 0.33 * (own / 0.7); // of a square
+          const far = Math.hypot(i + 0.2 + 0.6 * ihash(i, j, salt + 1) - p, (j + 0.2 + 0.6 * ihash(i, j, salt + 2) - q) * 1.15) / wide;
+          if (far < 1) dome = Math.max(dome, (1 - far * far) * wide * size * 0.5);
+        }
+      }
+    }
+    up += dome * bald;
+  }
+  const jointed = smoothstep(0.54, 0.64, noise(u * 0.12 + 815, v * 0.12 + 140)) * (1 - bald);
+  if (jointed > 0) {
+    const across = (0.86 * u - 0.51 * v + 0.35 * (wu - u)) / 0.72;
+    const long = noise((0.51 * u + 0.86 * v) * 0.45 + 60, Math.round(across) * 7.3);
+    up += jointed * 0.23 * smoothstep(0.25, 0.6, long) * Math.cos(Math.PI * (across - Math.round(across))) ** 2;
+  }
+  return up * back;
 }
 
 // The river's middle, from behind the eye to far ahead: [u, v].
@@ -224,6 +310,7 @@ export function ground(u: number, v: number, blocks = BLOCKS, stretches?: number
   // The tops are not level: broad swells, lower towards their edges in places.
   top += 0.09 * (noise(u * 0.33 + 11, v * 0.33 + 77) - 0.5) + 0.05 * (noise(u * 1.4 + 17, v * 1.4 + 7) - 0.5);
   foot += 0.22 * (noise(u * 0.6 + 45, v * 0.6 + 81) - 0.5) + 0.1 * (noise(u * 1.9 + 145, v * 1.9 + 8) - 0.5);
+  if (inside > 0.25) top += Math.max(Math.min(reliefOn(u, v, inside), RELIEF_TOP - top), 0);
   const [whole, line] = [top, inside];
   if (Math.abs(inside) < JOINTS_REACH + 0.3) {
     const { own, off, ...middle } = pillar(u, v);
@@ -267,6 +354,104 @@ export function canyonHeight(x: number, z: number, out = 0): number {
   const low = slopeDown(-d - LEAN, foot, floor);
   return d > -LEAN ? foot + (top - foot) * (1 + d / LEAN) : low;
 }
+
+// The dry washes: where rain would run, worked out from the lie of the land, so that they join as the veins of
+// a leaf do, run into the side canyons and come down to the river. Of each of the map's squares: WASH_BANK at a
+// bed's bank, more inside it, less outside, by 1 for WASH_REACH; 0 far from any.
+export const WASH_REACH = 0.6; // as in canyon.wgsl
+export const WASH_BANK = 0.5;
+const WASH_FROM = 15; // coarse squares that must drain through one before a bed shows
+function washesOf(high: Float32Array, banks: (k: number) => number): Float32Array {
+  const [n, all] = [COARSE_SIDE, COARSE_SIDE * COARSE_SIDE];
+  const wide = (2 * CANYON_HALF) / n;
+  // (Uneven, or on the level they would all run straight and side by side.)
+  const lie = new Float32Array(all);
+  for (let k = 0; k < all; k++) {
+    const [i, j] = [k % n, Math.floor(k / n)];
+    lie[k] = high[k] + 0.12 * noise(i * 0.09 + 5, j * 0.09 + 8) + 0.07 * noise(i * 0.23 + 65, j * 0.23 + 28) + 0.05 * ihash(i, j, 751);
+  }
+  // From the river up, always on from the lowest place reached: each square drains to the one it was reached from.
+  const to = new Int32Array(all).fill(-1);
+  const level = new Float32Array(all).fill(Infinity);
+  const order: number[] = [];
+  const heap: number[] = [];
+  const push = (k: number) => {
+    let at = heap.push(k) - 1;
+    while (at > 0) {
+      const up = (at - 1) >> 1;
+      if (level[heap[up]] <= level[heap[at]]) break;
+      [heap[up], heap[at], at] = [heap[at], heap[up], up];
+    }
+  };
+  const pop = (): number => {
+    const first = heap[0];
+    const end = heap.pop()!;
+    if (heap.length) {
+      heap[0] = end;
+      for (let at = 0; ; ) {
+        let least = at;
+        for (const down of [2 * at + 1, 2 * at + 2]) if (down < heap.length && level[heap[down]] < level[heap[least]]) least = down;
+        if (least === at) break;
+        [heap[least], heap[at], at] = [heap[at], heap[least], least];
+      }
+    }
+    return first;
+  };
+  for (let k = 0; k < all; k++) {
+    const [i, j] = [k % n, Math.floor(k / n)];
+    if (banks(k) > 0.05 && i > 0 && j > 0 && i < n - 1 && j < n - 1) continue;
+    level[k] = banks(k) > 0.05 ? lie[k] + 1 : -1; // (off the map's edge only what cannot reach the river)
+    push(k);
+  }
+  while (heap.length) {
+    const k = pop();
+    order.push(k);
+    const [i, j] = [k % n, Math.floor(k / n)];
+    for (let b = -1; b <= 1; b++) {
+      for (let a = -1; a <= 1; a++) {
+        const next = k + b * n + a;
+        if (i + a < 0 || j + b < 0 || i + a >= n || j + b >= n || level[next] < Infinity) continue;
+        level[next] = Math.max(level[k], lie[next]) + 1e-4;
+        to[next] = k;
+        push(next);
+      }
+    }
+  }
+  const drains = new Float32Array(all).fill(1);
+  for (let o = all - 1; o >= 0; o--) if (to[order[o]] >= 0) drains[to[order[o]]] += drains[order[o]];
+  // Their beds, bent from the middle of one step to the middle of the next, off the squares' own lines.
+  const place = (k: number): [number, number] => {
+    const [i, j] = [k % n, Math.floor(k / n)];
+    return [(i + 0.5 + 1.5 * (noise(i * 0.31 + 3, j * 0.31 + 71) - 0.5)) * wide - CANYON_HALF, (j + 0.5 + 1.5 * (noise(i * 0.31 + 43, j * 0.31 + 11) - 0.5)) * wide - CANYON_HALF];
+  };
+  const washes = new Float32Array(CANYON_SIDE * CANYON_SIDE);
+  const step = (2 * CANYON_HALF) / CANYON_SIDE;
+  const reach = WASH_BANK * WASH_REACH;
+  const lay = (x: number, z: number, half: number) => {
+    const most = half + reach;
+    const [i0, i1, j0, j1] = [x - most, x + most, z - most, z + most].map((at) => Math.min(Math.max(Math.round((at + CANYON_HALF) / step - 0.5), 0), CANYON_SIDE - 1));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const off = Math.hypot((i + 0.5) * step - CANYON_HALF - x, (j + 0.5) * step - CANYON_HALF - z);
+        const k = j * CANYON_SIDE + i;
+        washes[k] = Math.max(washes[k], WASH_BANK + (half - off) / WASH_REACH);
+      }
+    }
+  };
+  const halfOf = (k: number) => Math.min(0.018 + 0.0029 * Math.sqrt(drains[k] - WASH_FROM), 0.17);
+  for (let k = 0; k < all; k++) {
+    if (drains[k] < WASH_FROM || to[k] < 0 || to[to[k]] < 0) continue;
+    const [a, b, c] = [place(k), place(to[k]), place(to[to[k]])];
+    for (let t = 0; t < 1; t += 0.125) {
+      const [p, q, w] = [0.5 * (1 - t) ** 2, 0.5 * t ** 2, 0.5 + t * (1 - t)];
+      lay(a[0] * p + b[0] * w + c[0] * q, a[1] * p + b[1] * w + c[1] * q, halfOf(k) + (halfOf(to[k]) - halfOf(k)) * t);
+    }
+  }
+  return washes;
+}
+
+// How much grows at (x, z), 0 to 1, over stretches of a kilometre: as growth() in canyon.wgsl.
+export const growth = (x: number, z: number): number => smoothstep(0.34, 0.64, noise(x * 0.085 + 230, z * 0.085 + 230));
 
 /** How many of the map's squares each is from the nearest that `is` so (near enough: straight and slantwise steps); `carried` takes each its nearest's value. */
 function awayFrom(map: Float32Array, is: (d: number) => boolean, carried?: Float32Array): Float32Array {
@@ -370,8 +555,8 @@ export function canyonMap(parts = [canyonRows(0, CANYON_SIDE)]): { map: Float32A
   // How far off any rock is, at least: so far a line of sight may go in one step.
   for (let k = 0; k < inner.length; k++) inner[k] = map[k * 4];
   const wall = awayFrom(inner, (d) => d > OPEN);
-  const clear = new Uint8Array(CANYON_SIDE * CANYON_SIDE);
-  for (let k = 0; k < clear.length; k++) clear[k] = Math.min((Math.max(wall[k] - 1.5, 0) * 0.92 * step * 255) / CLEAR_MOST, 255);
+  const clear = new Uint8Array(CANYON_SIDE * CANYON_SIDE * 2); // (and, second, the washes)
+  for (let k = 0; k < wall.length; k++) clear[k * 2] = Math.min((Math.max(wall[k] - 1.5, 0) * 0.92 * step * 255) / CLEAR_MOST, 255);
   // How much of the sky each place sees: by the height of the land round it, twelve ways out.
   const coarse = new Float32Array(COARSE_SIDE * COARSE_SIDE * 4);
   const by = CANYON_SIDE / COARSE_SIDE;
@@ -385,6 +570,8 @@ export function canyonMap(parts = [canyonRows(0, CANYON_SIDE)]): { map: Float32A
       high[j * COARSE_SIDE + i] = d > 0 ? top : low[j * COARSE_SIDE + i];
     }
   }
+  const washes = washesOf(high, (k) => banks[Math.floor((Math.floor(k / COARSE_SIDE) + 0.5) * by) * CANYON_SIDE + Math.floor(((k % COARSE_SIDE) + 0.5) * by)]);
+  for (let k = 0; k < washes.length; k++) clear[k * 2 + 1] = Math.min(washes[k], 1) * 255;
   const wide = (2 * CANYON_HALF) / COARSE_SIDE;
   for (let j = 0; j < COARSE_SIDE; j++) {
     for (let i = 0; i < COARSE_SIDE; i++) {
@@ -402,7 +589,24 @@ export function canyonMap(parts = [canyonRows(0, CANYON_SIDE)]): { map: Float32A
         seen += 1 / (1 + most * most);
       }
       const mid = Math.floor((j + 0.5) * by) * CANYON_SIDE + Math.floor((i + 0.5) * by);
-      coarse.set([Math.min(banks[mid], 20), seen / 12, wholes[mid], Math.min(Math.max(lines[mid], -8), 8)], k * 4);
+      let whole = 0;
+      for (let b = 0; b < by; b++) for (let a = 0; a < by; a++) whole = Math.max(whole, wholes[(j * by + b) * CANYON_SIDE + i * by + a]);
+      coarse.set([Math.min(banks[mid], 20), seen / 12, whole, Math.min(Math.max(lines[mid], -8), 8)], k * 4);
+    }
+  }
+  // A line of sight that is over the tops goes far in one step (see canyon_ray), however they rise ahead: so
+  // here stands not their height but that of a gentle tent over it, which falls by FALL_LEAST at most.
+  const fall = FALL_LEAST * wide;
+  for (const way of [1, -1]) {
+    for (let n = 0; n < COARSE_SIDE * COARSE_SIDE; n++) {
+      const k = way > 0 ? n : COARSE_SIDE * COARSE_SIDE - 1 - n;
+      const [i, j] = [k % COARSE_SIDE, Math.floor(k / COARSE_SIDE)];
+      let most = coarse[k * 4 + 2];
+      for (const [di, dj, far] of [[-way, 0, 1], [0, -way, 1], [-1, -way, 1.42], [1, -way, 1.42]]) {
+        const [a, b] = [i + di, j + dj];
+        if (a >= 0 && b >= 0 && a < COARSE_SIDE && b < COARSE_SIDE) most = Math.max(most, coarse[(b * COARSE_SIDE + a) * 4 + 2] - far * fall);
+      }
+      coarse[k * 4 + 2] = most;
     }
   }
   return { map, coarse, clear };
@@ -415,7 +619,7 @@ export function canyonMap(parts = [canyonRows(0, CANYON_SIDE)]): { map: Float32A
 export const PLANT_GRID = 0.2;
 export const PLANTS_SIDE = 600;
 const [JUNIPER, OLD_JUNIPER, COTTONWOOD, BOX_ELDER] = [5, 6, 2, 3]; // their places in the atlas (see CANYON_KINDS)
-export function canyonPlants(map: Float32Array): Float32Array {
+export function canyonPlants(map: Float32Array, clear: Uint8Array): Float32Array {
   const plants = new Float32Array(PLANTS_SIDE * PLANTS_SIDE * 4);
   for (let j = 0; j < PLANTS_SIDE; j++) {
     for (let i = 0; i < PLANTS_SIDE; i++) {
@@ -452,7 +656,12 @@ export function canyonPlants(map: Float32Array): Float32Array {
       }
       if (kind < 0 && Math.abs(inside) > 0.13 && floor > 0.03) {
         // (Thicker toward the walls' feet and in the side canyons, where more water gathers.)
-        const wet = inside > 0 ? 0.24 : 0.1 + 0.3 * Math.exp(inside / 0.9);
+        // And along the washes, but not in their beds; more in some stretches of country than in others; and
+        // none on the bare rock of the rims.
+        const wash = clear[at / 2 + 1] / 255;
+        const beside = smoothstep(0.1, 0.42, wash);
+        const rich = (0.3 + 1.2 * growth(x, z)) * (1 - beside) + 1.9 * beside;
+        const wet = wash > 0.49 ? 0 : (inside > 0 ? 0.24 * smoothstep(0.3, 0.9, inside) : 0.1 + 0.3 * Math.exp(inside / 0.9)) * rich;
         if (bank > 0.3 && chance < wet * (0.25 + 1.6 * lush)) [kind, tall] = [ihash(i, j, 819) < 0.24 ? OLD_JUNIPER : JUNIPER, 0.026 + 0.034 * size];
       }
       const [p, q] = stands ?? placed(tall, a, b);

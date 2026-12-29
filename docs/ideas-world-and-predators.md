@@ -495,6 +495,12 @@ its helpers, and the drawing in `src/shaders/canyon.wgsl`, made ready by `src/ca
 
 - *In Falcon 3D*: offered in free flight. The rock is solid, thermals are strong over the plain, and the wind rises along
   the walls (`src/cliffs.ts`). No chapter of its own yet.
+- *From high above*: rust, cream, chocolate and grey-violet country, branching dry washes with bushes along them, pale rims,
+  and past the map's edge more plain, three ranks of mesas and a low blue line of high ground (tall
+  snowy mountains were tried: too big, and out of place). The far country is only
+  painted: nobody can fly there. On the tops stand domes, fins, needles and benches, and these are solid.
+- *Cost*: frames take as long as before, within the scatter of the timings (12 to 16 ms at 1440 by 860, on a Mac). Making
+  the map takes about a second longer.
 - *Not on* devices without all of WebGPU, which show the sky alone. *Not checked*: phones.
 
 **Lake banks in Hills** (done). The crops stop short of the water, at a strip of

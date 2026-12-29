@@ -44,11 +44,11 @@ export class Canyon {
 
   constructor(private readonly gpu: Gpu, look: GPUBuffer, noise: GPUTexture, private trees: GPUTexture[], skyCode: string, depth: GPUTextureFormat) {
     const { device, format } = gpu;
-    // The map, the coarser one, where the trees stand, and how far off any rock is.
+    // The map, the coarser one, where the trees stand, and how far off any rock is, with the dry washes.
     this.maps = [CANYON_SIDE, COARSE_SIDE, PLANTS_SIDE, CANYON_SIDE].map((side, n) => ({
       side,
-      bytes: n === 3 ? 1 : 8,
-      texture: device.createTexture({ size: [side, side], format: n === 3 ? 'r8unorm' : 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }),
+      bytes: n === 3 ? 2 : 8,
+      texture: device.createTexture({ size: [side, side], format: n === 3 ? 'rg8unorm' : 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }),
     }));
     this.uniform = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     mapOfCanyon().then((data) => {

@@ -396,6 +396,17 @@ is in `src/shaders/birds.wgsl`.
   rivers show clumps and single trees with grass and earth between them, closest at the water and thinning
   outward (`thicket_stands`). What never breaks off is the green strip; let it be wide rather than dense, and
   darker than the grass. The far tone must use the same density, or the belt closes up with distance.
+- **Good from inside is not good from above.** From high up the canyon was one even orange with flat tops and nothing
+  past the map's edge. What helped, in this order: colour over stretches of a kilometre (`country_at`), dry washes that
+  branch and run to the river (`washesOf`), pale bare rims, domes and fins on the tops (`reliefOn`), and a far country.
+- **Paint what is far with the same code as what is near.** The first far mesas had a recipe of their own, and looked
+  striped, evenly lit and pasted on. Now `far_country` calls `wall_look` and `wall_relief` with a scaled place, so that
+  streaks, rims and clefts match in every light.
+  They need a foot of rubble, a top seen from above and sides turned from the sun too.
+- **Keep the horizon low.** Tall snowy mountains behind the mesas dwarfed them and looked out of place.
+- **What the haze has as good as swallowed must go over into the sky behind it**, clouds and all, or in rain pale
+  hills stand before dark cloud.
+- **Test a season only once it is there.** Winter waits for the bare trees to load; a picture taken before shows summer.
 
 ## Before calling it done
 

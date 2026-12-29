@@ -7,9 +7,9 @@
 @group(0) @binding(56) var canyon_map: texture_2d<f32>; // x: how far in from the wall's edge; y: the top's height; z: how high the slope reaches; w: the plain's height (see canyon-map.ts)
 @group(0) @binding(57) var<uniform> canyon: Canyon;
 @group(0) @binding(58) var canyon_sampler: sampler;
-@group(0) @binding(59) var canyon_wide: texture_2d<f32>; // x: how far off the river's bank is; y: how much of the sky is seen; z: the top's height, were none of it broken off; w: how far in from the edge, were it unbroken
+@group(0) @binding(59) var canyon_wide: texture_2d<f32>; // x: how far off the river's bank is; y: how much of the sky is seen; z: a gentle tent over the tops' height, were none of it broken off; w: how far in from the edge, were it unbroken
 @group(0) @binding(60) var canyon_plants: texture_2d<f32>; // the trees (see canyonPlants)
-@group(0) @binding(61) var canyon_clear: texture_2d<f32>; // how far off any rock is, at least, in CLEAR_MOSTs
+@group(0) @binding(61) var canyon_clear: texture_2d<f32>; // x: how far off any rock is, at least, in CLEAR_MOSTs; y: the dry washes (see wash_at)
 
 struct Canyon {
   near: f32, // where the depth begins, metres
@@ -52,6 +52,14 @@ fn canyon_fit(p: vec2f, fp: f32) -> vec4f {
     return canyon_near(p);
   }
   return canyon_at(p);
+}
+// How far inside a dry wash's bed `p` is, below 0 outside it; -0.3 is also anything further off.
+fn wash_at(p: vec2f) -> f32 {
+  return (textureSampleLevel(canyon_clear, canyon_sampler, p / CANYON_REACH * 0.5 + 0.5, 0.0).y - 0.5) * WASH_REACH;
+}
+// How much grows at `p`, 0 to 1, over stretches of a kilometre: as growth() in canyon-map.ts.
+fn growth(p: vec2f) -> f32 {
+  return smoothstep(0.34, 0.64, noise(p * 0.085 + 230.0));
 }
 fn wide_at(p: vec2f) -> vec4f {
   return textureSampleLevel(canyon_wide, canyon_sampler, p / CANYON_REACH * 0.5 + 0.5, 0.0);
@@ -223,9 +231,11 @@ fn canyon_gaps(q: vec3f, m: vec4f, fp: f32) -> vec3f {
   if (over < 0.12 && m.x > -0.2) {
     // The top: swells of bare rock, stepped where a bed ends.
     let n1 = noise(q.xz * 2.1 + 3.0);
+    // (Some stretches show their beds, some are worn smooth.)
+    let worn = 0.85 * smoothstep(0.45, 0.7, n1);
     let b = (m.y + 0.1 * (n1 - 0.5) + 0.03 * (noise(q.xz * 7.3) - 0.5)) / 0.03;
     let up_b = fract(b);
-    over = q.y - 0.03 * (b + 0.85 * (smoothstep(0.6, 0.95, up_b) - up_b)) - 0.006 * (fine(noise(q.xz * 29.0), 0.034, fp) - 0.5);
+    over = q.y - 0.03 * (b + worn * (smoothstep(0.6, 0.95, up_b) - up_b)) - 0.006 * (fine(noise(q.xz * 29.0), 0.034, fp) - 0.5);
   }
   var ground = q.y - m.z - 0.2;
   if (ground < 0.12) {
@@ -239,6 +249,8 @@ fn canyon_gap(q: vec3f, fp: f32) -> f32 {
   return min(max(g.x, g.y), g.z);
 }
 
+const WASH_REACH = 0.6; // as in canyon-map.ts
+const TOP_STEEP = 1.3; // how steep the domes and benches on the tops may be (see reliefOn in canyon-map.ts)
 const TIP_SLOPE = 2.0; // how fast the gap may close in on a thin tip and open again
 const BUSH_TOP = 0.021; // no bush is taller
 const BANK_TOP = 0.04; // but the willows by the river, which grow only where the plain is lower than BANK_LOW
@@ -304,7 +316,11 @@ fn canyon_ray(eye: vec3f, d: vec3f, from_t: f32, to_t: f32, steps: i32, wide: f3
     }
     // (The beds jut out over a short height: a ray going steeply up or down must not leap one.)
     var to_face = g.x * select(select(0.62, 0.5, g.x < 0.2), 0.32, g.x < 0.035) / (flat_d + select(0.0, select(1.0, 2.2, g.x < 0.03) * abs(d.y), g.x < 0.07));
-    var to_top = g.y / (falls + select(0.4, 1.0, g.y < 0.05) * flat_d);
+    var to_top = g.y / (falls + TOP_STEEP * flat_d);
+    if (m.x >= 0.45) {
+      // (Well in from the edge: clear of all that stands on the tops, as below.)
+      to_top = max(to_top, (q.y - wide_at(q.xz).z - 0.08) / (falls + 0.06 * flat_d));
+    }
     // (Pillars stand out or back, whole or broken off, each on its own: near the edge no leap past the next.)
     let clear = CLEAR_MOST * textureSampleLevel(canyon_clear, canyon_sampler, q.xz / CANYON_REACH * 0.5 + 0.5, 0.0).x;
     if (clear > 0.0) {
@@ -388,9 +404,10 @@ struct Plant {
 fn plant_foot(foot: vec2f) -> f32 {
   let m = canyon_at(foot);
   if (m.x > 0.0) {
-    let b = (m.y + 0.1 * (noise(foot * 2.1 + 3.0) - 0.5) + 0.03 * (noise(foot * 7.3) - 0.5)) / 0.03;
+    let n1 = noise(foot * 2.1 + 3.0);
+    let b = (m.y + 0.1 * (n1 - 0.5) + 0.03 * (noise(foot * 7.3) - 0.5)) / 0.03;
     let up = fract(b);
-    return 0.03 * (b + 0.85 * (smoothstep(0.6, 0.95, up) - up)) + 0.006 * (noise(foot * 29.0) - 0.5);
+    return 0.03 * (b + 0.85 * smoothstep(0.45, 0.7, n1) * (smoothstep(0.6, 0.95, up) - up)) + 0.006 * (noise(foot * 29.0) - 0.5);
   }
   return canyon_ground(foot, m, 0.004, NO_BLOCKS);
 }
@@ -502,8 +519,15 @@ fn thicket_stands(p: vec2f, bank: f32) -> f32 {
 fn bushes_grow(p: vec2f, m: vec4f) -> f32 {
   let patch_ = 0.6 * noise(p * 0.75 + 19.0) + 0.4 * noise(p * 3.4 + 7.0);
   let on = 1.0 - clamp(max(-m.x - LEAN, 0.0) / ((m.z - m.w) * SLOPE_LONG), 0.0, 1.0);
-  let ground = select(mix(0.62, 0.3, smoothstep(0.05, 0.5, on)), 0.3 * smoothstep(0.05, 0.3, m.x), m.x > -0.02);
-  return ground * smoothstep(0.24, 0.62, patch_) * smoothstep(0.022, 0.05, m.w) * smoothstep(0.02, 0.1, abs(m.x));
+  let ground = select(mix(0.62, 0.3, smoothstep(0.05, 0.5, on)), 0.3 * smoothstep(0.3, 0.8, m.x), m.x > -0.02);
+  // (Little on poor ground, much on rich; and thick along the washes, though not in their beds.)
+  let wash = wash_at(p);
+  let beside = smoothstep(-0.22, -0.05, wash) * smoothstep(0.012, -0.012, wash);
+  let rich = mix((0.3 + 1.1 * growth(p)) * smoothstep(0.012, -0.012, wash), 1.7, beside);
+  if (beside > 0.0) {
+    return min(ground * rich * smoothstep(0.1, 0.4, patch_ + 0.2 * beside) * smoothstep(0.022, 0.05, m.w) * smoothstep(0.02, 0.1, abs(m.x)), 0.9);
+  }
+  return rich * ground * smoothstep(0.24, 0.62, patch_) * smoothstep(0.022, 0.05, m.w) * smoothstep(0.02, 0.1, abs(m.x));
 }
 fn bush_at(c: vec2f) -> Bush {
   let own = ihash(c, 611u);
@@ -859,6 +883,17 @@ fn wall_look(q: vec3f, n: vec3f, m: vec4f, fp: f32) -> Lay {
   return rock_near(out, q, max(cap, low), fp);
 }
 
+// What the rock beneath gives the ground of its colour, over stretches of a kilometre or more: rust, the
+// cream of old dunes, chocolate mudstone, and on the plain the grey-violet of soft shale.
+fn country_at(p: vec2f, top: bool) -> vec3f {
+  let a = noise(p * 0.075 + 310.0);
+  let b = noise(p * 0.095 + 47.0);
+  var c = mix(vec3f(1.0), vec3f(1.06, 1.3, 1.5), 0.8 * smoothstep(0.55, 0.68, a));
+  c = mix(c, vec3f(0.88, 0.84, 0.82), 0.9 * smoothstep(0.45, 0.33, a));
+  c = mix(c, vec3f(0.56, 0.55, 0.62), 0.85 * smoothstep(0.57, 0.68, b));
+  return mix(c, vec3f(0.7, 0.97, 1.4), select(0.6, 0.25, top) * smoothstep(0.42, 0.27, b));
+}
+
 // The ground: sand, slabs of bare rock, ledges and fallen stones. `on`: how far up the slope, 0 to 1.
 fn ground_look(q: vec3f, n: vec3f, m: vec4f, d: vec3f, on: f32, top: bool, fp: f32) -> Lay {
   // (Seen aslant a pixel is longer than wide: halfway between keeps the grain without a flicker.)
@@ -875,9 +910,14 @@ fn ground_look(q: vec3f, n: vec3f, m: vec4f, d: vec3f, on: f32, top: bool, fp: f
   let n6 = fine(noise(p * 251.0 + 36.0), 0.004, wide);
   let mottle = 0.3 * (n2 - 0.5) + 0.32 * (n3 - 0.5) + 0.26 * (n4 - 0.5) + mix(0.18, 0.42, off) * (n5 - 0.5) + 0.5 * off * (n6 - 0.5);
   var c = mix(RED_SAND, PALE_SAND, smoothstep(0.3, 0.75, 0.6 * n1 + 0.4 * n2 + 0.3 * (n3 - 0.5))) * (1.0 + 0.6 * mottle);
-  // Washes: strings of paler, bare sand.
-  let wash = 1.0 - smoothstep(0.03, 0.12, off_line(0.75 * noise(p * 0.62 + 24.0) + 0.25 * n2));
-  c = mix(c, PALE_SAND * (1.03 + 0.4 * mottle), 0.6 * wash * (1.0 - smoothstep(0.0, 0.2, on)));
+  let country = country_at(p + 1.1 * vec2f(n1, n2) + 0.3 * n3, top);
+  c *= country;
+  // Dry washes: beds of pale, bare sand, a darker bank on either side.
+  let in_wash = wash_at(p) + 0.05 * (n3 - 0.5) + 0.03 * (n4 - 0.5);
+  let wash = smoothstep(-0.012, 0.022, in_wash);
+  let level = 1.0 - smoothstep(0.0, 0.5, on);
+  c *= 1.0 - 0.3 * smoothstep(-0.05, -0.01, in_wash) * (1.0 - wash) * level;
+  c = mix(c, mix(PALE_SAND * vec3f(1.0, 1.1, 1.18), PALE_SAND * country, 0.4) * (1.06 + 0.4 * mottle), 0.85 * wash * level);
   // The slope's beds, red-brown and dark in turn, where nothing has fallen over them; steep steps are bare rock.
   let bare = smoothstep(0.88, 0.62, n.y);
   let beds = beds_tone(q.y + 0.02 * (n2 - 0.5), wide);
@@ -887,12 +927,20 @@ fn ground_look(q: vec3f, n: vec3f, m: vec4f, d: vec3f, on: f32, top: bool, fp: f
   c = mix(c, RED_ROCK * (0.92 + 0.8 * mottle), 0.45 * sloped * fallen * (1.0 - bare));
   if (top) {
     // Bare slickrock, pale, with sand gathered in its hollows.
-    let slick = mix(PALE_ROCK, RED_ROCK, 0.35 + 0.4 * n1) * (0.94 + 0.7 * mottle);
-    c = mix(slick, c, 0.75 * smoothstep(0.42, 0.62, 0.6 * n2 + 0.4 * n3) * smoothstep(0.7, 0.9, n.y));
+    let slick = mix(PALE_ROCK, RED_ROCK, 0.35 + 0.4 * n1) * (0.94 + 0.7 * mottle) * mix(vec3f(1.0), country, 0.7);
+    c = mix(slick, c, 0.75 * smoothstep(0.42, 0.62, 0.6 * n2 + 0.4 * n3 + 0.3 * wash) * smoothstep(0.8, 0.95, n.y));
+    // Along the rims, and on the domes, rain and wind keep the rock bare: bleached, and parted by joints.
+    let rim = smoothstep(0.5, 0.2, m.x + 0.35 * (n2 - 0.5) + 0.12 * (n3 - 0.5));
+    let bald = max(rim, 0.8 * smoothstep(0.97, 0.88, n.y));
+    let bent = p + 0.12 * vec2f(n2, n3);
+    let one = abs(fract(dot(bent, vec2f(0.89, 0.45)) * 2.3 + 0.8 * n1) - 0.5);
+    let two = abs(fract(dot(bent, vec2f(-0.45, 0.89)) * 1.5 + 1.3 * n1) - 0.5);
+    let joint = max(smoothstep(0.022 + 1.2 * wide, 0.008, one), smoothstep(0.016 + 0.8 * wide, 0.005, two)) * smoothstep(0.06, 0.02, wide);
+    c = mix(c, mix(PALE_ROCK, vec3f(0.8, 0.66, 0.52), 0.6) * (1.0 + 0.6 * mottle) * mix(vec3f(1.0), country, 0.25) * (1.0 - 0.45 * joint), 0.8 * bald * (1.0 - 0.6 * wash));
   } else {
     // Slabs of it show through on the plain.
     let slab = smoothstep(0.6, 0.68, noise(p * 1.9 + 130.0) + 0.16 * (n3 - 0.5) + 0.1 * (n4 - 0.5)) * (1.0 - sloped);
-    c = mix(c, mix(PALE_ROCK, RED_ROCK, 0.4) * (0.98 + 0.9 * mottle), 0.7 * slab);
+    c = mix(c, mix(PALE_ROCK, RED_ROCK, 0.4) * mix(vec3f(1.0), country, 0.8) * (0.98 + 0.9 * mottle), 0.7 * slab);
   }
   // Dark living crust on old sand, in knobbly patches.
   let crust = smoothstep(0.57, 0.65, 0.34 * noise(p * 3.1 + 140.0) + 0.2 * n3 + 0.26 * n4 + 0.26 * n5) * (1.0 - wash) * (1.0 - sloped) * (1.0 - bare);
@@ -1125,6 +1173,138 @@ fn canyon_colour(q: vec3f, d: vec3f, t: f32) -> vec3f {
   return mix(lit, as_filmed(lit, day), land_shows(day));
 }
 
+// The far country, past the map: mesas in three ranks, each hazier than the one before, and beyond them one
+// low blue line of high ground. Each rank stands upright round the canyon, `far` off: x: how far
+// up it the ray meets it, 0 to 1 (below 0: not at all); y: how high it is there; z: a tone.
+fn rank_at(eye: vec3f, d: vec3f, far: f32, k: i32) -> vec4f {
+  let flat_d = max(length(d.xz), 1e-3);
+  let y = eye.y + d.y / flat_d * far;
+  let way = normalize(eye.xz + d.xz / flat_d * far); // (from the canyon's middle, so there is no seam and they shift a little as one flies)
+  var high = 0.0;
+  var table = 0.0;
+  if (k < 3) {
+    // Tables with sheer walls over slopes; some stand on another.
+    let p = way * array<f32, 3>(5.0, 7.0, 9.5)[k] + 17.0 * f32(k) + 100.0;
+    let n = 0.72 * noise(p) + 0.2 * noise(p * 4.1 + 9.0) + 0.08 * noise(p * 17.0);
+    let whole = array<f32, 3>(3.4, 6.2, 10.5)[k];
+    // (The rubble climbs the more steeply the nearer the wall; and the rim is broken.)
+    let foot = vec2f(smoothstep(0.41, 0.5, n), smoothstep(0.565, 0.62, n));
+    let ragged = 1.0 - 0.07 * noise(p * 9.0) - 0.035 * noise(p * 37.0) - 0.02 * noise(p * 97.0);
+    let one = 0.42 * foot.x * foot.x + 0.58 * ragged * smoothstep(0.5, 0.507, n);
+    let two = 0.35 * foot.y * foot.y + 0.65 * ragged * smoothstep(0.62, 0.626, n);
+    high = whole * (0.66 * one + 0.34 * two);
+    let upper = n > 0.62 && y > 0.66 * whole * one;
+    table = select(0.66, 0.34, upper) * whole;
+    if (y > high && n > 0.507) {
+      // From above it one sees the top as well, back to its further edge.
+      let back = far * (1.0 + min(1.6 * (n - select(0.507, 0.626, n > 0.626)), 0.16));
+      if (eye.y + d.y / flat_d * back < high) {
+        return vec4f(2.0, high, noise(way * far * 0.5 + 3.0), table);
+      }
+    }
+    if (y <= high && y >= 0.0) {
+      return vec4f(select(y, y - 0.66 * whole * one, upper) / table, high, 0.0, table);
+    }
+  } else {
+    let toward = smoothstep(0.55, 0.97, dot(way, normalize(vec2f(-0.86, -0.5))));
+    let p = way * 9.0 + 400.0;
+    let ridge = 1.0 - abs(2.0 * noise(p) - 1.0);
+    let small = 1.0 - abs(2.0 * noise(p * 2.7 + 31.0) - 1.0);
+    let least = 1.0 - abs(2.0 * noise(p * 8.3 + 5.0) - 1.0);
+    high = 8.0 + 7.0 * toward * (0.35 + 0.42 * ridge + 0.17 * small + 0.06 * least); // (low: tall peaks dwarfed the mesas)
+  }
+  if (y > high || y < 0.0) {
+    return vec4f(-1.0, high, 0.0, table);
+  }
+  let q = way * far;
+  // (Spurs that run down, no way aside, with hollows between them.)
+  let down = y * way;
+  let bent = q + 5.0 * vec2f(noise(q * 0.06 + 0.05 * down), noise(q * 0.06 + 0.05 * down + 40.0));
+  let spurs = 1.0 - abs(2.0 * noise(bent * 0.08 + 0.03 * down + 3.0) - 1.0);
+  let slant = 0.45 * spurs + 0.3 * (1.0 - abs(2.0 * noise(bent * 0.2 + 0.09 * down + 60.0) - 1.0)) + 0.25 * noise(bent * 0.45 + 0.3 * down);
+  return vec4f(y / max(high, 1e-3), high, slant, table);
+}
+const RANKS = array<f32, 4>(135.0, 215.0, 330.0, 620.0); // how far off each is
+// The colour of the first of them that the ray meets before `t` (any, if it is below 0); w: how far off, or -1.
+fn far_country(eye: vec3f, d: vec3f, t: f32) -> vec4f {
+  let flat_d = max(length(d.xz), 1e-3);
+  let day = full_day();
+  let sun = look.sun.xyz;
+  for (var k = 0; k < 4; k++) {
+    let far = RANKS[k];
+    if (t > 0.0 && t * flat_d < far) {
+      break;
+    }
+    let met = rank_at(eye, d, far, k);
+    if (met.x < 0.0) {
+      continue;
+    }
+    let y = eye.y + d.y / flat_d * far;
+    var c: vec3f;
+    var open = 1.0;
+    var sky_seen = 1.0;
+    var n = normalize(vec3f(-d.x, 0.35, -d.z));
+    if (k < 3) {
+      // The same rock as the near walls', painted by the same hand, only larger, for so are these.
+      let size = array<f32, 3>(0.6, 0.38, 0.23)[k];
+      let fp = far * PIXEL_ANGLE * size;
+      let q = vec3f((eye.xz + d.xz / flat_d * far) * size, y * size).xzy;
+      let along = normalize(vec3f(-d.z, 0.0, d.x));
+      let country = country_at(q.xz / size, true);
+      if (met.x > 1.5) {
+        c = mix(mix(PALE_ROCK, RED_ROCK, 0.35 + 0.4 * met.z), mix(PALE_ROCK, vec3f(0.8, 0.66, 0.52), 0.6), 0.5) * mix(vec3f(1.0), country, 0.6);
+        n = vec3f(0.0, 1.0, 0.0);
+      } else {
+        // (`m` as on the map: the rim's height and the wall's foot.)
+        let base = (y - met.x * met.w) * size;
+        let m = vec4f(0.0, base + met.w * size, base + 0.42 * met.w * size, base);
+        let e = max(fp, 0.03);
+        let relief = wall_relief(q, m, 0.0, fp);
+        let steps = (wall_relief(q + along * e, m, 0.0, fp) - relief) / e;
+        // Its bays and buttresses turn it now to the sun and now away.
+        let bays = 1.3 * dot(noise_slope(q.xz * 0.31 + 21.0).yz, along.xz) + 0.7 * dot(noise_slope(q.xz * 1.1 + 5.0).yz, along.xz);
+        let cliff = smoothstep(0.38, 0.43, met.x + 0.09 * (noise(q.xz * 2.1 + 40.0) - 0.5));
+        let gully = noise_slope(q.xz * 2.6 + 0.5 * q.y);
+        let out_ = normalize(vec3f(-d.x, 0.0, -d.z));
+        n = normalize(mix(out_ + vec3f(0.0, 1.5, 0.0) - along * (0.6 * bays + 0.35 * dot(gully.yz, along.xz)), out_ + vec3f(0.0, 0.05, 0.0) - along * (bays + 0.8 * clamp(steps, -1.5, 1.5)), cliff));
+        let wall = wall_look(q, n, m, fp);
+        let beds = beds_tone(q.y, fp);
+        let fallen = mix(mix(DARK_ROCK, RED_ROCK, smoothstep(0.25, 0.75, beds.x)), RED_SAND, 0.35 + 0.5 * gully.x) * (0.8 + 0.4 * noise(q.xz * 5.3 + q.y * 3.0));
+        c = mix(fallen * mix(vec3f(1.0), country, 0.6), wall.c, cliff);
+        // Clefts lie in shadow, and the foot of the wall sees less sky.
+        open = mix(1.0, smoothstep(-0.075, -0.005, relief), 0.85 * cliff);
+        sky_seen = mix(0.85, wall.sky, cliff);
+      }
+    } else {
+      // A low blue line, far off; white in winter only.
+      c = mix(vec3f(0.36, 0.25, 0.2), vec3f(0.26, 0.22, 0.185), smoothstep(8.5, 15.0, met.y));
+      c = mix(c, vec3f(0.8, 0.82, 0.87), 0.6 * winter() * smoothstep(-2.0, 7.0, y - 5.0 + 3.0 * (met.z - 0.5)));
+      n = normalize(vec3f(-d.x, 0.6, -d.z) + 1.8 * (met.z - 0.5) * vec3f(-d.z, 0.0, d.x));
+    }
+    if (winter() > 0.0 && k < 3) {
+      c = mix(c, vec3f(0.8, 0.82, 0.87), winter() * (0.4 * step(0.3, n.y) + 0.4 * step(0.95, n.y)));
+    }
+    let light = land_light(day) * max(dot(n, sun), 0.0) * open + (ground_ambient() * sky_side(n, day) * (0.72 + 0.28 * n.y) + select(vec3f(0.0), bounced(n, day, max(open, 0.5)), k < 3)) * sky_seen;
+    let lit = c * light * 1.12;
+    return vec4f(mix(lit, as_filmed(lit, day), land_shows(day)), far / flat_d);
+  }
+  if (t > 0.0 || d.y > -1e-4) {
+    return vec4f(0.0, 0.0, 0.0, -1.0);
+  }
+  // Between them the plain goes on, in the same colours as within the map, and with the shade of its bushes.
+  let down = max((eye.y - canyon_at(normalize(d.xz) * 0.97 * CANYON_REACH).w) / -d.y, 75.0);
+  let p = (eye + d * down).xz;
+  let wide = down * PIXEL_ANGLE / sqrt(clamp(-d.y, 0.06, 1.0));
+  let n1 = fine(noise(p * 0.55 + 3.0), 1.8, wide);
+  let n2 = fine(noise(p * 2.2 + 50.0), 0.45, wide);
+  var c = mix(RED_SAND, PALE_SAND, smoothstep(0.3, 0.75, 0.6 * n1 + 0.4 * n2)) * country_at(p + 1.1 * vec2f(n1, n2), false);
+  c *= 0.93 * (1.0 + 0.3 * (n2 - 0.5)) * (1.0 - 0.12 * growth(p));
+  c = mix(c, vec3f(0.8, 0.82, 0.87), 0.72 * winter() * smoothstep(0.1, 0.7, n1 + 0.3 * n2));
+  let up = vec3f(0.0, 1.0, 0.0);
+  let lit = c * (land_light(day) * max(sun.y, 0.0) + ground_ambient() * sky_side(up, day)) * 1.12;
+  return vec4f(mix(lit, as_filmed(lit, day), land_shows(day)), down);
+}
+
 struct CanyonOut {
   @location(0) colour: vec4f,
   @builtin(frag_depth) depth: f32,
@@ -1161,15 +1341,31 @@ fn fs_canyon(in: SkyOut) -> CanyonOut {
   }
   let low = normalize(vec3f(d.x, 0.003, d.z));
   var c: vec3f;
+  var beyond = vec4f(0.0, 0.0, 0.0, -1.0);
+  if (!plant.found && d.y < 0.12 && (t < 0.0 || t > 0.98 * RANKS[0])) {
+    beyond = far_country(eye, d, t);
+  }
+  if (beyond.w > 0.0) {
+    t = beyond.w;
+  }
   if (t > 0.0) {
-    if (plant.found) {
+    if (beyond.w > 0.0) {
+      c = beyond.rgb;
+    } else if (plant.found) {
       c = plant_colour(plant, eye + d * t, d, t * PIXEL_ANGLE);
     } else {
       c = canyon_colour(eye + d * t, d, t);
     }
     let deep = dot(d, look.ahead.xyz) * t * CANYON_METRES;
     out.depth = clamp((deep * 1.000004 - canyon.near) / max(deep, 1e-3), 0.0, 0.9999999);
-    c = mix(c, eased(open_sky(low, false)), 1.0 - exp(-t * CANYON_METRES / canyon.haze));
+    // (The far country shows through it a little better than it would.)
+    let hazy = min(t, 60.0) + 0.8 * max(t - 60.0, 0.0);
+    let lost = 1.0 - exp(-hazy * CANYON_METRES / canyon.haze);
+    c = mix(c, eased(open_sky(low, false)), lost);
+    if (beyond.w > 0.0 && d.y > 0.0 && lost > 0.8) {
+      // (What is as good as lost in rain or mist must not stand out pale before a dark cloud.)
+      c = mix(c, eased(with_cumuli(clouds_over(open_sky(d, true), d), d)), smoothstep(0.8, 0.99, lost));
+    }
   } else {
     c = eased(with_cumuli(clouds_over(open_sky(d, true), d), d));
   }
