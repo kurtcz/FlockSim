@@ -672,7 +672,7 @@ fn bush_colour(kind: i32, chance: f32) -> vec3f {
     let tamarisk = step(0.66, fract(chance * 7.0));
     let leaf = mix(mix(vec3f(0.19, 0.245, 0.1), vec3f(0.3, 0.345, 0.15), chance), vec3f(0.27, 0.29, 0.17), tamarisk);
     let turned = mix(vec3f(0.62, 0.5, 0.13), vec3f(0.6, 0.35, 0.12), tamarisk);
-    return mix(mix(mix(leaf, vec3f(0.4, 0.47, 0.17), 0.6 * spring()), turned, 0.85 * autumn()), vec3f(0.42, 0.29, 0.2), 0.9 * winter());
+    return mix(mix(leaf, turned, 0.85 * autumn()), vec3f(0.42, 0.29, 0.2), 0.9 * winter());
   }
   if (kind == BUNCHGRASS) {
     let dry = mix(vec3f(0.78, 0.62, 0.36), vec3f(0.62, 0.52, 0.28), chance);
@@ -699,7 +699,7 @@ fn plant_colour(h: Plant, at: vec3f, d: vec3f, fp: f32) -> vec3f {
     // (Bare, a willow is all twigs: they keep its colour, or it turns dark where the pictures take over from the cushions.)
     c = select(c, mix(vec3f(0.25, 0.2, 0.165), c * 1.15, select(0.0, 0.9 * winter(), h.kind == BANK_WILLOW)), wood);
   } else if (h.kind == COTTONWOOD || h.kind == BOX_ELDER) {
-    c = mix(mix(vec3f(0.3, 0.325, 0.155), vec3f(0.4, 0.41, 0.2), h.chance), vec3f(0.4, 0.45, 0.19), 0.6 * spring());
+    c = mix(vec3f(0.3, 0.325, 0.155), vec3f(0.4, 0.41, 0.2), h.chance); // (in spring too: a lighter green looked too bright)
     c = mix(c, mix(vec3f(0.74, 0.53, 0.1), vec3f(0.66, 0.41, 0.09), h.chance), 0.92 * autumn());
     c = mix(c * (0.75 + 0.5 * h.tint), vec3f(0.4, 0.35, 0.3), winter());
     c = select(c, vec3f(0.42, 0.37, 0.31), wood);
