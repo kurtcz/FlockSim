@@ -24,7 +24,7 @@ export const SPECIES_FLOATS = 8;
 export const SPECIES_HEADER = 3; // records at the start of each kind's block
 export const SPECIES_LODS = 3; // far, near, close
 
-const PART = { body: 0, wing: 1, tail: 2, bill: 3, finger: 4 }; // as in species.wgsl
+const PART = { body: 0, wing: 1, tail: 2, bill: 3, finger: 4, leg: 5 }; // as in species.wgsl
 
 // The Kind menu's real birds: what each is called, its colour as the plain
 // bird is drawn in it, and the index of its shape (SPECIES, and the switch in
@@ -624,6 +624,40 @@ function tail(s: Species, d: Detail, mesh: Mesh): void {
   }, PART.tail);
 }
 
+// A thin round limb from a to b, its radius from r0 to r1, `at` from at0 to
+// at1 along it (how far a step moves it: see the legs in species_vertex).
+function limb(mesh: Mesh, a: Vec3, b: Vec3, r0: number, r1: number, at0: number, at1: number, sides: number): void {
+  const d = sub(b, a);
+  const unit = (v: Vec3): Vec3 => {
+    const l = Math.hypot(...v) || 1;
+    return [v[0] / l, v[1] / l, v[2] / l];
+  };
+  const one = unit(cross(d, Math.abs(d[1]) < 0.9 * Math.hypot(...d) ? [0, 1, 0] : [1, 0, 0]));
+  const two = unit(cross(d, one));
+  tube(mesh, steps(0, 1, 2), around(sides, false), (t, v) => {
+    const r = r0 + (r1 - r0) * t;
+    const c = Math.cos(v * 2 * Math.PI) * r;
+    const s = Math.sin(v * 2 * Math.PI) * r;
+    const p = [0, 1, 2].map((k) => a[k] + d[k] * t + one[k] * c + two[k] * s);
+    return [p[0], p[1], p[2], at0 + (at1 - at0) * t];
+  }, PART.leg);
+}
+
+// A starling's legs, standing: feathered above, then the bare tarsus down to
+// three toes forward and one back (tarsus about 3 cm). Drawn only on the
+// ground (see species_vertex, whose hip and ground these agree with).
+function legs(mesh: Mesh, sides: number): void {
+  for (const side of [1, -1]) {
+    const hip: Vec3 = [-7.0, side * 0.75, -0.8];
+    const ankle: Vec3 = [-7.7, side * 0.8, -3.6];
+    const foot: Vec3 = [-6.8, side * 0.9, -6.45];
+    limb(mesh, hip, ankle, 0.55, 0.22, 0, 0.45, sides);
+    limb(mesh, ankle, foot, 0.2, 0.17, 0.45, 1, sides);
+    const toes: [number, number][] = [[1.7, side * 0.9], [2.0, 0], [1.7, side * -0.8], [-1.5, 0]];
+    for (const [x, y] of toes) limb(mesh, foot, [foot[0] + x, foot[1] + y, -6.6], 0.15, 0.05, 1, 1, sides);
+  }
+}
+
 // Its size: from the tip of its bill to the tip of its tail, and across its wings.
 function measure(s: Species): { length: number; span: number } {
   const tailEnd = Math.max(...steps(0, 1, 20).map((u) => s.tail.length * (1 + s.tail.end(u))));
@@ -647,7 +681,7 @@ function header(s: Species, scale: (x: number) => number, k: number, starts: num
     scale(0), scale(s.nape), scale(s.breast), scale(s.vent),
     scale(s.tail.root), s.wrist * k, starts[1], starts[2],
     s.tail.length * k, s.bill.z * k, s.bill.length * k, s.bill.depth * k,
-    (s.beat.up * Math.PI) / 180, (s.beat.down * Math.PI) / 180, 0, 0,
+    (s.beat.up * Math.PI) / 180, (s.beat.down * Math.PI) / 180, k, 0, // k: its units to a cm
   ];
 }
 
@@ -682,6 +716,7 @@ export function speciesMeshes(): SpeciesMeshes {
       wing(wingOf, d, 1, mesh);
       wing(wingOf, d, -1, mesh);
       tail(s, d, mesh);
+      if (s === STARLING && level > 0) legs(mesh, level === 1 ? 3 : 6);
       for (let i = 0; i < mesh.vertices.length; i += SPECIES_FLOATS) {
         mesh.vertices[i] = scale(mesh.vertices[i]);
         mesh.vertices[i + 1] *= k;

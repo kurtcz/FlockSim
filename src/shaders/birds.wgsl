@@ -1575,6 +1575,55 @@ fn bake_lie(@builtin(global_invocation_id) id: vec3u) {
   lie_baked[id.x] = land_height(at, farm) + wood;
 }
 
+// What stands on the hills high enough to hide a goshawk coming at birds on
+// the ground (Falcon 3D's feeding flock): the hedges' and thickets' bushes,
+// the woods and the lone trees, how high over the ground in eye heights,
+// COVER_SIDE points a side, COVER_HALF eye heights either way. As shrub_made,
+// wood_made and lone_tree_made place them, but rounder.
+const COVER_SIDE = 512u;
+const COVER_HALF = 10.0;
+
+@compute @workgroup_size(64)
+fn bake_cover(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= COVER_SIDE * COVER_SIDE) {
+    return;
+  }
+  let p = (vec2f(f32(id.x % COVER_SIDE), f32(id.x / COVER_SIDE)) / f32(COVER_SIDE - 1u) * 2.0 - 1.0) * COVER_HALF;
+  let dry = basin(p) > lake_level(true) + 0.02;
+  var top = 0.0;
+  if (dry) {
+    let f = field_at(p);
+    let clear = off_lane(f.lane);
+    var hedge = 0.0;
+    if (f.edge < 0.1) {
+      let width = hedge_wide(p);
+      hedge = sqrt(smoothstep(width, width * 0.35, f.edge)) * hedge_stands(p) * clear;
+    }
+    let stands = wood_stands(p);
+    let wooded = sqrt(smoothstep(0.575, 0.625, stands));
+    let scrub = field_scrub(p, f, stands, wooded, 0.0, clear);
+    top = bushes_up(max(hedge, 1.2 * scrub), 0.75) * hedge_grown(p);
+    if (wooded * clear > 0.3) {
+      top = 0.16;
+    }
+    let cell = floor(p * 2.5);
+    for (var j = -1; j <= 1; j++) {
+      for (var i = -1; i <= 1; i++) {
+        let c = cell + vec2f(f32(i), f32(j));
+        if (hash2(c + 41.0) >= 0.049) {
+          continue;
+        }
+        let at = lone_fir_place(c);
+        let wide = (0.13 + 0.1 * hash2(c + 5.0)) / 2.5;
+        if (length(p - at) < wide && basin(at) > lake_level(true) + 0.03 && off_lane(lane_at(at)) > 0.9) {
+          top = max(top, 0.19 * (0.8 + 0.45 * hash2(c + 23.0)));
+        }
+      }
+    }
+  }
+  lie_baked[id.x] = top;
+}
+
 // How high the land lies, roughly: worked out once at NOISE_SIDE points a side
 // over LAND_HALF eye heights either way, where all of it is level again, and
 // evened out in between. Each texel holds the four points about it. They lie

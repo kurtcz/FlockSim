@@ -11,6 +11,9 @@
 
 export const LIE_SIDE = 416; // points a side, for each landscape
 export const LIE_LANDS = 3; // the mountains, their woods adding to the height, then the hills; then the mountains' bare ground
+// And what stands on the hills high enough to hide behind (see bake_cover).
+export const COVER_SIDE = 512;
+const COVER_HALF = 10;
 const LIE_HALF = 26; // eye heights either way of the middle: past where the raptor may fly (ROAM in falcon3d.ts)
 const FELT = 3; // points round about that the wind feels the ground over
 
@@ -26,6 +29,8 @@ const smooth = (t: number) => {
 
 export class Updraught {
   private felt: Float32Array[]; // the ground as the wind feels it, blurred: the air rises before it meets a slope
+
+  cover: Float32Array | null = null; // the hedges' and trees' heights, once read back
 
   constructor(private lie: Float32Array) {
     this.felt = [];
@@ -58,6 +63,14 @@ export class Updraught {
     const land = farm ? 1 : 2;
     const at = land * LIE_SIDE * LIE_SIDE;
     return between(this.lie, at, x / eyeHeight, z / eyeHeight) * eyeHeight;
+  }
+
+  // How high the hedges and trees stand over the ground at (x, z), world units.
+  coverAt(x: number, z: number, eyeHeight: number): number {
+    if (!this.cover) return 0;
+    const at = (v: number) => Math.round(((v / eyeHeight / COVER_HALF + 1) / 2) * (COVER_SIDE - 1));
+    const [i, j] = [at(x), at(z)];
+    return i < 0 || j < 0 || i >= COVER_SIDE || j >= COVER_SIDE ? 0 : this.cover[j * COVER_SIDE + i] * eyeHeight;
   }
 
   private height(land: number, x: number, z: number): number {

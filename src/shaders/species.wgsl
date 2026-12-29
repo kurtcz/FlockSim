@@ -19,6 +19,7 @@ const SP_WING = 1u;
 const SP_TAIL = 2u;
 const SP_BILL = 3u;
 const SP_FINGER = 4u;
+const SP_LEG = 5u;
 const SP_STARLING = 0u;
 const SP_ROOK = 1u;
 const SP_JACKDAW = 2u;
@@ -54,6 +55,7 @@ struct Kind {
   bill_length: f32,
   bill_depth: f32,
   stroke: vec2f, // the top and bottom of its wing beat on the level (radians)
+  cm: f32, // a centimetre of the real bird, in its units
 }
 
 fn kind_at(base: u32) -> Kind {
@@ -80,6 +82,7 @@ fn kind_at(base: u32) -> Kind {
   k.bill_length = c.pos.z;
   k.bill_depth = c.at;
   k.stroke = vec2f(c.normal.x, -c.normal.y);
+  k.cm = c.normal.z;
   return k;
 }
 
@@ -148,12 +151,17 @@ fn vs_species(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) ->
   if (is_taken(b.phase)) {
     w.z = -limp(b.alarm); // as vs
   }
+  // On the ground (Falcon 3D's feeding flock), the page sets how far its head
+  // is down to feed, in its phase, and where its legs are in a step, or 0
+  // standing still, as its alarm (see stalk in falcon3d.ts).
+  var ground = vec2f(0.0);
   if (is_landed(b.phase)) {
     w.z = SP_SHUT;
+    ground = vec2f(clamp(b.phase - 300.0, 0.0, 1.0), b.alarm);
   }
   let work = flock_work(b.vel, select(b.alarm, 0.0, is_taken(b.phase)), p.extent.z > 0.0);
   let stroke = beat_stroke(kind.stroke * mix(1.0, kind.hard, work));
-  var out = species_vertex(species_at(v), kind, b.pos, b.vel, w, stroke, drawn_size(i, b.phase, b.alarm));
+  var out = species_vertex(species_at(v), kind, b.pos, b.vel, w, stroke, drawn_size(i, b.phase, b.alarm), ground);
   out.alarm = shown_alarm(b.phase, b.alarm);
   if (running() && p.run.x > 1.5 && p.run.x < 2.5 && i == 0u) {
     out.alarm = -2.0;
@@ -170,12 +178,35 @@ fn kind_raised(out: f32, w: vec3f, stroke: vec2f) -> f32 {
 const SP_SHUT = 2.0; // in place of how far it flaps (see wing_beat): on the ground, its wings folded
 const SP_FOLD = 1.25; // radians its wings swing back, folded for a dive
 
+// A starling on the ground, after photographs: its body tilted up, standing,
+// and down, feeding; its head turned on its neck against that, level or bill to
+// the ground (radians, nose up positive; standing, then feeding). Its hips and
+// neck (cm from the base of its bill, and above its line), about which they
+// turn, and how far below its line the ground is.
+const PITCH = vec2f(0.6, -0.36);
+const HEAD = vec2f(-0.45, -0.78);
+const HIP = vec2f(-7.0, -0.6);
+const NECK = vec2f(-3.0, 0.0);
+const GROUND = 6.6;
+const PLUMP = vec2f(1.25, 1.55); // standing, its body fuller across and deeper than flying
+const RAISED = 0.8; // and its head held up over its back (cm)
+const STRIDE = 1.1; // how far a foot swings either way, walking (cm)
+const STEP_UP = 0.9; // and how high it lifts
+
+// (x, z) of `at` turned by `angle`, nose up, about `about`.
+fn turned(at: vec3f, about: vec2f, angle: f32) -> vec3f {
+  let d = at.xz - about;
+  let c = cos(angle);
+  let s = sin(angle);
+  return vec3f(about.x + d.x * c - d.y * s, at.y, about.y + d.x * s + d.y * c);
+}
+
 // A point `m` of a bird of `kind` at `pos` flying along `vel`, its wings at
 // `w` (see wing_beat), `size` long. Its wings beat between the angles of
 // `stroke`, top and bottom, bending along their length as a bird of prey's do
 // (see hawk_vertex), their thickness and normals with them; diving, they fold
 // back along its sides and its tail closes.
-fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: vec3f, stroke: vec2f, size: f32) -> VOut {
+fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: vec3f, stroke: vec2f, size: f32, ground: vec2f) -> VOut {
   let shut = wings.z >= SP_SHUT;
   let w = vec3f(wings.xy, select(max(wings.z, 0.0), 0.0, shut));
   let frame = bird_frame(vel);
@@ -227,6 +258,53 @@ fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: v
     local = limp_lie(local, dead);
     normal = limp_lie(normal, dead);
   }
+  let leg = part == SP_LEG;
+  let cm = kind.cm;
+  let nose = kind.bill_base; // x of the base of its bill
+  if (shut) {
+    if (beats > 0.0) {
+      // Its wing, folded along its flank and back, from its shoulder to a
+      // point over the middle of its tail.
+      let u = clamp(out_frac, 0.0, 1.0);
+      let x = mix(-3.8, -14.0, u);
+      let z = mix(mix(-0.9, 0.35, pow(u, 0.7)), mix(2.1, 0.7, u), m.at);
+      let round = sqrt(max(1.0 - pow((x + 5.8) / 7.0, 2.0), 0.02));
+      let high = min(pow(z / 2.2, 2.0), 1.0);
+      let y = max(1.95 * round * sqrt(1.0 - 0.7 * high), 0.2 * (1.0 - u) + 0.1) + 0.14 + 0.07 * sign(m.normal.z);
+      local = vec3f(nose + x * cm, left * y * PLUMP.x * cm, z * cm);
+      normal = normalize(vec3f(0.0, left, z / 2.2));
+    }
+    let neck = vec2f(nose + NECK.x * cm, NECK.y * cm);
+    let hip = vec2f(nose + HIP.x * cm, HIP.y * cm);
+    if (leg) {
+      let walking = ground.y > 0.0;
+      let at = ground.y + select(0.0, 3.14159, left < 0.0);
+      local.x += select(0.35 * left, STRIDE * sin(at), walking) * cm * m.at;
+      local.z += select(0.0, STEP_UP * max(cos(at), 0.0), walking) * cm * m.at * m.at;
+    } else {
+      if (part == SP_BODY) {
+        let full = 1.0 - smoothstep(nose - 4.0 * cm, nose - 2.0 * cm, m.pos.x); // not its head
+        local = vec3f(local.x, local.y * mix(1.0, PLUMP.x, full), local.z * mix(1.0, PLUMP.y, full));
+      } else if (part == SP_TAIL) {
+        local.z *= 2.5; // closed, its feathers lie one over another
+        let root = kind.tail_root;
+        local.x = root + (local.x - root) * 0.8;
+      }
+      if (part == SP_BODY || part == SP_BILL) {
+        let on_neck = smoothstep(nose - 4.4 * cm, nose - 1.8 * cm, m.pos.x);
+        let head = mix(HEAD.x, HEAD.y, ground.x) * on_neck;
+        local.z += RAISED * (1.0 - ground.x) * on_neck * cm;
+        local = turned(local, neck, head);
+        normal = turned(normal, vec2f(0.0), head);
+      }
+      let pitch = mix(PITCH.x, PITCH.y, ground.x);
+      local = turned(local, hip, pitch);
+      normal = turned(normal, vec2f(0.0), pitch);
+    }
+    local.z += GROUND * cm; // its feet where it is
+  } else if (leg) {
+    local = vec3f(nose + HIP.x * cm, 0.0, 0.0); // tucked away in flight
+  }
   var scale = 1.0;
   if (!is3d) {
     scale = 1.0 + 0.12 * w.x * w.z; // as bird_vertex
@@ -243,7 +321,8 @@ fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: v
   }
   out.height = out.pos.y / out.pos.w * 0.5 + 0.5;
   // Its upper side shows its back, its underside its belly (see fs_species).
-  out.shade = smoothstep(-0.35, 0.35, normal.z);
+  // (A folded wing's upper side faces out.)
+  out.shade = smoothstep(-0.35, 0.35, select(normal.z, select(-1.0, 1.0, m.normal.z >= 0.0), shut && beats > 0.0));
   out.fog = p.fog * smoothstep(p.fog_start, p.fog_end, distance(world, p.eye));
   out.alarm = 0.0;
   out.local = vec4f(m.pos, m.at);
@@ -254,6 +333,11 @@ fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: v
     let sun = look.sun.xyz;
     let strength = look.light.w;
     out.view = world - p.eye;
+    // (Birds below are painted pale, to stand out; one on the ground close by
+    // keeps its own colours.)
+    if (shut) {
+      out.view.y *= smoothstep(0.6, 1.8, length(out.view));
+    }
     out.lit = max(dot(n, sun), 0.0) * strength;
     let behind = max(-dot(to_eye, sun), 0.0);
     out.through = pow(behind, 4.0) * max(-dot(n, sun), 0.0) * strength * beats;
@@ -421,7 +505,12 @@ fn starling_plumage(q: vec4f, part: u32, kind: Kind, detail: f32) -> Plumage {
     above = vec3f(0.1, 0.09, 0.08);
     below = above;
   }
-  let eye = in_eye(q, kind);
+  var eye = in_eye(q, kind);
+  if (part == SP_LEG) { // pinkish brown, its thighs feathered dark
+    above = mix(black, vec3f(0.38, 0.17, 0.12), smoothstep(0.25, 0.45, q.w));
+    below = above;
+    eye = 0.0;
+  }
   above = mix(above, vec3f(0.03, 0.025, 0.02), eye);
   below = mix(below, vec3f(0.03, 0.025, 0.02), eye);
   return Plumage(above, below);
@@ -708,7 +797,7 @@ fn fs_species(in: VOut) -> @location(0) vec4f {
   // An iridescent sheen, its hue turning with the light on it.
   // (Noise, not a wave, so it lies in patches rather than stripes.)
   // Only the pigeon and the glossy black birds have one.
-  let glossy = in.part != SP_BILL && (which == SP_STARLING || which == SP_ROOK || which == SP_JACKDAW);
+  let glossy = in.part != SP_BILL && in.part != SP_LEG && (which == SP_STARLING || which == SP_ROOK || which == SP_JACKDAW);
   var sheen = 0.0;
   if (which == SP_PIGEON || (glossy && look.sun.w > 0.5)) {
     sheen = smoothstep(0.25, 0.75, 0.6 * sp_noise(q.xy * 55.0 + vec2f(in.lit * 4.0, in.lit * 2.0)) + 0.4 * sp_noise(q.yx * 140.0));

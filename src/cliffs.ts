@@ -78,6 +78,24 @@ export class Cliffs {
     return Math.max(this.rock.height(x / this.eyeHeight, z / this.eyeHeight, OUT), 0) * this.eyeHeight;
   }
 
+  // A place on top of a cliff or wall for birds to rest: `inland` in from the
+  // edge, with a fall of `drop` or more just past it. Of the nearest such by the
+  // middle, `pick` (0 to 1) chooses one. World units.
+  ledge(inland: number, drop: number, pick: number): [number, number] {
+    const found: [number, number][] = [];
+    const [WIDE, STEP] = [4, 0.09];
+    for (let x = -WIDE; x <= WIDE; x += STEP) {
+      for (let z = -WIDE; z <= WIDE; z += STEP) {
+        const { inside, way } = this.face(x, z);
+        if (Math.abs(inside - inland) > STEP / 2) continue;
+        const past = inside + 0.25;
+        if (this.groundAt(x, z) - this.groundAt(x - way[0] * past, z - way[1] * past) > drop) found.push([x, z]);
+      }
+    }
+    found.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+    return found[Math.floor(pick * Math.min(found.length, 60))] ?? this.nearest;
+  }
+
   // How far in from the rock's face (x, z) lies, below 0 on the sea's side, and the way straight inland.
   face(x: number, z: number): { inside: number; way: [number, number] } {
     const [px, pz] = [x / this.eyeHeight, z / this.eyeHeight];

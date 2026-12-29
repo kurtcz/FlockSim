@@ -4,7 +4,7 @@
 
 import { BIRD_SHAPE } from './bird-shape';
 import { ROADS } from './roads';
-import { LIE_LANDS, LIE_SIDE, Updraught } from './updraught';
+import { COVER_SIDE, LIE_LANDS, LIE_SIDE, Updraught } from './updraught';
 import { setRenderScale, type Gpu } from './gpu';
 import { Sea, SEA_SHADERS, seaHaze, seaNear } from './sea';
 import { CANYON_SHADERS, Canyon } from './canyon';
@@ -498,7 +498,7 @@ const COMPUTE_PASSES = [
 const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyBlit', 'steady', 'steadyShow', 'glare', 'rain', 'box', 'land'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
-  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie' | 'bakeNear' | 'bakeTrees' | 'bakeShade' | 'bakeShrubs', GPUComputePipeline>;
+  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie' | 'bakeCover' | 'bakeNear' | 'bakeTrees' | 'bakeShade' | 'bakeShrubs', GPUComputePipeline>;
   render: Record<(typeof RENDER_PIPELINES)[number], GPURenderPipeline>;
 }
 interface PipelineDescriptors {
@@ -651,6 +651,8 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
       bakeCrests: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_crests' } },
       // The lie of the land, for the wind up its slopes (see updraught.ts).
       bakeLie: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_lie' } },
+      // And what stands on the hills to hide behind.
+      bakeCover: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_cover' } },
       // Its height over all of its hills, roughly (see land_near).
       bakeNear: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_near' } },
       // And where its trees stand (see bake_trees).
@@ -1399,6 +1401,14 @@ export class Flock {
     pass.setPipeline(bakeLie);
     pass.setBindGroup(0, device.createBindGroup({ layout: bakeLie.getBindGroupLayout(0), entries: [{ binding: 18, resource: { buffer: lie } }, { binding: 20, resource: noise.createView() }] }));
     pass.dispatchWorkgroups(Math.ceil(lieBytes / 4 / 64));
+    // And what stands on the hills high enough to hide behind, read back too.
+    const coverBytes = COVER_SIDE * COVER_SIDE * 4;
+    const cover = device.createBuffer({ size: coverBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const coverRead = device.createBuffer({ size: coverBytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const bakeCover = pipelines.compute.bakeCover;
+    pass.setPipeline(bakeCover);
+    pass.setBindGroup(0, device.createBindGroup({ layout: bakeCover.getBindGroupLayout(0), entries: [{ binding: 18, resource: { buffer: cover } }, { binding: 20, resource: noise.createView() }] }));
+    pass.dispatchWorkgroups(Math.ceil(coverBytes / 4 / 64));
     // And its rough height, for the drawing to look up, which goes in below the noise,
     // and the heights of its hedges' bushes.
     const texels = NOISE_SIDE * NOISE_SIDE * 3;
@@ -1415,6 +1425,7 @@ export class Flock {
     pass.dispatchWorkgroups((NOISE_SIDE * (TREE_ROWS + FIELD_ROWS)) / 64);
     pass.end();
     encoder.copyBufferToBuffer(lie, 0, lieRead, 0, lieBytes);
+    encoder.copyBufferToBuffer(cover, 0, coverRead, 0, coverBytes);
     encoder.copyBufferToTexture({ buffer: near, bytesPerRow: NOISE_SIDE * 8 }, { texture: noise, origin: [0, NOISE_SIDE] }, [NOISE_SIDE, NOISE_SIDE * 2]);
     encoder.copyBufferToTexture({ buffer: near, offset: NOISE_SIDE * NOISE_SIDE * 2 * 8, bytesPerRow: NOISE_SIDE * 8 }, { texture: noise, origin: [0, BUSH_ROW] }, [NOISE_SIDE, NOISE_SIDE]);
     encoder.copyBufferToTexture({ buffer: placed, bytesPerRow: NOISE_SIDE * 8 }, { texture: noise, origin: [0, NOISE_SIDE * 3] }, [NOISE_SIDE, TREE_ROWS]);
@@ -1424,9 +1435,17 @@ export class Flock {
     placed.destroy();
     lieRead.mapAsync(GPUMapMode.READ).then(
       () => {
-        this.updraught = new Updraught(new Float32Array(lieRead.getMappedRange().slice(0)));
+        const updraught = (this.updraught = new Updraught(new Float32Array(lieRead.getMappedRange().slice(0))));
         lie.destroy();
         lieRead.destroy();
+        coverRead.mapAsync(GPUMapMode.READ).then(
+          () => {
+            updraught.cover = new Float32Array(coverRead.getMappedRange().slice(0));
+            cover.destroy();
+            coverRead.destroy();
+          },
+          () => {},
+        );
       },
       () => {}, // the device was lost
     );

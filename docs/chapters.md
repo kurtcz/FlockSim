@@ -1,0 +1,473 @@
+# Falcon 3D: the chapters
+
+One chapter teaches one thing. This file has two parts:
+
+- **[Target](#target)**: the campaign to build toward. It merges the earlier
+  plans here with Gemini's six biome ideas (December 2026).
+- **[Current](#current)**: what is in the game today, and where each chapter goes.
+
+Levels are in `LEVELS` and `CHAPTERS` in `src/falcon3d.ts`. Which predator really
+hunts which bird is in [ideas-world-and-predators.md](ideas-world-and-predators.md),
+section 1. Nothing in the target is decided or built unless it says so.
+
+## Target
+
+### Rules of the design
+
+1. **One bird, one technique, one place.** No technique is the main lesson twice.
+   The peregrine leads five chapters, because it really does live in all five
+   places, but it hunts differently in each, and never twice running.
+2. **Neighbours differ** in predator, land, season and time of day.
+3. **Only real hunts.** The predator, prey, land, season and method must belong
+   together in nature. What is doubtful is marked, and is checked before it is built.
+4. **Hours say where the sun stands**, not a clock time: the game's sunrise and
+   sunset do not move with the season.
+5. **Three to five levels a chapter.** The first shows the technique, the middle
+   ones change one thing (wind, prey, goal), the last tests it. A chapter with fewer
+   ideas gets fewer levels.
+
+### The campaign at a glance
+
+**Needs**: *ready* = today's birds, lands and rules, with levels to retune;
+*mechanic* = a new kind of prey or hunt; *land* = a new landscape too.
+
+| # | Chapter | Predator | Prey | Land | Season | Time | Technique | Needs |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Sunset at sea | peregrine | starlings | sea, just off the coast | winter | sunset | split one off, stoop | ready |
+| 2 | Unseen | goshawk | woodpigeons, rooks, starlings, feeding | farmland | autumn | early morning | approach behind cover | built, in a first form |
+| 3 | White cliffs | peregrine | jackdaws, pigeons | chalk coast | spring | late morning | climb on the sea wind | ready |
+| 4 | Summer evening | hobby | swifts, martins | hills | summer | late afternoon to dusk | follow every turn | ready |
+| 5 | Red walls | peregrine | swifts, pigeons | red canyons | spring | midday | thermals, then a very long stoop | ready |
+| 6 | Winter fields | merlin | starlings, later larks | snowy farmland | winter | afternoon | long level chase | ready |
+| 7 | Over the ridge | golden eagle | marmots; hares | mountains | summer | morning | hide behind the land | mechanic |
+| 8 | Hedges in blossom | sparrowhawk | house sparrows, starlings | hedges, orchards, gardens | spring | afternoon | hedge-hop, two-second burst | ready |
+| 9 | White on white | gyrfalcon | ptarmigan | snowy mountains | late winter | midday, low sun | flush it, then outlast it | mechanic |
+| 10 | The plunge | osprey | fish | lake or sheltered bay | early autumn | calm morning | hover, aim, feet first | mechanic |
+| 11 | Reedbed | marsh harrier | voles, frogs, young coots | reeds and pools | summer | evening | slow quartering, sudden drop | land |
+| 12 | The tide | peregrine | dunlin | estuary | winter | grey day, by the tide | surprise from the shore | land |
+| 13 | The hover | kestrel | voles | rough meadow on a slope | autumn | windy afternoon | hold still in the wind | mechanic |
+| 14 | The waterhole | lanner, a pair | doves, sandgrouse | dry country | summer | early morning | wait, then hunt as two | land |
+| 15 | Winter storm | white-tailed eagle | coots, sea ducks, gulls | rough sheltered coast | winter | midday to dusk | wear it down in gusts | mechanic |
+| 16 | Clear the runway | falconer's bird | starlings, rooks, gulls: moved, not caught | big airport | late summer | dawn to sunset | herd a whole flock | land |
+| 17 | City lights | peregrine | night migrants, pigeons | lit city | autumn | night | strike up out of the dark | land |
+| 18 | The great roost | the player's choice | starlings | reedbed, or the hills | winter | sunset to dark | everything | ready, in a first form |
+
+### The chapters
+
+#### 1. Sunset at sea
+
+- **The hunt:** starlings gather over a coastal roost on winter evenings, and
+  peregrines come for them [1].
+- **To master:** choose a bird at the flock's edge, split it off, stoop.
+- **Levels:** no rivals; a larger flock; few misses; a rival falcon; two rivals
+  as the light goes.
+- **Change from today:** winter instead of summer. Little else.
+
+#### 2. Unseen
+
+- **The hunt:** a goshawk comes in low behind hedges at birds feeding on stubble.
+  It depends on surprise, and does worse against big flocks, which see it sooner.
+- **To master:** the approach. Use hedges, trees, dips in the ground and the low
+  sun; do not drop fast in the open.
+- **Levels:** starlings and one long hedge; rooks with sentries; the sun as cover;
+  woodpigeons, a larger flock; two fields, choose one.
+- **Later, elsewhere:** the same approach at birds feeding on cliff tops and ledges, on
+  the coast and in the canyons, as single levels in chapters 3 and 5.
+- **State:** built in a first form, with starlings only (see Current, 12). It has
+  birds that walk and feed, hedges that hide you and the Seen bar, and already has
+  one level on a cliff top and one on a canyon's rim. Still to come: rooks with
+  sentries, woodpigeons (new; feral pigeons can stand in) and two fields to choose from.
+
+#### 3. White cliffs
+
+- **The hunt:** peregrines nest on the same cliffs as jackdaws and pigeons, and
+  take them as they fly out.
+- **To master:** ride the sea wind up the face, wait above, dive on birds crossing
+  below.
+- **Levels:** ride the wind; high dives on pigeons; a wind that shifts; points
+  with a rival; stamina only from rising air.
+- **Change from today:** spring. The gull level goes: a herring gull is a rare and
+  dangerous prey for a peregrine.
+
+#### 4. Summer evening
+
+- **The hunt:** the hobby is one of the few birds that catch swifts and martins in
+  the air [2]. It hunts mostly by day, so the chapter starts in the afternoon and
+  only ends at dusk.
+- **To master:** stay behind a bird that turns hard.
+- **Levels:** as today. A calm opening level catching **dragonflies** would be true
+  to life and an easy way in (small new prey).
+
+#### 5. Red walls
+
+- **The hunt:** on the Colorado Plateau, swifts are the peregrine's commonest prey:
+  26 % of the remains in one study, with series of stoops through up to a kilometre
+  of height [3].
+- **To master:** find a thermal over the hot plain, circle up for free, then spend
+  all that height in one long stoop beside the wall.
+- **Levels:** climb; pigeons over the plain; swifts along the rim; high dives only;
+  stamina only from rising air.
+- **From Gemini:** the peregrine and the canyon. **Not** threading slots at full
+  speed: peregrines stoop past walls through open air, they do not slalom between them.
+- **Replaces** Warm air as the thermal lesson. Warm air stays for devices that
+  cannot draw the canyons. The swift here should be the white-throated one: a repaint.
+
+#### 6. Winter fields
+
+- **The hunt:** merlins winter on open lowland and run small birds down.
+- **To master:** come up level behind a bird with full stamina, and hold on
+  through its turns.
+- **Levels:** as today, moved to the afternoon, ending as the starlings go to roost.
+  Later, larks that climb as they flee, so the chase goes upward (new bird; check
+  the behaviour first).
+
+#### 7. Over the ridge
+
+- **The hunt:** the golden eagle's commonest method is a low flight along the
+  slope, some 5 to 15 m up, below the skyline, ending in a short glide [4]. Marmots
+  are its staple in the Alps [5]; surprise decides, before they reach a burrow.
+- **To master:** keep a ridge between you and the colony, and cross it before the
+  whistle.
+- **Levels:** one marmot, one ridge; a colony with a sentry; a slope with several
+  ways in; a **winter coda** after mountain hares, which run and double back (hares
+  are real prey; how eagles hunt them in winter was not confirmed).
+- **Until it is built** today's High snows stays in this place. Its flocks of
+  jackdaws are the least true hunt in the game, and go when marmots come.
+
+#### 8. Hedges in blossom
+
+- **The hunt:** in the nesting season the male sparrowhawk hunts for the whole
+  family [6]. He takes mostly small birds, the larger female starlings.
+- **To master:** fly below the hedge top, hop over, and strike within two seconds.
+- **Levels:** one hedge; along the orchard rows; few misses; a combo; young
+  starlings, noisy and careless, in late May.
+- **Change from today:** spring, which no chapter uses yet, and sparrows as the main
+  prey. Unlike chapter 2, the prey is flying or in the hedge, and the approach takes
+  seconds, not minutes. The jackdaw level goes: too big.
+
+#### 9. White on white
+
+- **The hunt:** gyrfalcons fly low over the ground and surprise ptarmigan; when the
+  first strike misses, a long tail-chase follows [7].
+- **To master:** follow the ground to flush a white bird from white snow, then
+  outlast it, often downhill.
+- **Levels:** find and flush; the long chase; a bird that drops into the snow and
+  sits still; drifting snow.
+- **Not a second merlin chapter:** the prey is hidden and alone, and finding it is
+  half the hunt. The mountains should look like northern fells, not the Alps, where
+  there are no gyrfalcons.
+
+#### 10. The plunge
+
+- **The hunt:** the osprey flies slowly over water, hovers, then plunges feet first
+  [8]. Wind-roughened water makes it harder.
+- **To master:** read shadows under the glare, wait for a fish near the surface,
+  correct on the way down, and lift off heavy.
+- **Levels:** calm lake; moving fish; glare; ruffled water; carry the fish home past
+  a thief (a white-tailed eagle: likely, to be checked).
+- **From Gemini:** the osprey and wind as the hazard. **Not** skimming the waves:
+  that is nearer to how sea eagles fish.
+
+#### 11. Reedbed
+
+- **The hunt:** the marsh harrier flies low and slow, wings in a V, and drops into
+  the reeds on voles, frogs and young water birds [9].
+- **To master:** go slowly without stalling, look straight down, turn and drop in an
+  instant.
+- **Levels:** voles at the edge; frogs in the pools; coots that bunch together and
+  dive; the food pass, dropping prey to the mate in the air.
+- **From Gemini**, nearly as it was. The same land serves chapter 18.
+
+#### 12. The tide
+
+- **The hunt:** peregrines on winter dunlin. In one bay, surprise attacks succeeded
+  24 % of the time and open attacks 9 %; near the shore 44 %, over the flats 11 % [10].
+- **To master:** time and place. The tide pushes the flock toward the shore; come
+  from behind the saltmarsh when they are close to it.
+- **Levels:** rising tide; high tide, flock in the air; the ebb, when they settle
+  and grow careless; a merlin as rival.
+- **Why it matters:** wader flocks turn dark and flash white together. It is the
+  nearest thing to a murmuration, and a new look for the flock.
+
+#### 13. The hover
+
+- **The hunt:** the kestrel hangs in the wind, often in the lift of a slope, with its
+  head still, and drops on voles.
+- **To master:** balance against gusts; the steadier you hold, the clearer the grass
+  shows movement; go down in steps.
+- **Levels:** steady wind; gusts; almost no wind, when hovering costs far more;
+  hunting from a post to save strength.
+- **From Gemini**, where it came first. As a short, calm prototype it can be built at
+  any time; if it proves easy and fun, move it to place 2.
+
+#### 14. The waterhole
+
+- **The hunt:** doves and sandgrouse fly in to drink in the morning. Pairs of lanners
+  have been seen to wait on perches until the crowd was largest [11]. Paired attacks
+  did better than single ones in the Negev [12].
+- **To master:** patience, then teamwork: your mate flushes, you catch.
+- **Levels:** doves, alone; doves, with the mate; sandgrouse, fast and wary; the
+  mate dives first and you read where they break.
+- **Care:** this is Africa or the Middle East, not the red canyons, whose junipers and
+  cottonwoods are American. It needs its own dry land, perhaps on the canyon's code.
+
+#### 15. Winter storm
+
+- **The hunt:** a white-tailed eagle harries water birds until they are exhausted
+  [13]. A pair may do it together.
+- **To master:** hold your line in gusts, pass again as the bird comes up, and know
+  when to give up.
+- **Levels:** one coot; a tight raft of birds; a gull taken by surprise; the gale.
+- **Replaces** The storm, whose gusts it keeps. Starlings murmuring in a gale at sea
+  were not convincing. Needs birds that dive.
+
+#### 16. Clear the runway
+
+- **The work:** airports do fly trained falcons and hawks to move flocks. The rules,
+  levels and landscape are in section 12 of the ideas.
+- **To master:** press a flock one way, whole, in time for the planes.
+- **From Gemini:** the airfield, and a gyrfalcon as one choice: Toronto has used them,
+  as a falconer's bird, not a wild one. **Not** the barn owl, which hunts voles at
+  night and moves no flocks, nor flying through jet blast: falconers keep clear.
+
+#### 17. City lights
+
+- **The hunt:** peregrines hunt by city light at night: 111 attempts and 37 catches
+  were seen at the Empire State Building, more in autumn when migrants pass.
+- **To master:** wait in the dark on a tower, pick a bird lit from below, strike.
+- **Levels:** pigeons at dusk; migrants in the beams; mist, when birds circle the
+  lights; before dawn.
+
+#### 18. The great roost
+
+- **The hunt:** peregrines, sparrowhawks and marsh harriers all come to one winter
+  starling roost [1].
+- **To master:** pick the right bird for the moment: above the flock, below it, or
+  over the reeds as it pours down.
+- **Levels:** three, each hunted by a different bird; then one long last hunt from
+  sunset into the night, with the others as rivals.
+- **Until the reedbed is built** Last light stands in, over the winter hills.
+
+### Bonus flights
+
+One level each, opened at the end, for birds whose hunt would repeat a chapter.
+
+| Bird | Prey | Land and season | Time | Why not a chapter |
+| --- | --- | --- | --- | --- |
+| Saker | starlings; ground squirrels later | spring steppe | dawn | low level chase, near the merlin's. Starlings are a large part of its food for some weeks in early spring [14] |
+| Bald eagle | coots | half-frozen lake, winter | morning | near the white-tailed eagle. One was seen to give up after four passes at most [15]: a natural limit |
+| Hawk (red-tailed) | ground squirrels | red canyons, summer | afternoon | soars and drops; its true home, and an honest job for it |
+| Eleonora's falcon (new bird) | migrating songbirds | Mediterranean cliffs, early autumn | dawn | many falcons hunt together over the sea, and raise their young on the autumn migration [16]. Worth a chapter if the bird is ever made |
+
+### What happened to Gemini's ideas
+
+| Its chapter | Verdict | Where |
+| --- | --- | --- |
+| Uplands, kestrel hovering | taken | 13 |
+| Sea cliffs, osprey | taken, moved to calm water, plunging instead of skimming | 10 |
+| Marshlands, marsh harrier | taken | 11 |
+| High peaks, golden eagle | taken, but low behind ridges, not high stoops, as its main method | 7 |
+| Red canyons, peregrine | taken, with open stoops and thermals instead of threading slots | 5 |
+| Airfield, gyrfalcon or barn owl | taken for any falconer's bird; no owl, no jet blast | 16 |
+| One signature bird to each biome | taken as a rule of thumb, not strictly: farmland has several real hunters | all |
+
+### New mechanics, and what each opens
+
+| Mechanic | Opens | Effort |
+| --- | --- | --- |
+| Birds feeding on the ground (begun) | 2, 12, 14, part of 16 | M to L |
+| Ground animals: small, in grass, with a drop to the ground | 13, 11, hawk and saker bonus | M |
+| Ground animals that run, watch and have burrows | 7 | L |
+| A lone bird that hides, flushes and flees | 9 | M |
+| Fish: seen through water, plunge, heavy take-off | 10 | M |
+| Birds that sit on water and dive | 15, 11, bald eagle bonus | M |
+| A partner that hunts with you, not against you | 14 | S to M: rivals exist |
+| Moving a flock instead of catching | 16 | M |
+| Hovering | 13, 10 | M |
+
+New birds of prey: kestrel, osprey, marsh harrier. New prey: woodpigeon, lark,
+dunlin, ptarmigan, dove, sandgrouse, coot, vole, marmot, hare, fish. Each has to come
+from photographs and measurements. The efforts are estimates.
+
+### In which order to build
+
+1. **Retune what exists**: 1, 3, 4, 5, 6 and 8, plus 18 in its first form.
+   Mostly seasons, hours, prey and level lists. This alone ends most of the repetition.
+2. **Finish Unseen** (2), already begun.
+3. **A small hover test** (13): one field, one minute. It decides whether ground hunting
+   is fun, and its hover and drop are reused by the osprey.
+4. **Osprey** (10) and **gyrfalcon** (9): lands that exist, one new prey each.
+5. **Reedbed** (11), which also gives chapter 18 its true home.
+6. **Marmots** (7), the largest of the ground hunts.
+7. **Estuary** (12), **storm** (15), **waterhole** (14).
+8. **Airport** (16), after its rough test, and **city** (17), after its new plan.
+
+Until a chapter is ready its place is simply skipped. Birds still open with about
+half a chapter's stars.
+
+### Sources and doubts
+
+Read as search summaries, not whole papers. Facts without a number are from
+[ideas-world-and-predators.md](ideas-world-and-predators.md) and its sources, or are
+general field-guide knowledge; check them before they are shown to players.
+
+1. [RSPB Minsmere](https://community.rspb.org.uk/placestovisit/minsmere/b/minsmere-blog/posts/whoops-and-murmurs) and [Newport Wetlands](https://community.rspb.org.uk/placestovisit/newportwetlands/b/newportwetlands-blog/posts/recent-sightings-16-10-23---15-11-23-starlings-in-their-thousands), hunters at starling roosts; piers as roosts: [Woodland Trust](https://www.woodlandtrust.org.uk/blog/2018/11/starling-murmurations/)
+2. [Woodland Trust, hobby](https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/animals/birds/hobby/); mostly active by day: [Afrotropical Bird Biology, 2022](https://journals.uct.ac.za/index.php/ABB/article/download/v2_1/v2_1)
+3. [Peregrines along the Colorado, Southwestern Naturalist 54(3)](https://bioone.org/journals/the-southwestern-naturalist/volume-54/issue-3/MH-19.1/Foraging-Ecology-of-Peregrine-Falcons-Falco-peregrinus-Along-the-Colorado/10.1894/MH-19.1.full) and [Western Birds 37(3)](https://sora-dev.unm.edu/sites/default/files/journals/wb/v37n03/p0149-p0155.pdf); which figure is from which was not checked
+4. [Dietary biology of the golden eagle, Wikipedia](https://en.wikipedia.org/wiki/Dietary_biology_of_the_golden_eagle)
+5. [Alpenzoo Innsbruck](https://alpenzoo.at/en/?p=7707): marmots almost half of its prey
+6. [BTO, sparrowhawk](https://bto.org/understanding-birds/birdfacts/sparrowhawk) and [Birdfact](https://birdfact.com/articles/sparrowhawk-hunting)
+7. [Gyrfalcon attacks, bioRxiv 2020](https://www.biorxiv.org/content/10.1101/2020.10.06.328260v2.full.pdf); ptarmigan: [Condor 68(5)](https://sora.unm.edu/sites/default/files/journals/condor/v068n05/p0517-p0519.pdf)
+8. [VIMS, osprey feeding](https://www.vims.edu/bayinfo/ospreycam/about/feeding/); wind: [Avian Report](https://avianreport.com/osprey-feeding/)
+9. [WWT, UK raptors](https://www.wwt.org.uk/discover-wetlands/wetland-wildlife/uk-raptors) and [Country Life](https://www.countrylife.co.uk/out-and-about/dogs/the-marsh-harrier-britains-wetland-loving-bird-of-prey-that-used-to-only-visit-our-skies-seasonally)
+10. [Dekker 2003, Journal of Raptor Research 37(2)](https://sora.unm.edu/sites/default/files/journals/jrr/v037n02/p00091-p00097.pdf) and [Dekker and Ydenberg 2004, Condor](https://www.sfu.ca/biology/wildberg/NewCWEPage/papers/DekkerYdenbergCondor04.pdf), Boundary Bay, Canada
+11. [University of Cape Town, waterholes in Namibia](https://science.uct.ac.za/media/197660): seen with doves; the same with sandgrouse is our inference
+12. [Lanners in Israel](https://cris.bgu.ac.il/en/publications/foraging-habits-hunting-and-breeding-success-of-lanner-falcons-fa-2/)
+13. [Peregrine Fund, white-tailed eagle](https://peregrinefund.org/explore-raptors-species/eagles/white-tailed-eagle) and [oiseaux.net](https://oiseaux.net/birds/white-tailed.eagle.html), with coots as an example
+14. [Saker LIFE, Hungary](https://sakerlife3.mme.hu/en/node/31)
+15. [Wilson Bulletin 101(3), Lake Mattamuskeet](https://sora.unm.edu/sites/default/files/journals/wilson/v101n03/p0494-p0496.pdf)
+16. [Diet of Eleonora's falcon in the Aegean, Diversity 2024](https://www.mdpi.com/1424-2818/16/9/538). Dawn is our choice, not confirmed
+
+## Current
+
+What is in the game now. "Ideal" is what a chapter was for; a **Now** line says where
+the game differs.
+
+### Where each goes
+
+| Today | In the target |
+| --- | --- |
+| 1 Sunset at sea | 1, moved to winter |
+| 2 Warm air | its thermal lesson moves to 5; kept as a stand-in where the canyons cannot be drawn |
+| 3 Summer evening | 4 |
+| 4 The ridge | dropped: slope wind is taught in 3 and used in 7; its swifts move to 5 |
+| 5 White cliffs | 3, moved to spring |
+| 6 Hedges and gardens | 8, moved to spring |
+| 7 The storm | 15, with an eagle and water birds; stays as it is until then |
+| 8 Winter fields | 6 |
+| 9 The high snows | 7, once there are marmots |
+| 10 Last light | 18 |
+| 11 Bonus flights | white-tailed eagle to 15, gyrfalcon to 9, lanner to 14; saker and bald eagle stay |
+| 12 Unseen | 2 |
+
+### Built
+
+#### 1. Sunset at sea (levels 1 to 5)
+
+- **Predator and prey:** peregrine, starlings
+- **Land:** open sea just off the coast
+- **Season:** autumn, when starlings gather in large flocks
+- **Hours:** 19:10 to 19:40, around sunset
+- **To master:** split one bird off the flock and take it in a dive. Later, with
+  other falcons after the same flock.
+- **Now:** summer. The player may fly any opened bird.
+
+#### 2. Warm air (levels 6 to 10)
+
+- **Predator and prey:** goshawk; pigeons, rooks and jackdaws
+- **Land:** hills with fields and woods
+- **Season:** summer, when the sun raises thermals
+- **Hours:** 12:00 to 17:00
+- **To master:** circle in rising air to climb for free, and spend that height
+  and stamina well.
+- **Now:** the player's own bird; starlings in two of the five levels.
+
+#### 3. Summer evening (levels 11 to 15)
+
+- **Predator and prey:** hobby, swifts
+- **Land:** hills
+- **Season:** summer
+- **Hours:** 17:40 to 20:25, into dusk
+- **To master:** stay behind a bird that turns hard, and keep steering after it.
+
+#### 4. The ridge (levels 16 to 20)
+
+- **Predator and prey:** peregrine, swifts
+- **Land:** mountains
+- **Season:** summer, while the swifts are there
+- **Hours:** 07:00 to about 13:00
+- **To master:** ride the wind where it rises against a slope.
+
+#### 5. White cliffs (levels 21 to 25)
+
+- **Predator and prey:** peregrine; jackdaws, pigeons and gulls
+- **Land:** chalk coast
+- **Season:** spring or summer, when the cliffs are full of nesting birds
+- **Hours:** 10:00 to 17:00, when the chalk is brightest
+- **To master:** climb beside the cliffs on the sea wind, then attack from
+  above.
+- **Now:** summer only.
+
+#### 6. Hedges and gardens (levels 26 to 30)
+
+- **Predator and prey:** sparrowhawk; starlings (house sparrows would be better,
+  and the game has none)
+- **Land:** low over hills with hedges
+- **Season:** autumn
+- **Hours:** 09:00 to 19:25
+- **To master:** stay low where the flock does not look, then dart up at the
+  last moment. The burst is short.
+
+#### 7. The storm (levels 31 to 35)
+
+- **Predator and prey:** peregrine, starlings
+- **Land:** rough sea
+- **Season:** autumn, the season of gales and migration
+- **Hours:** 14:00 to 19:00, under darkening cloud
+- **To master:** hold your line in gusts.
+- **Now:** summer.
+
+#### 8. Winter fields (levels 36 to 40)
+
+- **Predator and prey:** merlin, starlings
+- **Land:** snowy hills
+- **Season:** winter, when merlins come down to open fields
+- **Hours:** 10:00 to 20:00
+- **To master:** the long level chase: come up behind, start with full stamina,
+  and run the bird down.
+
+#### 9. The high snows (levels 41 to 45)
+
+- **Predator and prey:** golden eagle, jackdaws (rarely taken by real eagles,
+  whose usual prey is on the ground: see target chapter 7)
+- **Land:** mountains
+- **Season:** winter
+- **Hours:** 10:00 to 19:00
+- **To master:** patience and weight: soar, line up from far off, dive long and
+  shallow.
+
+#### 10. Last light (levels 46 to 50)
+
+- **Predator and prey:** peregrine; swifts, jackdaws, rooks and at last
+  starlings
+- **Land:** hills, mountains and sea in turn
+- **Season:** summer
+- **Hours:** 17:30 to 22:00
+- **To master:** all of it, as the thermals die and the light goes.
+
+#### 11. Bonus flights (levels 51 to 55)
+
+Five birds, each on a hunt of its own.
+
+| Bird | Prey | Land | Season | Hours | To master |
+| --- | --- | --- | --- | --- | --- |
+| White-tailed eagle | gulls | sea (a coast would suit it better) | summer (winter is ideal) | 07:30 to 08:30 | one well-lined drop |
+| Gyrfalcon | jackdaws (grouse and seabirds in life) | mountains | winter | 11:00 | outflying on the level |
+| Saker | starlings (ground squirrels and pigeons in life) | hills | autumn | 09:00 | the low fast run |
+| Lanner | pigeons | hills (dry country is ideal) | summer | 15:00 to 16:00 | hunting as a pair |
+| Bald eagle | gulls | rough sea (lakes are ideal) | summer (winter is ideal) | 16:30 to 18:30 | keeping height in gusts |
+
+#### 12. Unseen (levels 56 to 60)
+
+- **Predator and prey:** goshawk and sparrowhawk, lent for the level; starlings on
+  the ground
+- **Land:** hills with fields and hedges, then a chalk cliff top and a canyon's rim,
+  where the birds face into the wind and drop off the edge
+- **Season:** autumn, and winter for one level
+- **Hours:** 07:30 to 09:00, and 15:00 to 17:30
+- **To master:** the approach. Come behind hedges and trees, out of the low sun, or
+  up from under the edge; be within a few metres when they see you.
+- **Levels:** hedges, with birds less watchful; the low sun; a sparrowhawk in
+  winter; the cliff top; the canyon's rim. Each catch comes from a new flock.
+- **Now:** opens after level 26. Stars are for time.
+

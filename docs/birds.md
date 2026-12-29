@@ -7,8 +7,8 @@ the generic bird.
 What is **sourced** comes from the references below. The rest, marked **field
 guide**, is general field-guide description: the RSPB, BTO, Cornell's All About
 Birds, Wikipedia and BirdForum Opus agree on it, but it has no single citable
-measurement. Legs are not modelled: in flight they are tucked away and too small
-to see.
+measurement. In flight legs are tucked away and too small to see; only the
+starling has them, for standing on the ground (below).
 
 ## Shape
 
@@ -54,6 +54,19 @@ Field-guide shape:
 
 How far and how often each beats its wings is in
 [flock-wingbeats.md](flock-wingbeats.md), with what is measured and what is not.
+
+## The starling on the ground
+
+In the feeding flock the starlings stand, walk, probe the turf and look up,
+then take off. It is the flying model posed by `species_vertex`: the body
+tilted tail down when walking and head down when feeding, a little fuller than
+in flight, the tail closed, the wings folded along the back with their tips
+over the rump, on pinkish-brown legs with dark thighs.
+
+Posed after two photographs on Wikimedia Commons: *European Starling
+foraging.jpg* (Harald Nagel, CC BY-SA 4.0), walking, seen from the side, and
+*Sturnus vulgaris Luco 20191216 t131554.jpg*, pecking. The angles and leg
+proportions are judged by eye from them, not measured.
 
 ## Flocking
 
