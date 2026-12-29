@@ -61,11 +61,8 @@
             };
             frame(0);
           };
-          const canvas = document.currentScript.previousElementSibling;
           const code = `onmessage = ({ data }) => (${draw})(data.canvas, data.frames, data.still);`;
           const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
-          const worker = new Worker(url);
-          const off = canvas.transferControlToOffscreen();
           const frames = {
             beat: [
               'M190 124L192 124L211 144L225 168L228 179L234 186L248 212L264 234L280 251L293 280L296 306L303 309L312 310L317 307L323 308L328 304L349 303L349 305L351 305L354 302L373 299L374 303L371 310L371 330L375 345L367 350L350 354L305 355L293 363L249 373L214 373L202 371L190 375L168 375L154 372L144 367L119 364L111 362L118 359L105 356L109 355L110 353L97 350L81 352L44 351L43 349L38 349L33 346L30 341L32 341L32 338L36 336L57 329L104 325L141 326L163 320L163 318L166 317L160 314L163 308L159 307L160 303L163 302L160 299L160 295L163 292L159 290L159 286L162 283L160 283L157 278L160 274L156 269L156 265L159 260L156 258L155 253L156 249L159 247L154 244L153 239L154 235L157 233L155 233L151 228L151 222L154 218L152 218L149 213L149 207L152 204L148 199L148 193L152 189L149 185L149 180L154 174L153 168L157 163L157 152L165 156L161 147L162 140L171 144L168 140L168 133L179 138L189 150L182 136L178 132L178 125L186 129L192 135L189 132Z',
@@ -185,12 +182,21 @@
               'M182 84L188 87L193 93L194 84L196 84L216 110L227 133L231 148L233 149L253 191L282 234L291 260L293 274L300 271L308 262L316 262L317 259L323 255L330 257L330 254L339 252L341 253L343 259L346 252L351 248L358 249L364 246L366 251L365 278L367 285L367 298L373 317L373 324L365 333L357 337L341 342L326 344L309 352L296 362L267 370L249 373L214 373L202 371L190 375L168 375L158 372L151 371L144 367L113 363L111 361L118 359L107 357L105 355L109 355L110 353L102 351L51 352L36 348L30 341L33 340L32 338L46 332L63 328L104 325L141 326L164 319L163 314L166 312L163 312L160 309L162 301L159 300L159 296L163 292L159 288L160 283L163 281L159 277L159 272L162 269L159 267L157 262L160 255L156 250L156 245L160 241L156 236L156 228L160 224L158 224L154 218L154 213L157 207L155 207L152 201L152 196L155 190L153 190L151 186L151 176L153 173L150 169L150 162L154 158L152 155L152 147L157 141L156 133L160 128L161 116L168 120L165 111L166 103L175 108L171 101L172 93L183 100L193 116L190 106L182 92Z',
             ],
           };
-          worker.postMessage({ canvas: off, frames, still: matchMedia('(prefers-reduced-motion: reduce)').matches }, [off]);
+          const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+          // Draws the falcon on `canvas` until the function returned is called.
+          const fly = (canvas) => {
+            const worker = new Worker(url);
+            const off = canvas.transferControlToOffscreen();
+            worker.postMessage({ canvas: off, frames, still }, [off]);
+            return () => worker.terminate();
+          };
+          window.loaderFalcon = fly; // for the game's later waits (falcon3d.ts)
+          const canvas = document.currentScript.previousElementSibling;
+          const stop = fly(canvas);
           // Gone with the loading screen.
           new MutationObserver((_, watch) => {
             if (canvas.isConnected) return;
-            worker.terminate();
-            URL.revokeObjectURL(url);
+            stop();
             watch.disconnect();
           }).observe(document.body, { childList: true, subtree: true });
         })();

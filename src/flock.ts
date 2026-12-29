@@ -470,6 +470,17 @@ export interface FlockStart {
   heading: number; // radians, 0 to the right
 }
 
+// One of the groups a 3D flock starts in (Falcon 3D): all about (x, y, z), out to
+// `radius` and `tall` above and below, flying one way. The birds are shared out evenly.
+export interface FlockGroup {
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  tall: number;
+  heading: number; // radians from x toward z
+}
+
 // The flock's pipelines: the same for every Flock on a device, so compiled
 // once for the page. Their shaders are large, and a first visit, before the
 // browser has them cached, can take seconds to compile them: preparePipelines
@@ -1274,7 +1285,7 @@ export class Flock {
   constructor(
     private readonly gpu: Gpu,
     readonly settings: FlockSettings,
-    start?: FlockStart,
+    start?: FlockStart | FlockGroup[],
   ) {
     const { device } = gpu;
     const requested = Math.round(settings.count);
@@ -2039,6 +2050,14 @@ export class Flock {
     return this.atSea && !this.flatSea && !this.waves?.broken && !this.waves?.whole;
   }
 
+  // Whether anything of the land drawn is still to come: the coast's or the
+  // canyons' map and the pipeline that draws them, the trees, the waves.
+  get awaitsLand(): boolean {
+    const coast = this.coast;
+    const canyon = this.canyon;
+    return (!!coast && !coast.ready) || (!!canyon && !canyon.ready) || this.awaitsTrees || this.awaitsWaves;
+  }
+
   // Whether the trees should be drawn with their leaves fine: not on a phone,
   // nor at Low, and bare ones have none.
   private get wantsFine(): boolean {
@@ -2660,9 +2679,29 @@ export function turbineTurn(o: Obstacle, time: number): number {
   return turns - Math.floor(turns);
 }
 
+function groupedBirds(count: number, s: FlockSettings, groups: FlockGroup[]): Float32Array {
+  const data = new Float32Array(count * 8);
+  for (let i = 0; i < count; i++) {
+    const g = groups[i % groups.length];
+    const speed = s.minSpeed + Math.random() * (s.maxSpeed - s.minSpeed);
+    const angle = g.heading + (Math.random() - 0.5) * 0.6;
+    // Evenly through a ball, squashed to the group's height.
+    const at = Math.random() * Math.PI * 2;
+    const up = Math.random() * 2 - 1;
+    const out = Math.cbrt(Math.random());
+    const flat = Math.sqrt(1 - up * up) * out * g.radius;
+    data.set([
+      g.x + Math.cos(at) * flat, g.y + up * out * g.tall, g.z + Math.sin(at) * flat, Math.random() * Math.PI * 2,
+      Math.cos(angle) * speed, (Math.random() - 0.5) * 0.1 * speed, Math.sin(angle) * speed,
+    ], i * 8);
+  }
+  return data;
+}
+
 // Birds scattered through the world, each flying a random way. In 2D (where
 // the extent's z is 0) they stay flat: z and its velocity are 0.
-function randomBirds(count: number, extent: [number, number, number], s: FlockSettings, start?: FlockStart, round = false): Float32Array {
+function randomBirds(count: number, extent: [number, number, number], s: FlockSettings, start?: FlockStart | FlockGroup[], round = false): Float32Array {
+  if (Array.isArray(start)) return groupedBirds(count, s, start);
   const data = new Float32Array(count * 8);
   const flat = extent[2] === 0;
   for (let i = 0; i < count; i++) {

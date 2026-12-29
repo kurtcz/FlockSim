@@ -11,6 +11,25 @@ import coastCode from './shaders/coast.wgsl?raw';
 export const COAST_SHADERS = [coastCode];
 const STEPS = [80, 80, 110, 140]; // the most a ray takes, by the level of detail
 
+// The map, worked out once a visit and kept: a new flock, as every new
+// flight makes, has its coast at once.
+let mapped: Promise<[Uint16Array<ArrayBuffer>, Uint16Array<ArrayBuffer>, Uint8Array<ArrayBuffer>]> | undefined;
+
+function mapOfCoast(): Promise<[Uint16Array<ArrayBuffer>, Uint16Array<ArrayBuffer>, Uint8Array<ArrayBuffer>]> {
+  return (mapped ??= new Promise((done, failed) => {
+    const worker = new Worker(new URL('./coast-worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }: MessageEvent<[Uint16Array<ArrayBuffer>, Uint16Array<ArrayBuffer>, Uint8Array<ArrayBuffer>]>) => {
+      worker.terminate();
+      done(data);
+    };
+    worker.onerror = (e) => {
+      worker.terminate();
+      mapped = undefined; // try again with the next flock
+      failed(e.message);
+    };
+  }));
+}
+
 export class Coast {
   readonly map: GPUTexture;
   private readonly plants: GPUTexture; // where the trees stand (see coastPlants)
@@ -22,7 +41,7 @@ export class Coast {
   private filled = false;
   private hidden = false;
   private hiddenFor = '';
-  private worker?: Worker;
+  private destroyed = false;
 
   constructor(private readonly gpu: Gpu, look: GPUBuffer, noise: GPUTexture, private trees: GPUTexture[], skyCode: string, depth: GPUTextureFormat) {
     const { device, format } = gpu;
@@ -30,16 +49,13 @@ export class Coast {
     this.plants = device.createTexture({ size: [PLANTS_SIDE, PLANTS_ROWS], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.shrubs = device.createTexture({ size: [SHRUBS_SIDE, SHRUBS_SIDE], format: 'rgba8uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.uniform = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.worker = new Worker(new URL('./coast-worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = ({ data: [map, plants, shrubs] }: MessageEvent<[Uint16Array<ArrayBuffer>, Uint16Array<ArrayBuffer>, Uint8Array<ArrayBuffer>]>) => {
+    mapOfCoast().then(([map, plants, shrubs]) => {
+      if (this.destroyed) return;
       device.queue.writeTexture({ texture: this.map }, map, { bytesPerRow: COAST_SIDE * 8 }, [COAST_SIDE, COAST_SIDE]);
       device.queue.writeTexture({ texture: this.plants }, plants, { bytesPerRow: PLANTS_SIDE * 8 }, [PLANTS_SIDE, PLANTS_ROWS]);
       device.queue.writeTexture({ texture: this.shrubs }, shrubs, { bytesPerRow: SHRUBS_SIDE * 4 }, [SHRUBS_SIDE, SHRUBS_SIDE]);
       this.filled = true;
-      this.worker?.terminate();
-      this.worker = undefined;
-    };
-    this.worker.onerror = (e) => console.warn('No map of the coast:', e.message);
+    }, (why) => console.warn('No map of the coast:', why));
 
     const visibility = GPUShaderStage.FRAGMENT;
     const layout = device.createBindGroupLayout({
@@ -123,7 +139,7 @@ export class Coast {
   }
 
   destroy(): void {
-    this.worker?.terminate();
+    this.destroyed = true;
     this.map.destroy();
     this.plants.destroy();
     this.shrubs.destroy();

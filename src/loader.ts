@@ -11,7 +11,7 @@ import { breathe, diagnosing, loaded, note } from './diag';
 
 const HOLD = 200; // ms the full bar is held before fading, after a wait long enough to notice one
 const NOTICED = 1000; // ms: a load shorter than this is gone without holding
-const TREES_WAIT = 6000; // ms the trees, or the sea's waves, are waited for at most, once the land is drawn
+export const LAND_WAIT = 30000; // ms what is still to come of the land is waited for at most (see Flock.awaitsLand)
 const COMPILED = 0.92; // how far the bar is once the shaders are compiled, 0 to 1
 const SWEEP = 0.7; // seconds the whole bar would take to fill at the end: what is left of it then fills at that pace
 
@@ -284,7 +284,7 @@ export async function prepareGpu(canvas: HTMLCanvasElement, light = false): Prom
 
 // Call once the page has asked for its first frame: when the GPU has drawn
 // it, the loading screen fades away. Given the flock on show, it stays until
-// the trees are in place too, if the land has any, so that they come with it.
+// all of the land is in place, so that it comes at once.
 export function whenDrawn(gpu: Gpu, shown?: () => Flock | null | undefined): void {
   note('first frame asked for, waiting for the GPU');
   requestAnimationFrame(() => {
@@ -306,7 +306,7 @@ export function whenDrawn(gpu: Gpu, shown?: () => Flock | null | undefined): voi
         last = Math.max(now, last);
         if (waiting) {
           const flock = shown?.();
-          waiting = !!(flock?.awaitsTrees || flock?.awaitsWaves) && now - drawn < TREES_WAIT;
+          waiting = !!flock?.awaitsLand && now - drawn < LAND_WAIT;
           if (flock) flock.unseen = waiting;
           if (!waiting) {
             // After a wait long enough to have been watched, the bar is seen to

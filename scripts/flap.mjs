@@ -183,20 +183,26 @@ const block = `      <!-- The game's peregrine flapping, seen from its side and 
             };
             frame(0);
           };
-          const canvas = document.currentScript.previousElementSibling;
           const code = \`onmessage = ({ data }) => (\${draw})(data.canvas, data.frames, data.still);\`;
           const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
-          const worker = new Worker(url);
-          const off = canvas.transferControlToOffscreen();
           const frames = {
 ${frames.join('\n')}
           };
-          worker.postMessage({ canvas: off, frames, still: matchMedia('(prefers-reduced-motion: reduce)').matches }, [off]);
+          const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+          // Draws the falcon on \`canvas\` until the function returned is called.
+          const fly = (canvas) => {
+            const worker = new Worker(url);
+            const off = canvas.transferControlToOffscreen();
+            worker.postMessage({ canvas: off, frames, still }, [off]);
+            return () => worker.terminate();
+          };
+          window.loaderFalcon = fly; // for the game's later waits (falcon3d.ts)
+          const canvas = document.currentScript.previousElementSibling;
+          const stop = fly(canvas);
           // Gone with the loading screen.
           new MutationObserver((_, watch) => {
             if (canvas.isConnected) return;
-            worker.terminate();
-            URL.revokeObjectURL(url);
+            stop();
             watch.disconnect();
           }).observe(document.body, { childList: true, subtree: true });
         })();

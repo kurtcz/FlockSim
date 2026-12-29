@@ -2,9 +2,9 @@ import './style.css';
 import './herding.css';
 import { padChoose, padMove, readPad, type Way } from './gamepad';
 import './falcon.css';
-import { bakeAhead, prepareGpu, whenDrawn } from './loader';
+import { LAND_WAIT, bakeAhead, prepareGpu, whenDrawn } from './loader';
 import { note, startDiagnostics } from './diag';
-import { DETAILS, Flock, LANDSCAPES, MODE_3D, OFFERED_LANDSCAPES, defaultsFor, kindSize, type Falcon, type FlockSettings } from './flock';
+import { DETAILS, Flock, type FlockGroup, LANDSCAPES, MODE_3D, OFFERED_LANDSCAPES, defaultsFor, kindSize, type Falcon, type FlockSettings } from './flock';
 import { WheelKind, allowTilt, canTilt, createControlsPage, dragSign, falconOptions, resetFalconOptions, type Aim } from './controls';
 import { OVER_SEA, OrbitCamera, Rig, type Vec3 } from './camera';
 import { Flyby, Head, OUTSIDE, outsideView } from './raptor-camera';
@@ -72,17 +72,32 @@ const rivalIn = (L: Level): RaptorId => L.rival ?? rivalOver(L.land ?? 'Sea');
 // rules, by their size; here their speed is `pace` times a starling's instead,
 // so that the falcon can catch them all. `together` is how closely they
 // keep in step and to the flock's middle, beside a starling; `share` is how
-// many of a level's or free flight's birds there are, where not all: gulls
-// are so big that the full number fills the box from wall to wall.
+// many birds there are for each of a level's or free flight's: ten swifts, and gulls
+// a tenth, being so big that the full number fills the box from wall to wall.
 type Prey = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Pigeon' | 'Gull';
-const PREY: Record<Prey, { one: string; many: string; pace: number; together: number; share?: number }> = {
+const PREY: Record<Prey, { one: string; many: string; pace: number; together: number; share?: number; parties?: number }> = {
   Starling: { one: 'starling', many: 'starlings', pace: 1, together: 1 },
   Rook: { one: 'rook', many: 'rooks', pace: 0.85, together: 0.8 },
   Jackdaw: { one: 'jackdaw', many: 'jackdaws', pace: 0.95, together: 0.8 },
-  Swift: { one: 'swift', many: 'swifts', pace: 1.05, together: 0.9 },
+  Swift: { one: 'swift', many: 'swifts', pace: 1.05, together: 0.9, share: 10, parties: 12 }, // (they hunt and scream about in parties, not one flock)
   Pigeon: { one: 'pigeon', many: 'pigeons', pace: 1, together: 0.9 },
   Gull: { one: 'gull', many: 'gulls', pace: 0.8, together: 0.7, share: 1 / 10 },
 };
+
+// Where a flock of `count` starts: together, or in its parties about the middle,
+// each small enough that a bird has some fifteen others in sight (a starling
+// sees 0.108 world units, the others as much further as they are bigger).
+function startGroups(count: number, prey: Prey): FlockGroup[] {
+  const n = PREY[prey].parties ?? 1;
+  const radius = 0.108 * kindSize(prey) * Math.cbrt(count / n / 15);
+  const turn = Math.random() * Math.PI * 2;
+  return Array.from({ length: n }, (_, k) => {
+    const a = turn + (k / n) * Math.PI * 2;
+    const out = n > 1 ? Math.max(PARTY_OUT, (1.5 * n * radius) / Math.PI) : 0; // (far enough round that they start apart)
+    // Each flies round the middle, not away from it.
+    return { x: Math.cos(a) * out, y: 0.3, z: Math.sin(a) * out, radius, tall: Math.min(radius, 0.4), heading: a + Math.PI / 2 };
+  });
+}
 
 // Free flight: no clock, goal or stars; the player picks the flock's size and
 // how many rivals hunt it too, and hunts or just flies as they like.
@@ -359,6 +374,7 @@ const NEAR_CEILING = 0.4; // this close below the ceiling it is tipped down
 const NEAR_GROUND = 0.4; // and this close over the ground it pulls up
 const HEIGHT_EASE = 0.1; // how far the height bar's band goes to each new reading of the flock
 const CLOUD_BASE = 1.95; // where the thermals' cumuli float, a little above the ceiling
+const PARTY_OUT = 0.7; // how far from the middle parties of birds start
 const FLOCK_REACH = 7; // the radius of the flock's circle (see Flock.round); the raptor's is a little wider, to come at it from outside
 const ROAM = 8;
 const SOFT = 7;
@@ -640,6 +656,42 @@ async function start(): Promise<void> {
   card.hidden = true;
   const home = el('a', 'herd-home', '← FlockSim');
   home.href = './';
+  // Over everything while a land just chosen is still being made (the page's own
+  // loading screen does this for the first).
+  const wait = el('div', 'falcon-wait');
+  wait.hidden = true;
+  wait.setAttribute('role', 'status');
+  const waitTitle = el('div', 'loader-title');
+  const waitBar = el('div', 'loader-bar');
+  waitBar.append(el('div', 'loader-fill'));
+  wait.append(waitTitle, waitBar, el('div', 'loader-status', 'Shaping the land…'));
+  // The falcon of the page's loading screen, flying above the name while it shows.
+  const flapping = (window as { loaderFalcon?: (canvas: HTMLCanvasElement) => () => void }).loaderFalcon;
+  let waitFalcon: (() => void) | null = null; // stops it
+  const showWait = (waiting: boolean) => {
+    if (waiting === !wait.hidden) return;
+    wait.hidden = !waiting;
+    card.inert = waiting; // no starting a flight over land that isn't there
+    if (waiting) {
+      waitTitle.textContent = LANDSCAPES[settings.landscape];
+      if (!flapping) return;
+      const canvas = el('canvas', 'loader-falcon'); // a new one each time: a worker keeps the one it drew
+      canvas.width = 409;
+      canvas.height = 700;
+      canvas.setAttribute('aria-hidden', 'true');
+      wait.prepend(canvas);
+      const stop = flapping(canvas);
+      waitFalcon = () => {
+        stop();
+        canvas.remove();
+      };
+    } else {
+      waitFalcon?.();
+      waitFalcon = null;
+    }
+  };
+  let awaited: Flock | null = null; // the flock whose land is being waited for, and since when
+  let awaitedSince = 0;
   // A dive's rush of air: streaks of it flying past, the edges darkening.
   const rush = el('canvas', 'falcon-rush');
   const rushPen = rush.getContext('2d');
@@ -679,6 +731,7 @@ async function start(): Promise<void> {
   const skipLabel = el('div', 'falcon-skip');
   skipLabel.hidden = true;
   document.body.append(skipLabel, rush, aim, stickBase, ring, flightMark, lock, hud, lessonBox, hint, airBox, heightBar, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
+  document.body.append(wait);
 
   let level = nextUp();
   let free = false; // flying freely, rather than a level
@@ -904,7 +957,8 @@ async function start(): Promise<void> {
     sinceCatch = Infinity;
     flock?.destroy();
     note('making the land and the flock');
-    flock = new Flock(gpu, { ...settings, count: Math.round(L.birds * share), predators: 1 + (L.rivals ?? 0), hour });
+    const count = Math.round(L.birds * share);
+    flock = new Flock(gpu, { ...settings, count, predators: 1 + (L.rivals ?? 0), hour }, startGroups(count, L.prey));
     flock.round = FLOCK_REACH;
     flock.falcon = falcon;
     note('land and flock made');
@@ -2834,6 +2888,16 @@ async function start(): Promise<void> {
     if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
       sound.setWeather(sky.wind, sky.rain * (1 - winterIn(settings.season)));
       flock.frame(dt, sky, rig);
+      if (!document.querySelector('#loader')) {
+        const now = performance.now();
+        if (flock !== awaited) {
+          awaited = flock;
+          awaitedSince = now;
+        }
+        const waiting = flock.awaitsLand && now - awaitedSince < LAND_WAIT;
+        flock.unseen = waiting; // nothing is seen: the trees may come up in haste
+        showWait(waiting);
+      }
     }
   };
 

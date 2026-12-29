@@ -12,6 +12,25 @@ const STEPS = [130, 130, 170, 220]; // the most a ray takes, by the level of det
 const NEAR = 1; // metres: where the depth begins
 const CLEAR_AIR = 42000; // metres until haze hides 63%: desert air is clear
 
+// The map, worked out once a visit and kept: a new flock, as every new
+// flight makes, has its canyon at once.
+let mapped: Promise<(Uint16Array<ArrayBuffer> | Uint8Array<ArrayBuffer>)[]> | undefined;
+
+function mapOfCanyon(): Promise<(Uint16Array<ArrayBuffer> | Uint8Array<ArrayBuffer>)[]> {
+  return (mapped ??= new Promise((done, failed) => {
+    const worker = new Worker(new URL('./canyon-worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }: MessageEvent<(Uint16Array<ArrayBuffer> | Uint8Array<ArrayBuffer>)[]>) => {
+      worker.terminate();
+      done(data);
+    };
+    worker.onerror = (e) => {
+      worker.terminate();
+      mapped = undefined; // try again with the next flock
+      failed(e.message);
+    };
+  }));
+}
+
 export class Canyon {
   private readonly maps: { texture: GPUTexture; side: number; bytes: number }[];
   private readonly uniform: GPUBuffer;
@@ -21,7 +40,7 @@ export class Canyon {
   private filled = false;
   private hidden = false;
   private hiddenFor = '';
-  private worker?: Worker;
+  private destroyed = false;
 
   constructor(private readonly gpu: Gpu, look: GPUBuffer, noise: GPUTexture, private trees: GPUTexture[], skyCode: string, depth: GPUTextureFormat) {
     const { device, format } = gpu;
@@ -32,14 +51,11 @@ export class Canyon {
       texture: device.createTexture({ size: [side, side], format: n === 3 ? 'r8unorm' : 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }),
     }));
     this.uniform = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.worker = new Worker(new URL('./canyon-worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = ({ data }: MessageEvent<(Uint16Array<ArrayBuffer> | Uint8Array<ArrayBuffer>)[]>) => {
+    mapOfCanyon().then((data) => {
+      if (this.destroyed) return;
       this.maps.forEach(({ texture, side, bytes }, n) => device.queue.writeTexture({ texture }, data[n], { bytesPerRow: side * bytes }, [side, side]));
       this.filled = true;
-      this.worker?.terminate();
-      this.worker = undefined;
-    };
-    this.worker.onerror = (e) => console.warn('No map of the canyon:', e.message);
+    }, (why) => console.warn('No map of the canyon:', why));
 
     const visibility = GPUShaderStage.FRAGMENT;
     const layout = device.createBindGroupLayout({
@@ -125,7 +141,7 @@ export class Canyon {
   }
 
   destroy(): void {
-    this.worker?.terminate();
+    this.destroyed = true;
     for (const { texture } of this.maps) texture.destroy();
     this.uniform.destroy();
   }
