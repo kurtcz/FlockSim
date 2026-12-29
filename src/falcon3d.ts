@@ -269,6 +269,31 @@ const AIM_TIPS: Record<Aim, string> = {
 const PRACTICE: Level = {
   goal: 1, seconds: 0, prey: 'Starling', birds: 1000, crowd: 6, stars: [0, 0], hour: 12, land: 'Hills', clouds: 1, wind: 0, aim: { cone: 0.28, range: 0.8, homing: 1.9 }, jink: 1.2,
 };
+// A rough test, in development only: starlings feeding on a field of the hills,
+// and a goshawk to come at them low, before they see it (docs/ideas-world-and-predators.md,
+// 7 A). Seen, they all burst up and the chase is as ever. To find out whether
+// choosing the approach is fun: no walking, and nothing to hide behind yet.
+const FLUSH: Level = {
+  goal: 1, seconds: 0, prey: 'Starling', birds: 260, crowd: 9, stars: [0, 0], hour: 9.5, land: 'Hills', clouds: 1, wind: 0, bird: 'goshawk', aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.2,
+};
+const FLUSH_AT: [number, number] = [-2.95, 0.3]; // the middle of the pasture they feed on
+const FLUSH_WIDE = 0.45; // how far out from it they stand
+const FLUSH_FROM = 3; // how far off the goshawk starts
+const FLUSH_FLOOR = 0.07; // how low over the ground it may go: under the treetops
+const FLUSH_NEAR = 0.06; // and this close over that it pulls up
+const STANDS = 0.006; // a bird's middle, over the ground
+const SEES = 2.6; // how far off they can see it
+const SEES_AT_ALL = 0.35; // and how near they always do
+const SEEN_LOW = 0.27; // how much of the meter fills in a second, right by them, skimming the ground
+const SEEN_HIGH = 1.2; // and SEEN_TALL over it
+const SEEN_TALL = 1;
+const SEEN_FAST = 1.6; // times as fast while it attacks
+const SEEN_FORGETS = 0.06; // lost in a second out of their sight
+const BURST_SPREADS = 0.35; // seconds for each world unit between them, as the fright runs through the flock
+const BURST_TIMES = 0.15; // and up to this, each its own
+const FLUSH_CHASE = 20; // seconds the chase lasts
+const METRES = 10; // in a world unit, by a starling's length
+
 const PRAISE = 1.2; // seconds each lesson's tick shows before the next
 
 // The flight, in world units (the flock's box is 3 wide and 2 tall) and
@@ -618,7 +643,13 @@ async function start(): Promise<void> {
   const hudCaughtText = document.createTextNode('');
   const hudScore = el('span', 'falcon-score');
   hudCaught.append(hudCaughtText, hudScore);
-  hud.append(hudLevel, hudCaught, hudTime, barLabel, bar, wingLabel, wingMeter, comboLabel, comboMeter);
+  // The rough test of a feeding flock: how nearly the birds have seen it.
+  const seenMeter = el('div', 'herd-meter falcon-seen');
+  const seenFill = el('div', 'herd-meter-fill');
+  seenMeter.append(seenFill);
+  const seenLabel = el('span', 'falcon-bar-label', 'Seen');
+  seenLabel.hidden = seenMeter.hidden = true;
+  hud.append(hudLevel, hudCaught, hudTime, barLabel, bar, wingLabel, wingMeter, comboLabel, comboMeter, seenLabel, seenMeter);
   const hint = el('div', 'falcon-hint');
   hint.hidden = true;
   // In rising air: how much of its lift there is here, and the way to its middle.
@@ -738,7 +769,9 @@ async function start(): Promise<void> {
   let learning = false; // the tutorial: a free flight with lessons
   let lesson = 0;
   let praised = 0; // seconds the lesson's tick still shows, before the next
-  const current = () => (learning ? PRACTICE : free ? freeLevel() : LEVELS[level]);
+  let flushing = false; // the rough test of a feeding flock: a free flight too
+  const freely = () => free && !learning && !flushing;
+  const current = () => (learning ? PRACTICE : flushing ? FLUSH : free ? freeLevel() : LEVELS[level]);
   let flock: Flock | null = null;
   let playing = false;
   let left = 0;
@@ -813,9 +846,9 @@ async function start(): Promise<void> {
   let hour = LEVELS[0].hour; // the level's
   let levelSky: number | 'clock' | null = null; // the sky T chose instead of a level's, if any
   // The sky chosen: the free flight keeps its own, chosen on its briefing too.
-  const skyChoice = () => (free && !learning ? freeChoice.sky : levelSky);
+  const skyChoice = () => (freely() ? freeChoice.sky : levelSky);
   const chooseSky = (sky: number | 'clock' | null) => {
-    if (free && !learning) {
+    if (freely()) {
       freeChoice.sky = sky;
       store(FREE_KEY, JSON.stringify(freeChoice));
     } else levelSky = sky;
@@ -911,6 +944,10 @@ async function start(): Promise<void> {
     const toSun = Math.atan2(sun[2], sun[0]);
     yaw = toSun + (Math.random() - 0.5) * 0.6;
     falcon.pos = [-Math.cos(yaw) * 2.3, 0.5, -Math.sin(yaw) * 2.3];
+    if (flushing) {
+      yaw = Math.random() * Math.PI * 2;
+      falcon.pos = [FLUSH_AT[0] - Math.cos(yaw) * FLUSH_FROM, SEA + 1, FLUSH_AT[1] - Math.sin(yaw) * FLUSH_FROM];
+    }
     pitch = 0;
     speed = flight().cruise;
     turning = 0;
@@ -922,16 +959,70 @@ async function start(): Promise<void> {
     flyby.reset();
   };
 
+  // The birds of the rough test on the ground, once the land is known: as
+  // Flock.writeBirds takes them, and when each goes up (`flown`).
+  let landed: { birds: Float32Array; goes: Float32Array } | null = null;
+  let seen = 0; // how nearly they have seen the goshawk, 0 to 1
+  let burstAt = Infinity; // when they did (`flown`)
+  let seenFrom = 0; // and how far off it was
+  const settle = () => {
+    if (!flock?.updraught) return;
+    const n = FLUSH.birds;
+    const birds = new Float32Array(n * 8);
+    const facing = Math.random() * Math.PI * 2;
+    for (let i = 0; i < n; i++) {
+      const at = Math.random() * Math.PI * 2;
+      const out = FLUSH_WIDE * Math.sqrt(Math.random());
+      const x = FLUSH_AT[0] + Math.cos(at) * out;
+      const z = FLUSH_AT[1] + Math.sin(at) * out;
+      const a = facing + (Math.random() - 0.5) * 2.4; // a feeding flock mostly faces one way
+      birds.set([x, SEA + flock.updraught.groundAt(x, z, true, eyeHeight) + STANDS, z, 300, Math.cos(a) * 0.01, 0, Math.sin(a) * 0.01, 0], i * 8);
+    }
+    flock.writeBirds(0, birds);
+    landed = { birds, goes: new Float32Array(n).fill(Infinity) };
+  };
+  const stalk = (dt: number) => {
+    if (!landed) settle();
+    if (!landed || !flock || !playing) return;
+    const { birds, goes } = landed;
+    const [x, y, z] = falcon.pos;
+    const off = (i: number) => Math.hypot(birds[i * 8] - x, birds[i * 8 + 1] - y, birds[i * 8 + 2] - z);
+    if (burstAt === Infinity) {
+      let nearest = Infinity;
+      for (let i = 0; i < goes.length; i++) nearest = Math.min(nearest, off(i));
+      const close = 1 - nearest / SEES;
+      const tall = Math.min(Math.max((y - floorAt(x, z)) / SEEN_TALL, 0), 1);
+      if (close > 0) seen += mix(SEEN_LOW, SEEN_HIGH, tall) * close * (falcon.diving ? SEEN_FAST : 1) * dt;
+      else seen -= SEEN_FORGETS * dt;
+      seen = Math.min(Math.max(seen, 0), 1);
+      if (seen < 1 && nearest > SEES_AT_ALL) return;
+      seen = 1;
+      burstAt = flown;
+      seenFrom = nearest;
+      for (let i = 0; i < goes.length; i++) goes[i] = flown + (off(i) - nearest) * BURST_SPREADS + Math.random() * BURST_TIMES;
+      showToast('Seen!', 1);
+    }
+    for (let i = 0; i < goes.length; i++) {
+      if (goes[i] > flown) continue;
+      goes[i] = Infinity;
+      const b = birds.subarray(i * 8, i * 8 + 8);
+      const away = Math.atan2(b[2] - z, b[0] - x) + (Math.random() - 0.5) * 1.2;
+      const fast = 0.2 + Math.random() * 0.08;
+      flock.writeBirds(i, new Float32Array([b[0], b[1], b[2], Math.random() * Math.PI * 2, Math.cos(away) * fast, 0.2 + Math.random() * 0.12, Math.sin(away) * fast, 1]));
+    }
+    if (caught > 0 ? flown - grabbed > CARRY : flown - burstAt > FLUSH_CHASE) flushed();
+  };
+
   const setUp = () => {
     const L = current();
-    bird = (learning ? undefined : free ? freeChoice.bird : birdOf(level)) || chosen;
+    bird = (learning ? undefined : flushing ? FLUSH.bird : free ? freeChoice.bird : birdOf(level)) || chosen;
     showCameraLabel();
     hour = L.hour;
-    const land = free && !learning ? FREE_LANDSCAPES[freeChoice.landscape] : L.land ?? 'Sea';
+    const land = freely() ? FREE_LANDSCAPES[freeChoice.landscape] : L.land ?? 'Sea';
     levelClouds = L.clouds ?? null;
     levelWind = L.wind ?? null;
     settings.landscape = LANDSCAPES.indexOf(land);
-    settings.season = free && !learning ? freeChoice.season : L.season ?? 0;
+    settings.season = freely() ? freeChoice.season : L.season ?? 0;
     const { pace, together, share = 1 } = PREY[L.prey];
     const usual = defaultsFor(MODE_3D);
     settings.birdColour = BIRD_COLOURS.find(({ name }) => name === L.prey)!.colour;
@@ -945,8 +1036,8 @@ async function start(): Promise<void> {
     cliffs.canyon = land === 'Canyon';
     walled = coast || cliffs.canyon;
     // (The canyons' few trees are lower than that.)
-    floor = land === 'Sea' || walled ? FLOOR : SEA + TREES_TALL * eyeHeight + 0.05;
-    thermals.reset(land !== 'Sea' && !coast && !learning, floor, land === 'Mountains'); // the tutorial raises its own, when it comes to it
+    floor = land === 'Sea' || walled ? FLOOR : flushing ? SEA + FLUSH_FLOOR : SEA + TREES_TALL * eyeHeight + 0.05;
+    thermals.reset(land !== 'Sea' && !coast && !learning && !flushing, floor, land === 'Mountains'); // the tutorial raises its own, when it comes to it
     toldOfLift = learning; // a lesson has it soar
     overLand = land !== 'Sea' && !coast;
     toldOfSlope = false;
@@ -988,6 +1079,10 @@ async function start(): Promise<void> {
     thrown = false;
     falcon.fold = 0;
     placeFalcon();
+    landed = null;
+    seen = 0;
+    burstAt = Infinity;
+    seenFrom = 0;
     flockAt = null;
     flock.onHear = (h) => {
       // Eased, as a few birds more or less at its edge would make the band twitch.
@@ -1050,9 +1145,10 @@ async function start(): Promise<void> {
     lessonBox.hidden = true;
     hud.classList.remove('stamina');
     heightBar.classList.remove('lesson');
-    hudLevelText.data = learning ? 'Tutorial' : free ? 'Free flight' : `Level ${level + 1}`;
+    hudLevelText.data = learning ? 'Tutorial' : flushing ? 'Feeding flock' : free ? 'Free flight' : `Level ${level + 1}`;
     hud.classList.toggle('free', free);
     hud.classList.toggle('learning', learning);
+    seenLabel.hidden = seenMeter.hidden = !flushing;
     if (import.meta.env.DEV) Object.assign(window, { flock, sound, thermals });
   };
 
@@ -1289,7 +1385,7 @@ async function start(): Promise<void> {
   };
   // The first menu: the tutorial, the levels and the free flight.
   const openCard = (shown: () => void, ...content: HTMLElement[]) => {
-    free = learning = false;
+    free = learning = flushing = false;
     setUp();
     cardShown = shown;
     inSettings = null;
@@ -1311,6 +1407,7 @@ async function start(): Promise<void> {
       ['Tutorial', 'Learn to fly and hunt, a lesson at a time', tutorial, !learnt, NEST_PICTURE],
       ['Levels', 'Catch birds against the clock and earn stars', levels, learnt, PEAKS_PICTURE],
       ['Free flight', 'No clock and no goal: hunt, or just fly', () => { free = true; freeBrief(); }, false, soaringPicture()],
+      ...(import.meta.env.DEV ? [['Feeding flock', 'A rough test: come at birds on the ground unseen', flushBrief, false, soaringPicture()] as const] : []),
     ] as const).map(([label, title, act, first, picture]) => {
       const b = el('button', first ? 'falcon-free first' : 'falcon-free');
       b.innerHTML = picture;
@@ -1966,6 +2063,23 @@ async function start(): Promise<void> {
     addCorners(freeBrief, mainMenu, 'Menu');
     cardShown = freeBrief;
   };
+  // The rough test's cards.
+  const flushBrief = () => {
+    free = flushing = true;
+    setUp();
+    show('Feeding flock', [
+      'A rough test. Starlings feed on the field ahead, and you fly a goshawk.',
+      'The higher and closer you are, the faster the Seen bar fills. When it is full, they all burst up.',
+      'Get as close as you can, then catch one.',
+    ], [['Start', play], ['Menu', mainMenu]]);
+    cardShown = flushBrief;
+  };
+  const flushed = () => {
+    show(caught > 0 ? 'Caught one!' : 'They got away', [
+      `They saw you ${(seenFrom * METRES).toFixed(0)} m away.` + (caught > 0 ? ` Caught ${(grabbed - burstAt).toFixed(1)} seconds later.` : ''),
+    ], [['Again', () => { setUp(); play(); }], ['Menu', mainMenu]]);
+    cardShown = null;
+  };
   // What a level asks for, on its briefing.
   const goalText = (L: Level) => {
     const within = `within ${clock(L.seconds)}`;
@@ -1979,6 +2093,10 @@ async function start(): Promise<void> {
   const brief = () => {
     if (learning) {
       tutorial();
+      return;
+    }
+    if (flushing) {
+      flushBrief();
       return;
     }
     if (free) {
@@ -2349,7 +2467,7 @@ async function start(): Promise<void> {
     } else if (key === 'w') {
       setClouds(nextClouds(cloudsNow()));
       showToast(`Clouds: ${cloudsName(settings.clouds, winterIn(settings.season) > 0.5)}`);
-    } else if (key === 'y' && free && !learning) { // the levels keep to summer
+    } else if (key === 'y' && freely()) { // the levels keep to summer
       settings.season = freeChoice.season = nextSeason(freeChoice.season);
       if (flock) flock.settings.season = settings.season;
       store(FREE_KEY, JSON.stringify(freeChoice));
@@ -2505,7 +2623,7 @@ async function start(): Promise<void> {
     if (y > CEILING - NEAR_CEILING) wantPitch = Math.min(wantPitch, -0.25 * smooth((y - CEILING + NEAR_CEILING) / 0.3));
     // Low over the ground, or with a hill rising ahead, it pulls up.
     const [hx, , hz] = heading();
-    const low = Math.max(floorAt(x, z), floorAt(x + hx * 0.4, z + hz * 0.4)) + NEAR_GROUND;
+    const low = Math.max(floorAt(x, z), floorAt(x + hx * 0.4, z + hz * 0.4)) + (flushing ? FLUSH_NEAR : NEAR_GROUND);
     const asksUp = wantPitch > CLIMBING;
     if (y < low && wantPitch < 0.1) wantPitch = mix(wantPitch, 0.1, smooth((low - y) / 0.35));
     pitch += Math.max(-PITCH_RATE * dt, Math.min(PITCH_RATE * dt, wantPitch - pitch));
@@ -2879,9 +2997,10 @@ async function start(): Promise<void> {
     }
     // The flock flies on behind the cards, and the falcon glides about.
     const sky = underClouds(skyAt(skyNow(), autumnIn(settings.season), springIn(settings.season), winterIn(settings.season)), cloudsNow(), windNow());
-    thermals.weather((learning || !free) && L.land ? underClouds(skyAt(hour), L.clouds ?? 1, L.wind) : sky, autumnIn(settings.season), winterIn(settings.season));
+    thermals.weather(!freely() && L.land ? underClouds(skyAt(hour), L.clouds ?? 1, L.wind) : sky, autumnIn(settings.season), winterIn(settings.season));
     thermals.step(dt);
     fly(dt);
+    if (flushing) stalk(dt);
     moveCamera(dt, real);
     if (flock) {
     // A real bird of the Kind menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
@@ -3087,6 +3206,10 @@ async function start(): Promise<void> {
     wingLabel.textContent = spent ? SPENT_WORDS[spentWord] : 'Stamina';
     wingLabel.classList.toggle('flash', spent);
     wingMeter.classList.toggle('flash', spent);
+    if (flushing) {
+      seenFill.style.width = `${(seen * 100).toFixed(1)}%`;
+      seenLabel.classList.toggle('tired', seen > 0.7);
+    }
     drawAir();
     drawHeight();
     drawRush();
@@ -3149,6 +3272,7 @@ async function start(): Promise<void> {
         get flown() { return flown; },
         get flockAt() { return flockAt; },
         floorAt,
+        get stalk() { return { seen, burstAt, seenFrom }; },
         get playing() { return playing; },
         get lift() { const [x, y, z] = falcon.pos; return slopeLift(x, y, z); },
         get level() { return level; },

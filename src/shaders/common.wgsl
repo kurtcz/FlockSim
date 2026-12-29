@@ -196,6 +196,11 @@ fn is_tagged(phase: f32) -> bool {
 fn is_taken(phase: f32) -> bool {
   return p.extent.z > 0.0 && is_tagged(phase);
 }
+// Falcon 3D's rough test of a feeding flock: a bird on the ground stands where
+// the page put it, out of the grid, till the page writes it anew, flying.
+fn is_landed(phase: f32) -> bool {
+  return p.extent.z > 0.0 && state_of(phase) == WAITING;
+}
 // Which bird of prey took it: 10 more on its phase for each before that one,
 // so 0 for the player's.
 const TAKEN_BY = 10.0;
@@ -253,7 +258,7 @@ fn feet_at(kind: u32, strike: f32, grip: f32) -> vec2f {
 // The alarm a bird is drawn with, or -1, in gold: caught, or a stray. A bird
 // taken in 3D keeps its own colours, as the feet and the message tell of it.
 fn shown_alarm(phase: f32, alarm: f32) -> f32 {
-  if (is_taken(phase)) {
+  if (is_taken(phase) || is_landed(phase)) {
     return 0.0;
   }
   return select(alarm, -1.0, is_tagged(phase) || state_of(phase) == WAITING);

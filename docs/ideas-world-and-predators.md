@@ -956,6 +956,15 @@ Before A, a rough test costs little (S to M): still dots on a field, no walking,
 that burst up when the hunter is seen. If choosing the approach is fun, build
 the walking birds.
 
+**Where they rest, in the real version (Coast, Canyon and other lands with
+cliffs).** The birds prefer the cliff tops, or ledges on the cliff sides, where
+the oncoming wind helps them take off. They sit facing the wind and, when
+flushed, drop off the edge into it instead of climbing from the ground. The wind
+along the rock is already there (`cliffs.liftAt`), so it can choose the places:
+the windward edges, changing sides as the wind turns. This also changes the
+approach: the hunter can come from behind, over the plateau, or up from below
+the edge. The rough test does not show it, as it is one flat field in the Hills.
+
 ## 8. Should it all become a game?
 
 The proposal: visitors get Falcon 3D, and today's landing page opens only once

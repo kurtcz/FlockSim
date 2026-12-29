@@ -148,6 +148,9 @@ fn vs_species(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) ->
   if (is_taken(b.phase)) {
     w.z = -limp(b.alarm); // as vs
   }
+  if (is_landed(b.phase)) {
+    w.z = SP_SHUT;
+  }
   let work = flock_work(b.vel, select(b.alarm, 0.0, is_taken(b.phase)), p.extent.z > 0.0);
   let stroke = beat_stroke(kind.stroke * mix(1.0, kind.hard, work));
   var out = species_vertex(species_at(v), kind, b.pos, b.vel, w, stroke, drawn_size(i, b.phase, b.alarm));
@@ -164,6 +167,7 @@ fn kind_raised(out: f32, w: vec3f, stroke: vec2f) -> f32 {
   return wing_raised(mix(WING_BENDS.x, WING_BENDS.y, out), w, stroke);
 }
 
+const SP_SHUT = 2.0; // in place of how far it flaps (see wing_beat): on the ground, its wings folded
 const SP_FOLD = 1.25; // radians its wings swing back, folded for a dive
 
 // A point `m` of a bird of `kind` at `pos` flying along `vel`, its wings at
@@ -172,11 +176,12 @@ const SP_FOLD = 1.25; // radians its wings swing back, folded for a dive
 // (see hawk_vertex), their thickness and normals with them; diving, they fold
 // back along its sides and its tail closes.
 fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: vec3f, stroke: vec2f, size: f32) -> VOut {
-  let w = vec3f(wings.xy, max(wings.z, 0.0));
+  let shut = wings.z >= SP_SHUT;
+  let w = vec3f(wings.xy, select(max(wings.z, 0.0), 0.0, shut));
   let frame = bird_frame(vel);
   let is3d = p.extent.z > 0.0;
   let dead = max(-wings.z, 0.0); // limp in a hawk's feet (see limp)
-  let tuck = select(dive(vel, is3d), LIMP_FOLD, dead > 0.0);
+  let tuck = select(select(dive(vel, is3d), LIMP_FOLD, dead > 0.0), 1.0, shut);
   let part = u32(m.part + 0.5);
   let left = select(-1.0, 1.0, m.pos.y >= 0.0);
   let beats = select(0.0, 1.0, part == SP_WING || part == SP_FINGER);

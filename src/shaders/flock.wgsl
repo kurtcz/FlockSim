@@ -116,7 +116,7 @@ fn count(@builtin(global_invocation_id) id: vec3u) {
   }
   // Migration: the dead and the waiting strays are no one's neighbours.
   let state = state_of(birds[i].phase);
-  if ((running() && (state == DEAD || state == WAITING)) || is_taken(birds[i].phase)) {
+  if ((running() && (state == DEAD || state == WAITING)) || is_taken(birds[i].phase) || is_landed(birds[i].phase)) {
     slots[i] = vec2u(NOT_IN_GRID, 0u);
     return;
   }
@@ -793,6 +793,9 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
       wait(i, b);
       return;
     }
+  }
+  if (is_landed(b.phase)) {
+    return;
   }
   if (is_taken(b.phase)) {
     if (p.dt > 0.0) {

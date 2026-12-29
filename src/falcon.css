@@ -461,6 +461,8 @@ body.falcon-touching #view { touch-action: none; }
 
 /* The combo: how long it waits for the next catch. */
 .falcon-combo .herd-meter-fill { background: #ffcc4d; }
+/* The rough test of a feeding flock: how nearly the birds have seen the raptor. */
+.falcon-seen .herd-meter-fill { background: #ff8a7a; }
 .falcon-bar-label.on { color: #ffcc4d; opacity: 1; font-weight: 600; }
 .herd-hud.learning .falcon-combo,
 .herd-hud.learning .falcon-bar-label:has(+ .falcon-combo) { display: none; }
