@@ -441,13 +441,13 @@ export function canyonPlants(map: Float32Array): Float32Array {
         // bank to stand on. (Asked where they will stand, or some would be in the water.)
         const old = chance < 0.2 + 1.3 * Math.max(lush - 0.32, 0);
         const high = old ? 0.085 + 0.08 * size : 0.045 + 0.035 * size;
-        for (let n = 0; n < 6 && kind < 0 && chance < 0.93; n++) {
+        for (let n = 0; n < 6 && kind < 0 && chance < 0.8; n++) {
           const [p, q] = n ? placed(high, ihash(i, j, 823 + 2 * n), ihash(i, j, 824 + 2 * n)) : placed(high, a, b);
           const [fx, fz] = world(p, q);
           const there = mapped(fx, fz);
           const off = bankOff(C * fx - S * fz, -S * fx - C * fz);
           if (!n) bank = off;
-          if (map[there] < -0.13 && map[there + 3] > 0.012 && off > 0.045 && off < (old ? 0.36 : 0.26)) [kind, tall, stands] = [old ? COTTONWOOD : BOX_ELDER, high, [p, q]];
+          if (map[there] < -0.13 && map[there + 3] > 0.012 && off > 0.045 && off < (old ? 0.46 : 0.36)) [kind, tall, stands] = [old ? COTTONWOOD : BOX_ELDER, high, [p, q]];
         }
       }
       if (kind < 0 && Math.abs(inside) > 0.13 && floor > 0.03) {

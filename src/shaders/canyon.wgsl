@@ -242,7 +242,7 @@ fn canyon_gap(q: vec3f, fp: f32) -> f32 {
 const TIP_SLOPE = 2.0; // how fast the gap may close in on a thin tip and open again
 const BUSH_TOP = 0.021; // no bush is taller
 const BANK_TOP = 0.04; // but the willows by the river, which grow only where the plain is lower than BANK_LOW
-const BANK_LOW = 0.12;
+const BANK_LOW = 0.15;
 var<private> low_from: f32 = 0.0; // where the ray last came down among the bushes
 var<private> low_first: vec2f = vec2f(0.0); // and where it first did, and rose again: over a swell's crest, past the bushes on it
 
@@ -489,8 +489,14 @@ fn bank_grows(p: vec2f, m: vec4f) -> f32 {
   if (m.w > BANK_LOW || m.x > -0.02) {
     return 0.0;
   }
-  let wide = 0.17 + 0.2 * noise(p * 1.1 + 27.0) + 0.05 * (noise(p * 9.0) - 0.5);
-  return smoothstep(0.007, 0.013, m.w) * smoothstep(wide, 0.65 * wide, wide_at(p).x);
+  let wide = 0.24 + 0.24 * noise(p * 1.1 + 27.0) + 0.07 * (noise(p * 9.0) - 0.5);
+  return smoothstep(0.007, 0.013, m.w) * smoothstep(wide, 0.55 * wide, wide_at(p).x);
+}
+// How thickly the bushes stand in it, 0 to 1, where bank_grows is `bank`: in clumps with grass between them, closest by the water.
+fn thicket_stands(p: vec2f, bank: f32) -> f32 {
+  let clump = smoothstep(0.38, 0.62, 0.6 * noise(p * 7.0 + 81.0) + 0.4 * noise(p * 19.0 + 23.0));
+  let by_water = smoothstep(0.13, 0.05, wide_at(p).x);
+  return bank * mix(mix(0.1, 0.36, by_water), mix(0.56, 0.7, by_water), clump);
 }
 // How thickly they stand at `p`, 0 to 1.
 fn bushes_grow(p: vec2f, m: vec4f) -> f32 {
@@ -504,7 +510,7 @@ fn bush_at(c: vec2f) -> Bush {
   var b = Bush((c + 0.2 + 0.6 * vec2f(ihash(c, 613u), ihash(c, 615u))) * BUSH_GRID, 0.0, 0.0, SAGE, fract(own * 193.0));
   let m = canyon_at(b.foot);
   let bank = bank_grows(b.foot, m);
-  if (bank > 0.0 && own < 1.6 * bank) {
+  if (bank > 0.0 && own < thicket_stands(b.foot, bank)) {
     // (Anywhere in its square, and of all sizes, the tall ones in clumps: alike and near the squares' middles
     // they stand in rows, as in a vineyard.)
     b.foot = (c + 0.08 + 0.84 * vec2f(ihash(c, 613u), ihash(c, 615u))) * BUSH_GRID;
@@ -664,7 +670,7 @@ fn bush_colour(kind: i32, chance: f32) -> vec3f {
   if (kind == BANK_WILLOW) {
     // Two in three are willows, the rest tamarisks, duller, and rusty in autumn.
     let tamarisk = step(0.66, fract(chance * 7.0));
-    let leaf = mix(mix(vec3f(0.27, 0.32, 0.13), vec3f(0.38, 0.42, 0.18), chance), vec3f(0.33, 0.34, 0.2), tamarisk);
+    let leaf = mix(mix(vec3f(0.19, 0.245, 0.1), vec3f(0.3, 0.345, 0.15), chance), vec3f(0.27, 0.29, 0.17), tamarisk);
     let turned = mix(vec3f(0.62, 0.5, 0.13), vec3f(0.6, 0.35, 0.12), tamarisk);
     return mix(mix(mix(leaf, vec3f(0.4, 0.47, 0.17), 0.6 * spring()), turned, 0.85 * autumn()), vec3f(0.42, 0.29, 0.2), 0.9 * winter());
   }
@@ -1041,7 +1047,9 @@ fn canyon_colour(q: vec3f, d: vec3f, t: f32) -> vec3f {
     let blades = 0.5 * fine(noise(q.xz * 1700.0 + 7.0), 0.0006, fp) + 0.5 * fine(noise(q.xz * 5600.0 + 7.0), 0.00018, fp);
     let tufts = 0.35 * fine(noise(q.xz * 130.0 + 5.0), 0.0077, fp) + 0.35 * fine(noise(q.xz * 430.0), 0.0023, fp) + 0.3 * blades;
     let grown = smoothstep(0.5, 0.62, tufts + 0.32 * (green - 0.45)) * smoothstep(0.02, 0.2, green);
-    let reeds = mix(mix(vec3f(0.2, 0.2, 0.1), vec3f(0.4, 0.34, 0.19), fine(noise(q.xz * 110.0), 0.009, fp)), vec3f(0.47, 0.37, 0.2), max(0.8 * winter(), 0.6 * autumn()));
+    // (Among the thickets the grass is green, so that the strip is one though the bushes stand apart.)
+    let grass = mix(vec3f(0.4, 0.34, 0.19), vec3f(0.27, 0.31, 0.125), 0.85 * smoothstep(0.0, 0.5, thicket));
+    let reeds = mix(mix(vec3f(0.2, 0.2, 0.1), grass, fine(noise(q.xz * 110.0), 0.009, fp)), vec3f(0.47, 0.37, 0.2), max(0.8 * winter(), 0.6 * autumn()));
     c = mix(c, reeds * (0.3 + 0.7 * fine(noise(q.xz * 230.0), 0.0043, fp) + 0.7 * blades), 0.8 * grown);
     // Below the last flood's reach mud, laid in thin levels.
     let muddy = smoothstep(0.045, 0.02, q.y + 0.012 * (noise(q.xz * 13.0) - 0.5)) * step(w.x, 0.4);
@@ -1065,9 +1073,9 @@ fn canyon_colour(q: vec3f, d: vec3f, t: f32) -> vec3f {
         c = mix(c, vec3f(0.3, 0.285, 0.19), min(0.75 * cover * (0.25 + 1.5 * smoothstep(0.38, 0.62, grain)), 0.8) * far);
       }
       if (far > 0.0 && thicket > 0.0) {
-        // (And the river's thickets a closed belt, crown beside crown.)
+        // (And the river's thickets a belt of crowns, with the grass between them.)
         let crowns = 0.6 * fine(noise(q.xz * 47.0 + 13.0), 0.021, fp) + 0.4 * fine(noise(q.xz * 15.0 + 3.0), 0.066, fp);
-        c = mix(c, bush_colour(BANK_WILLOW, 0.4) * (0.35 + 0.75 * crowns), 0.92 * far * smoothstep(0.1, 0.5, thicket));
+        c = mix(c, bush_colour(BANK_WILLOW, 0.4) * (0.35 + 0.75 * crowns), 0.92 * far * smoothstep(0.0, 0.62, thicket_stands(q.xz, thicket)));
       }
       if (far < 1.0) {
         let s = bushes_shade(q, sun, fp) * smoothstep(0.5, 0.8, plain.y);

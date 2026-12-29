@@ -392,6 +392,10 @@ is in `src/shaders/birds.wgsl`.
   middles and alike. Let them stand anywhere in the square, sizes from small to three times that
   with the tall ones in clumps, and break up outline and shading. It shows from close above the
   river only: from afar all looked well.
+- **Continuous does not mean solid.** Bush against bush, the belt looked like a hedge. Photographs of canyon
+  rivers show clumps and single trees with grass and earth between them, closest at the water and thinning
+  outward (`thicket_stands`). What never breaks off is the green strip; let it be wide rather than dense, and
+  darker than the grass. The far tone must use the same density, or the belt closes up with distance.
 
 ## Before calling it done
 
