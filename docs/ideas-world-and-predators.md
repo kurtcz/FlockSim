@@ -480,11 +480,9 @@ as at Étretat, the Seven Sisters and Beachy Head. The sea is the one with real 
   along the edge, from about 150 m out to 85 m in; a calm day has a breeze there, or there would be no lift. The
   falcon may roam along the cliffs and far inland as well as round the flock. No thermals, and birds and
   cameras don't know how high the waves are.
-- *White cliffs, its chapter in Falcon 3D*: levels 21 to 25, after The ridge and open to everyone, though the menus
-  still offer the coast in development only. Jackdaws, gulls and pigeons by day, high dives from the lift, points and
-  rivals. The levels after it moved up by five, and saved stars and scores move with them once (`makeRoom` in
-  `src/falcon3d.ts`). A script that flies by the keys' rules won every level as they stand, 22, 23 and 25 at least
-  twice each; no person has played them yet.
+- *White cliffs, its chapter in Falcon 3D*: now levels 11 to 15, open to everyone, in spring (see
+  [chapters.md](chapters.md)). Jackdaws and pigeons by day, high dives from the lift, points and rivals. Before it
+  was moved and retuned, a script that flies by the keys' rules won every level; no person has played them yet.
 - *Next*: arch and needle, the ruined pier as a roost, woods in the valleys, finer shingle.
 - *Later, on the same groundwork*: a dark coast like Reynisfjara in Iceland, with black sand, basalt columns, moss
   and glaciers. Photographs of it are the measure.
@@ -795,9 +793,9 @@ wingbeat: the first were read off the photographs, and how it flies is judged. I
 nearly as fast as the falcon on the level, turns nearly as tightly as the hawk
 and is slowest to tire. Its call is a recording of a
 real one, under CC BY-SA 4.0, so our trimmed copy is too.
-Its chapter, Summer evening, is levels 11 to 15 of Falcon 3D: swifts over the
+Its chapter, Summer evening, is now levels 16 to 20 of Falcon 3D: swifts over the
 Hills, from late afternoon into the dark, always flown with the hobby. The last
-two have hobbies as rivals. It opens with level 6, and 8 of its 15 stars open
+two have hobbies as rivals. It opens with level 11, and 8 of its 15 stars open
 the hobby for every other level and for free flight.
 
 A bot flew the chapter with the hobby (December 2026). With the first figures it
@@ -827,7 +825,7 @@ they fly is judged from what is written about them. The hook of every beak was
 shortened after eight photographs in profile.
 
 The merlin, sparrowhawk and golden eagle have a chapter each. The other five
-share the last chapter, Bonus flights, levels 51 to 55, open after level 50: each
+share the last chapter, Bonus flights, levels 56 to 60, open after level 55: each
 level is flown with its own bird, and winning it opens that bird everywhere.
 
 A bot flew them, mostly once each:
@@ -1006,9 +1004,9 @@ long.
 | Order | Bird | Chapter | What it teaches |
 | --- | --- | --- | --- |
 | open | Peregrine | Sunset at sea, then White cliffs | height, dive, choosing one bird |
-| open | Goshawk, and today's hawk | Warm air, Hills | tight turns, surprise |
+| open | Goshawk, and today's hawk | Unseen (the goshawk is lent) | tight turns, surprise |
 | 1 | Hobby | Summer evening, swifts | following a fast, agile bird |
-| 2 | Sparrowhawk | Hedges and gardens, autumn | cover and ambush |
+| 2 | Sparrowhawk | Hedges in blossom, spring | cover and ambush |
 | 3 | Merlin | Winter fields, starlings | long low chase, stamina |
 | 4 | Golden eagle | Mountains in winter | soaring, patience, weight |
 | end | White-tailed eagle, gyrfalcon, saker, lanner, bald eagle | bonus flights, one level each | reward for finishing |
@@ -1214,7 +1212,7 @@ Starlings gather over a roost in every level, the free flight and the tutorial;
 the other kinds do not. To see what it does to the levels, the bot flew the
 starling levels 47 times without it and 47 times with it, to the goal or the
 end of the clock. The level numbers here are from before the chapter Summer
-evening was put in: from 11 on, each is now 5 higher (level 18 is 23).
+evening was put in, and before the retune of December 2026: they fit no level of today.
 
 | | Birds caught in 100 s, without | With the roost |
 | --- | --- | --- |

@@ -1226,7 +1226,17 @@ fn lay_snow(c: vec3f, p: vec2f, fp: f32, deep: f32) -> vec3f {
   }
   let drifts = 0.7 * fine(noise(p * 0.9 + vec2f(3.7, 5.3)), 1.1, fp) + 0.3 * fine(noise(p * 13.0 + vec2f(1.1, 8.6)), 0.077, fp);
   let lies = clamp(much + (1.0 - much) * min(4.0 * much, 1.0) * 1.5 * (drifts - 0.5), 0.0, 1.0);
-  return mix(c, LYING_SNOW * (0.98 + 0.04 * drifts), lies);
+  // Tufts and clods stand out of it, thick where the wind has thinned it and
+  // hardly any in the drifts; the snow itself is packed, blown and shaded unevenly.
+  var poking = 0.0;
+  if (fp < 0.05 && much > 0.8) {
+    let thin = smoothstep(0.6, 0.3, drifts);
+    let tufts = 0.6 * fine(noise(p * 85.0 + vec2f(6.4, 2.9)), 0.012, fp) + 0.4 * fine(noise(p.yx * vec2f(310.0, 190.0)), 0.004, fp);
+    poking = smoothstep(0.8 - 0.22 * thin, 0.98 - 0.22 * thin, tufts) * (0.4 + 0.5 * thin) * (1.0 - laden());
+    poking = mix(poking, 0.07 * thin, smoothstep(0.006, 0.03, fp)) * smoothstep(0.05, 0.03, fp);
+  }
+  let tone = 0.9 + 0.14 * smoothstep(0.2, 0.75, drifts);
+  return mix(c, LYING_SNOW * mix(vec3f(tone * 0.98, tone * 0.99, tone), vec3f(tone), drifts), lies * (1.0 - poking));
 }
 
 // Mountain grass in the sun: green in summer, tawny in autumn, the more so
@@ -1619,6 +1629,12 @@ fn bake_cover(@builtin(global_invocation_id) id: vec3u) {
           top = max(top, 0.19 * (0.8 + 0.45 * hash2(c + 23.0)));
         }
       }
+    }
+    // (Orchards and vineyards hide no goshawk, but no flock comes down in them:
+    // below 0, see Updraught.plantedAt.)
+    let pick = hash2(f.cell + 61.0); // (as farmland)
+    if (top <= 0.0 && (is_orchard(pick) || pick >= 0.9)) {
+      top = -1.0;
     }
   }
   lie_baked[id.x] = top;
@@ -3914,6 +3930,13 @@ fn farmland(p: vec2f, fp: f32, woods: f32, flat_trees: f32, away: f32) -> vec4f 
       deep = 0.97 - swept * (0.03 + 0.13 * lines);
     }
     crop = lay_snow(crop, p, fp, deep);
+    if (fp < 0.02) {
+      // The trail of a fox or a hare, wandering across the fields: dark dints in a line.
+      let bends = noise_slope(p * 0.42 + vec2f(5.7, 21.3));
+      let off_trail = abs(bends.x - 0.47) / max(0.42 * length(bends.yz), 0.1);
+      let dint = 0.35 + 0.65 * smoothstep(0.35, 0.65, noise(p * 60.0));
+      crop *= 1.0 - 0.3 * dint * smoothstep(0.004 + fp, 0.0015, off_trail) * min(0.004 / fp, 1.0) * smoothstep(0.02, 0.008, fp);
+    }
   }
 
   if (i == 1 || i == 2) {
@@ -8905,9 +8928,11 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
   var w = wing_beat(b.vel, b.phase, i, p.time, p.extent.z > 0.0);
   if (is_taken(b.phase)) {
     w.z = -limp(b.alarm);
+  } else if (is_landed(b.phase)) {
+    w.z = 0.0; // on the ground its wings are still
   }
   let leader = running() && p.run.x > 1.5 && p.run.x < 2.5 && i == 0u;
-  var size = p.size * tag_size(b.phase, b.alarm);
+  var size = p.size * tag_size(b.phase, b.alarm) * land_size(b.pos, b.phase);
   if (leader) {
     size = p.size * LEADER_SIZE;
   }

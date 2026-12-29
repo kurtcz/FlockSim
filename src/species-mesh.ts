@@ -84,6 +84,9 @@ interface Species {
   root: number;
   glide: number;
   beat: { up: number; down: number; rate: number; hard: number };
+  // How long its legs are beside a starling's, by the tarsus (docs/birds.md); 0
+  // for one that never stands.
+  legs: number;
 }
 
 // Winter adult, as the murmurations are seen: short and stocky, a pointed
@@ -123,6 +126,7 @@ const STARLING: Species = {
   root: 1.7,
   glide: 0.08,
   beat: { up: 38, down: 58, rate: 9.9, hard: 1.2 },
+  legs: 1,
 };
 
 // A big black crow, 46 cm long, 90 across: a domed, peaked crown and a long,
@@ -170,6 +174,7 @@ const ROOK: Species = {
   root: 3.6,
   glide: 0.1,
   beat: { up: 27, down: 41, rate: 3.7, hard: 1.6 },
+  legs: 1.86,
 };
 
 // A small crow, 35 cm long, 68 across: a round head on a short thick neck
@@ -213,6 +218,7 @@ const JACKDAW: Species = {
   root: 3.0,
   glide: 0.1,
   beat: { up: 29, down: 44, rate: 4.6, hard: 1.6 },
+  legs: 1.51,
 };
 
 // 16.5 cm long, 40 across: a cigar of a body, a bullet head and a tiny bill
@@ -254,6 +260,7 @@ const SWIFT: Species = {
   root: 1.2,
   glide: 0.06,
   beat: { up: 46, down: 65, rate: 7.2, hard: 1.1 },
+  legs: 0,
 };
 
 // A male house sparrow, 15 cm long, 23 across: compact, a full chest and a
@@ -294,6 +301,7 @@ const SPARROW: Species = {
   root: 1.5,
   glide: 0.1,
   beat: { up: 38, down: 57, rate: 13, hard: 1.2 },
+  legs: 0.66,
 };
 
 // A blue-barred feral pigeon, 33 cm long, 66 across: a small head on a plump
@@ -335,6 +343,7 @@ const PIGEON: Species = {
   root: 3.0,
   glide: 0.4,
   beat: { up: 30, down: 44, rate: 6.8, hard: 1.6 },
+  legs: 1.05,
 };
 
 // An adult herring gull, 60 cm long, 140 across: a big white head and a
@@ -377,6 +386,7 @@ const GULL: Species = {
   root: 5.5,
   glide: 0.14,
   beat: { up: 25, down: 37, rate: 2.8, hard: 1.6 },
+  legs: 2.17,
 };
 
 export const SPECIES: Species[] = [STARLING, ROOK, JACKDAW, SWIFT, SPARROW, PIGEON, GULL];
@@ -643,18 +653,21 @@ function limb(mesh: Mesh, a: Vec3, b: Vec3, r0: number, r1: number, at0: number,
   }, PART.leg);
 }
 
-// A starling's legs, standing: feathered above, then the bare tarsus down to
-// three toes forward and one back (tarsus about 3 cm). Drawn only on the
-// ground (see species_vertex, whose hip and ground these agree with).
-function legs(mesh: Mesh, sides: number): void {
+// Its legs, standing: feathered above, then the bare tarsus down to three toes
+// forward and one back. A starling's, after photographs, its tarsus about 3 cm;
+// the others' as many times as big as `s.legs` has it, set under a body as many
+// times as long. Drawn only on the ground (see species_vertex, whose hip and
+// ground these agree with).
+function legs(s: Species, mesh: Mesh, sides: number): void {
+  const [b, l] = [s.vent / STARLING.vent, s.legs];
   for (const side of [1, -1]) {
-    const hip: Vec3 = [-7.0, side * 0.75, -0.8];
-    const ankle: Vec3 = [-7.7, side * 0.8, -3.6];
-    const foot: Vec3 = [-6.8, side * 0.9, -6.45];
-    limb(mesh, hip, ankle, 0.55, 0.22, 0, 0.45, sides);
-    limb(mesh, ankle, foot, 0.2, 0.17, 0.45, 1, sides);
+    const hip: Vec3 = [-7 * b, side * 0.75 * b, -0.8 * b];
+    const ankle: Vec3 = [-7 * b - 0.7 * l, side * 0.8 * b, -0.8 * b - 2.8 * l];
+    const foot: Vec3 = [-7 * b + 0.2 * l, side * 0.9 * b, -0.8 * b - 5.65 * l];
+    limb(mesh, hip, ankle, 0.55 * b, 0.22 * l, 0, 0.45, sides);
+    limb(mesh, ankle, foot, 0.2 * l, 0.17 * l, 0.45, 1, sides);
     const toes: [number, number][] = [[1.7, side * 0.9], [2.0, 0], [1.7, side * -0.8], [-1.5, 0]];
-    for (const [x, y] of toes) limb(mesh, foot, [foot[0] + x, foot[1] + y, -6.6], 0.15, 0.05, 1, 1, sides);
+    for (const [x, y] of toes) limb(mesh, foot, [foot[0] + x * l, foot[1] + y * l, foot[2] - 0.15 * l], 0.15 * l, 0.05 * l, 1, 1, sides);
   }
 }
 
@@ -669,7 +682,7 @@ function measure(s: Species): { length: number; span: number } {
 // SpeciesHeader in species.wgsl): where its wings turn, glide and beat, its
 // half span; its eye; the base of its bill, its nape, breast and vent; its
 // tail root and wrist; where its levels of detail begin, in records; its
-// tail length and its bill; and how far up and down its wings go.
+// tail length and its bill; how far up and down its wings go; and its legs.
 function header(s: Species, scale: (x: number) => number, k: number, starts: number[]): number[] {
   const { width, top, line } = bodyCurves(s);
   const e = s.eye;
@@ -681,7 +694,7 @@ function header(s: Species, scale: (x: number) => number, k: number, starts: num
     scale(0), scale(s.nape), scale(s.breast), scale(s.vent),
     scale(s.tail.root), s.wrist * k, starts[1], starts[2],
     s.tail.length * k, s.bill.z * k, s.bill.length * k, s.bill.depth * k,
-    (s.beat.up * Math.PI) / 180, (s.beat.down * Math.PI) / 180, k, 0, // k: its units to a cm
+    (s.beat.up * Math.PI) / 180, (s.beat.down * Math.PI) / 180, k, s.legs, // k: its units to a cm
   ];
 }
 
@@ -691,7 +704,8 @@ export interface SpeciesMeshes {
   // For each kind: its block's first record;
   // its size beside a starling's (sqrt(length * span), measured as the plain
   // bird is drawn); and for each level of detail its first index and how many.
-  kinds: { base: number; size: number; lods: { first: number; count: number }[] }[];
+  // `leg`, a cm of a starling's leg on it (see `legs`), as a share of that size.
+  kinds: { base: number; size: number; leg: number; lods: { first: number; count: number }[] }[];
 }
 
 // Every kind, at every level of detail.
@@ -716,7 +730,7 @@ export function speciesMeshes(): SpeciesMeshes {
       wing(wingOf, d, 1, mesh);
       wing(wingOf, d, -1, mesh);
       tail(s, d, mesh);
-      if (s === STARLING && level > 0) legs(mesh, level === 1 ? 3 : 6);
+      if (s.legs && level > 0) legs(s, mesh, level === 1 ? 3 : 6);
       for (let i = 0; i < mesh.vertices.length; i += SPECIES_FLOATS) {
         mesh.vertices[i] = scale(mesh.vertices[i]);
         mesh.vertices[i + 1] *= k;
@@ -738,7 +752,7 @@ export function speciesMeshes(): SpeciesMeshes {
       return { first, count: m.indices.length };
     });
     const size = Math.sqrt((length * span) / (starling.length * starling.span));
-    kinds.push({ base, size, lods });
+    kinds.push({ base, size, leg: k * s.legs, lods });
   }
   return { vertices: new Float32Array(vertices), indices: new Uint32Array(indices), kinds };
 }

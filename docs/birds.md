@@ -7,8 +7,8 @@ the generic bird.
 What is **sourced** comes from the references below. The rest, marked **field
 guide**, is general field-guide description: the RSPB, BTO, Cornell's All About
 Birds, Wikipedia and BirdForum Opus agree on it, but it has no single citable
-measurement. In flight legs are tucked away and too small to see; only the
-starling has them, for standing on the ground (below).
+measurement. In flight legs are tucked away and too small to see; they are drawn
+only on birds that stand on the ground (below). The swift has none: it never lands.
 
 ## Shape
 
@@ -55,7 +55,59 @@ Field-guide shape:
 How far and how often each beats its wings is in
 [flock-wingbeats.md](flock-wingbeats.md), with what is measured and what is not.
 
-## The starling on the ground
+## On the ground
+
+Birds that have flown for long come down to rest (`src/rests.ts`), and the
+flocks of Falcon 3D's chapter Unseen feed on the ground. The landing page's usual view
+circles a painted backdrop with no ground to stand on, so there they stay up.
+
+**Size.** A resting bird is drawn at a fifth of its size in the air
+(`GROUND_SIZE`). True to the land it would be about 1/28, too small to see: flying
+birds are drawn far larger than life. It grows and shrinks as it takes off and lands.
+
+**Legs.** Length of the tarsus, and colour:
+
+| Bird | Tarsus (mm) | Legs | Source |
+|---|---|---|---|
+| Starling | 28 to 30 | pinkish brown | Witherby, *Practical Handbook of British Birds* |
+| Rook | 52 to 58 | black | Witherby |
+| Jackdaw | 42 to 47 | black | Witherby |
+| Feral pigeon | 31.6 | red | a study in Madrid; rock dove 26 to 35 (Wikipedia) |
+| House sparrow | 16 to 25 | brown | Wikipedia |
+| Herring gull | 53 to 75 | pink | Wikipedia; its feet are drawn without webs |
+
+Stance after photographs on iNaturalist (rook 55326797, 232509869, 222678950, 8613621;
+jackdaw 121937015, 18692335; pigeon 5114248; gull 270381676) and Commons (*Passer
+domesticus male (8).jpg*, *House Sparrow Male Ground Ooty Sep26 OM3 0927.jpg*).
+
+**Cliffs and canyons** (`src/perches.ts`). Most birds sit along the brink or on
+ledges in the wall. Photographs show them following the rock's layers in rows, at every
+height, on ledges hardly deeper than themselves: *A Curvy Line of Gannet Nests
+(53109971058).jpg*, *Nests on a Rock Ledge, Bempton Cliffs.jpg*, *Guillemots at Berry
+Head.jpg* (Commons); kittiwakes and murres, iNaturalist 37931070 and 389881304; a
+jackdaw at a cliff's edge, 124384496. So the drawn rock is searched for every ledge
+that a bird fits on, with room over its head. Jackdaws and pigeons stand in for the
+seabirds of those photographs; none was found of pigeons on natural cliffs.
+There they sit, as on a nest: the body all but level, the belly on the rock, the legs
+out of sight, the head up. After a kittiwake on its nest, iNaturalist 173831300, and a
+pigeon resting on gravel, *Columba livia - Zürichhorn 2010-11-04 16-28-10.JPG* (Commons);
+the angle is judged by eye. The other kinds take the same pose; no photograph was found
+of them sitting. No nests are drawn. Parties stay twice as long there as in a field.
+
+**At sea** they rest on a skerry (`src/skerry.ts`), modelled mainly on *Skerry in
+shallow water.jpg* (Commons).
+
+**Snow** is trodden where birds rest (`src/marks.ts`): lines of single prints that cross
+and wind, and patches trampled bare. After, among others, *Bird tracks in the snow.jpg*,
+*Bird Tracks - Cambridge, Ontario.jpg*, *American Crow (Corvus brachyrhynchos) Track on
+Snow - Guelph, Ontario.jpg* and *Spuren Taubenfußabdrücke Hof 20240117 105102crop.jpg*
+(Commons). The tracks belong to the place; no bird leaves its own as it walks.
+
+**Shadows** fall only from birds on the ground, on a flat plane at their feet, so on a
+narrow ledge one may reach a little past the lip. No cost could be measured: with 260
+birds down, the median frame took 16.0 ms with them and 17.9 ms without, which is noise.
+
+### The starling's poses
 
 In the feeding flock the starlings stand, walk, probe the turf and look up,
 then take off. It is the flying model posed by `species_vertex`: the body

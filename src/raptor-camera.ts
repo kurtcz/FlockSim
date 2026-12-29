@@ -11,6 +11,8 @@ import { OVER_SEA, Rig, type OrbitCamera, type Vec3, type View } from './camera'
 import { canyonHeight } from './canyon-map';
 import { coastHeight } from './coast-map';
 import { LANDSCAPES, type Flock } from './flock';
+import { Rests } from './rests';
+import { skerryHeight } from './skerry';
 
 const SWITCH_TIME = 0.7; // seconds to move from one camera to the next
 const LOOK_YAW = Math.PI * 0.75; // how far round the head turns, either way
@@ -212,6 +214,8 @@ export class RaptorCameras {
   lookUntil = 0; // and until when (performance.now()) a trackpad's swipe does
   hold = { turn: 0, tilt: 0 };
 
+  private rests: Rests | null = null; // where the flock may land
+
   constructor(private readonly orbit: OrbitCamera) {
     this.eyeHeight = orbit.eye[1] - SEA;
   }
@@ -300,6 +304,9 @@ export class RaptorCameras {
     const moving = this.from !== null;
     if (!this.following && !moving) {
       flock.sea = [0, 0, 1];
+      // (The land is a backdrop here, not under the flock: nowhere to rest.)
+      flock.rests = [];
+      flock.rocks = false;
       return this.orbit;
     }
     const { rig, pose } = this;
@@ -317,6 +324,8 @@ export class RaptorCameras {
     rig.boxAlpha = 0;
     // (Behind a bird that climbs, or on the way from the whole flock, the eye may be lower than that.)
     flock.sea = [pose.eye[0] / this.eyeHeight, pose.eye[2] / this.eyeHeight, Math.max(pose.eye[1] - SEA, OVER_SEA) / this.eyeHeight];
+    flock.rests = (this.rests ??= new Rests(this.eyeHeight)).of(flock);
+    flock.rocks = true;
     return rig;
   }
 
@@ -366,7 +375,7 @@ export class RaptorCameras {
   private floorAt(x: number, z: number, flock: Flock): number {
     const land = LANDSCAPES[flock.settings.landscape];
     if (land === 'None') return -Infinity;
-    if (land === 'Sea') return SEA + CLEAR;
+    if (land === 'Sea') return SEA + CLEAR + Math.max(skerryHeight(x, z), 0);
     if (land === 'Coast') return SEA + CLEAR + Math.max(coastHeight(x / this.eyeHeight, z / this.eyeHeight), 0) * this.eyeHeight;
     if (land === 'Canyon') return SEA + CLEAR + Math.max(canyonHeight(x / this.eyeHeight, z / this.eyeHeight, 0.05), 0) * this.eyeHeight;
     return SEA + CLEAR + TREES_TALL * this.eyeHeight + (flock.updraught?.groundAt(x, z, land === 'Hills', this.eyeHeight) ?? 0);

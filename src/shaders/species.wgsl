@@ -31,7 +31,7 @@ const SP_GULL = 6u;
 @group(0) @binding(12) var<storage, read_write> sorted_out: array<u32>; // cull: the birds of each level, each level `count` long
 @group(0) @binding(13) var<storage, read> drawn: array<u32>; // the same, to draw
 @group(0) @binding(14) var<storage, read> species: array<SpeciesVertex>;
-@group(0) @binding(15) var<storage, read_write> lod_draws: array<atomic<u32>, 15>; // three drawIndexedIndirect argument sets
+@group(0) @binding(15) var<storage, read_write> lod_draws: array<atomic<u32>, 20>; // four drawIndexedIndirect argument sets: the three levels', and the shadows'
 
 // A kind's measurements, from the records at the start of its block (see
 // header() in species-mesh.ts), in its scaled units.
@@ -56,6 +56,7 @@ struct Kind {
   bill_depth: f32,
   stroke: vec2f, // the top and bottom of its wing beat on the level (radians)
   cm: f32, // a centimetre of the real bird, in its units
+  legs: f32, // how long its legs are beside a starling's
 }
 
 fn kind_at(base: u32) -> Kind {
@@ -83,6 +84,7 @@ fn kind_at(base: u32) -> Kind {
   k.bill_depth = c.at;
   k.stroke = vec2f(c.normal.x, -c.normal.y);
   k.cm = c.normal.z;
+  k.legs = c.part;
   return k;
 }
 
@@ -96,9 +98,9 @@ fn kind_base() -> u32 {
 }
 
 // A bird's size as drawn: larger caught (Falcon) or leading (Migration).
-fn drawn_size(i: u32, phase: f32, alarm: f32) -> f32 {
+fn drawn_size(i: u32, pos: vec3f, phase: f32, alarm: f32) -> f32 {
   let leader = running() && p.run.x > 1.5 && p.run.x < 2.5 && i == 0u;
-  return p.size * select(tag_size(phase, alarm), LEADER_SIZE, leader);
+  return p.size * select(tag_size(phase, alarm), LEADER_SIZE, leader) * land_size(pos, phase);
 }
 
 // Past this many pixels long a bird is drawn finer, and past the next finer
@@ -106,6 +108,11 @@ fn drawn_size(i: u32, phase: f32, alarm: f32) -> f32 {
 // costs much and shows nothing, the more so with a flock of big birds.
 const SP_NEAR_PIXELS = 16.0;
 const SP_CLOSE_PIXELS = 90.0;
+
+// The birds on the ground cast shadows, drawn from a list of their own, unless
+// they are too far off for one to show.
+const SP_SHADES = 3u;
+const SP_SHADE_PIXELS = 3.0;
 
 // Each bird, into the list of the level of detail it is seen at, unless it is
 // out of view.
@@ -116,7 +123,7 @@ fn cull(@builtin(global_invocation_id) id: vec3u) {
     return;
   }
   let b = birds[i];
-  let size = drawn_size(i, b.phase, b.alarm);
+  let size = drawn_size(i, b.pos, b.phase, b.alarm);
   if (size <= 0.0) {
     return; // carried off by the falcon
   }
@@ -133,11 +140,15 @@ fn cull(@builtin(global_invocation_id) id: vec3u) {
   var lod = 0u;
   if (pixels > SP_CLOSE_PIXELS || w < r) {
     lod = 2u;
-  } else if (pixels > SP_NEAR_PIXELS) {
+  } else if (pixels > SP_NEAR_PIXELS * select(1.0, 0.35, is_landed(b.phase))) { // (the coarsest has no legs to stand on)
     lod = 1u;
   }
   let slot = atomicAdd(&lod_draws[lod * 5u + 1u], 1u);
   sorted_out[lod * p.count + slot] = i;
+  if (is_landed(b.phase) && p.extent.z > 0.0 && pixels > SP_SHADE_PIXELS) {
+    let shade = atomicAdd(&lod_draws[SP_SHADES * 5u + 1u], 1u);
+    sorted_out[SP_SHADES * p.count + shade] = i;
+  }
 }
 
 @vertex
@@ -151,22 +162,73 @@ fn vs_species(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) ->
   if (is_taken(b.phase)) {
     w.z = -limp(b.alarm); // as vs
   }
-  // On the ground (Falcon 3D's feeding flock), the page sets how far its head
-  // is down to feed, in its phase, and where its legs are in a step, or 0
-  // standing still, as its alarm (see stalk in falcon3d.ts).
-  var ground = vec2f(0.0);
+  var ground = vec3f(0.0);
   if (is_landed(b.phase)) {
     w.z = SP_SHUT;
-    ground = vec2f(clamp(b.phase - 300.0, 0.0, 1.0), b.alarm);
+    ground = on_ground(b);
   }
   let work = flock_work(b.vel, select(b.alarm, 0.0, is_taken(b.phase)), p.extent.z > 0.0);
   let stroke = beat_stroke(kind.stroke * mix(1.0, kind.hard, work));
-  var out = species_vertex(species_at(v), kind, b.pos, b.vel, w, stroke, drawn_size(i, b.phase, b.alarm), ground);
+  var out = species_vertex(species_at(v), kind, b.pos, b.vel, w, stroke, drawn_size(i, b.pos, b.phase, b.alarm), ground);
   out.alarm = shown_alarm(b.phase, b.alarm);
+  // (Birds below are painted pale, to stand out; one on the ground close by, or
+  // coming down to it, keeps its own colours.)
+  let down = select((1.0 - land_size(b.pos, b.phase)) / (1.0 - GROUND_SIZE), 1.0, is_landed(b.phase));
+  out.view.y *= mix(1.0, smoothstep(2.0, 4.5, length(out.view)), smoothstep(0.0, 0.6, down));
   if (running() && p.run.x > 1.5 && p.run.x < 2.5 && i == 0u) {
     out.alarm = -2.0;
   }
   return out;
+}
+
+// A landed bird's pose: how far its head is down to feed; where its legs are in a
+// step, or 0 standing still; and how far it has sat down (see stand in
+// flock.wgsl, and stalk in falcon3d.ts for the feeding flock).
+fn on_ground(b: Bird) -> vec3f {
+  if (b.phase >= SITTING) {
+    return vec3f(0.0, 0.0, min(b.phase - SITTING, 1.0));
+  }
+  return vec3f(clamp(b.phase - 300.0, 0.0, 1.0), b.alarm, 0.0);
+}
+
+// The shadow of a bird on the ground: the bird itself, at its middle level of
+// detail, pressed flat along the light onto the ground at its feet. (A stencil
+// lets each pixel be darkened only once.)
+const SHADE_LONG = 5.0; // no longer than this times its height, however low the sun
+struct ShadeOut {
+  @builtin(position) pos: vec4f,
+  @location(0) @interpolate(flat) dark: f32,
+}
+
+@vertex
+fn vs_shadow(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -> ShadeOut {
+  let kind = kind_at(kind_base());
+  let i = drawn_at(SP_SHADES * p.count + k);
+  let b = bird_at(i);
+  let ground = on_ground(b);
+  let bird = species_vertex(species_at(v), kind, b.pos, b.vel, vec3f(0.0, 0.0, SP_SHUT), kind.stroke, drawn_size(i, b.pos, b.phase, b.alarm), ground);
+  var at = bird.view + p.eye;
+  // Its folded wings stand a little off its sides, which would let a line of light through.
+  let side = bird_frame(b.vel)[1];
+  at -= side * dot(at - b.pos, side) * select(0.0, 0.2, bird.part == SP_WING || bird.part == SP_FINGER);
+  let sun = look.sun.xyz;
+  let strength = look.light.w;
+  // Under cloud there is only the dimness right beneath it.
+  let clear = smoothstep(0.05, 0.25, strength) * smoothstep(0.0, 0.05, sun.y);
+  let level = sun.xz / max(length(sun.xz), 1e-4);
+  let long = min(length(sun.xz) / max(sun.y, 0.01), SHADE_LONG) * clear;
+  let high = max(at.y - b.pos.y, 0.0);
+  at = vec3f(at.x - level.x * long * high, b.pos.y, at.z - level.y * long * high);
+  var out: ShadeOut;
+  out.pos = p.view_proj * vec4f(at, 1.0);
+  out.pos.z -= 0.0002 * out.pos.w; // clear of the rock it lies on (skerry.ts)
+  out.dark = mix(0.25, 0.6, clear * smoothstep(0.0, 0.6, strength)) * (1.0 - bird.fog);
+  return out;
+}
+
+@fragment
+fn fs_shadow(in: ShadeOut) -> @location(0) vec4f {
+  return vec4f(look.sky_top.rgb * 0.12, in.dark); // what light the sky still gives
 }
 
 // How far its wing is raised at `out`, 0 at its root to 1 at its tip: as a bird
@@ -178,20 +240,39 @@ fn kind_raised(out: f32, w: vec3f, stroke: vec2f) -> f32 {
 const SP_SHUT = 2.0; // in place of how far it flaps (see wing_beat): on the ground, its wings folded
 const SP_FOLD = 1.25; // radians its wings swing back, folded for a dive
 
-// A starling on the ground, after photographs: its body tilted up, standing,
-// and down, feeding; its head turned on its neck against that, level or bill to
-// the ground (radians, nose up positive; standing, then feeding). Its hips and
-// neck (cm from the base of its bill, and above its line), about which they
-// turn, and how far below its line the ground is.
-const PITCH = vec2f(0.6, -0.36);
-const HEAD = vec2f(-0.45, -0.78);
+// A bird on the ground, after photographs: its body tilted up, standing, and
+// down, feeding; its head turned on its neck against that, level or bill to
+// the ground (radians, nose up positive; standing, then feeding); how full its
+// body is, across and deep, beside flying; and where its folded wings end (see
+// Stance.tip). The rest is a starling's, in cm from the base of its bill and
+// above its line, and as many times as big for the others as their bodies are
+// long (or as their legs are): the hips and neck about which they turn, and how
+// far below its line the ground is.
+struct Stance {
+  pitch: vec2f,
+  head: vec2f,
+  plump: vec2f,
+  tip: f32, // from the base of its bill: over the middle of a starling's tail, past the end of a gull's
+}
 const HIP = vec2f(-7.0, -0.6);
 const NECK = vec2f(-3.0, 0.0);
-const GROUND = 6.6;
-const PLUMP = vec2f(1.25, 1.55); // standing, its body fuller across and deeper than flying
-const RAISED = 0.8; // and its head held up over its back (cm)
-const STRIDE = 1.1; // how far a foot swings either way, walking (cm)
+const GROUND = vec2f(0.8, 5.8); // its body's share, and its legs'
+const RAISED = 0.8; // its head held up over its back
+const SIT_PITCH = 0.1; // sitting, on a ledge or on eggs alike: its body all but level,
+const SIT_DEEP = 1.8; // its belly on the rock this far below its line (as many times more as it is plump)
+const STRIDE = 1.1; // how far a foot swings either way, walking
 const STEP_UP = 0.9; // and how high it lifts
+
+fn stance_of(which: u32) -> Stance {
+  switch (which) {
+    case SP_ROOK: { return Stance(vec2f(0.5, -0.23), vec2f(-0.4, -0.78), vec2f(1.15, 1.25), -16.7); }
+    case SP_JACKDAW: { return Stance(vec2f(0.45, -0.36), vec2f(-0.35, -0.9), vec2f(1.15, 1.25), -16.0); }
+    case SP_SPARROW: { return Stance(vec2f(0.5, -0.28), vec2f(-0.4, -0.83), vec2f(1.2, 1.35), -10.8); }
+    case SP_PIGEON: { return Stance(vec2f(0.3, -0.23), vec2f(-0.2, -0.78), vec2f(1.15, 1.25), -15.0); }
+    case SP_GULL: { return Stance(vec2f(0.15, -0.22), vec2f(-0.05, -0.75), vec2f(1.15, 1.25), -17.5); }
+    default: { return Stance(vec2f(0.6, -0.36), vec2f(-0.45, -0.78), vec2f(1.25, 1.55), -14.0); }
+  }
+}
 
 // (x, z) of `at` turned by `angle`, nose up, about `about`.
 fn turned(at: vec3f, about: vec2f, angle: f32) -> vec3f {
@@ -206,7 +287,7 @@ fn turned(at: vec3f, about: vec2f, angle: f32) -> vec3f {
 // `stroke`, top and bottom, bending along their length as a bird of prey's do
 // (see hawk_vertex), their thickness and normals with them; diving, they fold
 // back along its sides and its tail closes.
-fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: vec3f, stroke: vec2f, size: f32, ground: vec2f) -> VOut {
+fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: vec3f, stroke: vec2f, size: f32, ground: vec3f) -> VOut {
   let shut = wings.z >= SP_SHUT;
   let w = vec3f(wings.xy, select(max(wings.z, 0.0), 0.0, shut));
   let frame = bird_frame(vel);
@@ -259,19 +340,22 @@ fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: v
     normal = limp_lie(normal, dead);
   }
   let leg = part == SP_LEG;
-  let cm = kind.cm;
   let nose = kind.bill_base; // x of the base of its bill
+  // A starling's centimetre, on this kind's body and on its legs.
+  let cm = (nose - kind.vent) / 9.5;
+  let leg_cm = kind.legs * kind.cm;
   if (shut) {
+    let stance = stance_of(kind_index());
     if (beats > 0.0) {
       // Its wing, folded along its flank and back, from its shoulder to a
-      // point over the middle of its tail.
+      // point over its tail.
       let u = clamp(out_frac, 0.0, 1.0);
-      let x = mix(-3.8, -14.0, u);
+      let x = mix(-3.8, stance.tip, u);
       let z = mix(mix(-0.9, 0.35, pow(u, 0.7)), mix(2.1, 0.7, u), m.at);
-      let round = sqrt(max(1.0 - pow((x + 5.8) / 7.0, 2.0), 0.02));
+      let round = sqrt(max(1.0 - pow((max(x, -14.0) + 5.8) / 7.0, 2.0), 0.02));
       let high = min(pow(z / 2.2, 2.0), 1.0);
       let y = max(1.95 * round * sqrt(1.0 - 0.7 * high), 0.2 * (1.0 - u) + 0.1) + 0.14 + 0.07 * sign(m.normal.z);
-      local = vec3f(nose + x * cm, left * y * PLUMP.x * cm, z * cm);
+      local = vec3f(nose + x * cm, left * y * stance.plump.x * cm, z * cm);
       normal = normalize(vec3f(0.0, left, z / 2.2));
     }
     let neck = vec2f(nose + NECK.x * cm, NECK.y * cm);
@@ -279,12 +363,12 @@ fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: v
     if (leg) {
       let walking = ground.y > 0.0;
       let at = ground.y + select(0.0, 3.14159, left < 0.0);
-      local.x += select(0.35 * left, STRIDE * sin(at), walking) * cm * m.at;
-      local.z += select(0.0, STEP_UP * max(cos(at), 0.0), walking) * cm * m.at * m.at;
+      local.x += select(0.35 * left, STRIDE * sin(at), walking) * leg_cm * m.at;
+      local.z += select(0.0, STEP_UP * max(cos(at), 0.0), walking) * leg_cm * m.at * m.at;
     } else {
       if (part == SP_BODY) {
         let full = 1.0 - smoothstep(nose - 4.0 * cm, nose - 2.0 * cm, m.pos.x); // not its head
-        local = vec3f(local.x, local.y * mix(1.0, PLUMP.x, full), local.z * mix(1.0, PLUMP.y, full));
+        local = vec3f(local.x, local.y * mix(1.0, stance.plump.x, full), local.z * mix(1.0, stance.plump.y, full));
       } else if (part == SP_TAIL) {
         local.z *= 2.5; // closed, its feathers lie one over another
         let root = kind.tail_root;
@@ -292,16 +376,23 @@ fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: v
       }
       if (part == SP_BODY || part == SP_BILL) {
         let on_neck = smoothstep(nose - 4.4 * cm, nose - 1.8 * cm, m.pos.x);
-        let head = mix(HEAD.x, HEAD.y, ground.x) * on_neck;
+        // (Sitting, it looks out as level as standing.)
+        let level = stance.head.x + (stance.pitch.x - SIT_PITCH) * ground.z;
+        let head = mix(level, stance.head.y, ground.x) * on_neck;
         local.z += RAISED * (1.0 - ground.x) * on_neck * cm;
         local = turned(local, neck, head);
         normal = turned(normal, vec2f(0.0), head);
       }
-      let pitch = mix(PITCH.x, PITCH.y, ground.x);
+      let pitch = mix(mix(stance.pitch.x, stance.pitch.y, ground.x), SIT_PITCH, ground.z);
       local = turned(local, hip, pitch);
       normal = turned(normal, vec2f(0.0), pitch);
     }
-    local.z += GROUND * cm; // its feet where it is
+    if (leg) {
+      // Its legs fold away under it as it sits down.
+      local = mix(local, vec3f(hip.x, 0.0, hip.y), ground.z);
+    }
+    // Its feet where it is, or its belly.
+    local.z += mix(GROUND.x * cm + GROUND.y * leg_cm, SIT_DEEP * stance.plump.y * cm, ground.z);
   } else if (leg) {
     local = vec3f(nose + HIP.x * cm, 0.0, 0.0); // tucked away in flight
   }
@@ -333,11 +424,6 @@ fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: v
     let sun = look.sun.xyz;
     let strength = look.light.w;
     out.view = world - p.eye;
-    // (Birds below are painted pale, to stand out; one on the ground close by
-    // keeps its own colours.)
-    if (shut) {
-      out.view.y *= smoothstep(0.6, 1.8, length(out.view));
-    }
     out.lit = max(dot(n, sun), 0.0) * strength;
     let behind = max(-dot(to_eye, sun), 0.0);
     out.through = pow(behind, 4.0) * max(-dot(n, sun), 0.0) * strength * beats;
@@ -787,6 +873,23 @@ fn gull_plumage(q: vec4f, part: u32, kind: Kind, detail: f32) -> Plumage {
   return Plumage(above, below);
 }
 
+// The legs of the rest, feathered above and bare below: a rook's and a
+// jackdaw's black, a sparrow's pale brown, a pigeon's red, a herring gull's
+// pink. `down`: how far down one is, 0 to 1.
+fn legs_of(which: u32, down: f32) -> Plumage {
+  var thigh = vec3f(0.035, 0.035, 0.045);
+  var bare = vec3f(0.045, 0.045, 0.05);
+  switch (which) {
+    case SP_JACKDAW: { thigh = vec3f(0.11, 0.11, 0.13); }
+    case SP_SPARROW: { thigh = vec3f(0.55, 0.54, 0.5); bare = vec3f(0.5, 0.33, 0.25); }
+    case SP_PIGEON: { thigh = vec3f(0.3, 0.33, 0.4); bare = vec3f(0.55, 0.12, 0.11); }
+    case SP_GULL: { thigh = vec3f(0.9, 0.9, 0.88); bare = vec3f(0.78, 0.5, 0.48); }
+    default: {}
+  }
+  let colour = mix(thigh, bare, smoothstep(0.25, 0.45, down));
+  return Plumage(colour, colour);
+}
+
 @fragment
 fn fs_species(in: VOut) -> @location(0) vec4f {
   let q = in.local;
@@ -799,7 +902,7 @@ fn fs_species(in: VOut) -> @location(0) vec4f {
   // Only the pigeon and the glossy black birds have one.
   let glossy = in.part != SP_BILL && in.part != SP_LEG && (which == SP_STARLING || which == SP_ROOK || which == SP_JACKDAW);
   var sheen = 0.0;
-  if (which == SP_PIGEON || (glossy && look.sun.w > 0.5)) {
+  if ((which == SP_PIGEON && in.part != SP_LEG) || (glossy && look.sun.w > 0.5)) {
     sheen = smoothstep(0.25, 0.75, 0.6 * sp_noise(q.xy * 55.0 + vec2f(in.lit * 4.0, in.lit * 2.0)) + 0.4 * sp_noise(q.yx * 140.0));
   }
   var look_of: Plumage;
@@ -811,6 +914,9 @@ fn fs_species(in: VOut) -> @location(0) vec4f {
     case SP_SPARROW: { look_of = sparrow_plumage(q, in.part, kind, detail); }
     case SP_PIGEON: { look_of = pigeon_plumage(q, in.part, kind, detail, sheen); }
     default: { look_of = gull_plumage(q, in.part, kind, detail); }
+  }
+  if (in.part == SP_LEG && which != SP_STARLING) {
+    look_of = legs_of(which, in.local.w);
   }
   let feathers = mix(look_of.below, look_of.above, in.shade);
   // Its feathers in the shade take what light the sky gives: full under a

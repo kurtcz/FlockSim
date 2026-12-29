@@ -2,9 +2,10 @@
 // shown) and the pipeline that draws them with the sky (canyon.wgsl), compiled then too, so that no
 // other land has to wait for it. Until both are ready, the open sky shows.
 import { cloudsLayout } from './clouds';
-import { CANYON_HALF, CANYON_SIDE, COARSE_SIDE, PLANTS_SIDE, TOP_MOST, canyonHeight } from './canyon-map';
+import { CANYON_HALF, CANYON_SIDE, COARSE_SIDE, MIDDLE_TOP, PLANTS_SIDE, TOP_MOST, canyonHeight } from './canyon-map';
 import type { Vec3 } from './camera';
 import type { Gpu } from './gpu';
+import { whole } from './halves';
 import canyonCode from './shaders/canyon.wgsl?raw';
 
 export const CANYON_SHADERS = [canyonCode];
@@ -21,6 +22,7 @@ function mapOfCanyon(): Promise<(Uint16Array<ArrayBuffer> | Uint8Array<ArrayBuff
     const worker = new Worker(new URL('./canyon-worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }: MessageEvent<(Uint16Array<ArrayBuffer> | Uint8Array<ArrayBuffer>)[]>) => {
       worker.terminate();
+      drawn = data[0] as Uint16Array;
       done(data);
     };
     worker.onerror = (e) => {
@@ -29,6 +31,17 @@ function mapOfCanyon(): Promise<(Uint16Array<ArrayBuffer> | Uint8Array<ArrayBuff
       failed(e.message);
     };
   }));
+}
+
+let drawn: Uint16Array | undefined;
+/** One of the map's points just as it is drawn (inside, top, foot; eye heights), or null until the map is there. By the
+ *  edge it is not what groundOf() says: the rock's top there is that of the rock behind it (see canyonMap). */
+export function canyonDrawn(): ((i: number, j: number) => [number, number, number]) | null {
+  const map = drawn;
+  return map ? (i, j) => {
+    const k = (j * CANYON_SIDE + i) * 4;
+    return [whole(map[k]), whole(map[k + 1]) + MIDDLE_TOP, whole(map[k + 2]) + 0.7];
+  } : null;
 }
 
 export class Canyon {

@@ -62,20 +62,50 @@ export class Updraught {
   groundAt(x: number, z: number, farm: boolean, eyeHeight: number): number {
     const land = farm ? 1 : 2;
     const at = land * LIE_SIDE * LIE_SIDE;
-    return between(this.lie, at, x / eyeHeight, z / eyeHeight) * eyeHeight;
+    return rounded(this.lie, at, x / eyeHeight, z / eyeHeight) * eyeHeight;
   }
 
   // How high the hedges and trees stand over the ground at (x, z), world units.
   coverAt(x: number, z: number, eyeHeight: number): number {
+    return Math.max(this.standing(x, z, eyeHeight), 0) * eyeHeight;
+  }
+
+  // Whether (x, z) lies in an orchard or a vineyard.
+  plantedAt(x: number, z: number, eyeHeight: number): boolean {
+    return this.standing(x, z, eyeHeight) < 0;
+  }
+
+  private standing(x: number, z: number, eyeHeight: number): number {
     if (!this.cover) return 0;
     const at = (v: number) => Math.round(((v / eyeHeight / COVER_HALF + 1) / 2) * (COVER_SIDE - 1));
     const [i, j] = [at(x), at(z)];
-    return i < 0 || j < 0 || i >= COVER_SIDE || j >= COVER_SIDE ? 0 : this.cover[j * COVER_SIDE + i] * eyeHeight;
+    return i < 0 || j < 0 || i >= COVER_SIDE || j >= COVER_SIDE ? 0 : this.cover[j * COVER_SIDE + i];
+  }
+
+  // How high the mountains' woods stand over the ground at (x, z), world units.
+  woodsAt(x: number, z: number, eyeHeight: number): number {
+    const at = (land: number) => between(this.lie, land * LIE_SIDE * LIE_SIDE, x / eyeHeight, z / eyeHeight);
+    return (at(0) - at(2)) * eyeHeight;
   }
 
   private height(land: number, x: number, z: number): number {
     return between(this.felt[land], 0, x, z);
   }
+}
+
+// The same, but curving through the points as the ground does (Catmull-Rom), not
+// straight from one to the next: birds stand on it, and it is known only
+// every seven bird's lengths or so.
+function rounded(h: Float32Array, at: number, x: number, z: number): number {
+  const [u, v] = [x, z].map((w) => Math.min(Math.max(((w / LIE_HALF + 1) / 2) * (LIE_SIDE - 1), 1), LIE_SIDE - 2.001));
+  const [i, j] = [Math.floor(u), Math.floor(v)];
+  const curve = (a: number, b: number, c: number, d: number, t: number) =>
+    b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+  const row = (n: number) => {
+    const k = at + (j + n) * LIE_SIDE + i;
+    return curve(h[k - 1], h[k], h[k + 1], h[k + 2], u - i);
+  };
+  return curve(row(-1), row(0), row(1), row(2), v - j);
 }
 
 // The height in `h`, from its place `at` on, at (x, z) in eye heights.

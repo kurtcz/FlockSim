@@ -61,7 +61,7 @@ section 1. Nothing in the target is decided or built unless it says so.
 - **To master:** choose a bird at the flock's edge, split it off, stoop.
 - **Levels:** no rivals; a larger flock; few misses; a rival falcon; two rivals
   as the light goes.
-- **Change from today:** winter instead of summer. Little else.
+- **State:** retuned (see Current, 1).
 
 #### 2. Unseen
 
@@ -73,7 +73,7 @@ section 1. Nothing in the target is decided or built unless it says so.
   woodpigeons, a larger flock; two fields, choose one.
 - **Later, elsewhere:** the same approach at birds feeding on cliff tops and ledges, on
   the coast and in the canyons, as single levels in chapters 3 and 5.
-- **State:** built in a first form, with starlings only (see Current, 12). It has
+- **State:** built in a first form, with starlings only (see Current, 2). It has
   birds that walk and feed, hedges that hide you and the Seen bar, and already has
   one level on a cliff top and one on a canyon's rim. Still to come: rooks with
   sentries, woodpigeons (new; feral pigeons can stand in) and two fields to choose from.
@@ -86,8 +86,8 @@ section 1. Nothing in the target is decided or built unless it says so.
   below.
 - **Levels:** ride the wind; high dives on pigeons; a wind that shifts; points
   with a rival; stamina only from rising air.
-- **Change from today:** spring. The gull level goes: a herring gull is a rare and
-  dangerous prey for a peregrine.
+- **State:** retuned, but the wind does not shift yet. The gull level is gone: a herring
+  gull is a rare and dangerous prey for a peregrine.
 
 #### 4. Summer evening
 
@@ -141,9 +141,9 @@ section 1. Nothing in the target is decided or built unless it says so.
 - **To master:** fly below the hedge top, hop over, and strike within two seconds.
 - **Levels:** one hedge; along the orchard rows; few misses; a combo; young
   starlings, noisy and careless, in late May.
-- **Change from today:** spring, which no chapter uses yet, and sparrows as the main
-  prey. Unlike chapter 2, the prey is flying or in the hedge, and the approach takes
-  seconds, not minutes. The jackdaw level goes: too big.
+- **State:** retuned to spring, with sparrows as the main prey; the jackdaw level is gone:
+  too big. Unlike chapter 2, the prey is flying or in the hedge, and the approach takes
+  seconds, not minutes.
 
 #### 9. White on white
 
@@ -291,9 +291,9 @@ from photographs and measurements. The efforts are estimates.
 
 ### In which order to build
 
-1. **Retune what exists**: 1, 3, 4, 5, 6 and 8, plus 18 in its first form.
-   Mostly seasons, hours, prey and level lists. This alone ends most of the repetition.
-2. **Finish Unseen** (2), already begun.
+1. **Retune what exists** (done, December 2026): 1, 3, 4, 5, 6 and 8, plus 18 in its
+   first form. Mostly seasons, hours, prey and level lists. This alone ends most of the repetition.
+2. **Finish Unseen** (2): it is a chapter now, with starlings only.
 3. **A small hover test** (13): one field, one minute. It decides whether ground hunting
    is fun, and its hover and drop are reused by the osprey.
 4. **Osprey** (10) and **gyrfalcon** (9): lands that exist, one new prey each.
@@ -330,122 +330,133 @@ general field-guide knowledge; check them before they are shown to players.
 
 ## Current
 
-What is in the game now. "Ideal" is what a chapter was for; a **Now** line says where
-the game differs.
+What is in the game now, after the December 2026 retune (step 1 of the build order).
+It used today's birds, lands and rules only. A **Now** line says where the game still
+differs from the target.
 
 ### Where each goes
 
-| Today | In the target |
-| --- | --- |
-| 1 Sunset at sea | 1, moved to winter |
-| 2 Warm air | its thermal lesson moves to 5; kept as a stand-in where the canyons cannot be drawn |
-| 3 Summer evening | 4 |
-| 4 The ridge | dropped: slope wind is taught in 3 and used in 7; its swifts move to 5 |
-| 5 White cliffs | 3, moved to spring |
-| 6 Hedges and gardens | 8, moved to spring |
-| 7 The storm | 15, with an eagle and water birds; stays as it is until then |
-| 8 Winter fields | 6 |
-| 9 The high snows | 7, once there are marmots |
-| 10 Last light | 18 |
-| 11 Bonus flights | white-tailed eagle to 15, gyrfalcon to 9, lanner to 14; saker and bald eagle stay |
-| 12 Unseen | 2 |
+| Today | Levels | Opens after | In the target |
+| --- | --- | --- | --- |
+| Sunset at sea | 1 to 5 | open | 1 |
+| Unseen | 6 to 10 | level 2 | 2 |
+| White cliffs | 11 to 15 | open | 3 |
+| Summer evening | 16 to 20 | level 11 | 4 |
+| Red walls | 21 to 25 | open | 5 |
+| Winter fields | 26 to 30 | level 21 | 6 |
+| The high snows | 31 to 35 | level 15 | 7, once there are marmots |
+| Hedges in blossom | 36 to 40 | level 23 | 8 |
+| The ridge | 41 to 45 | level 13 | dropped: 3 teaches slope wind and 5 has the swifts. Kept until there is something to put in its place |
+| The storm | 46 to 50 | level 43 | 15, with an eagle and water birds |
+| The great roost | 51 to 55 | level 48 | 18 |
+| Bonus flights | 56 to 60 | level 55 | white-tailed eagle to 15, gyrfalcon to 9, lanner to 14; saker and bald eagle stay |
+
+Warm air is a stand-in for Red walls, on devices that cannot draw the canyons
+(`STAND_IN` in `src/falcon3d.ts`). Last light and Hedges and gardens are gone.
+
+### In every chapter: birds that rest
+
+Birds that have been on the wing for about two minutes come down in parties, rest, and
+take off again; a hunter that comes near sends the party up at once. Where they rest
+suits the kind: open field or snow away from cover, the ground beside a hedge
+(sparrows), the edge and ledges of cliffs and canyon walls, a skerry at sea. Swifts
+never land. A resting party can be hunted, but no goal asks for it outside Unseen.
+How it looks and what it is taken from is in [birds.md](birds.md), *On the ground*.
 
 ### Built
 
 #### 1. Sunset at sea (levels 1 to 5)
 
 - **Predator and prey:** peregrine, starlings
-- **Land:** open sea just off the coast
-- **Season:** autumn, when starlings gather in large flocks
-- **Hours:** 19:10 to 19:40, around sunset
-- **To master:** split one bird off the flock and take it in a dive. Later, with
-  other falcons after the same flock.
-- **Now:** summer. The player may fly any opened bird.
+- **Land, season, hours:** open sea, winter, 19:06 to 20:00 (sunset is at 19:36)
+- **To master:** split one bird off the flock and take it in a dive. Then with few
+  misses, then with one and two other falcons after the same flock.
+- **Now:** the player may fly any opened bird.
 
-#### 2. Warm air (levels 6 to 10)
+#### 2. Unseen (levels 6 to 10)
 
-- **Predator and prey:** goshawk; pigeons, rooks and jackdaws
-- **Land:** hills with fields and woods
-- **Season:** summer, when the sun raises thermals
-- **Hours:** 12:00 to 17:00
-- **To master:** circle in rising air to climb for free, and spend that height
-  and stamina well.
-- **Now:** the player's own bird; starlings in two of the five levels.
+- **Predator and prey:** goshawk and sparrowhawk, lent for the level; starlings on
+  the ground
+- **Land:** hills with fields and hedges, then a chalk cliff top and a canyon's rim,
+  where the birds face into the wind and drop off the edge
+- **Season and hours:** autumn, 07:30 to 09:00; winter, 15:00; the canyon in summer, 16:30 to 17:30
+- **To master:** the approach. Come behind hedges and trees, out of the low sun, or
+  up from under the edge; be within a few metres when they see you.
+- **Levels:** hedges, with birds less watchful; the low sun; a sparrowhawk in
+  winter; the cliff top; the canyon's rim. Each catch comes from a new flock.
+- **Now:** starlings only: no rooks with sentries, no woodpigeons, no second field.
 
-#### 3. Summer evening (levels 11 to 15)
+#### 3. White cliffs (levels 11 to 15)
+
+- **Predator and prey:** peregrine; jackdaws and pigeons
+- **Land, season, hours:** chalk coast, spring, 09:30 to 13:30
+- **To master:** climb beside the cliffs on the sea wind, then attack from above.
+- **Levels:** ride the wind; pigeons in a row; high dives; points with a rival;
+  stamina only from rising air, with two rivals.
+- **Now:** the wind does not shift.
+
+#### 4. Summer evening (levels 16 to 20)
 
 - **Predator and prey:** hobby, swifts
-- **Land:** hills
-- **Season:** summer
-- **Hours:** 17:40 to 20:25, into dusk
+- **Land, season, hours:** hills, summer, 16:00 to 20:24
 - **To master:** stay behind a bird that turns hard, and keep steering after it.
+- **Now:** no dragonflies or martins.
 
-#### 4. The ridge (levels 16 to 20)
+#### 5. Red walls (levels 21 to 25)
 
-- **Predator and prey:** peregrine, swifts
-- **Land:** mountains
-- **Season:** summer, while the swifts are there
-- **Hours:** 07:00 to about 13:00
-- **To master:** ride the wind where it rises against a slope.
+- **Predator and prey:** peregrine; pigeons and swifts by turns
+- **Land, season, hours:** red canyons, spring, 10:30 to 15:18
+- **To master:** circle up for free in the hot air over the plain, then spend that
+  height in one long dive.
+- **Now:** the swift is the common one, not the white-throated.
 
-#### 5. White cliffs (levels 21 to 25)
-
-- **Predator and prey:** peregrine; jackdaws, pigeons and gulls
-- **Land:** chalk coast
-- **Season:** spring or summer, when the cliffs are full of nesting birds
-- **Hours:** 10:00 to 17:00, when the chalk is brightest
-- **To master:** climb beside the cliffs on the sea wind, then attack from
-  above.
-- **Now:** summer only.
-
-#### 6. Hedges and gardens (levels 26 to 30)
-
-- **Predator and prey:** sparrowhawk; starlings (house sparrows would be better,
-  and the game has none)
-- **Land:** low over hills with hedges
-- **Season:** autumn
-- **Hours:** 09:00 to 19:25
-- **To master:** stay low where the flock does not look, then dart up at the
-  last moment. The burst is short.
-
-#### 7. The storm (levels 31 to 35)
-
-- **Predator and prey:** peregrine, starlings
-- **Land:** rough sea
-- **Season:** autumn, the season of gales and migration
-- **Hours:** 14:00 to 19:00, under darkening cloud
-- **To master:** hold your line in gusts.
-- **Now:** summer.
-
-#### 8. Winter fields (levels 36 to 40)
+#### 6. Winter fields (levels 26 to 30)
 
 - **Predator and prey:** merlin, starlings
-- **Land:** snowy hills
-- **Season:** winter, when merlins come down to open fields
-- **Hours:** 10:00 to 20:00
+- **Land, season, hours:** snowy hills, winter, 13:00 to 20:00
 - **To master:** the long level chase: come up behind, start with full stamina,
   and run the bird down.
+- **Now:** no larks.
 
-#### 9. The high snows (levels 41 to 45)
+#### 7. The high snows (levels 31 to 35)
 
 - **Predator and prey:** golden eagle, jackdaws (rarely taken by real eagles,
   whose usual prey is on the ground: see target chapter 7)
-- **Land:** mountains
-- **Season:** winter
-- **Hours:** 10:00 to 19:00
+- **Land, season, hours:** mountains, winter, 10:00 to 19:00
 - **To master:** patience and weight: soar, line up from far off, dive long and
   shallow.
 
-#### 10. Last light (levels 46 to 50)
+#### 8. Hedges in blossom (levels 36 to 40)
 
-- **Predator and prey:** peregrine; swifts, jackdaws, rooks and at last
-  starlings
-- **Land:** hills, mountains and sea in turn
-- **Season:** summer
-- **Hours:** 17:30 to 22:00
-- **To master:** all of it, as the thermals die and the light goes.
+- **Predator and prey:** sparrowhawk; house sparrows, and starlings in the last level
+- **Land, season, hours:** hills with hedges, spring, 13:00 to 18:00
+- **To master:** stay low where the flock does not look, then dart up at the
+  last moment. The burst is short.
+- **Now:** sparrows have no voice of their own and chatter as starlings do. No
+  gardens. They fly high in one large flock, not from hedge to hedge.
 
-#### 11. Bonus flights (levels 51 to 55)
+#### 9. The ridge (levels 41 to 45)
+
+- **Predator and prey:** peregrine, swifts
+- **Land, season, hours:** mountains, summer, 07:00 to about 13:00
+- **To master:** ride the wind where it rises against a slope.
+
+#### 10. The storm (levels 46 to 50)
+
+- **Predator and prey:** peregrine, starlings
+- **Land, season, hours:** rough sea, summer, 14:00 to 19:00, under darkening cloud
+- **To master:** hold your line in gusts.
+
+#### 11. The great roost (levels 51 to 55)
+
+- **Predator and prey:** starlings; a sparrowhawk, a merlin and a peregrine lent for
+  one level each, then the player's own bird for two
+- **Land, season, hours:** hills, winter, 18:36 to 22:00
+- **To master:** all of it: from below, on the level, from above, then for points,
+  then twelve birds from sunset into the night.
+- **Now:** hills, not a reedbed.
+
+#### 12. Bonus flights (levels 56 to 60)
 
 Five birds, each on a hunt of its own.
 
@@ -456,18 +467,3 @@ Five birds, each on a hunt of its own.
 | Saker | starlings (ground squirrels and pigeons in life) | hills | autumn | 09:00 | the low fast run |
 | Lanner | pigeons | hills (dry country is ideal) | summer | 15:00 to 16:00 | hunting as a pair |
 | Bald eagle | gulls | rough sea (lakes are ideal) | summer (winter is ideal) | 16:30 to 18:30 | keeping height in gusts |
-
-#### 12. Unseen (levels 56 to 60)
-
-- **Predator and prey:** goshawk and sparrowhawk, lent for the level; starlings on
-  the ground
-- **Land:** hills with fields and hedges, then a chalk cliff top and a canyon's rim,
-  where the birds face into the wind and drop off the edge
-- **Season:** autumn, and winter for one level
-- **Hours:** 07:30 to 09:00, and 15:00 to 17:30
-- **To master:** the approach. Come behind hedges and trees, out of the low sun, or
-  up from under the edge; be within a few metres when they see you.
-- **Levels:** hedges, with birds less watchful; the low sun; a sparrowhawk in
-  winter; the cliff top; the canyon's rim. Each catch comes from a new flock.
-- **Now:** opens after level 26. Stars are for time.
-

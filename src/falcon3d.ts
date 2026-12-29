@@ -10,9 +10,12 @@ import { OVER_SEA, OrbitCamera, Rig, type Vec3 } from './camera';
 import { Flyby, Head, OUTSIDE, outsideView } from './raptor-camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
 import { RAPTORS, beatRate, climbRest, raptor, type RaptorId } from './raptors';
+import { GROUND_SIZE, Rests, groundThere, sillsOf, type Rest } from './rests';
+import type { Sills } from './perches';
+import { skerryHeight } from './skerry';
 import { speciesOf } from './species-mesh';
 import { CLOUD_ORDER, PRESETS, WINDS, clockHour, cloudsName, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
-import { AUTUMN, SEASONS, SEASONS_DRAWN, WINTER, autumnIn, nextSeason, seasonDrawn, springIn, winterIn } from './season';
+import { AUTUMN, SEASONS, SEASONS_DRAWN, SPRING, WINTER, autumnIn, nextSeason, seasonDrawn, springIn, winterIn } from './season';
 import { FlockSound } from './sound';
 import { Cliffs, SEA_BREEZE } from './cliffs';
 import { Thermals } from './thermals';
@@ -68,6 +71,7 @@ interface Level {
   // from beneath; the combo to reach; or the
   // points to score.
   rule?: 'high' | 'chase' | 'below' | 'combo' | 'points';
+  lent?: RaptorId; // the kind it is flown with, only for the level: winning it opens nothing
   bird?: RaptorId; // the kind it is flown with, whatever the player's choice; winning it opens that kind everywhere
   tip?: string; // said on its briefing: what is new
   misses?: number; // how many attacks on a ringed bird may catch nothing: one more loses
@@ -83,12 +87,13 @@ const rivalIn = (L: Level): RaptorId => L.rival ?? rivalOver(L.land ?? 'Sea');
 // keep in step and to the flock's middle, beside a starling; `share` is how
 // many birds there are for each of a level's or free flight's: five swifts, and gulls
 // a tenth, being so big that the full number fills the box from wall to wall.
-type Prey = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Pigeon' | 'Gull';
+type Prey = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Sparrow' | 'Pigeon' | 'Gull';
 const PREY: Record<Prey, { one: string; many: string; pace: number; together: number; share?: number; parties?: number }> = {
   Starling: { one: 'starling', many: 'starlings', pace: 1, together: 1 },
   Rook: { one: 'rook', many: 'rooks', pace: 0.85, together: 0.8 },
   Jackdaw: { one: 'jackdaw', many: 'jackdaws', pace: 0.95, together: 0.8 },
   Swift: { one: 'swift', many: 'swifts', pace: 1.05, together: 0.9, share: 5, parties: 12 }, // (they hunt and scream about in parties, not one flock)
+  Sparrow: { one: 'sparrow', many: 'sparrows', pace: 0.95, together: 1, parties: 6 }, // (a village's flocks, each keeping to itself)
   Pigeon: { one: 'pigeon', many: 'pigeons', pace: 1, together: 0.9 },
   Gull: { one: 'gull', many: 'gulls', pace: 0.8, together: 0.7, share: 1 / 10 },
 };
@@ -152,53 +157,41 @@ const freeLevel = (): Level => ({
 });
 
 const LEVELS: Level[] = [
-  // Sunset at sea
-  { goal: 4, seconds: 90, prey: 'Starling', birds: 1200, crowd: 5, stars: [30, 50], hour: 19.2, aim: { cone: 0.25, range: 0.7, homing: 1.7 }, jink: 1.5 },
-  { goal: 5, seconds: 100, prey: 'Starling', birds: 1600, crowd: 5, stars: [40, 60], hour: 19.3, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 6, seconds: 100, prey: 'Starling', birds: 2000, crowd: 4, stars: [45, 65], hour: 19.42, aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
-  { goal: 6, seconds: 100, prey: 'Starling', birds: 2000, crowd: 4, stars: [45, 65], hour: 19.52, rivals: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
-  { goal: 7, seconds: 120, prey: 'Starling', birds: 2400, crowd: 4, stars: [70, 95], hour: 19.68, rivals: 2, aim: { cone: 0.17, range: 0.55, homing: 1.1 }, jink: 1.8 },
-  // Warm air
-  { goal: 4, tip: 'Climbing tires you fast here. Circle in the rising specks to climb for free.', seconds: 140, prey: 'Starling', birds: 1600, crowd: 5, stars: [60, 90], hour: 12, land: 'Hills', clouds: 1, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 5, seconds: 150, prey: 'Jackdaw', birds: 2000, crowd: 4, stars: [70, 100], hour: 13.5, land: 'Hills', clouds: 1, heat: 2, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 3, rule: 'high', seconds: 150, prey: 'Pigeon', birds: 2000, crowd: 4, stars: [85, 120], hour: 14.5, land: 'Hills', clouds: 1, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 3, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2200, crowd: 4, stars: [60, 95], hour: 14.8, land: 'Hills', clouds: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 7, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Rook', birds: 2400, crowd: 4, stars: [105, 130], hour: 15.5, until: 17, land: 'Hills', clouds: 1, heat: 2, airOnly: true, rivals: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  // Sunset at sea: winter, when the starlings gather to roost
+  { goal: 4, seconds: 90, prey: 'Starling', birds: 1200, crowd: 5, stars: [30, 50], hour: 19.1, season: WINTER, aim: { cone: 0.25, range: 0.7, homing: 1.7 }, jink: 1.5 },
+  { goal: 5, seconds: 100, prey: 'Starling', birds: 1800, crowd: 5, stars: [40, 60], hour: 19.25, season: WINTER, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 5, misses: 5, tip: 'Choose one at the edge of the flock, and do not let go of it.', seconds: 120, prey: 'Starling', birds: 2000, crowd: 4, stars: [50, 75], hour: 19.4, season: WINTER, aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
+  { goal: 6, seconds: 100, prey: 'Starling', birds: 2000, crowd: 4, stars: [45, 65], hour: 19.52, season: WINTER, rivals: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  { goal: 7, seconds: 120, prey: 'Starling', birds: 2400, crowd: 4, stars: [70, 95], hour: 19.6, until: 20, season: WINTER, rivals: 2, aim: { cone: 0.17, range: 0.55, homing: 1.1 }, jink: 1.8 },
+  // Unseen: birds on the ground.
+  { goal: 1, flush: { bird: 'goshawk', sees: 0.85, unawares: 0.75 }, tip: 'Come in low behind the hedges and trees: they hide you.', seconds: 150, prey: 'Starling', birds: 260, crowd: 9, stars: [30, 70], hour: 7.5, land: 'Hills', season: AUTUMN, clouds: 1, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.2 },
+  { goal: 2, flush: { bird: 'goshawk' }, tip: 'Come out of the low sun: they cannot look into it.', seconds: 180, prey: 'Starling', birds: 260, crowd: 9, stars: [55, 100], hour: 8, land: 'Hills', season: AUTUMN, clouds: 1, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.2 },
+  { goal: 2, flush: { bird: 'sparrowhawk' }, tip: 'Come from behind them, and do not drop fast in the open.', seconds: 180, prey: 'Starling', birds: 260, crowd: 9, stars: [55, 100], hour: 15, land: 'Hills', season: WINTER, clouds: 2, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.3 },
+  { goal: 2, flush: { bird: 'goshawk' }, tip: 'They rest on the cliff top. Come up from below the edge, or low over the grass behind them.', seconds: 200, prey: 'Starling', birds: 220, crowd: 9, stars: [60, 110], hour: 9, land: 'Coast', season: AUTUMN, clouds: 1, wind: 2, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.3 },
+  { goal: 3, flush: { bird: 'sparrowhawk', sees: 1.1 }, tip: 'Under the rim of the wall they cannot see you.', seconds: 240, prey: 'Starling', birds: 220, crowd: 9, stars: [95, 160], hour: 16.5, until: 17.5, land: 'Canyon', clouds: 0, wind: 1, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.4 },
+  // White cliffs: spring, when the birds that nest there fly in and out, by day, when the chalk is at its brightest
+  { goal: 4, tip: 'The wind off the sea rises along the cliffs: fly beside them to climb for free.', seconds: 140, prey: 'Jackdaw', birds: 1600, crowd: 5, stars: [60, 90], hour: 9.5, land: 'Coast', season: SPRING, clouds: 1, wind: 2, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 3, rule: 'combo', seconds: 150, prey: 'Pigeon', birds: 1800, crowd: 5, stars: [60, 95], hour: 10.3, land: 'Coast', season: SPRING, clouds: 3, wind: 2, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 3, rule: 'high', tip: 'Ride the wind up at the cliffs, then dive on the pigeons from above.', seconds: 160, prey: 'Pigeon', birds: 2000, crowd: 4, stars: [85, 120], hour: 11, land: 'Coast', season: SPRING, clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 900, rule: 'points', seconds: 150, prey: 'Jackdaw', birds: 2200, crowd: 4, stars: [70, 100], hour: 11.8, land: 'Coast', season: SPRING, clouds: 3, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 6, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Pigeon', birds: 2400, crowd: 4, stars: [105, 130], hour: 12.5, until: 13.5, land: 'Coast', season: SPRING, clouds: 1, wind: 3, heat: 2, airOnly: true, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
   // Summer evening
-  { goal: 3, tip: 'Swifts turn hard. Stay behind one and keep steering after it.', seconds: 130, prey: 'Swift', birds: 1800, crowd: 5, stars: [50, 80], hour: 17.6, until: 18.2, land: 'Hills', clouds: 1, aim: { cone: 0.25, range: 0.75, homing: 1.8 }, jink: 1.5 },
-  { goal: 3, rule: 'combo', seconds: 150, prey: 'Swift', birds: 2000, crowd: 5, stars: [60, 95], hour: 18.2, until: 18.8, land: 'Hills', clouds: 1, aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.6 },
-  { goal: 4, misses: 5, seconds: 150, prey: 'Swift', birds: 2000, crowd: 5, stars: [70, 100], hour: 18.6, until: 19.2, land: 'Hills', clouds: 0, aim: { cone: 0.23, range: 0.7, homing: 1.7 }, jink: 1.6 },
-  { goal: 900, rule: 'points', seconds: 150, prey: 'Swift', birds: 2200, crowd: 5, stars: [70, 100], hour: 19, until: 19.6, land: 'Hills', clouds: 1, rivals: 1, rival: 'hobby', aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 3, tip: 'Swifts turn hard. Stay behind one and keep steering after it.', seconds: 130, prey: 'Swift', birds: 1800, crowd: 5, stars: [50, 80], hour: 16, until: 16.6, land: 'Hills', clouds: 1, aim: { cone: 0.25, range: 0.75, homing: 1.8 }, jink: 1.5 },
+  { goal: 3, rule: 'combo', seconds: 150, prey: 'Swift', birds: 2000, crowd: 5, stars: [60, 95], hour: 17, until: 17.6, land: 'Hills', clouds: 1, aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.6 },
+  { goal: 4, misses: 5, seconds: 150, prey: 'Swift', birds: 2000, crowd: 5, stars: [70, 100], hour: 18, until: 18.6, land: 'Hills', clouds: 0, aim: { cone: 0.23, range: 0.7, homing: 1.7 }, jink: 1.6 },
+  { goal: 900, rule: 'points', seconds: 150, prey: 'Swift', birds: 2200, crowd: 5, stars: [70, 100], hour: 18.8, until: 19.4, land: 'Hills', clouds: 1, rivals: 1, rival: 'hobby', aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   { goal: 5, tip: 'The swifts go up to sleep on the wing. Catch them before dark.', seconds: 170, prey: 'Swift', birds: 2400, crowd: 5, stars: [95, 120], hour: 19.3, until: 20.4, land: 'Hills', clouds: 1, rivals: 2, rival: 'hobby', aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.7 },
-  // The ridge
-  { goal: 4, tip: 'The wind rises where it meets a slope: ride it up for free.', seconds: 140, prey: 'Swift', birds: 1600, crowd: 5, stars: [60, 90], hour: 7, until: 8, land: 'Mountains', clouds: 0, wind: 3, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 900, rule: 'points', seconds: 150, prey: 'Swift', birds: 2000, crowd: 4, stars: [70, 100], hour: 8.5, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 6, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [80, 105], hour: 10, land: 'Mountains', clouds: 3, wind: 3, heat: 2, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 4, misses: 5, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [70, 100], hour: 11.5, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 6, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Swift', birds: 2400, crowd: 4, stars: [105, 130], hour: 12.5, land: 'Mountains', clouds: 2, wind: 4, heat: 2, airOnly: true, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
-  // White cliffs: by day, when the chalk is at its brightest
-  { goal: 4, tip: 'The wind off the sea rises along the cliffs: fly beside them to climb for free.', seconds: 140, prey: 'Jackdaw', birds: 1600, crowd: 5, stars: [60, 90], hour: 10, land: 'Coast', clouds: 1, wind: 2, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 4, seconds: 150, prey: 'Gull', birds: 1600, crowd: 6, stars: [70, 100], hour: 11.5, land: 'Coast', clouds: 3, wind: 2, heat: 1.5, aim: { cone: 0.26, range: 0.8, homing: 1.8 }, jink: 1.4 },
-  { goal: 3, rule: 'high', tip: 'Ride the wind up at the cliffs, then dive on the pigeons from above.', seconds: 160, prey: 'Pigeon', birds: 2000, crowd: 4, stars: [85, 120], hour: 13, land: 'Coast', clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 900, rule: 'points', seconds: 150, prey: 'Jackdaw', birds: 2200, crowd: 4, stars: [70, 100], hour: 14.5, land: 'Coast', clouds: 3, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 6, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Pigeon', birds: 2400, crowd: 4, stars: [105, 130], hour: 15.5, until: 17, land: 'Coast', clouds: 1, wind: 3, heat: 2, airOnly: true, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
-  // Hedges and gardens
-  { goal: 3, rule: 'below', tip: 'Stay low, under the flock, then dart up at a bird just above you: they do not look for you down there.', seconds: 170, prey: 'Starling', birds: 2400, crowd: 5, stars: [60, 100], hour: 9, land: 'Hills', season: AUTUMN, clouds: 1, aim: { cone: 0.28, range: 0.75, homing: 2.4 }, jink: 0.7 },
-  { goal: 5, tip: 'Its burst lasts two seconds. Get close before you attack.', seconds: 150, prey: 'Starling', birds: 2000, crowd: 5, stars: [70, 100], hour: 11, land: 'Hills', season: AUTUMN, clouds: 3, aim: { cone: 0.24, range: 0.65, homing: 1.7 }, jink: 1.5 },
-  { goal: 4, misses: 5, seconds: 150, prey: 'Jackdaw', birds: 2000, crowd: 5, stars: [70, 100], hour: 13, land: 'Hills', season: AUTUMN, clouds: 2, wind: 3, aim: { cone: 0.24, range: 0.65, homing: 1.7 }, jink: 1.5 },
-  { goal: 3, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2200, crowd: 5, stars: [60, 95], hour: 15, land: 'Hills', season: AUTUMN, clouds: 1, rivals: 1, rival: 'sparrowhawk', aim: { cone: 0.22, range: 0.65, homing: 1.7 }, jink: 1.6 },
-  { goal: 4, rule: 'below', tip: 'The flock comes down to roost. Wait beneath it.', seconds: 180, prey: 'Starling', birds: 3000, crowd: 4, stars: [95, 130], hour: 18, until: 19.4, land: 'Hills', season: AUTUMN, clouds: 1, rivals: 2, rival: 'sparrowhawk', aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  // The storm
-  { goal: 5, tip: 'Gusts push you off your line: steer against them.', seconds: 110, prey: 'Starling', birds: 1800, crowd: 5, stars: [50, 70], hour: 14, clouds: 2, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 3, rule: 'combo', seconds: 130, prey: 'Starling', birds: 2000, crowd: 4, stars: [50, 80], hour: 15, clouds: 5, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 4, rule: 'high', seconds: 170, prey: 'Starling', birds: 2200, crowd: 4, stars: [90, 125], hour: 16, clouds: 5, wind: 3, gusts: 0.6, rivals: 1, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 1500, rule: 'points', seconds: 130, prey: 'Starling', birds: 2200, crowd: 4, stars: [65, 90], hour: 16.5, clouds: 4, wind: 4, gusts: 1, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 8, seconds: 160, prey: 'Starling', birds: 2600, crowd: 4, stars: [100, 120], hour: 17.5, until: 19, clouds: 4, wind: 4, gusts: 1, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  // Red walls: spring at midday, when the sun on the rock raises the strongest air. (See STAND_IN.)
+  { goal: 4, tip: 'Climbing tires you fast here. Circle in the rising specks over the plain to climb for free.', seconds: 150, prey: 'Pigeon', birds: 1600, crowd: 5, stars: [65, 95], hour: 10.5, land: 'Canyon', season: SPRING, clouds: 1, wind: 2, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 900, rule: 'points', tip: 'White-throated swifts are what these falcons hunt most.', seconds: 160, prey: 'Swift', birds: 1600, crowd: 5, stars: [75, 110], hour: 11.5, land: 'Canyon', season: SPRING, clouds: 1, wind: 2, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 3, rule: 'high', tip: 'Climb over the hot plain, then spend all that height in one long dive beside the wall.', seconds: 170, prey: 'Pigeon', birds: 2000, crowd: 4, stars: [85, 125], hour: 12.5, land: 'Canyon', season: SPRING, clouds: 0, wind: 2, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 4, misses: 5, seconds: 160, prey: 'Swift', birds: 1800, crowd: 4, stars: [75, 110], hour: 13.5, land: 'Canyon', season: SPRING, clouds: 3, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 6, tip: 'Stamina comes back only in rising air.', seconds: 190, prey: 'Swift', birds: 2000, crowd: 4, stars: [105, 140], hour: 14.3, until: 15.3, land: 'Canyon', season: SPRING, clouds: 1, wind: 2, heat: 2, airOnly: true, rivals: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
   // Winter fields
-  { goal: 3, rule: 'chase', tip: 'Come up behind a starling, level with it, then hold the attack: the merlin runs it down on its wings.', seconds: 140, prey: 'Starling', birds: 1600, crowd: 5, stars: [55, 85], hour: 10, land: 'Hills', season: WINTER, clouds: 1, aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.5 },
-  { goal: 3, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2000, crowd: 5, stars: [60, 95], hour: 12, land: 'Hills', season: WINTER, clouds: 2, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 5, misses: 4, tip: 'Let its stamina fill before each chase: a tired merlin gives up halfway.', seconds: 160, prey: 'Starling', birds: 2000, crowd: 5, stars: [75, 110], hour: 13.5, land: 'Hills', season: WINTER, clouds: 3, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 1000, rule: 'points', seconds: 150, prey: 'Starling', birds: 2200, crowd: 4, stars: [70, 100], hour: 15, land: 'Hills', season: WINTER, clouds: 4, rivals: 1, rival: 'merlin', aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
+  { goal: 3, rule: 'chase', tip: 'Come up behind a starling, level with it, then hold the attack: the merlin runs it down on its wings.', seconds: 140, prey: 'Starling', birds: 1600, crowd: 5, stars: [55, 85], hour: 13, land: 'Hills', season: WINTER, clouds: 1, aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.5 },
+  { goal: 3, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2000, crowd: 5, stars: [60, 95], hour: 14, land: 'Hills', season: WINTER, clouds: 2, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 5, misses: 4, tip: 'Let its stamina fill before each chase: a tired merlin gives up halfway.', seconds: 160, prey: 'Starling', birds: 2000, crowd: 5, stars: [75, 110], hour: 15, land: 'Hills', season: WINTER, clouds: 3, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 1000, rule: 'points', seconds: 150, prey: 'Starling', birds: 2200, crowd: 4, stars: [70, 100], hour: 16.5, land: 'Hills', season: WINTER, clouds: 4, rivals: 1, rival: 'merlin', aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
   { goal: 5, rule: 'chase', tip: 'The starlings gather to roost. Run them down before dark.', seconds: 180, prey: 'Starling', birds: 3000, crowd: 4, stars: [95, 130], hour: 18.6, until: 20, land: 'Hills', season: WINTER, clouds: 1, rivals: 2, rival: 'merlin', aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
   // The high snows
   { goal: 3, tip: 'It turns slowly. Ride the wind up a slope, line up from far off, then dive long and shallow.', seconds: 160, prey: 'Jackdaw', birds: 1800, crowd: 5, stars: [60, 100], hour: 10, land: 'Mountains', season: WINTER, clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.27, range: 0.8, homing: 1.9 }, jink: 1.3 },
@@ -206,24 +199,45 @@ const LEVELS: Level[] = [
   { goal: 4, misses: 4, tip: 'Be patient: soar until one is well below you and straight ahead.', seconds: 180, prey: 'Jackdaw', birds: 2000, crowd: 5, stars: [80, 120], hour: 13, land: 'Mountains', season: WINTER, clouds: 2, wind: 3, heat: 1.5, aim: { cone: 0.26, range: 0.75, homing: 1.8 }, jink: 1.4 },
   { goal: 5, tip: 'Stamina comes back only in rising air.', seconds: 190, prey: 'Jackdaw', birds: 2200, crowd: 5, stars: [95, 135], hour: 14.5, land: 'Mountains', season: WINTER, clouds: 1, wind: 4, heat: 2, airOnly: true, rivals: 1, rival: 'eagle', aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.5 },
   { goal: 4, rule: 'high', seconds: 200, prey: 'Jackdaw', birds: 2600, crowd: 4, stars: [105, 150], hour: 17, until: 19, land: 'Mountains', season: WINTER, clouds: 1, wind: 4, heat: 1.5, rivals: 1, rival: 'eagle', aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.5 },
-  // Last light
-  { goal: 5, tip: 'The rising specks fade with the sun. Then ride the wind up the slopes.', seconds: 140, prey: 'Jackdaw', birds: 2000, crowd: 4, stars: [70, 95], hour: 17.5, until: 19.3, land: 'Hills', clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 5, misses: 5, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [75, 100], hour: 18.6, until: 19.8, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 4, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2400, crowd: 4, stars: [70, 100], hour: 19.3, until: 20.3, clouds: 1, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 1600, rule: 'points', seconds: 160, prey: 'Rook', birds: 2400, crowd: 4, stars: [90, 115], hour: 19.6, until: 20.8, land: 'Hills', clouds: 0, wind: 3, heat: 1.5, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
-  { goal: 12, tip: 'The last hunt: from sunset into the night.', seconds: 240, prey: 'Starling', birds: 4000, crowd: 4, stars: [140, 175], hour: 19, until: 22, clouds: 1, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  // Hedges in blossom: spring afternoons, when the male hunts for the whole family
+  { goal: 3, rule: 'below', tip: 'Stay low, under the flock, then dart up at a bird just above you: they do not look for you down there.', seconds: 170, prey: 'Sparrow', birds: 1600, crowd: 5, stars: [60, 100], hour: 13, land: 'Hills', season: SPRING, clouds: 1, aim: { cone: 0.28, range: 0.75, homing: 2.4 }, jink: 0.7 },
+  { goal: 5, tip: 'Its burst lasts two seconds. Get close before you attack.', seconds: 150, prey: 'Sparrow', birds: 1600, crowd: 5, stars: [70, 100], hour: 14, land: 'Hills', season: SPRING, clouds: 3, aim: { cone: 0.24, range: 0.65, homing: 1.7 }, jink: 1.5 },
+  { goal: 4, misses: 5, seconds: 150, prey: 'Sparrow', birds: 1600, crowd: 5, stars: [70, 100], hour: 15, land: 'Hills', season: SPRING, clouds: 2, wind: 3, aim: { cone: 0.24, range: 0.65, homing: 1.7 }, jink: 1.5 },
+  { goal: 3, rule: 'combo', seconds: 150, prey: 'Sparrow', birds: 1800, crowd: 5, stars: [60, 95], hour: 16, land: 'Hills', season: SPRING, clouds: 1, rivals: 1, rival: 'sparrowhawk', aim: { cone: 0.22, range: 0.65, homing: 1.7 }, jink: 1.6 },
+  { goal: 4, rule: 'below', tip: 'The first young starlings are out of the nest, noisy and careless. Wait beneath them.', seconds: 180, prey: 'Starling', birds: 2000, crowd: 5, stars: [95, 130], hour: 17, until: 18, land: 'Hills', season: SPRING, clouds: 1, rivals: 1, rival: 'sparrowhawk', aim: { cone: 0.24, range: 0.65, homing: 1.7 }, jink: 1.3 },
+  // The ridge
+  { goal: 4, tip: 'The wind rises where it meets a slope: ride it up for free.', seconds: 140, prey: 'Swift', birds: 1600, crowd: 5, stars: [60, 90], hour: 7, until: 8, land: 'Mountains', clouds: 0, wind: 3, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 900, rule: 'points', seconds: 150, prey: 'Swift', birds: 2000, crowd: 4, stars: [70, 100], hour: 8.5, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 6, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [80, 105], hour: 10, land: 'Mountains', clouds: 3, wind: 3, heat: 2, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 4, misses: 5, seconds: 150, prey: 'Swift', birds: 2200, crowd: 4, stars: [70, 100], hour: 11.5, land: 'Mountains', clouds: 1, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 6, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Swift', birds: 2400, crowd: 4, stars: [105, 130], hour: 12.5, land: 'Mountains', clouds: 2, wind: 4, heat: 2, airOnly: true, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  // The storm
+  { goal: 5, tip: 'Gusts push you off your line: steer against them.', seconds: 110, prey: 'Starling', birds: 1800, crowd: 5, stars: [50, 70], hour: 14, clouds: 2, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 3, rule: 'combo', seconds: 130, prey: 'Starling', birds: 2000, crowd: 4, stars: [50, 80], hour: 15, clouds: 5, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 4, rule: 'high', seconds: 170, prey: 'Starling', birds: 2200, crowd: 4, stars: [90, 125], hour: 16, clouds: 5, wind: 3, gusts: 0.6, rivals: 1, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 1500, rule: 'points', seconds: 130, prey: 'Starling', birds: 2200, crowd: 4, stars: [65, 90], hour: 16.5, clouds: 4, wind: 4, gusts: 1, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 8, seconds: 160, prey: 'Starling', birds: 2600, crowd: 4, stars: [100, 120], hour: 17.5, until: 19, clouds: 4, wind: 4, gusts: 1, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  // The great roost: one winter roost from sunset into the night, and the birds that come to it
+  { goal: 4, rule: 'below', lent: 'sparrowhawk', tip: 'They pour in low over the trees. Wait beneath them.', seconds: 160, prey: 'Starling', birds: 2600, crowd: 5, stars: [80, 115], hour: 18.6, until: 19.2, land: 'Hills', season: WINTER, clouds: 1, aim: { cone: 0.24, range: 0.7, homing: 1.8 }, jink: 1.4 },
+  { goal: 4, rule: 'chase', lent: 'merlin', tip: 'Late birds hurry in to the roost. Run them down.', seconds: 170, prey: 'Starling', birds: 2800, crowd: 4, stars: [80, 120], hour: 19, until: 19.6, land: 'Hills', season: WINTER, clouds: 3, rivals: 1, rival: 'merlin', aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
+  { goal: 3, rule: 'high', lent: 'falcon', tip: 'Climb above the whole flock, then come down through its edge.', seconds: 170, prey: 'Starling', birds: 3200, crowd: 4, stars: [85, 125], hour: 19.3, until: 20, land: 'Hills', season: WINTER, clouds: 1, wind: 3, rivals: 1, rival: 'sparrowhawk', aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 1600, rule: 'points', seconds: 160, prey: 'Starling', birds: 3600, crowd: 4, stars: [90, 115], hour: 19.6, until: 20.6, land: 'Hills', season: WINTER, clouds: 0, rivals: 2, rival: 'falcon', aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  { goal: 12, tip: 'The last hunt: from sunset into the night.', seconds: 240, prey: 'Starling', birds: 4000, crowd: 4, stars: [140, 175], hour: 19, until: 22, land: 'Hills', season: WINTER, clouds: 1, rivals: 2, rival: 'falcon', aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
   // Bonus flights: each with a bird of its own, as that bird hunts
   { goal: 3, bird: 'seaeagle', tip: 'A flying barn door. It turns slowly and cannot chase: line up from far off, then drop on a gull below you.', seconds: 170, prey: 'Gull', birds: 1400, crowd: 6, stars: [70, 115], hour: 7.5, until: 8.5, clouds: 1, wind: 2, aim: { cone: 0.28, range: 0.85, homing: 2 }, jink: 1.2 },
   { goal: 4, rule: 'chase', bird: 'gyrfalcon', tip: 'It is slow to get going, then outflies everything on the level. Start far behind a bird and hold the attack.', seconds: 180, prey: 'Jackdaw', birds: 1800, crowd: 5, stars: [80, 120], hour: 11, land: 'Mountains', season: WINTER, clouds: 1, aim: { cone: 0.24, range: 0.8, homing: 1.7 }, jink: 1.5 },
   { goal: 4, rule: 'chase', bird: 'saker', tip: 'Low and fast over the open fields: come up level behind a starling and run it down.', seconds: 170, prey: 'Starling', birds: 2000, crowd: 5, stars: [70, 110], hour: 9, land: 'Hills', season: AUTUMN, clouds: 1, wind: 3, aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.5 },
   { goal: 5, bird: 'lanner', tip: 'A second lanner hunts this flock with you. Watch for the birds it splits off.', seconds: 170, prey: 'Pigeon', birds: 2000, crowd: 5, stars: [80, 120], hour: 15, until: 16, land: 'Hills', clouds: 0, rivals: 1, rival: 'lanner', aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   { goal: 4, bird: 'bald', misses: 5, tip: 'Gusts throw even an eagle about. Keep your height for the next attack.', seconds: 190, prey: 'Gull', birds: 1800, crowd: 6, stars: [90, 135], hour: 16.5, until: 18.5, clouds: 4, wind: 3, gusts: 0.5, aim: { cone: 0.27, range: 0.8, homing: 1.9 }, jink: 1.3 },
-  // Unseen: birds on the ground.
-  { goal: 1, flush: { bird: 'goshawk', sees: 0.85, unawares: 0.75 }, tip: 'Come in low behind the hedges and trees: they hide you.', seconds: 150, prey: 'Starling', birds: 260, crowd: 9, stars: [30, 70], hour: 7.5, land: 'Hills', season: AUTUMN, clouds: 1, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.2 },
-  { goal: 2, flush: { bird: 'goshawk' }, tip: 'Come out of the low sun: they cannot look into it.', seconds: 180, prey: 'Starling', birds: 260, crowd: 9, stars: [55, 100], hour: 8, land: 'Hills', season: AUTUMN, clouds: 1, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.2 },
-  { goal: 2, flush: { bird: 'sparrowhawk' }, tip: 'Come from behind them, and do not drop fast in the open.', seconds: 180, prey: 'Starling', birds: 260, crowd: 9, stars: [55, 100], hour: 15, land: 'Hills', season: WINTER, clouds: 2, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.3 },
-  { goal: 2, flush: { bird: 'goshawk' }, tip: 'They rest on the cliff top. Come up from below the edge, or low over the grass behind them.', seconds: 200, prey: 'Starling', birds: 220, crowd: 9, stars: [60, 110], hour: 9, land: 'Coast', season: AUTUMN, clouds: 1, wind: 2, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.3 },
-  { goal: 3, flush: { bird: 'sparrowhawk', sees: 1.1 }, tip: 'Under the rim of the wall they cannot see you.', seconds: 240, prey: 'Starling', birds: 220, crowd: 9, stars: [95, 160], hour: 16.5, until: 17.5, land: 'Canyon', clouds: 0, wind: 1, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.4 },
+];
+// The canyons cannot be drawn where WebGPU is only at its compatibility level:
+// there these stand in for Red walls, and teach the same.
+const STAND_IN: Level[] = [
+  { goal: 4, tip: 'Climbing tires you fast here. Circle in the rising specks to climb for free.', seconds: 140, prey: 'Starling', birds: 1600, crowd: 5, stars: [60, 90], hour: 12, land: 'Hills', clouds: 1, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 5, seconds: 150, prey: 'Jackdaw', birds: 2000, crowd: 4, stars: [70, 100], hour: 13.5, land: 'Hills', clouds: 1, heat: 2, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 3, rule: 'high', seconds: 150, prey: 'Pigeon', birds: 2000, crowd: 4, stars: [85, 120], hour: 14.5, land: 'Hills', clouds: 1, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 3, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2200, crowd: 4, stars: [60, 95], hour: 14.8, land: 'Hills', clouds: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 7, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Rook', birds: 2400, crowd: 4, stars: [105, 130], hour: 15.5, until: 17, land: 'Hills', clouds: 1, heat: 2, airOnly: true, rivals: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
 ];
 
 // The levels come in chapters, each bringing in one thing. A chapter is
@@ -232,17 +246,17 @@ const LEVELS: Level[] = [
 interface Chapter { name: string; where: string; first: number; after?: number; bird?: { id: RaptorId; stars: number } }
 const CHAPTERS: Chapter[] = [
   { name: 'Sunset at sea', where: 'just off the coast', first: 0 },
-  { name: 'Warm air', where: 'over the hills', first: 5 },
-  { name: 'Summer evening', where: 'swifts over the hills', first: 10, after: 5, bird: { id: 'hobby', stars: 8 } },
-  { name: 'The ridge', where: 'in the mountains', first: 15 },
-  { name: 'White cliffs', where: 'along the chalk coast', first: 20, after: 15 }, // once the first ridge has shown what a slope's wind does
-  { name: 'Hedges and gardens', where: 'low over the autumn hills', first: 25, after: 7, bird: { id: 'sparrowhawk', stars: 8 } },
-  { name: 'The storm', where: 'over a rough sea', first: 30, after: 17 },
-  { name: 'Winter fields', where: 'over the snowy hills', first: 35, after: 30, bird: { id: 'merlin', stars: 8 } },
-  { name: 'The high snows', where: 'over the winter mountains', first: 40, after: 19, bird: { id: 'eagle', stars: 8 } },
-  { name: 'Last light', where: 'as night falls', first: 45, after: 32 },
-  { name: 'Bonus flights', where: 'five more birds, each on a hunt of its own', first: 50, after: 49 },
-  { name: 'Unseen', where: 'birds on the ground', first: 55, after: 25 },
+  { name: 'Unseen', where: 'birds on the ground', first: 5, after: 1 },
+  { name: 'White cliffs', where: 'along the chalk coast', first: 10 },
+  { name: 'Summer evening', where: 'swifts over the hills', first: 15, after: 10, bird: { id: 'hobby', stars: 8 } },
+  { name: 'Red walls', where: 'in the red canyons', first: 20 },
+  { name: 'Winter fields', where: 'over the snowy hills', first: 25, after: 20, bird: { id: 'merlin', stars: 8 } },
+  { name: 'The high snows', where: 'over the winter mountains', first: 30, after: 14, bird: { id: 'eagle', stars: 8 } }, // once the cliffs have shown what a slope's wind does
+  { name: 'Hedges in blossom', where: 'low over the spring hills', first: 35, after: 22, bird: { id: 'sparrowhawk', stars: 8 } },
+  { name: 'The ridge', where: 'in the mountains', first: 40, after: 12 },
+  { name: 'The storm', where: 'over a rough sea', first: 45, after: 42 },
+  { name: 'The great roost', where: 'as night falls', first: 50, after: 47 },
+  { name: 'Bonus flights', where: 'five more birds, each on a hunt of its own', first: 55, after: 54 },
 ];
 const chapterOf = (i: number) => CHAPTERS.filter((c) => c.first <= i).at(-1)!;
 const starsIn = (chapter: Chapter, stars: number[]) =>
@@ -290,21 +304,23 @@ const FLUSH_AT: [number, number] = [-2.95, 0.3]; // the middle of the pasture th
 // facing out into the wind, and drop off the edge as they go.
 const LEDGE_IN = 0.16; // how far in from the edge the middle of them is
 const LEDGE_DROP = 0.3; // the least fall past it
-const LEDGE_EDGE = 0.08; // nearer the edge than this, one turns back
-const LEDGE_DEEP = 0.24; // and they stand from there to this much farther in
-const FLUSH_WIDE = 0.45; // how far out from it they stand
+const LEDGE_EDGE = 0.0012; // how far in from the brink the first of them stand
+const LEDGE_DEEP = 0.07; // and the last, about
+const LEDGE_WIDE = 0.4; // how far along the edge they stand, either way
+const FLUSH_WIDE = 0.28; // how far out from the middle, in a field
+const FLUSH_ROOM = 0.0055; // the least they keep between them, at first
 const FLUSH_FROM: [number, number] = [2.2, 3]; // how far off the goshawk starts, any side of them
 const FLUSH_HIGH: [number, number] = [0.6, 1.3]; // and how high over the ground
 const FLUSH_FLOOR = 0.025; // how low over the ground it may go: among the hedges
 const FLUSH_NEAR = 0.025; // and this close over that, or over a tree ahead, it pulls up
 const FLUSH_AHEAD = 0.15; // how far ahead it minds the trees
-const STANDS = 0.006; // a bird's middle, over the ground
+const STANDS = 0.006 * GROUND_SIZE; // a bird's middle, over the ground
 // Each feeds as starlings do: walking a little, stopping to probe the grass,
 // now and then looking up. How long each lasts (seconds), how fast it walks
 // (world units a second), its steps' rate (radians of a step a second) and its
 // probes (a second).
 const FEEDS = { walk: [0.5, 1.8], probe: [0.6, 1.8], look: [0.3, 1.1] } as const;
-const WALKS = 0.03;
+const WALKS = 0.03 * GROUND_SIZE;
 const STEPS = 13;
 const PROBES = 2.5;
 const HEAD_MOVES = 9; // how fast its head goes down or comes up (of the way a second)
@@ -446,6 +462,7 @@ const CLOUD_BASE = 1.95; // where the thermals' cumuli float, a little above the
 const PARTY_OUT = 0.7; // how far from the middle parties of birds start
 const FLOCK_REACH = 7; // the radius of the flock's circle (see Flock.round); the raptor's is a little wider, to come at it from outside
 const ROAM = 8;
+const REST_SHARE = 0.6; // of the tired birds, how many land in a level, where they are wanted in the air
 const SOFT = 7;
 const GLANCE = 5; // radians a second it is turned along a cliff it flies straight at
 const GLANCE_SLOWS = 2.5; // and how fast that takes its speed (per second)
@@ -498,7 +515,6 @@ const STORAGE_KEY = 'flocksim.settings';
 const BEST_KEY = 'flocksim.falcon3d.level';
 const STARS_KEY = 'flocksim.falcon3d.stars';
 const SCORES_KEY = 'flocksim.falcon3d.scores'; // the best score on each level
-const ORDER_KEY = 'flocksim.falcon3d.order'; // '1' once the two above are in the order with White cliffs in it
 const CAMERA_KEY = 'flocksim.falcon3d.camera';
 const LEARNT_KEY = 'flocksim.falcon3d.tutorial'; // the tutorial has been flown to its end
 const BIRD_KEY = 'flocksim.falcon3d.bird'; // which bird the player flies
@@ -519,24 +535,6 @@ const loadNumbers = (key: string): number[] => {
     return [];
   }
 };
-// Stars and scores are saved by a level's place. White cliffs went in at
-// level 21, so what was won from there on moves up with its level, once.
-const makeRoom = () => {
-  const [at, levels] = [20, 5];
-  try {
-    if (localStorage.getItem(ORDER_KEY) !== null) return;
-    for (const key of [STARS_KEY, SCORES_KEY]) {
-      const saved = loadNumbers(key);
-      if (saved.length > at) localStorage.setItem(key, JSON.stringify([...saved.slice(0, at), ...Array<number>(levels).fill(0), ...saved.slice(at)]));
-    }
-    const best = Number(localStorage.getItem(BEST_KEY)) || 0;
-    if (best > at) localStorage.setItem(BEST_KEY, String(best + levels));
-    localStorage.setItem(ORDER_KEY, '1');
-  } catch {
-    // private browsing
-  }
-};
-makeRoom();
 const loadStars = () => loadNumbers(STARS_KEY);
 // Whether level i can be flown: any won, the one after a level won, and a
 // chapter's first, once its `after`, if any, is won.
@@ -547,7 +545,7 @@ const isOpen = (i: number, stars = loadStars()) => {
   return won(i) || won(i - 1) || (i === first && (after === undefined || won(after)));
 };
 // The bird level i is flown with, if it or its chapter is made for one.
-const birdOf = (i: number): RaptorId | undefined => LEVELS[i].flush?.bird ?? LEVELS[i].bird ?? chapterOf(i).bird?.id;
+const birdOf = (i: number): RaptorId | undefined => LEVELS[i].flush?.bird ?? LEVELS[i].lent ?? LEVELS[i].bird ?? chapterOf(i).bird?.id;
 // What opens a bird, if it has yet to be opened: stars in its chapter, or a win in its level.
 const lockedBy = (id: RaptorId, stars = loadStars()): string | undefined => {
   if (localStorage.getItem(BIRDS_KEY) === '1') return undefined;
@@ -607,9 +605,15 @@ interface Pose {
 async function start(): Promise<void> {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const { light } = await startDiagnostics();
-  bakeAhead(0); // the levels are made for summer
+  bakeAhead(0); // trees in leaf: the first level is over the sea, and the first over land is in autumn
   const gpu = await prepareGpu(canvas, light);
   gpu.device.lost.then((info) => showMessage(`The GPU device was lost: ${info.message}`));
+
+  if (gpu.compat) {
+    const chapter = CHAPTERS.find(({ name }) => name === 'Red walls')!;
+    LEVELS.splice(chapter.first, STAND_IN.length, ...STAND_IN);
+    Object.assign(chapter, { name: 'Warm air', where: 'over the hills' });
+  }
 
   const saved = loadSettings(defaultsFor(MODE_3D), STORAGE_KEY);
   const settings: FlockSettings = {
@@ -636,10 +640,11 @@ async function start(): Promise<void> {
   // How low the falcon and the cameras may go: just over the sea, or over the trees on the land.
   let floor = FLOOR; // where the ground lies lowest
   const cliffs = new Cliffs(eyeHeight);
+  const rests = new Rests(eyeHeight); // where tired birds come down
   let coast = false; // over the coast: the sea, and cliffs beside it
   let walled = false; // there or in the canyons: rock to fly beside, not through
   const floorAt = (x: number, z: number) =>
-    walled ? floor + cliffs.groundAt(x, z) : overLand ? floor + (flock?.updraught?.groundAt(x, z, LANDSCAPES[settings.landscape] === 'Hills', eyeHeight) ?? 0) : floor;
+    walled ? floor + cliffs.groundAt(x, z) : overLand ? floor + (flock?.updraught?.groundAt(x, z, LANDSCAPES[settings.landscape] === 'Hills', eyeHeight) ?? 0) : floor + (LANDSCAPES[settings.landscape] === 'Sea' ? Math.max(skerryHeight(x, z), 0) : 0);
   // Over land, rising air to soar in (none over the sea).
   const thermals = new Thermals(FLOOR, CEILING);
   let soaring = false; // in rising air, this frame
@@ -1018,31 +1023,44 @@ async function start(): Promise<void> {
   // How high the ground and what grows on it stand at (x, z), over the sea's level.
   const landAt = (x: number, z: number) => (walled ? cliffs.groundAt(x, z) : flock?.updraught?.groundAt(x, z, true, eyeHeight) ?? 0);
   const coverAt = (x: number, z: number) => (walled ? 0 : flock?.updraught?.coverAt(x, z, eyeHeight) ?? 0);
+  // And the ground under their feet, in the world: on a cliff, its rock as drawn.
+  const standAt = (x: number, z: number) => sills?.topAt(x, z).y ?? SEA + landAt(x, z);
+  let trodden: Rest[] = []; // the place they are on (as Flock takes it)
+  let sills: Sills | null = null; // the cliff they rest on, as drawn
   const settle = () => {
     if (!flock?.updraught) return;
+    sills = walled ? sillsOf(cliffs.canyon, flock.noiseTable, eyeHeight) : null;
+    if (walled && !sills) return; // not worked out yet
     const n = flock.count;
     const birds = new Float32Array(n * 8);
     const out = walled ? cliffs.face(...perch).way : null; // the way in from the edge
+    const { updraught } = flock;
+    trodden = [sills
+      ? { at: [perch[0], sills.topAt(...perch).y, perch[1]], wide: LEDGE_WIDE, perches: [], top: (x, z) => sills!.topAt(x, z) }
+      : groundThere(updraught, perch[0], perch[1], FLUSH_WIDE, eyeHeight)];
     const facing = out ? Math.atan2(-out[1], -out[0]) : Math.random() * Math.PI * 2;
     for (let i = 0; i < n; i++) {
       let [x, z] = perch;
-      if (out) {
-        // Along the edge, most of them near it.
-        const along = (Math.random() - 0.5) * 2 * FLUSH_WIDE;
-        const want = LEDGE_EDGE + Math.random() ** 1.5 * LEDGE_DEEP;
-        [x, z] = [x - out[1] * along, z + out[0] * along];
-        for (let k = 0; k < 4; k++) {
-          const { inside, way } = cliffs.face(x, z);
-          [x, z] = [x + way[0] * (want - inside), z + way[1] * (want - inside)];
+      for (let tries = 0; tries < 12; tries++) {
+        if (sills && out) {
+          // Along the brink, most of them right at it.
+          const along = (Math.random() - 0.5) * 2 * LEDGE_WIDE;
+          const brink = sills.brinkBy(perch[0] - out[1] * along, perch[1] + out[0] * along);
+          if (!brink) continue;
+          const back = LEDGE_EDGE + Math.random() ** 5 * LEDGE_DEEP;
+          [x, z] = [brink.at[0] + brink.way[0] * back, brink.at[1] + brink.way[1] * back];
+          if (!sills.topAt(x, z).on) continue;
+        } else {
+          const at = Math.random() * Math.PI * 2;
+          const wide = FLUSH_WIDE * Math.sqrt(Math.random());
+          [x, z] = [perch[0] + Math.cos(at) * wide, perch[1] + Math.sin(at) * wide];
         }
-        if (cliffs.face(x, z).inside < LEDGE_EDGE / 2) [x, z] = perch;
-      } else {
-        const at = Math.random() * Math.PI * 2;
-        const wide = FLUSH_WIDE * Math.sqrt(Math.random());
-        [x, z] = [x + Math.cos(at) * wide, z + Math.sin(at) * wide];
+        let room = true;
+        for (let k = 0; room && k < i; k++) room = Math.hypot(birds[k * 8] - x, birds[k * 8 + 2] - z) > FLUSH_ROOM;
+        if (room) break;
       }
       const a = facing + (Math.random() - 0.5) * 2 * FEEDS_ASKEW; // a feeding flock mostly faces one way
-      birds.set([x, SEA + landAt(x, z) + STANDS, z, 300, Math.cos(a) * 0.01, 0, Math.sin(a) * 0.01, 0], i * 8);
+      birds.set([x, standAt(x, z) + STANDS, z, 300, Math.cos(a) * 0.01, 0, Math.sin(a) * 0.01, 0], i * 8);
     }
     const feeds: Feeder[] = [];
     for (let i = 0; i < n; i++) {
@@ -1078,16 +1096,18 @@ async function start(): Promise<void> {
         // One at the flock's edge turns back into it, and each keeps about to
         // the way the rest face.
         // (On a cliff top, one by the edge turns back from it too.)
-        const edge = walled ? cliffs.face(x, z) : null;
-        const atEdge = !!edge && edge.inside < LEDGE_EDGE;
-        const out = atEdge || Math.hypot(x - perch[0], z - perch[1]) > FLUSH_WIDE;
-        const toward = atEdge ? Math.atan2(edge.way[1], edge.way[0]) : out ? Math.atan2(perch[1] - z, perch[0] - x) : facing;
+        const atEdge = !!sills && !sills.topAt(x + Math.cos(heading) * LEDGE_EDGE, z + Math.sin(heading) * LEDGE_EDGE).on;
+        const way = atEdge ? cliffs.face(x, z).way : null;
+        const out = atEdge || Math.hypot(x - perch[0], z - perch[1]) > (walled ? LEDGE_WIDE : FLUSH_WIDE);
+        const toward = way ? Math.atan2(way[1], way[0]) : out ? Math.atan2(perch[1] - z, perch[0] - x) : facing;
         const off = Math.atan2(Math.sin(toward - heading), Math.cos(toward - heading));
         if (out || Math.abs(off) > FEEDS_ASKEW) heading += Math.sign(off) * 1.5 * dt;
         const [hx, hz] = [Math.cos(heading), Math.sin(heading)];
-        birds[b] = x + hx * WALKS * dt;
-        birds[b + 2] = z + hz * WALKS * dt;
-        birds[b + 1] = SEA + landAt(birds[b], birds[b + 2]) + STANDS;
+        if (!atEdge) {
+          birds[b] = x + hx * WALKS * dt;
+          birds[b + 2] = z + hz * WALKS * dt;
+          birds[b + 1] = standAt(birds[b], birds[b + 2]) + STANDS;
+        }
         birds[b + 4] = hx * 0.01;
         birds[b + 6] = hz * 0.01;
         bird.step = (bird.step + STEPS * dt) % (Math.PI * 2);
@@ -2121,7 +2141,7 @@ async function start(): Promise<void> {
     const inChapter = chapterOf(level).bird;
     const notes = [raptor(bird).way + (!made && !overLand && !raptor(bird).lands.Sea ? ' Over the sea, a falcon is more at home.' : '')];
     if (made && lockedBy(made)) {
-      notes.push(LEVELS[level].flush ? `You are lent the ${raptor(made).name} here.` : inChapter ? `You fly the ${raptor(made).name} in this chapter. Win ${inChapter.stars} ★ here to fly it anywhere: you have ${starsIn(chapterOf(level), loadStars())}.`
+      notes.push(LEVELS[level].flush || LEVELS[level].lent ? `You are lent the ${raptor(made).name} here.` : inChapter ? `You fly the ${raptor(made).name} in this chapter. Win ${inChapter.stars} ★ here to fly it anywhere: you have ${starsIn(chapterOf(level), loadStars())}.`
         : `You fly the ${raptor(made).name} here. Win this level to fly it anywhere.`);
     }
     // What opens a locked bird, told when it is tapped.
@@ -3114,6 +3134,11 @@ async function start(): Promise<void> {
       flock.hideFalcon = near < 0.06;
       // (From far round the flock, the eye may be lower than that.)
       flock.sea = [pose.eye[0] / eyeHeight, pose.eye[2] / eyeHeight, Math.max(pose.eye[1] - SEA, OVER_SEA) / eyeHeight];
+      flock.rocks = true;
+      // (Birds that were on the ground to begin with stay till they are put up.)
+      flock.rests = flush ? null : rests.of(flock);
+      flock.trodden = flush ? trodden : null;
+      flock.restShare = free ? 1 : REST_SHARE;
       // The thermals' cumuli, their flat bases a little above the ceiling.
       const cu = flock.cumulus;
       cu.fill(0);

@@ -26,7 +26,7 @@ const CANYON_TOP = 2.85;
 const SLOPE_LONG = 2.05;
 const CANYON_METRES = 95.0; // to an eye height
 const CANYON_FAR = 420.0; // the plain's end, for the haze has it by then
-const RELIEF_MOST = 0.11; // how far the face stands out from the line on the map, at most
+const RELIEF_MOST = 0.14; // how far the face stands out from the line on the map, at most
 
 const RED_ROCK = vec3f(0.56, 0.315, 0.215);
 const PALE_ROCK = vec3f(0.66, 0.475, 0.37); // the caprock, and beds here and there
@@ -76,6 +76,18 @@ fn line_off(p: vec2f) -> f32 {
   return abs(v.x - 0.5) / max(length(v.yz), 0.25);
 }
 
+// How far a ledge stands out at height `y`: the rock under it comes out bit by bit and falls back at its top, wide enough
+// for a bird to sit on. They wander up and down and run out, and only some are there. (No noise: arithmetic costs next
+// to nothing in the rays. As in perches.ts, which sits the birds on them.)
+// `rough`, -0.5 to 0.5, is a noise the caller has anyway: by it their lips are chipped and bitten into.
+fn shelf(y: f32, along: f32, rough: f32) -> f32 {
+  let b = (y + 0.045 * sin(along * 1.9) + 0.02 * sin(along * 5.3 + 1.0) + 0.035 * sin(y * 9.0 + along * 0.6) + 0.05 * rough) / 0.23;
+  let n = floor(b);
+  let f = b - n;
+  let here = smoothstep(0.2, 0.75, sin(along * 2.1 + n * 2.4) + 0.6 * sin(along * 5.7 + n * 4.1) + 0.9 * rough);
+  return 0.065 * here * f * f * (1.0 - smoothstep(0.9, 1.0, f));
+}
+
 // How far the face stands out (above 0) or is cut back at `q`: columns and flutes between
 // upright joints, sheets that have peeled off with a curved edge, and level beds, which
 // show most in the thin-bedded cap and at the foot. `fp` is a pixel's width there.
@@ -87,12 +99,14 @@ fn wall_relief(q: vec3f, m: vec4f, out: f32, fp: f32) -> f32 {
   // (The joints wander a little on their way down.)
   let s = q.xz + 0.009 * (vec2f(noise(vec2f(y * 6.0, 1.5)), noise(vec2f(y * 6.0, 7.5))) - 0.5);
   let broad = noise(s * 3.7 + 5.0);
-  var r = 0.06 * (broad - 0.5) + 0.034 * (fine(noise(s * 9.1 + 31.0), 0.11, fp) - 0.5);
+  let rough = fine(noise(s * 9.1 + 31.0), 0.11, fp) - 0.5;
+  var r = 0.06 * (broad - 0.5) + 0.034 * rough;
   let low = smoothstep(0.16, 0.06, up + 0.08 * (broad - 0.5));
   // Sheets that have come away.
   let sheet = noise(s * 3.0 + (y * 1.1 + 0.16 * broad) * vec2f(0.8, -0.63) + 60.0);
   let lap = 0.012 + 0.5 * fp;
   r += 0.02 * smoothstep(0.5 - lap, 0.5 + lap, sheet);
+  r += shelf(q.y, 0.68 * q.x + q.z, rough) * smoothstep(0.97, 0.9, up);
   let most = r + 0.036 + 0.03 * low;
   if (out - most > 0.015) {
     return most;

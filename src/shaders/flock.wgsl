@@ -549,6 +549,165 @@ fn hits_something(pos: vec3f) -> bool {
   return false;
 }
 
+// --- Resting (3D): the flock's birds go in parties, each flying a while, then
+// coming down together to one of the places the page gives (rests.ts), to
+// stand there till they have rested, or a hunter or the pointer comes near. ---
+
+const PARTIES = 14u;
+const REST_CALM = 0.1; // no bird more alarmed than this comes down
+const REST_NEAR = 0.8; // of the fear radius: a hunter this near sends them up
+const REST_LEAVES = 6.0; // seconds within which a rested party goes, one after another
+const REST_DROP = 0.45; // the steepest way down (the sine of the angle; see dive)
+const REST_SLOW = vec2f(0.35, 0.5); // coming in: its speed as a share of the slowest it flies, from this far off
+
+const PERCHES = 128u; // to a place (as in perches.ts)
+const PERCH_WAIT = 0.35; // how far out from a ledge a bird goes, at least, that would reach it through the rock
+
+struct Spot {
+  at: vec3f,
+  now: bool, // whether it is time to rest there
+  out: vec2f, // on a cliff: the way out from the rock; 0 on open ground
+  ledge: bool, // in the cliff's face, not at its edge
+}
+
+// Where this bird would rest now.
+fn rest_spot(i: u32) -> Spot {
+  let nowhere = Spot(vec3f(0.0), false, vec2f(0.0), false);
+  let party = i % PARTIES;
+  let round_trip = p.rest.y + p.rest.z;
+  // The parties take turns; each bird is a little behind or ahead of the rest.
+  let clock = p.time / round_trip + f32(party) / f32(PARTIES);
+  let late = random01(hash(i * 31u + 7u)) * REST_LEAVES;
+  let turn = floor(clock);
+  let into = (clock - turn) * round_trip - late;
+  let roll = hash(party * 977u + u32(turn) * 131u + 5u);
+  if (into < p.rest.y || random01(roll) >= p.rest.w) {
+    return nowhere;
+  }
+  // (Parties down at once are next to one another in turn: each has its own.)
+  let k = min((party + u32(turn) * 3u) % u32(p.rest.x), 7u);
+  // Each has a spot of its own; those it has no room for stay up.
+  let n = i / PARTIES;
+  if (n >= u32(p.rests[k * 2u + 1u].x)) {
+    return nowhere;
+  }
+  let perch = p.perches[k * PERCHES + n];
+  if (perch.w > 15.0) {
+    return Spot(perch.xyz, true, vec2f(0.0), false);
+  }
+  let ledge = perch.w > 5.0;
+  let a = perch.w - select(0.0, 10.0, ledge);
+  return Spot(perch.xyz, true, vec2f(cos(a), sin(a)), ledge);
+}
+
+// Flies on toward `spot`, down to it, and lands. `room` pushes it off the birds beside it.
+fn come_down(i: u32, b: Bird, goal: Spot, room: vec3f) {
+  let spot = goal.at;
+  var to = spot - b.pos;
+  var off = length(to.xz);
+  let high = -to.y;
+  let speed_now = length(b.vel);
+  let slow = p.min_speed * REST_SLOW.x;
+  if (off < 0.003 && abs(high) < 0.003) {
+    let facing = normalize(b.vel.xz + vec2f(1e-5, 0.0));
+    birds[i] = Bird(vec3f(b.pos.x, max(b.pos.y, spot.y), b.pos.z), 300.0, vec3f(facing.x, 0.0, facing.y) * 0.01, 0.0);
+    return;
+  }
+  // To a ledge it comes from out in the open, round the rock, not through it.
+  if (goal.ledge) {
+    let open = -dot(to.xz, goal.out) / max(off, 1e-4);
+    to += vec3f(goal.out.x, 0.0, goal.out.y) * max(0.5 * off, PERCH_WAIT) * smoothstep(0.6, 0.1, open);
+    off = length(to.xz);
+  }
+  // It keeps some height till it is near, and comes in from above, never up
+  // through a cliff's face; too high still, it circles down.
+  let over = min(0.35 * off, 0.35);
+  let excess = high - over;
+  let cruise = mix(p.min_speed, p.max_speed, 0.3);
+  var speed = mix(slow, cruise, smoothstep(0.03, REST_SLOW.y, off));
+  speed *= mix(0.3, 1.0, smoothstep(0.0, 0.08, off)); // smaller by then (land_size), it covers less ground
+  let ahead = to.xz / max(off, 1e-4);
+  let round_it = clamp((high - 0.5 * off) / max(high, 0.05), 0.0, 1.0) * smoothstep(0.02, 0.12, high);
+  speed = max(speed, mix(slow, p.min_speed, round_it));
+  let around = vec2f(-ahead.y, ahead.x) * select(-1.0, 1.0, (i % PARTIES) % 2u == 0u);
+  var way = normalize(mix(ahead, around, 0.85 * round_it) + vec2f(1e-5, 0.0));
+  way *= mix(1.0, smoothstep(-0.25, -0.02, excess), smoothstep(0.6, 0.2, off)); // climbing first
+  let sink = clamp(-mix(4.0, 1.5, smoothstep(0.02, 0.2, off)) * excess, -REST_DROP * speed, 0.5 * speed);
+  let want = vec3f(way.x * speed, sink, way.y * speed);
+  // A bird turns in time, sooner as it slows to land.
+  let quick = mix(6.0, 1.6, smoothstep(0.05, 0.4, off));
+  var vel = mix(b.vel, want, 1.0 - exp(-quick * p.dt)) + room * p.dt * smoothstep(0.03, 0.2, off);
+  // Over the last of the way it goes straight for its spot, slower and slower,
+  // or it would circle what is by then less than its turn.
+  let left = length(to);
+  vel = mix(vel, to / max(left, 1e-5) * clamp(2.5 * left, 0.015, slow), smoothstep(0.12, 0.05, left));
+  let speed_next = length(vel);
+  vel *= min(1.0, max(cruise, speed_now) / max(speed_next, 1e-6));
+  let floor_y = select(-p.extent.y * 2.0, spot.y, off < 0.3);
+  var pos = b.pos + vel * p.dt;
+  pos.y = max(pos.y, floor_y);
+  let beat = (b.phase + wing_pace(length(vel), p.size, i, 0.6) * p.dt) % 6.28318;
+  birds[i] = Bird(pos, beat, vel, b.alarm * exp2(-p.dt));
+}
+
+// A bird on the ground: it stands, looks about and pecks (on a cliff, it sits), till it has
+// rested, or something comes that it flees.
+fn stand(i: u32, b: Bird) {
+  var flee = vec4f(0.0);
+  for (var k = 0u; k < min(p.predators, MAX_PREDATORS); k++) {
+    let f = fear_of(b.pos, predators[k].pos, p.flee_radius * REST_NEAR);
+    flee = vec4f(flee.xyz + f.xyz, max(flee.w, f.w));
+  }
+  if (p.cursor_on > 0.0) {
+    let along = max(dot(b.pos - p.cursor, p.cursor_ray), 0.0);
+    let f = fear_of(b.pos, p.cursor + p.cursor_ray * along, p.flee_radius * POINTER_REACH_3D);
+    flee = vec4f(flee.xyz + f.xyz, max(flee.w, f.w));
+  }
+  let spot = rest_spot(i);
+  // (Its place may have gone from under it: another landscape, say.)
+  let stays = spot.now && distance(spot.at, b.pos) < 0.05;
+  if (flee.w > 0.0 || !stays) {
+    let seed = hash(i + u32(p.time * 60.0));
+    let turn = (random01(seed) - 0.5) * 1.2;
+    var way = b.vel.xz / max(length(b.vel.xz), 1e-6);
+    if (flee.w > 0.0) {
+      way = normalize(way * 0.2 + flee.xz / max(length(flee.xz), 1e-6) + vec2f(1e-5, 0.0));
+    }
+    // Off a cliff it drops away into the open.
+    if (dot(spot.out, spot.out) > 0.0) {
+      way = normalize(spot.out * select(1.0, 1.5, spot.ledge) + way * 0.6);
+    }
+    way = vec2f(way.x * cos(turn) - way.y * sin(turn), way.x * sin(turn) + way.y * cos(turn));
+    let alarm = select(0.15, 1.0, flee.w > 0.0);
+    let vel = vec3f(way.x, mix(0.45, 0.8, random01(hash(seed))), way.y) * p.min_speed;
+    birds[i] = Bird(b.pos + vec3f(0.0, 0.004, 0.0), random01(seed) * 6.28, vel, alarm);
+    return;
+  }
+  // Its head goes down to the ground and up again, each bird in its own time.
+  let own = random01(hash(i + 91u));
+  let t = p.time * mix(0.12, 0.3, own) + own * 50.0;
+  let feeds = step(0.55, random01(hash(i * 13u + u32(t))));
+  let within = fract(t);
+  let down = feeds * smoothstep(0.05, 0.15, within) * (1.0 - smoothstep(0.8, 0.95, within));
+  // On a cliff there is nothing to peck at: it turns to look out, or along its ledge.
+  var facing = b.vel;
+  let cliff = dot(spot.out, spot.out) > 0.0;
+  if (cliff) {
+    let side = select(-1.0, 1.0, random01(hash(i + 53u)) < 0.5);
+    let round_by = select((own - 0.5) * 1.8, side * (1.1 + 0.5 * own), spot.ledge);
+    let want = vec2f(spot.out.x * cos(round_by) - spot.out.y * sin(round_by), spot.out.x * sin(round_by) + spot.out.y * cos(round_by));
+    let now = b.vel.xz / max(length(b.vel.xz), 1e-6);
+    let next = normalize(mix(now, want, 1.0 - exp(-2.5 * p.dt)) + vec2f(-now.y, now.x) * 0.02 * step(dot(now, want), -0.95));
+    facing = vec3f(next.x, 0.0, next.y) * 0.01;
+  }
+  var pose = 300.0 + down * (0.85 + 0.15 * sin(p.time * 9.0 + own * 6.28));
+  if (cliff) {
+    pose = SITTING + min(max(b.phase - SITTING, 0.0) + 1.5 * p.dt, 1.0);
+  }
+  // (It came down a little off its spot, and settles onto it.)
+  birds[i] = Bird(mix(spot.at, b.pos, exp(-6.0 * p.dt)), pose, facing, 0.0);
+}
+
 // An alarmed bird may fly well past its usual top speed.
 fn limit_speed(vel: vec3f, alarm: f32) -> vec3f {
   let speed = length(vel);
@@ -795,6 +954,9 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     }
   }
   if (is_landed(b.phase)) {
+    if (p.rest.x != 0.0 && p.dt > 0.0) {
+      stand(i, b);
+    }
     return;
   }
   if (is_taken(b.phase)) {
@@ -963,6 +1125,14 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
     let speed = length(b.vel);
     let steep = b.vel.y / max(speed, 1e-6);
     edge.y += RING_CLIMB * ring * clamp((RING_SLOPE - steep) / RING_SLOPE, 0.0, 1.0);
+  }
+  // Tired and calm, it comes down to rest, heeding only the birds beside it.
+  if (p.rest.x > 0.5 && p.dt > 0.0 && alarm < REST_CALM && flee.w == 0.0 && b.alarm < REST_CALM && !is_tagged(b.phase)) {
+    let spot = rest_spot(i);
+    if (spot.now) {
+      come_down(i, b, spot, WING_PUSH * p.max_speed * bump + p.separation * away);
+      return;
+    }
   }
   var accel = edge + roost_steer(b.pos) + obstacle_steer(b.pos, b.vel) + p.flee * flee.xyz;
   // In a wind (3D), the gusts knock it about, and it keeps low.

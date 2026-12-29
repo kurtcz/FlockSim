@@ -10,3 +10,9 @@ export function halves(from: Float32Array): Uint16Array<ArrayBuffer> {
   }
   return out;
 }
+
+// And back: the number that one of them stands for.
+export function whole(bits: number): number {
+  const e = (bits >> 10) & 31;
+  return e ? (bits & 0x8000 ? -1 : 1) * 2 ** (e - 15) * (1 + (bits & 0x3ff) / 1024) : 0;
+}

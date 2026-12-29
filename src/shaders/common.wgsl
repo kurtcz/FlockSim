@@ -157,6 +157,17 @@ struct Params {
   // Falcon 3D: above 0, the walls stand round: a circle of this radius about
   // the middle (see edge_steer in flock.wgsl).
   round: f32,
+  // Resting on the ground (3D; see rests.ts and rest in flock.wgsl): x, how
+  // many places there are for it, 0 if the page itself puts the birds on the
+  // ground (about the first of `rests`), -1 if there are none; y and z, how long a party of birds flies
+  // and then rests (seconds); w, the share of the parties that do.
+  rest: vec4f,
+  // Each place, two at a time: where its middle is and how far it reaches; then
+  // how many spots it has for birds to stand on, of the PERCHES it may have.
+  // Each spot has in w, on a cliff (perches.ts), the way out from the rock
+  // (radians, from x to z; 10 more on a ledge), and on open ground 20.
+  rests: array<vec4f, 16>,
+  perches: array<vec4f, 1024>,
 }
 
 // The air's own motion, world units a second, which carries birds and birds
@@ -196,11 +207,14 @@ fn is_tagged(phase: f32) -> bool {
 fn is_taken(phase: f32) -> bool {
   return p.extent.z > 0.0 && is_tagged(phase);
 }
-// Falcon 3D's rough test of a feeding flock: a bird on the ground stands where
-// the page put it, out of the grid, till the page writes it anew, flying.
+// In 3D a bird on the ground, out of the grid: one that rests a while (rest in
+// flock.wgsl), or in Falcon 3D's feeding flocks one the page put there, which
+// stands till the page writes it anew, flying.
 fn is_landed(phase: f32) -> bool {
   return p.extent.z > 0.0 && state_of(phase) == WAITING;
 }
+// Landed, from here up it is sitting, not standing: 1 more once it is down.
+const SITTING = 310.0;
 // Which bird of prey took it: 10 more on its phase for each before that one,
 // so 0 for the player's.
 const TAKEN_BY = 10.0;
@@ -270,6 +284,29 @@ fn tag_size(phase: f32, alarm: f32) -> f32 {
     return 1.2 * smoothstep(0.0, TAKEN_SHRINKS, alarm);
   }
   return select(1.0, 1.4, is_tagged(phase));
+}
+// The flock is drawn far larger than the land under it, or it could hardly be
+// seen: some 28 times. So a bird that comes down among hedges and rocks grows
+// smaller on the way, and as it leaves them larger again (3D; how much it is
+// scaled at `pos`).
+const GROUND_SIZE = 0.2; // on the ground (as in rests.ts)
+const GROWN_BY = 0.45; // world units from its place to rest
+fn land_size(pos: vec3f, phase: f32) -> f32 {
+  // (A flock that the page itself put on the ground has its one place first.)
+  let places = select(u32(max(p.rest.x, 0.0)), 1u, p.rest.x == 0.0 && p.rests[0].w > 0.0);
+  if (p.extent.z <= 0.0 || places == 0u || is_tagged(phase)) {
+    return 1.0;
+  }
+  if (is_landed(phase)) {
+    return GROUND_SIZE;
+  }
+  var near = GROWN_BY;
+  for (var k = 0u; k < min(places, 8u); k++) {
+    let place = p.rests[k * 2u];
+    let off = pos - place.xyz;
+    near = min(near, length(vec2f(max(length(off.xz) - place.w, 0.0), off.y)));
+  }
+  return mix(GROUND_SIZE, 1.0, smoothstep(0.0, GROWN_BY, near));
 }
 // The grid slot of a bird left out of the grid: Migration's dead and waiting,
 // and Falcon 3D's taken.

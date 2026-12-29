@@ -25,11 +25,23 @@ import { autumnIn, springIn, winterIn } from './season';
 import { flatView, type View } from './camera';
 import { CANYON_KINDS, COAST_KINDS, TREE_ACROSS, TREE_COARSE, TREE_DOWN, TREE_FINE, TREE_VIEWS, treeLevels, type TreePictures } from './trees';
 import { bakedFine, bakedKinds, bakedRock, bakedTrees } from './tree-baking';
+import { PERCHES } from './perches';
+import { Marks } from './marks';
+import { GROUND_SIZE, type Rest } from './rests';
+import { whole } from './halves';
+import { Skerry } from './skerry';
 import { ROCK_LAYERS, ROCK_LEVELS, ROCK_SIDE } from './rock';
 import { Clouds, cloudsLayout } from './clouds';
 
 const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
-const PARAMS_BYTES = 800; // see Params in common.wgsl
+// How long a party of birds flies before it comes down, and how long that and
+// its rest take, seconds; and how many places there may be (Params in common.wgsl).
+const REST_AFTER = 110;
+const REST_FOR = 55;
+const LOAF_FOR = 110; // on a cliff, where nothing can come at them on foot
+export const MAX_RESTS = 8;
+const NOWHERE: Rest = { at: [0, 0, 0], wide: 0, perches: [], top: () => ({ y: 0, on: 0 }) };
+const PARAMS_BYTES = 17456; // see Params in common.wgsl
 export const MAX_OBSTACLES = 24; // as in common.wgsl
 const MAX_PREDATORS = 5; // as in common.wgsl
 const WARM_STEP = 1 / 30; // seconds to each step of warmUp, as a frame at 30 fps
@@ -88,7 +100,7 @@ const HEARD_OUT = 8; // and for hearing, at most this many: each frame is heard,
 // in 3D with a small view radius, they grow so the grid stays within this many.
 const MAX_CELLS = 1 << 16;
 const MASS_WORDS = 8 * 6 * 8 * 4; // after the cells in their buffer: the masses of birds seen from afar (MASSES in flock.wgsl)
-const DEPTH_FORMAT = 'depth24plus';
+const DEPTH_FORMAT = 'depth24plus-stencil8'; // (the stencil for the birds' shadows)
 
 // The 3D world is a box this big either side of the middle; the camera circles it.
 const EXTENT_3D: [number, number, number] = [1.5, 1, 1.5];
@@ -495,7 +507,7 @@ const COMPUTE_PASSES = [
   ['fly', 'birds'],
   ['hunt', 'one'],
 ] as const;
-const RENDER_PIPELINES = ['draw', 'species', 'predator', 'sky', 'skyBlit', 'steady', 'steadyShow', 'glare', 'rain', 'box', 'land'] as const;
+const RENDER_PIPELINES = ['draw', 'species', 'shadow', 'predator', 'sky', 'skyBlit', 'steady', 'steadyShow', 'glare', 'rain', 'box', 'land'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
   compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie' | 'bakeCover' | 'bakeNear' | 'bakeTrees' | 'bakeShade' | 'bakeShrubs', GPUComputePipeline>;
@@ -675,6 +687,17 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
         fragment: { module: draw, entryPoint: 'fs_species', targets: [{ format, blend: FADING }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
+      },
+      // The shadows of those on the ground, each pixel darkened once however many parts of a bird fall on it.
+      shadow: {
+        layout: layouts.species,
+        vertex: { module: draw, entryPoint: 'vs_shadow' },
+        fragment: { module: draw, entryPoint: 'fs_shadow', targets: [{ format, blend: FADING }] },
+        primitive: { topology: 'triangle-list' },
+        depthStencil: {
+          format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'less-equal',
+          stencilFront: { compare: 'equal', passOp: 'increment-clamp' }, stencilBack: { compare: 'equal', passOp: 'increment-clamp' },
+        },
       },
       predator: {
         layout: layouts.predator,
@@ -1125,6 +1148,7 @@ export class Flock {
   // plain bird), their shapes, and the birds sorted by how near (see cull).
   private kind = -1;
   private readonly speciesPipeline: GPURenderPipeline;
+  private readonly shadowPipeline: GPURenderPipeline;
   private speciesGroup!: GPUBindGroup;
   private readonly cullPipeline: GPUComputePipeline;
   private readonly shadePipeline: GPUComputePipeline;
@@ -1142,7 +1166,7 @@ export class Flock {
   private readonly cullGroup: GPUBindGroup;
   private readonly speciesIndices: GPUBuffer;
   private readonly lodDraws: GPUBuffer;
-  private readonly lodData = new Uint32Array(SPECIES_LODS * INDIRECT_WORDS);
+  private readonly lodData = new Uint32Array((SPECIES_LODS + 1) * INDIRECT_WORDS); // and the shadows'
   private predatorGroup!: GPUBindGroup;
   private readonly stats: GPUBuffer;
   private readonly listenPipeline: GPUComputePipeline;
@@ -1211,6 +1235,19 @@ export class Flock {
   // middle instead of the box, no taller: Falcon 3D gives its flocks more
   // room, and they and the falcon share its shape.
   round = 0;
+  // In 3D, where tired birds come down to rest a while (see rests.ts): none, if
+  // empty, and any on the ground go up; null leaves those on the ground be.
+  rests: Rest[] | null = [];
+  restShare = 1; // of the parties, whose turn it is, how many do
+  // Whether the rocks in the open sea are drawn (skerry.ts): only where the sea
+  // is seen from the eye's true place over it (see `sea`).
+  rocks = false;
+  private skerry: Skerry | null = null;
+  // Where a game has put them on the ground itself, instead of `rests`. In
+  // winter, birds leave tracks in the snow at either (marks.ts).
+  trodden: Rest[] | null = null;
+  private marks: Marks | null = null;
+  private eyeAt: number[] = [0, 0, 0]; // the camera's, as last drawn
   // The 2D games: the flock flies just as the game sets it, whatever the kind
   // of bird. Its birds pack as close as their personal space lets them, wings
   // overlapping, and every kind is a starling's size, as fast and as close
@@ -1372,7 +1409,7 @@ export class Flock {
     const noise = device.createTexture({
       size: [NOISE_SIDE, SHRUB_ROW + NOISE_SIDE],
       format: 'rgba16float',
-      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC,
     });
     this.noise = noise;
     // The roads go in first: where the trees stand depends on them.
@@ -1426,6 +1463,8 @@ export class Flock {
     pass.end();
     encoder.copyBufferToBuffer(lie, 0, lieRead, 0, lieBytes);
     encoder.copyBufferToBuffer(cover, 0, coverRead, 0, coverBytes);
+    const noiseRead = device.createBuffer({ size: NOISE_SIDE * NOISE_SIDE * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    encoder.copyTextureToBuffer({ texture: noise }, { buffer: noiseRead, bytesPerRow: NOISE_SIDE * 8 }, [NOISE_SIDE, NOISE_SIDE]);
     encoder.copyBufferToTexture({ buffer: near, bytesPerRow: NOISE_SIDE * 8 }, { texture: noise, origin: [0, NOISE_SIDE] }, [NOISE_SIDE, NOISE_SIDE * 2]);
     encoder.copyBufferToTexture({ buffer: near, offset: NOISE_SIDE * NOISE_SIDE * 2 * 8, bytesPerRow: NOISE_SIDE * 8 }, { texture: noise, origin: [0, BUSH_ROW] }, [NOISE_SIDE, NOISE_SIDE]);
     encoder.copyBufferToTexture({ buffer: placed, bytesPerRow: NOISE_SIDE * 8 }, { texture: noise, origin: [0, NOISE_SIDE * 3] }, [NOISE_SIDE, TREE_ROWS]);
@@ -1433,6 +1472,14 @@ export class Flock {
     device.queue.submit([encoder.finish()]);
     near.destroy();
     placed.destroy();
+    noiseRead.mapAsync(GPUMapMode.READ).then(
+      () => {
+        const texels = new Uint16Array(noiseRead.getMappedRange());
+        this.noiseTable = Float32Array.from({ length: NOISE_SIDE * NOISE_SIDE }, (_, k) => whole(texels[k * 4]));
+        noiseRead.destroy();
+      },
+      () => {}, // the device was lost
+    );
     lieRead.mapAsync(GPUMapMode.READ).then(
       () => {
         const updraught = (this.updraught = new Updraught(new Float32Array(lieRead.getMappedRange().slice(0))));
@@ -1494,9 +1541,9 @@ export class Flock {
     device.queue.writeBuffer(speciesMesh, 0, SPECIES_MESHES.vertices);
     this.speciesIndices = device.createBuffer({ size: SPECIES_MESHES.indices.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.speciesIndices, 0, SPECIES_MESHES.indices);
-    const lodBirds = storage(SPECIES_LODS * count * 4);
+    const lodBirds = storage((SPECIES_LODS + 1) * count * 4);
     this.lodDraws = device.createBuffer({
-      size: SPECIES_LODS * INDIRECT_WORDS * 4,
+      size: (SPECIES_LODS + 1) * INDIRECT_WORDS * 4,
       usage: GPUBufferUsage.INDIRECT | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
     this.buffers.push(speciesMesh, this.speciesIndices, lodBirds, this.lodDraws);
@@ -1512,6 +1559,7 @@ export class Flock {
       ],
     });
     this.speciesPipeline = pipelines.render.species;
+    this.shadowPipeline = pipelines.render.shadow;
     this.skyPipeline = pipelines.render.sky;
     this.skyBlitPipeline = pipelines.render.skyBlit;
     this.steadyPipeline = pipelines.render.steady;
@@ -1684,6 +1732,8 @@ export class Flock {
       species.lods.forEach(({ first, count }, level) => {
         this.lodData.set([count, 0, first, 0, 0], level * INDIRECT_WORDS);
       });
+      const { first, count } = species.lods[1]; // (the coarsest has no legs)
+      this.lodData.set([count, 0, first, 0, 0], SPECIES_LODS * INDIRECT_WORDS);
       device.queue.writeBuffer(this.lodDraws, 0, this.lodData);
       const cull = encoder.beginComputePass();
       cull.setPipeline(this.cullPipeline);
@@ -1752,7 +1802,7 @@ export class Flock {
     if (low) {
       const pass = encoder.beginRenderPass({
         colorAttachments: [{ view: low.texture.createView(), loadOp: 'clear', storeOp: 'store' }],
-        depthStencilAttachment: { view: low.depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+        depthStencilAttachment: { view: low.depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard', stencilLoadOp: 'clear', stencilStoreOp: 'discard' },
         timestampWrites: started,
       });
       pass.setBindGroup(1, this.clouds.group);
@@ -1792,6 +1842,8 @@ export class Flock {
         depthClearValue: 1,
         depthLoadOp: 'clear',
         depthStoreOp: 'discard',
+        stencilLoadOp: 'clear',
+        stencilStoreOp: 'discard',
       },
       timestampWrites: timer && { querySet: timer.set, beginningOfPassWriteIndex: low || clouded ? undefined : 0, endOfPassWriteIndex: 1 },
     });
@@ -1810,10 +1862,19 @@ export class Flock {
       render.setBindGroup(0, this.skyGroup);
     }
     render.draw(3);
+    if (this.is3d && this.rocks && LANDSCAPES[this.settings.landscape] === 'Sea') {
+      this.skerry ??= new Skerry(this.gpu, common, this.params, this.look, this.gpu.format, DEPTH_FORMAT);
+      this.skerry.draw(render);
+    }
+    if (this.is3d) this.drawMarks(render);
     if (species) {
-      render.setPipeline(this.speciesPipeline);
       render.setBindGroup(0, this.speciesGroup);
       render.setIndexBuffer(this.speciesIndices, 'uint32');
+      if (this.is3d && (this.trodden ?? this.rests)?.length) {
+        render.setPipeline(this.shadowPipeline);
+        render.drawIndexedIndirect(this.lodDraws, SPECIES_LODS * INDIRECT_WORDS * 4);
+      }
+      render.setPipeline(this.speciesPipeline);
       // The nearest first, so the depth test spares the plumage of what they hide.
       for (let level = SPECIES_LODS - 1; level >= 0; level--) render.drawIndexedIndirect(this.lodDraws, level * INDIRECT_WORDS * 4);
     } else if (!warming) {
@@ -1877,6 +1938,9 @@ export class Flock {
     );
   }
 
+  // The noise the land is drawn with, a number to a point, NOISE_SIDE a side, once it is read back. Its hash comes
+  // out otherwise in the page's own, finer numbers (noise() in coast-map.ts), so the rock's face can't be found with that.
+  noiseTable: Float32Array | null = null;
   updraught: Updraught | null = null; // the wind up the land's slopes, once the land is worked out
 
   private watchedOut = 0; // predator readbacks waiting on the GPU
@@ -2286,6 +2350,29 @@ export class Flock {
     return [this.wind[0] * k, this.wind[1] * k];
   }
 
+  private drawMarks(render: GPURenderPassEncoder): void {
+    const land = LANDSCAPES[this.settings.landscape];
+    const places = this.trodden ?? this.rests;
+    const winter = winterIn(this.seasonShown);
+    const kind = this.kind >= 0 ? SPECIES_MESHES.kinds[this.kind] : null;
+    if (!places?.length || winter <= 0 || !kind?.leg || land === 'Sea' || land === 'City' || land === 'None') return;
+    this.marks ??= new Marks(this.gpu, common, this.params, this.look, DEPTH_FORMAT);
+    const name = BIRD_COLOURS[this.kind].name;
+    const feet = { cm: kind.leg * kind.size * this.settings.birdSize * GROUND_SIZE, hops: name === 'Sparrow', webbed: name === 'Gull' };
+    this.marks.draw(render, places, feet, winter, (place) => this.behindLand(place));
+  }
+
+  // Whether a hill, a hedge or a tree stands between the eye and a place on the ground.
+  private behindLand({ at, over }: Rest): boolean {
+    if (!over) return false;
+    for (let k = 1; k < 24; k++) {
+      const t = (k / 24) ** 1.5; // more closely near the place
+      const [x, y, z] = at.map((v, i) => v + (this.eyeAt[i] - v) * t);
+      if (y + 0.01 < over(x, z)) return true;
+    }
+    return false;
+  }
+
   // A depth buffer the size of the canvas, remade when the canvas changes size.
   private depthView(): GPUTextureView {
     const { width, height } = this.gpu.canvas;
@@ -2476,6 +2563,8 @@ export class Flock {
     this.dropSteady();
     this.steadyData.destroy();
     this.waves?.destroy();
+    this.skerry?.destroy();
+    this.marks?.destroy();
     this.coastal?.destroy();
     this.canyons?.destroy();
     this.land?.texture.destroy();
@@ -2594,6 +2683,7 @@ export class Flock {
       f3(36, [0, 1, 0]); // up
       f(39, WING_BEAT);
       f3(40, camera.eye);
+      this.eyeAt = [...camera.eye];
       f(43, 0.6); // fog
       f(44, camera.distance - 0.5 * this.worldScale);
       f(45, camera.distance + 3 * this.worldScale);
@@ -2673,6 +2763,20 @@ export class Flock {
     f(W + 31, fa?.chaseUp ?? 0);
     f(W + 32, this.kind >= 0 && !this.packs ? SPECIES[this.kind].beat.rate : 0);
     f(W + 33, this.is3d ? this.round : 0);
+    // (Aligned: two are left over before it.)
+    const places = this.is3d ? this.rests : null;
+    f(W + 36, places ? (places.length ? Math.min(places.length, MAX_RESTS) : -1) : 0);
+    f(W + 37, REST_AFTER);
+    f(W + 38, places?.some(({ perches }) => perches.some((v) => v[3] < 15)) ? LOAF_FOR : REST_FOR);
+    f(W + 39, this.restShare);
+    for (let k = 0; k < MAX_RESTS; k++) {
+      const { at, wide, perches } = (this.is3d ? (places ?? this.trodden)?.[k] : null) ?? NOWHERE;
+      const o = W + 40 + k * 8;
+      f3(o, at);
+      f(o + 3, wide);
+      f(o + 4, perches.length);
+      perches.forEach((perch, n) => perch.forEach((v, i) => f(W + 40 + MAX_RESTS * 8 + (k * PERCHES + n) * 4 + i, v)));
+    }
     this.gpu.device.queue.writeBuffer(this.params, 0, this.paramData);
   }
 }

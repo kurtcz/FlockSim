@@ -125,6 +125,18 @@ fn gorse_thick(p: vec2f) -> f32 {
   return smoothstep(0.12, 0.4, thick + 0.9 * (noise(p * 9.0) - 0.5) + 0.3 * (noise(p * 31.0) - 0.5));
 }
 
+// How far a ledge stands out at height `y`: the rock under it comes out bit by bit and falls back at its top, wide enough
+// for a bird to sit on. They wander up and down and run out, and only some are there. (No noise: arithmetic costs next
+// to nothing in the rays. As in perches.ts, which sits the birds on them.)
+// `rough`, -0.5 to 0.5, is a noise the caller has anyway: by it their lips are chipped and bitten into.
+fn shelf(y: f32, along: f32, rough: f32) -> f32 {
+  let b = (y + 0.045 * sin(along * 1.9) + 0.02 * sin(along * 5.3 + 1.0) + 0.035 * sin(y * 9.0 + along * 0.6) + 0.05 * rough) / 0.23;
+  let n = floor(b);
+  let f = b - n;
+  let here = smoothstep(0.2, 0.75, sin(along * 2.1 + n * 2.4) + 0.6 * sin(along * 5.7 + n * 4.1) + 0.9 * rough);
+  return 0.065 * here * f * f * (1.0 - smoothstep(0.9, 1.0, f));
+}
+
 // How far the face stands out (above 0) or is cut back at `p`: buttresses between
 // gullies, on them smaller ones, and flutes. They run from top to foot, as rain cuts them,
 // but not straight: they wander, and blocks have broken out along the beds and joints.
@@ -142,10 +154,13 @@ fn ribs(q: vec3f, fp: f32) -> f32 {
     let cut = 1.0 - smoothstep(0.0, 0.12 + 0.4 * strong, abs(2.0 * noise((p + wander) * 4.3 + 1.9) - 1.0));
     out -= 0.075 * cut * strong;
   }
+  var rough = 0.0;
   if (fp < 0.06) {
-    out += 0.026 * (noise(p * 16.0) - 0.5);
+    rough = noise(p * 16.0) - 0.5;
+    out += 0.026 * rough;
     out += 0.025 * (0.5 * (noise(vec2f(q.x * 9.0 + 3.1, q.y * 11.0)) + noise(vec2f(q.z * 9.0, q.y * 11.0 + 5.7))) - 0.5);
   }
+  out += shelf(q.y, along, rough);
   if (fp < 0.02) {
     out += 0.008 * (noise(p * 47.0) - 0.5);
     out += 0.014 * (0.5 * (noise(vec2f(q.x * 31.0, q.y * 44.0)) + noise(vec2f(q.z * 31.0 + 2.3, q.y * 44.0))) - 0.5);
