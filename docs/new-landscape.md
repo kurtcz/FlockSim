@@ -13,7 +13,9 @@ is in `src/shaders/birds.wgsl`.
 
 1. **Shape the ground first**, then lay fields, woods and roads on it. Ours was
    flat, and everything on it had to be laid out again.
-2. **Water goes in the lowest ground**, and its shore is planted from the start.
+2. **Water goes in the lowest ground, and the banks of every river and lake are always lined with
+   continuous vegetation**, from the start, on both sides, in every land, deserts too (there most of
+   all: the river is where the green is).
 3. **Look at the middle, not the horizon.** That is where the birds fly.
 4. **One function says how high the ground is.** Everything else asks it.
 5. **What grows where is decided once**, for the painting and the relief alike.
@@ -99,8 +101,10 @@ is in `src/shaders/birds.wgsl`.
   the water first, the far painting too.
 - **Mountains stand in forest**, up the slopes and round their feet, with open meadows
   between.
-- **Every shore needs its bank**: rough grass, reeds, thickets, a few trees, and
-  gaps where the water shows. A lake in the Mountains stood bare because its bank
+- **RIVER AND LAKE BANKS ARE ALWAYS LINED WITH CONTINUOUS VEGETATION.** No bare bank, in no
+  land and no season: an unbroken belt of thickets, reeds and rough grass along the whole water's
+  edge, with trees in it. Vary its width, height and kinds, never whether it is there. At most a
+  narrow rim of mud or sand shows between it and the water. A lake in the Mountains stood bare because its bank
   had been written for Hills only. Use `lake_bank`, `rough_grass` and
   `bank_plants` and give them the land's own widths.
 - **Shape that is looked up at every step of a ray belongs in a table.** Separate bushes worked out
@@ -380,12 +384,21 @@ is in `src/shaders/birds.wgsl`.
 - **Stand inside a tree.** Dense junipers left scraps of leaf and bark hanging in the air. A plant now gives way as the eye comes in (`gives_way`).
 - **A changed shader is slow to appear the first time.** Do not take a picture of the plain sky for a fault, nor a fault for that: time
   the shader and the map apart.
+- **The river went out with bare banks**, only a few cottonwoods along it, and had to be planted afterwards. It has a
+  belt of willows and tamarisks now (`bank_grows` in canyon.wgsl), one to a square of 3 m, and trees
+  all along it (`canyonPlants`). Far off, the belt is a tone of the ground, so that it does not end
+  where the bushes do.
+- **A thicket of one bush to a square shows its rows**, like a vineyard, when they are near the
+  middles and alike. Let them stand anywhere in the square, sizes from small to three times that
+  with the tall ones in clumps, and break up outline and shading. It shows from close above the
+  river only: from afar all looked well.
 
 ## Before calling it done
 
 - [ ] `npm run build` passes, and all ten versions of the shader compile
 - [ ] Looked at in Firefox too, which reads shaders with other rules than Chrome. If there is
   only a plain grey ground, the browser fell back to the lightest shader: its console says why
+- [ ] Every river and lake followed along both banks: the vegetation never breaks off, near or far
 - [ ] Pictures looked at: every land touched, every season, shores close up
 - [ ] And at dawn, noon, dusk, night and in a storm, all the way round, low and from high up
 - [ ] Flown toward a wood, a hedge and a shore: nothing pops in or changes place

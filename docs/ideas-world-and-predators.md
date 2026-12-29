@@ -490,7 +490,7 @@ as at Étretat, the Seven Sisters and Beachy Head. The sea is the one with real 
   and glaciers. Photographs of it are the measure.
 
 **The red canyons** (built). Walls and towers of red sandstone over a plain with junipers and desert bushes, and a
-river between the walls, after photographs. The map is in `src/canyon-map.ts`, worked out by `src/canyon-worker.ts` and
+river between the walls, its banks lined with willow thickets and cottonwoods, after photographs. The map is in `src/canyon-map.ts`, worked out by `src/canyon-worker.ts` and
 its helpers, and the drawing in `src/shaders/canyon.wgsl`, made ready by `src/canyon.ts` when the land is first chosen.
 
 - *In Falcon 3D*: offered in free flight. The rock is solid, thermals are strong over the plain, and the wind rises along

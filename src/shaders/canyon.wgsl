@@ -241,6 +241,8 @@ fn canyon_gap(q: vec3f, fp: f32) -> f32 {
 
 const TIP_SLOPE = 2.0; // how fast the gap may close in on a thin tip and open again
 const BUSH_TOP = 0.021; // no bush is taller
+const BANK_TOP = 0.04; // but the willows by the river, which grow only where the plain is lower than BANK_LOW
+const BANK_LOW = 0.12;
 var<private> low_from: f32 = 0.0; // where the ray last came down among the bushes
 var<private> low_first: vec2f = vec2f(0.0); // and where it first did, and rose again: over a swell's crest, past the bushes on it
 
@@ -275,7 +277,7 @@ fn canyon_ray(eye: vec3f, d: vec3f, from_t: f32, to_t: f32, steps: i32, wide: f3
     let g = canyon_gaps(q, m, fp);
     let close = 0.0004 + fp * 0.4;
     let gap = min(max(g.x, g.y), g.z);
-    if (g.z < BUSH_TOP) {
+    if (g.z < select(BUSH_TOP, BANK_TOP, m.w < BANK_LOW)) {
       if (!among) {
         low_from = before;
       }
@@ -365,9 +367,11 @@ const PLANTS_FAR = 45.0; // and further off none shows
 const JUNIPER = 5; // these stand in the northern conifers' places (see CANYON_KINDS in trees.ts)
 const OLD_JUNIPER = 6;
 const COTTONWOOD = 2;
+const BOX_ELDER = 3; // and other young trees by the river
 const SAGE = 14;
 const RABBITBRUSH = 12;
 const BUNCHGRASS = 13;
+const BANK_WILLOW = 15; // and tamarisk
 
 struct Plant {
   found: bool,
@@ -479,6 +483,15 @@ struct Bush {
   kind: i32,
   chance: f32,
 }
+// How far `p` is in the belt of willows and tamarisks that lines the river without a break, 0 to 1: from the
+// mud at the water's edge to where the ground gets dry, its width uneven.
+fn bank_grows(p: vec2f, m: vec4f) -> f32 {
+  if (m.w > BANK_LOW || m.x > -0.02) {
+    return 0.0;
+  }
+  let wide = 0.17 + 0.2 * noise(p * 1.1 + 27.0) + 0.05 * (noise(p * 9.0) - 0.5);
+  return smoothstep(0.007, 0.013, m.w) * smoothstep(wide, 0.65 * wide, wide_at(p).x);
+}
 // How thickly they stand at `p`, 0 to 1.
 fn bushes_grow(p: vec2f, m: vec4f) -> f32 {
   let patch_ = 0.6 * noise(p * 0.75 + 19.0) + 0.4 * noise(p * 3.4 + 7.0);
@@ -489,7 +502,20 @@ fn bushes_grow(p: vec2f, m: vec4f) -> f32 {
 fn bush_at(c: vec2f) -> Bush {
   let own = ihash(c, 611u);
   var b = Bush((c + 0.2 + 0.6 * vec2f(ihash(c, 613u), ihash(c, 615u))) * BUSH_GRID, 0.0, 0.0, SAGE, fract(own * 193.0));
-  if (own < bushes_grow(b.foot, canyon_at(b.foot))) {
+  let m = canyon_at(b.foot);
+  let bank = bank_grows(b.foot, m);
+  if (bank > 0.0 && own < 1.6 * bank) {
+    // (Anywhere in its square, and of all sizes, the tall ones in clumps: alike and near the squares' middles
+    // they stand in rows, as in a vineyard.)
+    b.foot = (c + 0.08 + 0.84 * vec2f(ihash(c, 613u), ihash(c, 615u))) * BUSH_GRID;
+    b.kind = BANK_WILLOW;
+    let own_size = ihash(c, 619u);
+    let size = 0.5 * own_size * own_size + 0.5 * smoothstep(0.25, 0.75, noise(b.foot * 9.0 + 51.0));
+    b.tall = (0.009 + 0.03 * size) * (0.55 + 0.45 * bank);
+    b.wide = (0.011 + 0.36 * b.tall) * (0.85 + 0.35 * ihash(c, 621u));
+    return b;
+  }
+  if (own < bushes_grow(b.foot, m)) {
     let pick = 0.7 * ihash(c, 617u) + 0.3 * noise(b.foot * 1.3 + 90.0);
     let size = ihash(c, 619u);
     if (pick < 0.36) {
@@ -554,7 +580,11 @@ fn bushes_ray(o: vec3f, d: vec3f, from_t: f32, to_t: f32, steps: i32, wide: f32)
     let near = -dot(a, v) / vv;
     let off = a + v * near;
     let r2 = dot(off, off);
-    let ragged = 0.8 + 0.5 * (noise(vec2f(off.x - off.z, off.y) * 2.6 + b.chance * 60.0) - 0.5);
+    var ragged = 0.8 + 0.5 * (noise(vec2f(off.x - off.z, off.y) * 2.6 + b.chance * 60.0) - 0.5);
+    let shaggy = b.kind == BANK_WILLOW;
+    if (shaggy) {
+      ragged += 0.55 * (noise(vec2f(off.x - off.z, off.y) * 6.5 + b.chance * 40.0) - 0.5);
+    }
     if (r2 > ragged) {
       continue;
     }
@@ -562,7 +592,12 @@ fn bushes_ray(o: vec3f, d: vec3f, from_t: f32, to_t: f32, steps: i32, wide: f32)
     if (hit <= 0.0 || hit > out.t + 0.3 * b.tall) {
       continue;
     }
-    let n = a + v * hit;
+    var n = a + v * hit;
+    if (shaggy) {
+      // Many stems, not one ball: its face is broken into sprays.
+      let at = vec2f(n.x - n.z, n.y + 0.5 * n.x) * 3.6 + b.chance * 70.0;
+      n += 1.1 * (vec3f(noise(at), noise(at + 17.0), noise(at + 41.0)) - 0.5);
+    }
     out = Plant(true, min(hit, out.t), normalize(n * into), clamp(0.55 + 0.45 * n.y, 0.12, 1.0), 0.0, noise(vec2f(n.x + n.y, n.z - n.y) * 3.1 + b.chance * 90.0), b.kind, b.chance, clamp(0.5 + 0.5 * n.y, 0.0, 1.0));
     break;
   }
@@ -626,6 +661,13 @@ fn trees_shade(q: vec3f, sun: vec3f, fp: f32) -> vec2f {
 
 // The mean colour of the bushes, for the ground too far off to show them apart.
 fn bush_colour(kind: i32, chance: f32) -> vec3f {
+  if (kind == BANK_WILLOW) {
+    // Two in three are willows, the rest tamarisks, duller, and rusty in autumn.
+    let tamarisk = step(0.66, fract(chance * 7.0));
+    let leaf = mix(mix(vec3f(0.27, 0.32, 0.13), vec3f(0.38, 0.42, 0.18), chance), vec3f(0.33, 0.34, 0.2), tamarisk);
+    let turned = mix(vec3f(0.62, 0.5, 0.13), vec3f(0.6, 0.35, 0.12), tamarisk);
+    return mix(mix(mix(leaf, vec3f(0.4, 0.47, 0.17), 0.6 * spring()), turned, 0.85 * autumn()), vec3f(0.42, 0.29, 0.2), 0.9 * winter());
+  }
   if (kind == BUNCHGRASS) {
     let dry = mix(vec3f(0.78, 0.62, 0.36), vec3f(0.62, 0.52, 0.28), chance);
     return mix(dry, vec3f(0.36, 0.39, 0.19), 0.7 * spring());
@@ -648,8 +690,9 @@ fn plant_colour(h: Plant, at: vec3f, d: vec3f, fp: f32) -> vec3f {
     } else if (h.kind == SAGE) {
       c = mix(c, vec3f(0.5, 0.43, 0.27), 0.4 * smoothstep(0.8, 1.0, h.up) * step(0.4, h.chance));
     }
-    c = select(c, vec3f(0.25, 0.2, 0.165), wood);
-  } else if (h.kind == COTTONWOOD) {
+    // (Bare, a willow is all twigs: they keep its colour, or it turns dark where the pictures take over from the cushions.)
+    c = select(c, mix(vec3f(0.25, 0.2, 0.165), c * 1.15, select(0.0, 0.9 * winter(), h.kind == BANK_WILLOW)), wood);
+  } else if (h.kind == COTTONWOOD || h.kind == BOX_ELDER) {
     c = mix(mix(vec3f(0.3, 0.325, 0.155), vec3f(0.4, 0.41, 0.2), h.chance), vec3f(0.4, 0.45, 0.19), 0.6 * spring());
     c = mix(c, mix(vec3f(0.74, 0.53, 0.1), vec3f(0.66, 0.41, 0.09), h.chance), 0.92 * autumn());
     c = mix(c * (0.75 + 0.5 * h.tint), vec3f(0.4, 0.35, 0.3), winter());
@@ -665,7 +708,7 @@ fn plant_colour(h: Plant, at: vec3f, d: vec3f, fp: f32) -> vec3f {
     let spray = 0.5 * fine(noise(vec2f(p.x - 0.8 * p.z, p.y + 0.4 * p.z) * 2.3), 0.45, m) + 0.5 * fine(noise(vec2f(p.x + 0.7 * p.z, p.y - 0.5 * p.x) * 7.0), 0.14, m);
     c *= 0.62 + 0.76 * spray;
   }
-  let caught = 0.5 * winter() * smoothstep(0.35, 0.85, h.n.y) * select(1.0, 0.5, wood || h.kind == COTTONWOOD);
+  let caught = 0.5 * winter() * smoothstep(0.35, 0.85, h.n.y) * select(1.0, 0.5, wood || h.kind == COTTONWOOD || h.kind == BOX_ELDER || h.kind == BANK_WILLOW);
   c = mix(c, LYING_SNOW, min(caught * (0.5 + laden()), 0.9));
   let day = full_day();
   let sun = look.sun.xyz;
@@ -938,6 +981,18 @@ fn river_colour(q: vec3f, d: vec3f, deep: f32, fp: f32, sun_open: f32) -> vec3f 
     let rock = RED_ROCK * 0.8 * (land_light(day) * 0.4 * sun_open + ground_ambient()) * (0.75 + 0.5 * noise(vec2f(h.y * 9.0, h.x * 3.0 + h.z * 3.0)));
     mirrored = mix(mirrored, rock, smoothstep(-smear, smear, rise - back.y));
   }
+  // The thickets on the bank stand before all that.
+  for (var k = 1; k <= 5; k++) {
+    let on = 0.07 * f32(k) * f32(k + 1) * 0.5;
+    let p = q.xz + lower.xz * on;
+    let grows = bank_grows(p, canyon_at(p));
+    if (grows > 0.3) {
+      let tops = 0.03 + 0.03 * noise(p * 24.0);
+      let leaves = bush_colour(BANK_WILLOW, 0.4) * 0.6 * (land_light(day) * 0.4 * sun_open + ground_ambient());
+      mirrored = mix(mirrored, leaves, 0.9 * smoothstep(-smear, smear, tops / on - back.y));
+      break;
+    }
+  }
   let silt = mix(vec3f(0.47, 0.33, 0.215), vec3f(0.33, 0.235, 0.15), smoothstep(0.0, 0.028, deep)) * (0.85 + 0.16 * noise(at * vec2f(0.12, 0.09)) + 0.16 * fine(noise(at * 0.7 + 3.0 * noise(at * 0.23)), 1.4, fp * CANYON_METRES));
   // (The silt boils up in slow whorls, and each ripple's sunny side is lighter.)
   let whorl = noise(at * 0.35 + 2.2 * vec2f(noise(at * 0.5 + look.ray_y.w * 0.06), noise(at.yx * 0.5 - look.ray_y.w * 0.05)));
@@ -981,7 +1036,8 @@ fn canyon_colour(q: vec3f, d: vec3f, t: f32) -> vec3f {
   if (!rocky || top) {
     // The river's banks: damp, dark sand, and green.
     let bank = w.x + 0.05 * (noise(q.xz * 9.0) - 0.5);
-    let green = smoothstep(0.32, 0.06, bank) * smoothstep(0.03, 0.055, m.w) * smoothstep(0.3, 0.6, 0.6 * noise(q.xz * 5.0 + 9.0) + 0.4 * fine(noise(q.xz * 41.0), 0.024, fp));
+    let thicket = bank_grows(q.xz, m);
+    let green = max(thicket, smoothstep(0.42, 0.1, bank) * smoothstep(0.03, 0.055, m.w) * smoothstep(0.3, 0.6, 0.6 * noise(q.xz * 5.0 + 9.0) + 0.4 * fine(noise(q.xz * 41.0), 0.024, fp)));
     let blades = 0.5 * fine(noise(q.xz * 1700.0 + 7.0), 0.0006, fp) + 0.5 * fine(noise(q.xz * 5600.0 + 7.0), 0.00018, fp);
     let tufts = 0.35 * fine(noise(q.xz * 130.0 + 5.0), 0.0077, fp) + 0.35 * fine(noise(q.xz * 430.0), 0.0023, fp) + 0.3 * blades;
     let grown = smoothstep(0.5, 0.62, tufts + 0.32 * (green - 0.45)) * smoothstep(0.02, 0.2, green);
@@ -1007,6 +1063,11 @@ fn canyon_colour(q: vec3f, d: vec3f, t: f32) -> vec3f {
         let cover = 1.0 - exp(-grows * (0.13 + 0.09 * sqrt(1.0 / (slant * slant) - 1.0)));
         let grain = fine(noise(q.xz * 63.0 + 13.0), 0.016, fp) * 0.4 + fine(noise(q.xz * 21.0 + 3.0), 0.048, fp) * 0.35 + fine(noise(q.xz * 7.0 + 73.0), 0.14, fp) * 0.25;
         c = mix(c, vec3f(0.3, 0.285, 0.19), min(0.75 * cover * (0.25 + 1.5 * smoothstep(0.38, 0.62, grain)), 0.8) * far);
+      }
+      if (far > 0.0 && thicket > 0.0) {
+        // (And the river's thickets a closed belt, crown beside crown.)
+        let crowns = 0.6 * fine(noise(q.xz * 47.0 + 13.0), 0.021, fp) + 0.4 * fine(noise(q.xz * 15.0 + 3.0), 0.066, fp);
+        c = mix(c, bush_colour(BANK_WILLOW, 0.4) * (0.35 + 0.75 * crowns), 0.92 * far * smoothstep(0.1, 0.5, thicket));
       }
       if (far < 1.0) {
         let s = bushes_shade(q, sun, fp) * smoothstep(0.5, 0.8, plain.y);

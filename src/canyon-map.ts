@@ -144,6 +144,9 @@ const riverNear = (u: number, v: number, some?: number[]): number => {
   return Math.sqrt(least);
 };
 
+// How far off the river's bank is, below 0 in it.
+const bankOff = (u: number, v: number, some?: number[]): number => riverNear(u, v, some) - RIVER_WIDE * (0.75 + 0.9 * noise(u * 0.8 + 3, v * 0.8 + 9));
+
 export interface Ground {
   inside: number; // how far in from the wall's edge, below 0 outside it
   top: number; // how high the rock stands there, and how high the slope reaches at its foot
@@ -240,7 +243,7 @@ export function ground(u: number, v: number, blocks = BLOCKS, stretches?: number
       top -= (top - foot) * (0.1 + 1.6 * broken) * edge * 0.85;
     }
   }
-  const off = riverNear(u, v, stretches) - RIVER_WIDE * (0.75 + 0.9 * noise(u * 0.8 + 3, v * 0.8 + 9));
+  const off = bankOff(u, v, stretches);
   const plain = plainAt(u, v, off);
   return { inside, top: Math.max(top, foot + 0.05), foot: Math.max(foot, plain + 0.08), floor: plain, river: off, whole, line };
 }
@@ -406,37 +409,53 @@ export function canyonMap(parts = [canyonRows(0, CANYON_SIDE)]): { map: Float32A
 }
 
 // The trees, one to a square at most, as the coast's (see coastPlants): junipers strewn over the benches,
-// the washes and the high ground, and cottonwoods along the river. Of each square: where in it
-// the tree stands (0 to 1), how tall it is, and its kind and chance; or, with -1 for the kind, how many
-// squares off the nearest one is.
+// the washes and the high ground, and cottonwoods and younger trees all along the river, over the willows
+// that canyon.wgsl grows there (bank_grows). Of each square: where in it the tree stands (0 to 1), how tall it
+// is, and its kind and chance; or, with -1 for the kind, how many squares off the nearest one is.
 export const PLANT_GRID = 0.2;
 export const PLANTS_SIDE = 600;
-const [JUNIPER, OLD_JUNIPER, COTTONWOOD] = [5, 6, 2]; // their places in the atlas (see CANYON_KINDS)
-export function canyonPlants(map: Float32Array, coarse: Float32Array): Float32Array {
+const [JUNIPER, OLD_JUNIPER, COTTONWOOD, BOX_ELDER] = [5, 6, 2, 3]; // their places in the atlas (see CANYON_KINDS)
+export function canyonPlants(map: Float32Array): Float32Array {
   const plants = new Float32Array(PLANTS_SIDE * PLANTS_SIDE * 4);
   for (let j = 0; j < PLANTS_SIDE; j++) {
     for (let i = 0; i < PLANTS_SIDE; i++) {
       const k = j * PLANTS_SIDE + i;
       const [a, b, chance, size] = [0.1 + 0.8 * ihash(i, j, 811), 0.1 + 0.8 * ihash(i, j, 813), ihash(i, j, 815), ihash(i, j, 817)];
-      const [x, z] = [(i + a) * PLANT_GRID - CANYON_HALF, (j + b) * PLANT_GRID - CANYON_HALF];
-      const spot = (side: number) => (Math.min(Math.floor(((z + CANYON_HALF) / (2 * CANYON_HALF)) * side), side - 1) * side + Math.min(Math.floor(((x + CANYON_HALF) / (2 * CANYON_HALF)) * side), side - 1)) * 4;
-      const at = spot(CANYON_SIDE);
-      const bank = coarse[spot(COARSE_SIDE)];
+      // (Clear of the square's edges by as much as its crown reaches.)
+      const placed = (tall: number, a: number, b: number): [number, number] => {
+        const room = Math.min((0.62 * tall) / PLANT_GRID, 0.46);
+        return [Math.min(Math.max(a, room), 1 - room), Math.min(Math.max(b, room), 1 - room)];
+      };
+      const world = (p: number, q: number): [number, number] => [(i + p) * PLANT_GRID - CANYON_HALF, (j + q) * PLANT_GRID - CANYON_HALF];
+      const mapped = (x: number, z: number) => (Math.min(Math.floor(((z + CANYON_HALF) / (2 * CANYON_HALF)) * CANYON_SIDE), CANYON_SIDE - 1) * CANYON_SIDE + Math.min(Math.floor(((x + CANYON_HALF) / (2 * CANYON_HALF)) * CANYON_SIDE), CANYON_SIDE - 1)) * 4;
+      const [x, z] = world(a, b);
+      const at = mapped(x, z);
       const [inside, floor] = [map[at], map[at + 3]];
       const lush = noise(x * 0.45 + 31, z * 0.45 + 62);
       let kind = -1;
       let tall = 0;
-      if (Math.abs(inside) > 0.13 && floor > 0.03) {
-        if (inside < 0 && bank > 0.05 && bank < 0.42) {
-          if (chance < 1.5 * (lush - 0.36)) [kind, tall] = [COTTONWOOD, 0.085 + 0.08 * size];
+      let bank = 1;
+      let stands: [number, number] | undefined;
+      if (inside < 0 && floor < 0.2) {
+        // By the river: old cottonwoods in groves, and younger trees between them, wherever in the square there is
+        // bank to stand on. (Asked where they will stand, or some would be in the water.)
+        const old = chance < 0.2 + 1.3 * Math.max(lush - 0.32, 0);
+        const high = old ? 0.085 + 0.08 * size : 0.045 + 0.035 * size;
+        for (let n = 0; n < 6 && kind < 0 && chance < 0.93; n++) {
+          const [p, q] = n ? placed(high, ihash(i, j, 823 + 2 * n), ihash(i, j, 824 + 2 * n)) : placed(high, a, b);
+          const [fx, fz] = world(p, q);
+          const there = mapped(fx, fz);
+          const off = bankOff(C * fx - S * fz, -S * fx - C * fz);
+          if (!n) bank = off;
+          if (map[there] < -0.13 && map[there + 3] > 0.012 && off > 0.045 && off < (old ? 0.36 : 0.26)) [kind, tall, stands] = [old ? COTTONWOOD : BOX_ELDER, high, [p, q]];
         }
+      }
+      if (kind < 0 && Math.abs(inside) > 0.13 && floor > 0.03) {
         // (Thicker toward the walls' feet and in the side canyons, where more water gathers.)
         const wet = inside > 0 ? 0.24 : 0.1 + 0.3 * Math.exp(inside / 0.9);
-        if (kind < 0 && bank > 0.3 && chance < wet * (0.25 + 1.6 * lush)) [kind, tall] = [ihash(i, j, 819) < 0.24 ? OLD_JUNIPER : JUNIPER, 0.026 + 0.034 * size];
+        if (bank > 0.3 && chance < wet * (0.25 + 1.6 * lush)) [kind, tall] = [ihash(i, j, 819) < 0.24 ? OLD_JUNIPER : JUNIPER, 0.026 + 0.034 * size];
       }
-      // (Clear of the square's edges by as much as its crown reaches.)
-      const room = Math.min((0.62 * tall) / PLANT_GRID, 0.46);
-      const [p, q] = [Math.min(Math.max(a, room), 1 - room), Math.min(Math.max(b, room), 1 - room)];
+      const [p, q] = stands ?? placed(tall, a, b);
       plants.set(kind < 0 ? [0, 0, 0, -1] : [p, q, tall, kind + 0.96 * ihash(i, j, 821)], k * 4);
     }
   }
