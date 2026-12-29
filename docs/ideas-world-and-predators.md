@@ -722,8 +722,9 @@ a dive to swoop up on, as steeply as its kind can go and also while it flies
 level; tired, or of a kind that takes nothing from below, it gets no ring there.
 The figures are `sprint` and `swoop` in `raptors.ts`.
 
-Space dives, unless the ringed bird is level with it or above: then it sprints.
-Steered down while Space is held, it always dives.
+A predator that sprints dives only when steered down while Space is held (or on
+the speed of a dive it still has). Otherwise it sprints after the ringed bird,
+or flaps on the level toward the flock. One with no sprint dives on Space.
 
 | Predator | Dive | Upward swoop | Sprint | From |
 | --- | --- | --- | --- | --- |

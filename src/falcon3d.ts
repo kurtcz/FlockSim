@@ -377,10 +377,9 @@ const SPRINT_LEVEL = 0.03; // radians below it a bird may be and still be sprint
 const STEERED_DOWN = 0.35; // of the way down: steered so far while it attacks, it dives and does not sprint
 const SPRINT_ENDS = 0.3; // radians below it the bird must be for it to dive instead
 const SPRINT_RUSH = 0.4; // how much of a dive's rush the cameras give it
-// The approach: with the attack held and no bird ringed, a bird that sprints
-// flaps hard on the level toward the flock, unless it is this far above the
-// top of the flock's band, or steered down: then it dives.
-const DIVE_ABOVE = 0.1;
+// A bird that sprints dives only when steered down (or with a dive's speed
+// still to spend). Held otherwise, it sprints after a ringed bird in reach, and
+// else flaps hard on the level, wherever the flock is: the approach.
 const PREY_FLEES = 0.3; // how fast the bird it chases gets away, usually
 const CHASES = 0.8; // the share of the way it could close that it trusts itself to
 const SWOOPS = 0.75; // and of the height its speed would carry it to
@@ -2194,7 +2193,7 @@ async function start(): Promise<void> {
       praise: 'On target',
     },
     {
-      text: () => `Catch it: hold ${attackButton()} to dive on a bird below${flight().sprint ? ', or sprint after one level with you' : ''}, and keep steering after it as it dodges.${falconOptions.grab ? ` ${padding() && falconOptions.gestures.right === 'grab' ? 'Press R1 or R2' : touching() ? 'Tap Grab' : falconOptions.gestures.right === 'grab' ? 'Press the right mouse button or X' : 'Press X'} just as it comes within reach.` : ''}`,
+      text: () => `Catch it: ${flight().sprint ? `hold ${attackButton()} to sprint after a bird level with you, or steer down as you hold it to dive on one below,` : `hold ${attackButton()} to dive on a bird below,`} and keep steering after it as it dodges.${falconOptions.grab ? ` ${padding() && falconOptions.gestures.right === 'grab' ? 'Press R1 or R2' : touching() ? 'Tap Grab' : falconOptions.gestures.right === 'grab' ? 'Press the right mouse button or X' : 'Press X'} just as it comes within reach.` : ''}`,
       done: () => caught > caughtBefore,
       praise: 'Caught!',
     },
@@ -2249,7 +2248,7 @@ async function start(): Promise<void> {
     lessonBox.hidden = true;
     show('Ready to hunt', [
       'Birds in the thick of the flock are safe: go for those on their own.',
-      ...(flight().sprint ? [`Level with the flock or below it, hold ${attackButton()} to flap over to it, even with no ring yet. Steer down to dive instead.`] : []),
+      ...(flight().sprint ? [`Hold ${attackButton()} to flap over to the flock, even with no ring yet. Steer down as you hold it to dive instead.`] : []),
       ...(flight().swoop ? [`To catch a bird above you, swoop: dive first, then keep holding ${attackButton()} and climb while you are still fast.`] : []),
       padding() ? '△ changes the camera, ○ pauses. Look around with the right stick.' : touching() ? 'The button at the bottom right changes the camera.' : 'C or Tab changes the camera, T the time of day, W the clouds. Drag with the right button to look around.',
     ], [
@@ -2514,12 +2513,12 @@ async function start(): Promise<void> {
     if (marked) chasedAt = flown;
     if (!folding && !falcon.diving) lastEmpty = -Infinity; // (once the attack it let go of has been counted)
     const sprang = sprinting;
-    if (!sprinting) sprinting = !!sprint && !!marked && !tired && !fast && !divesOnly && marked.pitch >= -SPRINT_LEVEL && marked.pitch < 2 * sprint.up;
+    if (!sprinting) sprinting = !!sprint && !!marked && !tired && !fast && !divesOnly && marked.pitch >= -SPRINT_ENDS / 2 && marked.pitch < 2 * sprint.up;
     else if (!folding || tired || divesOnly || flown - chasedAt > NEXT_BIRD || (marked && marked.pitch < -SPRINT_ENDS)) sprinting = false;
     if (sprinting && !sprang) sprangFrom = falcon.pos[1];
-    // Held with no bird ringed: from above the flock it dives, else it flaps over to it.
-    dropping = folding && (dropping || divesOnly || (!approaching && !!flockAt && falcon.pos[1] > flockAt[1] + DIVE_ABOVE));
-    approaching = folding && !!sprint && !!flockAt && !marked && !sprinting && !dropping && (!fast || sprang); // (nor is a sprint's speed, its bird lost)
+    // Where the player steers, not where the birds are, says whether it dives.
+    dropping = folding && (dropping || divesOnly);
+    approaching = folding && !!sprint && !sprinting && !dropping && (!fast || sprang); // (nor is a sprint's speed, its bird lost)
     const flapsOver = approaching && !tired; // tired out, it glides on level till the key is let go
     // Only some kinds strike on the way up out of a dive.
     const diving = folding && !sprinting && !approaching && (Math.sin(pitch) < -DIVE_FALLS || (fast && (f.swoop || Math.sin(pitch) < CLIMBING)));
