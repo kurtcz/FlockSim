@@ -273,25 +273,44 @@ const PRACTICE: Level = {
 // and a goshawk to come at them low, before they see it (docs/ideas-world-and-predators.md,
 // 7 A). Seen, they all burst up and the chase is as ever. To find out whether
 // choosing the approach is fun: no walking, and nothing to hide behind yet.
+// The sun is low (7.5 h), so that it can be come at out of it.
 const FLUSH: Level = {
-  goal: 1, seconds: 0, prey: 'Starling', birds: 260, crowd: 9, stars: [0, 0], hour: 9.5, land: 'Hills', clouds: 1, wind: 0, bird: 'goshawk', aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.2,
+  goal: 1, seconds: 0, prey: 'Starling', birds: 260, crowd: 9, stars: [0, 0], hour: 7.5,
+  land: 'Hills', clouds: 1, wind: 0, bird: 'goshawk', aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.2,
 };
 const FLUSH_AT: [number, number] = [-2.95, 0.3]; // the middle of the pasture they feed on
 const FLUSH_WIDE = 0.45; // how far out from it they stand
-const FLUSH_FROM = 3; // how far off the goshawk starts
+const FLUSH_FROM: [number, number] = [2.2, 3]; // how far off the goshawk starts, any side of them
+const FLUSH_HIGH: [number, number] = [0.6, 1.3]; // and how high over the ground
 const FLUSH_FLOOR = 0.07; // how low over the ground it may go: under the treetops
 const FLUSH_NEAR = 0.06; // and this close over that it pulls up
 const STANDS = 0.006; // a bird's middle, over the ground
 const SEES = 2.6; // how far off they can see it
 const SEES_AT_ALL = 0.35; // and how near they always do
-const SEEN_LOW = 0.27; // how much of the meter fills in a second, right by them, skimming the ground
-const SEEN_HIGH = 1.2; // and SEEN_TALL over it
+const SEEN_LOW = 0.2; // how much of the meter fills in a second, right by them, skimming the ground
+const SEEN_HIGH = 0.9; // and SEEN_TALL over it
 const SEEN_TALL = 1;
 const SEEN_FAST = 1.6; // times as fast while it attacks
+const SEES_BEHIND = 0.3; // as far, and as fast, behind a bird as ahead of it
+const FEEDS_ASKEW = 0.7; // how far each stands turned from the way the flock faces (radians, either way)
+// Dropping fast catches their eye: from DROPS_FROM of sinking (world units a
+// second) it starts to, and at DROPS_FULL they see it farther off and sooner.
+const DROPS_FROM = 0.12;
+const DROPS_FULL = 0.5;
+const DROP_FARTHER = 1;
+const DROP_FASTER = 3.5;
+// Looking into the sun they see it far worse: fully within SUN_WIDE[0] of the
+// sun (radians, from the bird), not at all beyond SUN_WIDE[1].
+const SUN_WIDE = [0.2, 0.6];
+const SUN_BLINDS = 0.3; // as far, and as fast, with it right out of the sun
 const SEEN_FORGETS = 0.06; // lost in a second out of their sight
 const BURST_SPREADS = 0.35; // seconds for each world unit between them, as the fright runs through the flock
 const BURST_TIMES = 0.15; // and up to this, each its own
 const FLUSH_CHASE = 20; // seconds the chase lasts
+// Spotted from farther off than this, they have the start of it and nothing is
+// caught: else a dive into the middle of them always takes one.
+const UNAWARES = 0.6;
+const FLUSH_GONE = 4; // seconds they are watched as they get away
 const METRES = 10; // in a world unit, by a starling's length
 
 const PRAISE = 1.2; // seconds each lesson's tick shows before the next
@@ -945,7 +964,8 @@ async function start(): Promise<void> {
     falcon.pos = [-Math.cos(yaw) * 2.3, 0.5, -Math.sin(yaw) * 2.3];
     if (flushing) {
       yaw = Math.random() * Math.PI * 2;
-      falcon.pos = [FLUSH_AT[0] - Math.cos(yaw) * FLUSH_FROM, SEA + 1, FLUSH_AT[1] - Math.sin(yaw) * FLUSH_FROM];
+      const from = mix(...FLUSH_FROM, Math.random());
+      falcon.pos = [FLUSH_AT[0] - Math.cos(yaw) * from, SEA + 1, FLUSH_AT[1] - Math.sin(yaw) * from];
     }
     pitch = 0;
     speed = flight().cruise;
@@ -960,7 +980,7 @@ async function start(): Promise<void> {
 
   // The birds of the rough test on the ground, once the land is known: as
   // Flock.writeBirds takes them, and when each goes up (`flown`).
-  let landed: { birds: Float32Array; goes: Float32Array } | null = null;
+  let landed: { birds: Float32Array; goes: Float32Array; facing: number } | null = null;
   let seen = 0; // how nearly they have seen the goshawk, 0 to 1
   let burstAt = Infinity; // when they did (`flown`)
   let seenFrom = 0; // and how far off it was
@@ -974,11 +994,13 @@ async function start(): Promise<void> {
       const out = FLUSH_WIDE * Math.sqrt(Math.random());
       const x = FLUSH_AT[0] + Math.cos(at) * out;
       const z = FLUSH_AT[1] + Math.sin(at) * out;
-      const a = facing + (Math.random() - 0.5) * 2.4; // a feeding flock mostly faces one way
+      const a = facing + (Math.random() - 0.5) * 2 * FEEDS_ASKEW; // a feeding flock mostly faces one way
       birds.set([x, SEA + flock.updraught.groundAt(x, z, true, eyeHeight) + STANDS, z, 300, Math.cos(a) * 0.01, 0, Math.sin(a) * 0.01, 0], i * 8);
     }
     flock.writeBirds(0, birds);
-    landed = { birds, goes: new Float32Array(n).fill(Infinity) };
+    // Its height over the ground, now that the ground is known.
+    falcon.pos[1] = floorAt(falcon.pos[0], falcon.pos[2]) + mix(...FLUSH_HIGH, Math.random());
+    landed = { birds, goes: new Float32Array(n).fill(Infinity), facing };
   };
   const stalk = (dt: number) => {
     if (!landed) settle();
@@ -987,19 +1009,36 @@ async function start(): Promise<void> {
     const [x, y, z] = falcon.pos;
     const off = (i: number) => Math.hypot(birds[i * 8] - x, birds[i * 8 + 1] - y, birds[i * 8 + 2] - z);
     if (burstAt === Infinity) {
+      const drop = smooth((-falcon.vel[1] - DROPS_FROM) / (DROPS_FULL - DROPS_FROM));
+      const sees = SEES * (1 + DROP_FARTHER * drop);
+      // The bird that has the best sight of it: near, facing it, and not dazzled.
+      const light = skyAt(skyNow(), autumnIn(settings.season), springIn(settings.season), winterIn(settings.season)).light;
       let nearest = Infinity;
-      for (let i = 0; i < goes.length; i++) nearest = Math.min(nearest, off(i));
-      const close = 1 - nearest / SEES;
+      let close = 0; // 0 out of their sight, to 1 right by one
+      let atAll = false;
+      for (let i = 0; i < goes.length; i++) {
+        const b = i * 8;
+        const d = off(i);
+        const [dx, dz, hx, hz] = [x - birds[b], z - birds[b + 2], birds[b + 4], birds[b + 6]];
+        const ahead = (dx * hx + dz * hz) / (Math.hypot(dx, dz) * Math.hypot(hx, hz) || 1);
+        const sunward = ((x - birds[b]) * light.dir[0] + (y - birds[b + 1]) * light.dir[1] + (z - birds[b + 2]) * light.dir[2]) / ((d || 1) * Math.hypot(...light.dir));
+        const dazzled = smooth((sunward - Math.cos(SUN_WIDE[1])) / (Math.cos(SUN_WIDE[0]) - Math.cos(SUN_WIDE[1])));
+        const sight = mix(SEES_BEHIND, 1, smooth(ahead + 0.5)) * mix(1, SUN_BLINDS, dazzled * Math.min(light.strength, 1));
+        nearest = Math.min(nearest, d);
+        close = Math.max(close, (1 - d / (sees * sight)) * sight);
+        atAll ||= d <= SEES_AT_ALL * sight;
+      }
       const tall = Math.min(Math.max((y - floorAt(x, z)) / SEEN_TALL, 0), 1);
-      if (close > 0) seen += mix(SEEN_LOW, SEEN_HIGH, tall) * close * (falcon.diving ? SEEN_FAST : 1) * dt;
+      const moves = Math.max(falcon.diving ? SEEN_FAST : 1, mix(1, DROP_FASTER, drop));
+      if (close > 0) seen += mix(SEEN_LOW, SEEN_HIGH, tall) * close * moves * dt;
       else seen -= SEEN_FORGETS * dt;
       seen = Math.min(Math.max(seen, 0), 1);
-      if (seen < 1 && nearest > SEES_AT_ALL) return;
+      if (seen < 1 && !atAll) return;
       seen = 1;
       burstAt = flown;
       seenFrom = nearest;
       for (let i = 0; i < goes.length; i++) goes[i] = flown + (off(i) - nearest) * BURST_SPREADS + Math.random() * BURST_TIMES;
-      showToast('Seen!', 1);
+      showToast(seenFrom > UNAWARES ? 'Seen too soon!' : 'Seen!', 1);
     }
     for (let i = 0; i < goes.length; i++) {
       if (goes[i] > flown) continue;
@@ -1009,7 +1048,7 @@ async function start(): Promise<void> {
       const fast = 0.2 + Math.random() * 0.08;
       flock.writeBirds(i, new Float32Array([b[0], b[1], b[2], Math.random() * Math.PI * 2, Math.cos(away) * fast, 0.2 + Math.random() * 0.12, Math.sin(away) * fast, 1]));
     }
-    if (caught > 0 ? flown - grabbed > CARRY : flown - burstAt > FLUSH_CHASE) flushed();
+    if (caught > 0 ? flown - grabbed > CARRY : flown - burstAt > (seenFrom > UNAWARES ? FLUSH_GONE : FLUSH_CHASE)) flushed();
   };
 
   const setUp = () => {
@@ -2069,13 +2108,14 @@ async function start(): Promise<void> {
     show('Feeding flock', [
       'A rough test. Starlings feed on the field ahead, and you fly a goshawk.',
       'The higher and closer you are, the faster the Seen bar fills. When it is full, they all burst up.',
-      'Get as close as you can, then catch one.',
+      'They see poorly behind them and into the sun, and dropping fast catches their eye from far off.',
+      `Be within ${UNAWARES * METRES} m when they see you, or they get away.`,
     ], [['Start', play], ['Menu', mainMenu]]);
     cardShown = flushBrief;
   };
   const flushed = () => {
     show(caught > 0 ? 'Caught one!' : 'They got away', [
-      `They saw you ${(seenFrom * METRES).toFixed(0)} m away.` + (caught > 0 ? ` Caught ${(grabbed - burstAt).toFixed(1)} seconds later.` : ''),
+      `They saw you ${(seenFrom * METRES).toFixed(0)} m away.` + (caught > 0 ? ` Caught ${(grabbed - burstAt).toFixed(1)} seconds later.` : seenFrom > UNAWARES ? ` You need to be within ${UNAWARES * METRES} m.` : ''),
     ], [['Again', () => { setUp(); play(); }], ['Menu', mainMenu]]);
     cardShown = null;
   };
@@ -2598,7 +2638,8 @@ async function start(): Promise<void> {
     falcon.reach = REACH * (1 + HAND_REACH * hand);
     // By hand, it catches only during a grab; one that was over before the bird came within reach was too early.
     const snatching = flown - snatchedAt < SNATCH;
-    falcon.cooldown = falconOptions.grab && !snatching ? NEVER : COOLDOWN;
+    const tooLate = flushing && burstAt < Infinity && seenFrom > UNAWARES;
+    falcon.cooldown = tooLate || (falconOptions.grab && !snatching) ? NEVER : COOLDOWN;
     if (snatchEarly && (sighted()?.distance ?? Infinity) < falcon.reach) snatchEarly = false;
     if (snatchEarly && !snatching) {
       snatchEarly = false;
@@ -3271,7 +3312,7 @@ async function start(): Promise<void> {
         get flown() { return flown; },
         get flockAt() { return flockAt; },
         floorAt,
-        get stalk() { return { seen, burstAt, seenFrom }; },
+        get stalk() { return { seen, burstAt, seenFrom, facing: landed?.facing }; },
         get playing() { return playing; },
         get lift() { const [x, y, z] = falcon.pos; return slopeLift(x, y, z); },
         get level() { return level; },
