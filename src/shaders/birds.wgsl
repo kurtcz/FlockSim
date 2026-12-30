@@ -1788,6 +1788,14 @@ fn bake_trees(@builtin(global_invocation_id) id: vec3u) {
   near_baked[id.x] = vec2u(pack2x16float(tree.xy), pack2x16float(tree.zw));
 }
 
+// Where each plot's lone fir stands, to the last bit: read back, for the trees
+// to be solid (see solid.ts).
+@compute @workgroup_size(64)
+fn bake_spots(@builtin(global_invocation_id) id: vec3u) {
+  let cell = vec2f(vec2i(i32(id.x) % (2 * PLOTS), i32(id.x) / (2 * PLOTS)) - PLOTS);
+  near_baked[id.x] = bitcast<vec2u>(lone_fir_place(cell));
+}
+
 // The tree at the place `c` of the mountains' stands: how high the ground
 // lies, how tall it is (0, no tree), its kind and its lean; without a tree,
 // last how far the nearest stand is.

@@ -30,6 +30,7 @@ import { PERCHES } from './perches';
 import { Marks } from './marks';
 import { GROUND_SIZE, type Rest } from './rests';
 import { whole } from './halves';
+import { Solids } from './solid';
 import { Skerry } from './skerry';
 import { ROCK_LAYERS, ROCK_LEVELS, ROCK_SIDE } from './rock';
 import { Clouds, cloudsLayout } from './clouds';
@@ -52,6 +53,7 @@ const PREDATOR_BYTES = 80; // see Predator in common.wgsl
 const LOOK_RAYS = 20; // where its ray_x, ray_y and ahead begin, in floats
 const LOOK_BYTES = 304; // 19 vec4f, see Look in birds.wgsl
 const NOISE_SIDE = 512; // the ground's noise table's, as in birds.wgsl; the land's rough heights, as many again for each landscape, lie below it
+const SPOTS_BYTES = 256 * 256 * 8; // a place for each plot of the lone firs (see bake_spots)
 const TREE_ROWS = NOISE_SIDE * 4 + 256; // and below those the places of its trees (see bake_trees)
 const ROAD_ROW = NOISE_SIDE * 3 + TREE_ROWS; // then, in one row, the roads (see road_off)
 const FIELD_ROWS = 2 + NOISE_SIDE; // and last, which way the rows of each field run (see field_rows), and the trees of the hills' woods (see wood_made)
@@ -517,7 +519,7 @@ const COMPUTE_PASSES = [
 const RENDER_PIPELINES = ['draw', 'species', 'shadow', 'hare', 'hareShadow', 'predator', 'sky', 'skyBlit', 'steady', 'steadyShow', 'glare', 'rain', 'box', 'land'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
-  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie' | 'bakeCover' | 'bakeNear' | 'bakeTrees' | 'bakeShade' | 'bakeShrubs', GPUComputePipeline>;
+  compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie' | 'bakeCover' | 'bakeNear' | 'bakeTrees' | 'bakeSpots' | 'bakeShade' | 'bakeShrubs', GPUComputePipeline>;
   render: Record<(typeof RENDER_PIPELINES)[number], GPURenderPipeline>;
 }
 interface PipelineDescriptors {
@@ -676,6 +678,7 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
       bakeNear: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_near' } },
       // And where its trees stand (see bake_trees).
       bakeTrees: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_trees' } },
+      bakeSpots: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_spots' } },
       // And how high the shadows of its hills reach, as the sun goes (see hill_sun).
       bakeShade: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_shade' } },
       bakeShrubs: { layout: 'auto', compute: { module: draw, entryPoint: 'bake_shrubs' } },
@@ -1261,7 +1264,7 @@ export class Flock {
   // On the landing page, in 3D, a flock of bigger birds has a bigger world
   // to fly in (see worldScale); the games keep theirs as it is.
   growsWorld = false;
-  // Falcon 3D, the eagle and hare test: above 0, the one bird is a quarry,
+  // Falcon 3D, a hunt for a hare: above 0, the one bird is a quarry,
   // drawn as a hare (hare-mesh.ts) this long, in units of the eagle's shape.
   quarry = 0;
   // In 3D, above 0, the flock flies in a circle of this radius about the
@@ -1493,7 +1496,17 @@ export class Flock {
     pass.setPipeline(bakeTrees);
     pass.setBindGroup(0, device.createBindGroup({ layout: bakeTrees.getBindGroupLayout(0), entries: [{ binding: 24, resource: { buffer: placed } }, { binding: 20, resource: noise.createView() }] }));
     pass.dispatchWorkgroups((NOISE_SIDE * (TREE_ROWS + FIELD_ROWS)) / 64);
+    // And where the lone firs stand: with the table above, the solid trees.
+    const spots = device.createBuffer({ size: SPOTS_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const bakeSpots = pipelines.compute.bakeSpots;
+    pass.setPipeline(bakeSpots);
+    pass.setBindGroup(0, device.createBindGroup({ layout: bakeSpots.getBindGroupLayout(0), entries: [{ binding: 24, resource: { buffer: spots } }] }));
+    pass.dispatchWorkgroups(SPOTS_BYTES / 8 / 64);
     pass.end();
+    const treeBytes = NOISE_SIDE * TREE_ROWS * 8;
+    const treesRead = device.createBuffer({ size: treeBytes + SPOTS_BYTES, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    encoder.copyBufferToBuffer(placed, 0, treesRead, 0, treeBytes);
+    encoder.copyBufferToBuffer(spots, 0, treesRead, treeBytes, SPOTS_BYTES);
     encoder.copyBufferToBuffer(lie, 0, lieRead, 0, lieBytes);
     encoder.copyBufferToBuffer(cover, 0, coverRead, 0, coverBytes);
     const noiseRead = device.createBuffer({ size: NOISE_SIDE * NOISE_SIDE * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -1505,6 +1518,18 @@ export class Flock {
     device.queue.submit([encoder.finish()]);
     near.destroy();
     placed.destroy();
+    spots.destroy();
+    treesRead.mapAsync(GPUMapMode.READ).then(
+      () => {
+        const all = treesRead.getMappedRange();
+        const halves = new Uint16Array(all, 0, treeBytes / 2);
+        const places = new Float32Array(halves.length);
+        for (let k = 0; k < halves.length; k++) places[k] = whole(halves[k]);
+        this.solids = new Solids(places, new Float32Array(all.slice(treeBytes)));
+        treesRead.destroy();
+      },
+      () => {}, // the device was lost
+    );
     noiseRead.mapAsync(GPUMapMode.READ).then(
       () => {
         const texels = new Uint16Array(noiseRead.getMappedRange());
@@ -1990,6 +2015,7 @@ export class Flock {
   // The noise the land is drawn with, a number to a point, NOISE_SIDE a side, once it is read back. Its hash comes
   // out otherwise in the page's own, finer numbers (noise() in coast-map.ts), so the rock's face can't be found with that.
   noiseTable: Float32Array | null = null;
+  solids: Solids | null = null; // the mountains' trees, once read back
   updraught: Updraught | null = null; // the wind up the land's slopes, once the land is worked out
 
   private watchedOut = 0; // predator readbacks waiting on the GPU

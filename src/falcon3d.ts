@@ -44,8 +44,17 @@ interface Flush {
   second?: number; // the share of them feeding in the next field, past a hedge
 }
 
+// A hunt for one hare on its own (see moveHare): where it may sit, and how it
+// runs, as shares of the usual.
+interface Hare {
+  spots: [number, number][]; // each with ground near it to hide behind
+  dash?: number; // how fast it dashes
+  turns?: number; // how long it holds each leg of its zigzag
+}
+
 interface Level {
   flush?: Flush;
+  hare?: Hare; // the prey is one hare, and everything is drawn and flown to its size
   goal: number; // birds to catch
   seconds: number;
   birds: number;
@@ -160,6 +169,12 @@ const freeLevel = (): Level => ({
   prey: freePrey(), rivals: freeChoice.hawks, aim: { cone: 0.22, range: 0.65, homing: 1.5 }, jink: 1.6,
 });
 
+// What the hare's levels share: the eagle lent, one hare to take, and how far
+// off it sees (times HARE_SIGHT of what a bird would) and lets the eagle be.
+function hareHunt(sees: number, unawares: number) {
+  return { goal: 1, flush: { bird: 'eagle' as const, sees, unawares }, seconds: 180, prey: 'Gull' as const, birds: 1, crowd: 9, land: 'Mountains' as const, clouds: 0, wind: 0, aim: { cone: 0.3, range: 0.4, homing: 1.1 }, jink: 1.2 };
+}
+
 const LEVELS: Level[] = [
   // Sunset at sea: winter, when the starlings gather to roost
   { goal: 4, seconds: 90, prey: 'Starling', birds: 1200, crowd: 5, stars: [30, 50], hour: 19.1, season: WINTER, aim: { cone: 0.25, range: 0.7, homing: 1.7 }, jink: 1.5 },
@@ -197,12 +212,13 @@ const LEVELS: Level[] = [
   { goal: 5, misses: 4, tip: 'Let its stamina fill before each chase: a tired merlin gives up halfway.', seconds: 160, prey: 'Starling', birds: 2000, crowd: 5, stars: [75, 110], hour: 15, land: 'Hills', season: WINTER, clouds: 3, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   { goal: 1000, rule: 'points', seconds: 150, prey: 'Starling', birds: 2200, crowd: 4, stars: [70, 100], hour: 16.5, land: 'Hills', season: WINTER, clouds: 4, rivals: 1, rival: 'merlin', aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
   { goal: 5, rule: 'chase', tip: 'The starlings gather to roost. Run them down before dark.', seconds: 180, prey: 'Starling', birds: 3000, crowd: 4, stars: [95, 130], hour: 18.6, until: 20, land: 'Hills', season: WINTER, clouds: 1, rivals: 2, rival: 'merlin', aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
-  // The high snows
-  { goal: 3, tip: 'It turns slowly. Ride the wind up a slope, line up from far off, then dive long and shallow.', seconds: 160, prey: 'Jackdaw', birds: 1800, crowd: 5, stars: [60, 100], hour: 10, land: 'Mountains', season: WINTER, clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.27, range: 0.8, homing: 1.9 }, jink: 1.3 },
-  { goal: 3, rule: 'high', seconds: 170, prey: 'Jackdaw', birds: 2000, crowd: 5, stars: [70, 110], hour: 11.5, land: 'Mountains', season: WINTER, clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.26, range: 0.75, homing: 1.8 }, jink: 1.4 },
-  { goal: 4, misses: 4, tip: 'Be patient: soar until one is well below you and straight ahead.', seconds: 180, prey: 'Jackdaw', birds: 2000, crowd: 5, stars: [80, 120], hour: 13, land: 'Mountains', season: WINTER, clouds: 2, wind: 3, heat: 1.5, aim: { cone: 0.26, range: 0.75, homing: 1.8 }, jink: 1.4 },
-  { goal: 5, tip: 'Stamina comes back only in rising air.', seconds: 190, prey: 'Jackdaw', birds: 2200, crowd: 5, stars: [95, 135], hour: 14.5, land: 'Mountains', season: WINTER, clouds: 1, wind: 4, heat: 2, airOnly: true, rivals: 1, rival: 'eagle', aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.5 },
-  { goal: 4, rule: 'high', seconds: 200, prey: 'Jackdaw', birds: 2600, crowd: 4, stars: [105, 150], hour: 17, until: 19, land: 'Mountains', season: WINTER, clouds: 1, wind: 4, heat: 1.5, rivals: 1, rival: 'eagle', aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.5 },
+  // The hare: a golden eagle high over the mountains looks for one hare, drops
+  // behind the land and comes in low (docs/chapters.md). Summer and winter.
+  { ...hareHunt(1.25, 0.35), stars: [45, 75], hour: 8, hare: { spots: [[0.75, -3.25], [2.5, -3]], dash: 0.85, turns: 1.3 } },
+  { ...hareHunt(1.45, 0.3), tip: 'Snow, and less to hide behind: choose your way in before you drop.', stars: [45, 75], hour: 11, season: WINTER, hare: { spots: [[3.25, -2.25], [3, -2.5]], dash: 0.95, turns: 1.1 } },
+  { ...hareHunt(1.5, 0.3), tip: 'The wind throws you about: steer against it on the way in.', stars: [50, 80], hour: 13, season: WINTER, clouds: 2, wind: 3, gusts: 0.5, hare: { spots: [[1.25, 0], [2.5, -3]] } },
+  { ...hareHunt(1.8, 0.28), tip: 'This one is sharp-eyed, and quick to turn. Stay hidden as long as you can.', stars: [50, 80], hour: 16, hare: { spots: [[3, -2.5], [1.25, 0]], dash: 1.1, turns: 0.75 } },
+  { ...hareHunt(1.8, 0.28), tip: 'The sun is low: come at it out of the sun, and it cannot see into the glare.', stars: [55, 90], hour: 17.5, season: WINTER, hare: { spots: [[1.25, 0], [0.75, -3.25]], dash: 1.1, turns: 0.85 } },
   // Hedges in blossom: spring afternoons, when the male hunts for the whole family
   { goal: 3, rule: 'below', tip: 'Stay low, under the flock, then dart up at a bird just above you: they do not look for you down there.', seconds: 170, prey: 'Sparrow', birds: 1600, crowd: 5, stars: [60, 100], hour: 13, land: 'Hills', season: SPRING, clouds: 1, aim: { cone: 0.28, range: 0.75, homing: 2.4 }, jink: 0.7 },
   { goal: 5, tip: 'Its burst lasts two seconds. Get close before you attack.', seconds: 150, prey: 'Sparrow', birds: 1600, crowd: 5, stars: [70, 100], hour: 14, land: 'Hills', season: SPRING, clouds: 3, aim: { cone: 0.24, range: 0.65, homing: 1.7 }, jink: 1.5 },
@@ -255,7 +271,7 @@ const CHAPTERS: Chapter[] = [
   { name: 'Summer evening', where: 'swifts over the hills', first: 15, after: 10, bird: { id: 'hobby', stars: 8 } },
   { name: 'Red walls', where: 'in the red canyons', first: 20 },
   { name: 'Winter fields', where: 'over the snowy hills', first: 25, after: 20, bird: { id: 'merlin', stars: 8 } },
-  { name: 'The high snows', where: 'over the winter mountains', first: 30, after: 14, bird: { id: 'eagle', stars: 8 } }, // once the cliffs have shown what a slope's wind does
+  { name: 'The hare', where: 'in the mountains, summer and winter', first: 30, after: 14, bird: { id: 'eagle', stars: 8 } },
   { name: 'Hedges in blossom', where: 'low over the spring hills', first: 35, after: 22, bird: { id: 'sparrowhawk', stars: 8 } },
   { name: 'The ridge', where: 'in the mountains', first: 40, after: 12 },
   { name: 'The storm', where: 'over a rough sea', first: 45, after: 42 },
@@ -303,31 +319,34 @@ const AIM_TIPS: Record<Aim, string> = {
 const PRACTICE: Level = {
   goal: 1, seconds: 0, prey: 'Starling', birds: 1000, crowd: 6, stars: [0, 0], hour: 12, land: 'Hills', clouds: 1, wind: 0, aim: { cone: 0.28, range: 0.8, homing: 1.9 }, jink: 1.2,
 };
-// A test, in development only: a golden eagle high over the summer mountains
-// looks for one hare, drops behind the land and comes in low
-// (docs/chapters.md, the eagle and hare test).
-const HARE: Level = {
-  goal: 1, flush: { bird: 'eagle', sees: 1.55, unawares: 3 }, seconds: 180, prey: 'Gull', birds: 1, crowd: 9, stars: [0, 0], hour: 8, land: 'Mountains', clouds: 0, wind: 0, aim: { cone: 0.3, range: 1.2, homing: 1.1 }, jink: 1.2,
-};
-// Where the hare may sit, each with ground near it to hide behind.
-const HARE_SPOTS: [number, number][] = [[0.75, -3.25], [3.25, -2.25], [2.5, -3], [3, -2.5], [1.25, 0]];
-const HARE_SOAR = 10; // how high over the sea the eagle starts, above what the hare sees
-const HARE_CEILING = HARE_SOAR + 2; // and how high it may go there
-const HARE_STARTS = 7.8; // how far from the middle it starts
-const HARE_NEAR = 9; // how near over the ground, at most, it is picked out once on screen
+const HARE_SOAR = 1.2; // how high over the sea the eagle starts, above what the hare sees
+const HARE_CEILING = HARE_SOAR + 0.5; // and how high it may go there
+const HARE_STARTS = 2; // how far from the hare it starts
+const HARE_NEAR = 1.2; // how near over the ground, at most, it is picked out once on screen
 const HARE_HELPS = 10; // seconds of looking, after which it is pointed to wherever it is
 const HARE_BLINK = 0.3; // seconds the dot on it is lit, and as long dark,
 const HARE_BLINKS = 3; // this many times, before the mark takes over
 const HARE_LOOKS = 0.6; // radians the view tips down while the eagle is up high
-const DROP_SINK = 1.2; // world units a second it falls by, beyond its flight, wings folded from high
-const DROP_OVER = 3; // while more than this over the ground
-const HARE_HIGH = 1; // and how high over the ground; steered neither up nor down, it keeps to that
-const HARE_HOLDS = 1.2; // radians of pitch for each world unit off that height
+const DROP_SINK = 0.1; // world units a second it falls by, beyond its flight, wings folded from high
+const DROP_OVER = 0.2; // while more than this over the ground
+const HARE_HIGH = 0.04; // and how high over the ground, about 13 m; steered neither up nor down, it keeps to that
+const HARE_HOLDS = 8; // radians of pitch for each world unit off that height
 const HARE_WOODS = 0.012; // woods taller than this hide as a bank would
-const HARE_RUNS = 0.45; // world units a second: a level eagle can't stay with it, a dive can
-const HARE_WALKS = 0.04; // and hopping slowly on
-const HARE_BOLTS = 2; // how near it lets the eagle come, in its sight, before it dashes off, the meter full or not
-const HARE_DASHES = 0.75; // world units a second in its first dash,
+const HARE_RUNS = 0.033; // world units a second (about 330 m each, by the trees): a hare's 11 m/s
+const HARE_WALKS = 0.003; // and hopping slowly on
+const EAGLE_WIDE = 0.002; // how far off a trunk or a crown it has to keep, after a hare
+const ZOOM_SHOWS = 16; // zoomed in on the hare, the view is this many of its lengths high
+const HARE_BOLTS = 0.25; // how near it lets the eagle come, in its sight, before it dashes off, the meter full or not
+// A world unit is about this many metres beside the trees. The golden eagle
+// flies at its real speeds by that: its speeds are this share of the game's
+// usual ones, its dive raised again to some 70 m/s.
+const HARE_METRES = 330;
+const HARE_PACE = 0.095; // about 13 m/s gliding level
+const HARE_STOOPS = 1.6;
+const HARE_SIGHT = 0.15; // and the hare sees this share as far as a bird would
+const HARE_SWERVES_FROM = 0.08;
+const HARE_NOTICES = 0.3; // and makes it out this much as fast
+const HARE_DASHES = 0.055; // world units a second in its first dash, some 18 m/s,
 const HARE_DASH = 1.2; // which lasts so many seconds, straight away from the eagle
 const HARE_STEEP = 0.35; // the steepest it goes up or down, rise over run
 const HARE_STRAYS = 0.3; // how far it hops from where it sat before it turns back
@@ -338,7 +357,7 @@ const HARE_WHEELS = 2.5; // radians a second it turns hopping
 const HARE_SWERVES = 11; // and running, sharp but not in a jump
 const HARE_TURNS: [number, number] = [0.45, 1]; // seconds from one leg of its zigzag to the next
 const HARE_ZIGS: [number, number] = [0.6, 1.3]; // radians each leg lies off the way straight from the eagle
-const HARE_JINKS: [number, number] = [0.35, 0.8]; // how near the eagle is when it throws itself aside (never the same),
+const HARE_JINKS: [number, number] = [0.04, 0.09]; // how near the eagle is when it throws itself aside (never the same),
 const HARE_JINK = 1.8; // by so many radians off its line,
 const HARE_JINK_FAST = 0.5; // seconds it is as fast again as in its first dash,
 const HARE_JINK_REST = 1.3; // and how long before it can again
@@ -376,10 +395,14 @@ const WATER_STANDS = -0.12; // the lowest dry ground of the mountains, in eye he
 // A brown hare's head and body, about 60 cm, in units of the golden eagle's
 // shape (its span, 2.1 m, is about 2.2 of them).
 const HARE_LENGTH = 1.38;
-// The land is drawn far smaller than the birds (its trees well under a world
-// unit), so at a hare the eagle and hare are drawn smaller, to fit among them.
-const HARE_SMALL = 0.45;
+// The land is drawn far smaller than the birds (a birch stands about 0.06
+// world units), so at a hare the eagle and hare are drawn at their true size
+// beside the trees, and the camera comes as much nearer.
+const HARE_SMALL = 0.015;
+const HARE_VIEW = (HARE_SMALL / 0.45) * 0.75; // how near the camera follows
 const HARE_TALONS = 0.07; // world units ahead of the eagle's middle that its feet reach
+const HARE_GRIP = 0.008; // how near along its line the hare is taken (more than it flies in a frame),
+const HARE_BESIDE = 0.006; // and how near beside it: about 2 m by the trees
 const HARE_REACHES = 0.35; // seconds before they get there that they are thrown out
 const HARE_LOOSE = 0.5; // seconds the hare is left as written flying, for word of the catch
 const HARE_EYED = 0.7; // radians off the eagle's line it still has its eye on the hare
@@ -716,7 +739,13 @@ async function start(): Promise<void> {
 
   let chosen: RaptorId = RAPTORS.find(({ id }) => id === localStorage.getItem(BIRD_KEY) && !lockedBy(id))?.id ?? 'falcon';
   let bird = chosen; // the one flown: the chosen one, or the one a chapter is made for (see setUp)
-  const flight = () => raptor(bird).flight;
+  const flight = () => {
+    const f = raptor(bird).flight;
+    return hunting ? { ...f, cruise: f.cruise * HARE_PACE, dive: f.dive * HARE_PACE * HARE_STOOPS } : f;
+  };
+  // What else is a speed or a fall, at the eagle's pace; and metres to a world unit.
+  const slowed = () => (hunting ? HARE_PACE : 1);
+  const metres = () => (hunting ? HARE_METRES : METRES);
   let cameraIndex = Math.max(0, CAMERAS.findIndex(({ mode }) => mode === localStorage.getItem(CAMERA_KEY)));
   const mode = () => CAMERAS[cameraIndex].mode;
   const orbit = new OrbitCamera(canvas, () => mode() === 'overview', () => {});
@@ -911,8 +940,8 @@ async function start(): Promise<void> {
   let level = nextUp();
   let free = false; // flying freely, rather than a level
   let learning = false; // the tutorial: a free flight with lessons
-  let hunting = false; // the hare test (development only)
-  // The hare test: still high up and looking; looking close; where on the
+  let hunting = false; // after a hare (set by setUp, from the level)
+  // After a hare: still high up and looking; looking close; where on the
   // ground; how nearly picked out; and where it was last seen.
   let aloft = false;
   let foundAt = Infinity; // when the hare was picked out (`flown`)
@@ -926,7 +955,7 @@ async function start(): Promise<void> {
   // far they see from it.
   let fields: { at: [number, number]; wide: number; sees: number }[] = [];
   const freely = () => free && !learning;
-  const current = () => (learning ? PRACTICE : hunting ? HARE : free ? freeLevel() : LEVELS[level]);
+  const current = () => (learning ? PRACTICE : free ? freeLevel() : LEVELS[level]);
   let flock: Flock | null = null;
   let playing = false;
   let left = 0;
@@ -1295,13 +1324,14 @@ async function start(): Promise<void> {
   // ground, so its way is worked out here and not by the flock's rules.
   let reaching = 0; // how far the feet are thrown out at the hare, before they have it
   let heaving = 0; // and how hard its wings already beat for it
-  let hare = { home: HARE_SPOTS[0], heading: 0, aim: 0, left: 0, turnIn: 0, step: 0, gait: 0, up: false, moves: false, loosed: -Infinity, side: 1, jinked: -Infinity, nerve: 0.5 };
+  let hare = { home: [0, 0] as [number, number], heading: 0, aim: 0, left: 0, turnIn: 0, step: 0, gait: 0, up: false, moves: false, loosed: -Infinity, side: 1, jinked: -Infinity, nerve: 0.5 };
   const settleHare = () => {
     const birds = new Float32Array(8);
-    const [x, z] = HARE_SPOTS[Math.floor(Math.random() * HARE_SPOTS.length)];
+    const { spots } = current().hare!;
+    const [x, z] = spots[Math.floor(Math.random() * spots.length)];
     const way = Math.random() * Math.PI * 2;
     hare = { home: [x, z], heading: way, aim: way, left: 2, turnIn: 0, step: 0, gait: 0, up: false, moves: false, loosed: -Infinity, side: 1, jinked: -Infinity, nerve: 0.5 };
-    birds.set([x, standAt(x, z) + STANDS, z, SITTING_DOWN, Math.cos(hare.heading) * 0.01, 0, Math.sin(hare.heading) * 0.01, 0]);
+    birds.set([x, standAt(x, z) + STANDS * HARE_SMALL, z, SITTING_DOWN, Math.cos(hare.heading) * 0.01, 0, Math.sin(hare.heading) * 0.01, 0]);
     trodden = [];
     fields = [{ at: [x, z], wide: 0, sees: 1 }];
     landed = { birds, shown: birds.slice(), feeds: [], goes: new Float32Array(1).fill(Infinity), facing: hare.heading, home: new Uint8Array(1), lookouts: 0, size: 1 };
@@ -1310,20 +1340,16 @@ async function start(): Promise<void> {
   // The eagle starts somewhere round the edge, out of the mark's reach of the
   // hare, flying inward.
   const startHunt = () => {
-    const at = landed && hunting ? fields[0].at : [0, 0];
-    let round = 0;
-    for (let tries = 0; tries < 40; tries++) {
-      round = Math.random() * Math.PI * 2;
-      if (Math.hypot(Math.cos(round) * HARE_STARTS - at[0], Math.sin(round) * HARE_STARTS - at[1]) > HARE_NEAR + 0.3) break;
-    }
-    falcon.pos = [Math.cos(round) * HARE_STARTS, SEA + HARE_SOAR, Math.sin(round) * HARE_STARTS];
+    const at = landed && hunting ? hare.home : [0, 0];
+    const round = Math.random() * Math.PI * 2;
+    falcon.pos = [at[0] + Math.cos(round) * HARE_STARTS, SEA + HARE_SOAR, at[1] + Math.sin(round) * HARE_STARTS];
     yaw = round + Math.PI + (Math.random() - 0.5);
     falcon.vel = heading().map((v) => v * speed);
     behindDir = eyeDir = heading();
     course = yaw;
     flyby.reset();
   };
-  const hareRuns = () => (flown - burstAt < HARE_DASH || flown - hare.jinked < HARE_JINK_FAST ? HARE_DASHES : HARE_RUNS);
+  const hareRuns = () => (flown - burstAt < HARE_DASH || flown - hare.jinked < HARE_JINK_FAST ? HARE_DASHES * (current().hare?.dash ?? 1) : HARE_RUNS);
   const slopeToward = (x: number, z: number, way: number, far: number) =>
     Math.abs(landAt(x + Math.cos(way) * far, z + Math.sin(way) * far) - landAt(x, z)) / far;
   // Whether water lies that way, within `far`.
@@ -1360,12 +1386,12 @@ async function start(): Promise<void> {
         hare.aim = line + hare.side * HARE_JINK;
         hare.jinked = flown;
         hare.nerve = mix(...HARE_JINKS, Math.random());
-        hare.turnIn = mix(...HARE_TURNS, Math.random());
+        hare.turnIn = mix(...HARE_TURNS, Math.random()) * (current().hare?.turns ?? 1);
       } else if (hare.turnIn <= 0) {
         // Zig, then zag.
         hare.side = -hare.side;
         hare.aim = away + hare.side * mix(...HARE_ZIGS, Math.random());
-        hare.turnIn = mix(...HARE_TURNS, Math.random());
+        hare.turnIn = mix(...HARE_TURNS, Math.random()) * (current().hare?.turns ?? 1);
       }
     } else {
       hare.left -= dt;
@@ -1409,7 +1435,7 @@ async function start(): Promise<void> {
     }
     const pose = hare.gait > 0 || hare.up ? 300 : SITTING_DOWN;
     const quick = 0.01 + hare.gait * 0.01; // (tells vs_hare its gait)
-    birds.set([x, standAt(x, z) + STANDS, z, pose, Math.cos(hare.heading) * quick, 0, Math.sin(hare.heading) * quick, hare.step]);
+    birds.set([x, standAt(x, z) + STANDS * HARE_SMALL, z, pose, Math.cos(hare.heading) * quick, 0, Math.sin(hare.heading) * quick, hare.step]);
     fields[0].at = [x, z];
   };
   // Writes the hare to the flock. A bird on the ground can't be taken, so as
@@ -1424,13 +1450,13 @@ async function start(): Promise<void> {
     const along = rel[0] * ahead[0] + rel[1] * ahead[1] + rel[2] * ahead[2];
     const beside = Math.sqrt(Math.max(away * away - along * along, 0));
     shown.set(birds);
-    shown[1] -= STANDS;
+    shown[1] -= STANDS * HARE_SMALL;
     if (falcon.diving && falcon.cooldown !== NEVER && beside < CATCH_SIDE * 2 && along > 0) {
       // The feet go out ahead of the strike, and are there when it lands.
       const due = Math.max(along - HARE_TALONS * HARE_SMALL, 0) / Math.max(Math.hypot(...falcon.vel), 0.01);
       reaching = smooth((HARE_REACHES - due) / (HARE_REACHES * 0.7));
       heaving = smooth((HARE_HEAVES - due) / 0.3);
-      if (along <= HARE_TALONS * HARE_SMALL && away < falcon.reach && beside < CATCH_SIDE) {
+      if (along <= HARE_GRIP && beside < HARE_BESIDE) {
         hare.loosed = flown;
         // Flying, its place is the top of its back, where the talons close.
         const high = HARE_TALL * HARE_LENGTH * PREDATOR_SIZE_3D * settings.birdSize;
@@ -1456,6 +1482,71 @@ async function start(): Promise<void> {
     }
     return true;
   };
+  // The zoom at a hare: held with X, the right button or R1, or turned on by
+  // the button on the page, on the hare once it wears its mark and nothing is
+  // between.
+  let zoomOn = false; // by the button on the page
+  let mouseZoom = false;
+  let padZoom = false;
+  let zoomed = 0; // 0 to 1
+  const zoomButton = el('button', 'falcon-zoom', 'Zoom');
+  zoomButton.append(el('span', 'falcon-key', ' (X)')); // no keys to tell of on a touch screen
+  zoomButton.hidden = true;
+  zoomButton.addEventListener('click', () => {
+    zoomOn = !zoomOn;
+    zoomButton.blur();
+  });
+  document.body.append(zoomButton);
+  const marked = () => hunting && !!landed && playing && !cinema && mode() !== 'overview' && foundAt !== Infinity && grabbed === -Infinity;
+  // Past the woods and rises, and past each tree (which hide from the zoom
+  // only: the hare sees past them, and is seen).
+  const hareShows = () => {
+    if (!landed) return false;
+    const [hx, hy, hz] = landed.birds;
+    const [x, y, z] = falcon.pos;
+    if (!inSight(hx, hy, hz, x, y, z)) return false;
+    const up = hy + (HARE_LENGTH * PREDATOR_SIZE_3D * settings.birdSize) / 2;
+    const steps = Math.ceil(Math.hypot(x - hx, y - up, z - hz) / 0.006);
+    for (let s = 1; s < steps; s++) {
+      const t = s / steps;
+      if (flock?.solids?.at(mix(hx, x, t), mix(up, y, t), mix(hz, z, t), 0, SEA, eyeHeight)) return false;
+    }
+    return true;
+  };
+  // The view, `from` closing in on the hare from the eagle's eyes.
+  const zoomPose = (from: Pose, dt: number): Pose => {
+    const can = marked();
+    const shows = can && hareShows();
+    zoomButton.hidden = !can;
+    zoomButton.classList.toggle('blocked', !shows);
+    if (!can) zoomOn = false;
+    const wants = shows && (zoomOn || keys.has('x') || (mouseZoom && mousePressed) || padZoom);
+    zoomed += ((wants ? 1 : 0) - zoomed) * (1 - Math.exp(-9 * dt));
+    if (!wants && zoomed < 0.01) zoomed = 0;
+    document.body.classList.toggle('falcon-zoomed', zoomed > 0);
+    if (!zoomed || !landed) return from;
+    const [hx, hy, hz] = landed.birds;
+    const long = HARE_LENGTH * PREDATOR_SIZE_3D * settings.birdSize;
+    const aim: Vec3 = [hx, hy + long / 2, hz];
+    // It goes up to the hare along the eagle's line of sight, so that the land
+    // about it is drawn as from close by, and stops where the view is
+    // ZOOM_SHOWS of its lengths high.
+    const sight = add(aim, add(falcon.pos as Vec3, heading(), 0.03 * HARE_VIEW), -1);
+    const near = Math.min((ZOOM_SHOWS * long) / 2 / Math.tan(from.fov / 2), Math.hypot(...sight));
+    const back = add(aim, from.eye, -1);
+    // (It turns to the hare sooner than it closes in, to keep it in view; and
+    // closes by shares of what is left, so that the hare grows evenly.)
+    const [t, turn] = [smooth(zoomed), smooth(Math.min(zoomed * 1.8, 1))];
+    const far = Math.hypot(...back);
+    const eye = add(aim, norm(mixV(norm(back), norm(sight), turn)), -far * (near / far) ** t);
+    eye[1] = Math.max(eye[1], SEA + landAt(eye[0], eye[2]) + 2 * long);
+    return {
+      eye,
+      ahead: norm(mixV(from.ahead, norm(add(aim, eye, -1)), turn)),
+      up: norm(mixV(from.up, [0, 1, 0], turn)),
+      fov: from.fov,
+    };
+  };
   const stalk = (dt: number) => {
     if (!landed) {
       if (!hunting) settle();
@@ -1474,7 +1565,7 @@ async function start(): Promise<void> {
       if (!hunting) feed(dt);
       // (A hare watches the land, not the sky: dropping doesn't catch its eye.)
       const drop = hunting ? 0 : smooth((-falcon.vel[1] - DROPS_FROM) / (DROPS_FULL - DROPS_FROM));
-      const sees = SEES * (flush?.sees ?? 1) * (1 + DROP_FARTHER * drop);
+      const sees = SEES * (flush?.sees ?? 1) * (1 + DROP_FARTHER * drop) * (hunting ? HARE_SIGHT : 1);
       // The bird that has the best sight of it: near, facing it, and not dazzled.
       const light = skyAt(skyNow(), autumnIn(settings.season), springIn(settings.season), winterIn(settings.season)).light;
       let nearest = Infinity;
@@ -1492,7 +1583,7 @@ async function start(): Promise<void> {
         const sight = (hunting ? 1 : mix(SEES_BEHIND, 1, smooth(ahead + 0.5))) * mix(1, SUN_BLINDS, dazzled * Math.min(light.strength, 1));
         const reach = sees * fields[landed.home[i]].sees * (i < landed.lookouts ? LOOKOUT_SEES : 1);
         const clear = (1 - d / (reach * sight)) * sight;
-        const near = d <= SEES_AT_ALL * sight;
+        const near = d <= SEES_AT_ALL * sight * (hunting ? HARE_SIGHT : 1);
         // (The way to it is looked along only where it would tell something.)
         if (clear <= 0 && !near) continue;
         within = true;
@@ -1503,9 +1594,9 @@ async function start(): Promise<void> {
         atAll ||= near;
       }
       hidden = within && close <= 0 && !atAll;
-      const tall = Math.min(Math.max((y - floorAt(x, z)) / SEEN_TALL, 0), 1);
+      const tall = Math.min(Math.max((y - floorAt(x, z)) / (SEEN_TALL * slowed()), 0), 1);
       const moves = Math.max(falcon.diving ? SEEN_FAST : 1, mix(1, DROP_FASTER, drop));
-      if (close > 0) seen += mix(SEEN_LOW, SEEN_HIGH, tall) * close * moves * dt;
+      if (close > 0) seen += mix(SEEN_LOW, SEEN_HIGH, tall) * close * moves * (hunting ? HARE_NOTICES : 1) * dt;
       else seen -= SEEN_FORGETS * dt;
       seen = Math.min(Math.max(seen, 0), 1);
       if (seen < 1 && !atAll && !(hunting && nearest <= HARE_BOLTS)) return;
@@ -1546,11 +1637,11 @@ async function start(): Promise<void> {
   const tooSoon = () => seenFrom > (flush?.unawares ?? UNAWARES);
   const again = (got: boolean) => {
     if (hunting) {
-      hareOver(false);
+      lost();
       return;
     }
-    const near = (flush?.unawares ?? UNAWARES) * METRES;
-    showToast(got ? 'Another flock' : tooSoon() ? `Seen ${(seenFrom * METRES).toFixed(0)} m off: be within ${near.toFixed(0)} m` : 'They got away', 2.5);
+    const near = (flush?.unawares ?? UNAWARES) * metres();
+    showToast(got ? 'Another flock' : tooSoon() ? `Seen ${(seenFrom * metres()).toFixed(0)} m off: be within ${near.toFixed(0)} m` : 'They got away', 2.5);
     placeFalcon();
     landed = null;
     seen = 0;
@@ -1566,7 +1657,8 @@ async function start(): Promise<void> {
   const setUp = () => {
     const L = current();
     flush = L.flush ?? null;
-    bird = (learning ? undefined : hunting ? HARE.flush!.bird : free ? freeChoice.bird : birdOf(level)) || chosen;
+    hunting = !!L.hare;
+    bird = (learning ? undefined : free ? freeChoice.bird : birdOf(level)) || chosen;
     showCameraLabel();
     hour = L.hour;
     const land = freely() ? FREE_LANDSCAPES[freeChoice.landscape] : L.land ?? 'Sea';
@@ -1588,7 +1680,7 @@ async function start(): Promise<void> {
     cliffs.canyon = land === 'Canyon';
     walled = coast || cliffs.canyon;
     // (The canyons' few trees are lower than that.)
-    floor = land === 'Sea' || walled ? FLOOR : flush ? SEA + FLUSH_FLOOR : SEA + TREES_TALL * eyeHeight + 0.05;
+    floor = land === 'Sea' || walled ? FLOOR : hunting ? SEA + FLUSH_FLOOR * HARE_SMALL * 2 : flush ? SEA + FLUSH_FLOOR : SEA + TREES_TALL * eyeHeight + 0.05;
     thermals.reset(land !== 'Sea' && !coast && !learning && !flush, floor, land === 'Mountains'); // the tutorial raises its own, when it comes to it
     toldOfLift = learning; // a lesson has it soar
     overLand = land !== 'Sea' && !coast;
@@ -1700,7 +1792,7 @@ async function start(): Promise<void> {
     lessonBox.hidden = true;
     hud.classList.remove('stamina');
     heightBar.classList.remove('lesson');
-    hudLevelText.data = learning ? 'Tutorial' : hunting ? 'Hare test' : free ? 'Free flight' : `Level ${level + 1}`;
+    hudLevelText.data = learning ? 'Tutorial' : free ? 'Free flight' : `Level ${level + 1}`;
     hud.classList.toggle('free', free);
     hud.classList.toggle('learning', learning);
     seenLabel.hidden = seenMeter.hidden = !flush;
@@ -1940,7 +2032,7 @@ async function start(): Promise<void> {
   };
   // The first menu: the tutorial, the levels and the free flight.
   const openCard = (shown: () => void, ...content: HTMLElement[]) => {
-    free = learning = hunting = false;
+    free = learning = false;
     setUp();
     cardShown = shown;
     inSettings = null;
@@ -1972,13 +2064,6 @@ async function start(): Promise<void> {
       return b;
     });
     openCard(mainMenu, el('h1', '', 'Falcon 3D'), starTotal(stars), ...(learnt ? [] : [el('p', '', 'New here? Start with the tutorial.')]), menu);
-    if (import.meta.env.DEV) {
-      const row = el('div', 'herd-buttons');
-      const test = el('button', '', 'Hare test (dev)');
-      test.addEventListener('click', hareBrief);
-      row.append(test);
-      card.append(row);
-    }
     addCorners(mainMenu);
     (learnt ? menu.children[1] as HTMLButtonElement : learnButton).focus();
   };
@@ -2015,7 +2100,7 @@ async function start(): Promise<void> {
     (focus as HTMLButtonElement | null)?.focus();
   };
   const play = () => {
-    // The eagle flies on behind the card: the hare test starts from its place.
+    // The eagle flies on behind the card: a hunt for a hare starts from its place.
     if (hunting && played === 0) placeFalcon();
     card.hidden = true;
     cardShown = null;
@@ -2052,11 +2137,15 @@ async function start(): Promise<void> {
     looker = null;
   };
   let mouseGrabs = false; // one of its buttons is down for a grab: one press, one grab
+  // Whether what is set to `act` zooms instead, after a hare.
+  const zoomsFor = (act: string) => marked() && (act === 'look' || (act === 'grab' && !falcon.diving));
   // What the mouse's buttons now held do. A second button pressed or let go
   // while another is down comes as a move, so moves ask too.
   const mouseButtons = (e: PointerEvent) => {
     const g = falconOptions.gestures;
-    const held = mousePressed && steering() ? [e.buttons & 1 ? g.press : 'none', e.buttons & 2 ? g.right : 'none'] : [];
+    // (With the hare to zoom in on, the right button does that, unless a grab is due.)
+    mouseZoom = mousePressed && steering() && !!(e.buttons & 2) && zoomsFor(g.right);
+    const held = mousePressed && steering() ? [e.buttons & 1 ? g.press : 'none', e.buttons & 2 && !mouseZoom ? g.right : 'none'] : [];
     if (held.includes('dive')) diveBy.add('mouse');
     else diveBy.delete('mouse');
     if (held.includes('grab') && !mouseGrabs) snatch();
@@ -2264,7 +2353,7 @@ async function start(): Promise<void> {
   // Over the feeding flock, how far off it is; held at the view's edge, its
   // arrow the way to turn, while the flock is out of the view. Gone once the
   // birds are up, and faint and then gone close by, where they show themselves.
-  // The hare test: near enough, on screen and not hidden, the hare is picked
+  // After a hare: near enough, on screen and not hidden, the hare is picked
   // out. A dot blinks on it, and only then has it a mark. Looked for too long,
   // it is pointed to wherever it is, and running, it keeps its mark.
   const pickOutHare = () => {
@@ -2290,7 +2379,7 @@ async function start(): Promise<void> {
     hareDot.style.top = `${p[1]}px`;
   };
   const drawFlockMarks = () => flockMarks.forEach(({ box, arrow, text }, k) => {
-    // (In the hare test, only once it has been picked out and has blinked.)
+    // (After a hare, only once it has been picked out and has blinked.)
     const shows = flush && landed && playing && !cinema && (hunting || burstAt === Infinity) && grabbed === -Infinity;
     const field = !shows || (hunting && !(flown - foundAt >= 2 * HARE_BLINK * HARE_BLINKS)) ? undefined : fields[k];
     box.hidden = !field;
@@ -2316,12 +2405,13 @@ async function start(): Promise<void> {
       p = [cx + Math.cos(turn) * out, cy + Math.sin(turn) * out];
     }
     const far = Math.hypot(...add(at, falcon.pos as Vec3, -1));
-    box.style.opacity = String(off ? 1 : smooth((far - MARK_FADES[0]) / (MARK_FADES[1] - MARK_FADES[0])));
+    // (The hare's stays all the way in: so small a thing is soon lost.)
+    box.style.opacity = String(off || hunting ? 1 : smooth((far - MARK_FADES[0]) / (MARK_FADES[1] - MARK_FADES[0])));
     box.style.left = `${p![0]}px`;
     // (On the flock, it stands above the birds, not over them.)
     box.style.top = `${p![1] - (off ? 0 : 30)}px`;
     arrow.style.transform = `rotate(${turn}rad)`;
-    text.textContent = `${Math.round(far * METRES)} m`;
+    text.textContent = `${Math.round(far * metres())} m`;
   });
 
   // Where the bird of prey is flying: the point on its line as far off as the
@@ -2568,7 +2658,8 @@ async function start(): Promise<void> {
     const inChapter = chapterOf(level).bird;
     const notes = [raptor(bird).way + (!made && !overLand && !raptor(bird).lands.Sea ? ' Over the sea, a falcon is more at home.' : '')];
     if (made && lockedBy(made)) {
-      notes.push(LEVELS[level].flush || LEVELS[level].lent ? `You are lent the ${raptor(made).name} here.` : inChapter ? `You fly the ${raptor(made).name} in this chapter. Win ${inChapter.stars} ★ here to fly it anywhere: you have ${starsIn(chapterOf(level), loadStars())}.`
+      notes.push(inChapter ? `You fly the ${raptor(made).name} in this chapter. Win ${inChapter.stars} ★ here to fly it anywhere: you have ${starsIn(chapterOf(level), loadStars())}.`
+        : LEVELS[level].flush || LEVELS[level].lent ? `You are lent the ${raptor(made).name} here.`
         : `You fly the ${raptor(made).name} here. Win this level to fly it anywhere.`);
     }
     // What opens a locked bird, told when it is tapped.
@@ -2694,6 +2785,7 @@ async function start(): Promise<void> {
   // What a level asks for, on its briefing.
   const goalText = (L: Level) => {
     const within = `within ${clock(L.seconds)}`;
+    if (L.hare) return `Catch the hare ${within}. It sees you from ${Math.round(SEES * L.flush!.sees! * HARE_SIGHT * HARE_METRES)} m: be within ${Math.round(L.flush!.unawares! * HARE_METRES)} m when it does, or it gets away.`;
     if (L.flush) return `Catch ${birdsText(L.goal, L.prey)} ${within}, each from a flock on the ground. Be within ${(L.flush.unawares ?? UNAWARES) * METRES} m when they see you, or they get away.`;
     if (L.rule === 'high') return `Catch ${birdsText(L.goal, L.prey)} ${within}, each from a high dive: climb well above the flock first.`;
     if (L.rule === 'chase') return `Run down ${birdsText(L.goal, L.prey)} ${within}: each at the end of a sprint, not from a dive.`;
@@ -2711,16 +2803,13 @@ async function start(): Promise<void> {
       freeBrief();
       return;
     }
-    if (hunting) {
-      hareBrief();
-      return;
-    }
     const L = LEVELS[level];
     setUp();
     const best = loadStars()[level] ?? 0;
     const bestScore = loadNumbers(SCORES_KEY)[level] ?? 0;
     show(`Level ${level + 1}`, [
       goalText(L),
+      ...(L.hare && chapterOf(level).first === level ? hareWays() : []),
       ...(L.tip ? [L.tip] : []),
       ...(L.rivals ? [`${L.rivals === 1 ? `A ${raptor(rivalIn(L)).name} hunts` : `Two ${raptor(rivalIn(L)).many} hunt`} the same flock.`] : []),
       `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}${bestScore ? `, ${pointsText(bestScore)} points` : ''}` : ''),
@@ -2730,32 +2819,13 @@ async function start(): Promise<void> {
     addCorners(brief, levels);
     cardShown = brief;
   };
-  const hareBrief = () => {
-    free = learning = false;
-    hunting = true;
-    setUp();
-    show('Hare test', [
-      `Catch the hare within ${clock(HARE.seconds)}.`,
-      'You start high, where it can’t see you, looking down on the land. Fly about: when you come near and it is in view, a dot blinks on it, then a mark stands over it, as over a flock on the ground. Not found in 10 seconds, the mark points the way to it.',
-      'Then drop, well off and behind a rise or a wood, and come in low: steer down with the arrow key or stick, or hold the mouse button to fold.',
-      `It sees you from ${Math.round(SEES * HARE.flush!.sees! * METRES)} m. Keep a rise or a wood between you: be within ${HARE.flush!.unawares! * METRES} m when it sees you, or it gets away. Come within ${HARE_BOLTS * METRES} m in its sight and it dashes off.`,
-      'After the drop, steer neither up nor down and the eagle keeps about 10 m over the land.',
-      'To take it, dive on it and grab, as at any bird.',
-    ], [
-      ['Start', play],
-      ['Menu', mainMenu],
-    ]);
-    cardShown = hareBrief;
-  };
-  const hareOver = (got: boolean) => {
-    show(got ? 'Caught!' : 'It got away', [
-      burstAt === Infinity ? 'It never saw you.' : `It saw you from ${(seenFrom * METRES).toFixed(0)} m.`,
-      `${clock(played)} flown.`,
-    ], [
-      ['Again', hareBrief],
-      ['Menu', mainMenu],
-    ]);
-  };
+  // How a hare is hunted, told on the first of its levels.
+  const hareWays = () => [
+    `You start high, where it can’t see you. Fly about till a dot blinks on it and a mark stands over it; not found in ${HARE_HELPS} seconds, the mark points the way.`,
+    'Drop well off, behind a rise or a wood, and come in low: steer down, or hold the mouse button to fold. Steer neither up nor down and the eagle keeps about 10 m over the land.',
+    'Once it wears its mark, hold X, the right mouse button or R1 (or tap Zoom) to look at it close. To take it, dive on it and grab.',
+  ];
+  const seenText = () => (burstAt === Infinity ? 'It never saw you.' : `It saw you from ${(seenFrom * metres()).toFixed(0)} m.`);
   // The tutorial: a flight with no clock and a lesson at a time, each done by
   // doing it.
   const touching = () => document.body.classList.contains('falcon-touching');
@@ -2901,10 +2971,6 @@ async function start(): Promise<void> {
   };
   const scoreLine = () => `${pointsText(score)} points${bestCombo > 1 ? `, best combo ×${bestCombo}` : ''}.`;
   const won = () => {
-    if (hunting) {
-      hareOver(true);
-      return;
-    }
     const time = played;
     const last = level === LEVELS.length - 1;
     const stars = starsFor(LEVELS[level], time);
@@ -2928,7 +2994,8 @@ async function start(): Promise<void> {
     const birdOpens = wasLocked && !lockedBy(made, all);
     show(last ? 'The sky is yours' : 'Well flown!', [
       starText(stars) + (better && before > 0 ? ' · new best' : ''),
-      `Level ${level + 1}: ${birdsText(caught, current().prey)} caught in ${clock(time)}.`,
+      `Level ${level + 1}: ${hunting ? 'the hare' : birdsText(caught, current().prey)} caught in ${clock(time)}.`,
+      ...(hunting ? [seenText()] : []),
       scoreLine() + (bestScore === 0 ? '' : score > bestScore ? ' New best!' : ` Your best: ${pointsText(bestScore)}.`),
       ...(opens ? [`New levels: ${opens.name}, ${opens.where}.`] : []),
       ...(stars < 3 ? [`${starText(stars + 1)} within ${clock(LEVELS[level].stars[3 - stars - 1])}.`] : []),
@@ -2953,11 +3020,14 @@ async function start(): Promise<void> {
     return box;
   };
   const lost = () => {
-    if (hunting) {
-      hareOver(false);
+    const L = LEVELS[level];
+    if (L.hare) {
+      show(left > 0 ? 'It got away' : "Time's up", [seenText()], [
+        ['Try again', brief],
+        ['Levels', levels],
+      ]);
       return;
     }
-    const L = LEVELS[level];
     const got = L.rule === 'high' ? `${birdsText(high, current().prey)} caught from high dives; ${L.goal} needed.`
       : L.rule === 'chase' ? `${birdsText(chased, current().prey)} run down; ${L.goal} needed.`
       : L.rule === 'below' ? `${birdsText(below, current().prey)} caught from beneath; ${L.goal} needed.`
@@ -2970,7 +3040,7 @@ async function start(): Promise<void> {
     ]);
   };
   const pause = () => {
-    const out: [string, () => void] = free || learning || hunting ? ['Menu', mainMenu] : ['Levels', levels];
+    const out: [string, () => void] = free || learning ? ['Menu', mainMenu] : ['Levels', levels];
     show('Paused', [learning ? `Tutorial: step ${lesson + 1} of ${LESSONS.length}.` : free ? `Flying for ${clock(played)}, ${birdsText(caught, current().prey)} caught.` : `${clock(left)} left.`], [['Go on', play], ['Start over', brief], out, ['Settings', () => settingsCard(pause)]]);
     cardShown = pause;
     sound.quiet();
@@ -3010,6 +3080,7 @@ async function start(): Promise<void> {
     padSteer.x = padSteer.y = 0;
     orbit.hold = { turn: 0, tilt: 0, zoom: 0 };
     diveBy.delete('pad');
+    padZoom = !!pad && pad.held.has('r') && zoomsFor(falconOptions.gestures.right);
     if (!pad) {
       padButtons.clear();
       return;
@@ -3054,7 +3125,7 @@ async function start(): Promise<void> {
       for (const [button, act] of [['l', falconOptions.gestures.press], ['r', falconOptions.gestures.right]] as const) {
         if (pad.hit.has(button)) {
           padButtons.add(button);
-          if (act === 'grab') snatch();
+          if (act === 'grab' && !(button === 'r' && padZoom)) snatch();
         }
         if (!pad.held.has(button)) padButtons.delete(button);
         else if (padButtons.has(button) && act === 'dive') diveBy.add('pad');
@@ -3124,6 +3195,8 @@ async function start(): Promise<void> {
       inSettings();
     } else if (e.key === 'Escape' && playing) {
       pause();
+    } else if (key === 'x' && playing && marked() && !(falconOptions.grab && falcon.diving)) {
+      keys.add(key); // held, to zoom in on the hare
     } else if (key === 'x' && playing) {
       if (!e.repeat) snatch();
     } else if (STEER_KEYS.includes(key) && playing) {
@@ -3154,7 +3227,7 @@ async function start(): Promise<void> {
     // Climbing and sinking, as the player asks.
     let climb = climbKeys || (padSteer.y || (pointing ? stick.y : 0)) * (falconOptions.invertClimb ? -1 : 1);
     if (aloft && pointing && !climbKeys && !padSteer.y && !thumb && !tilting()) {
-      climb = 0; // up high in the hare test, where the mouse happens to rest doesn't start the drop
+      climb = 0; // up high after a hare, where the mouse happens to rest doesn't start the drop
     }
     // Sent down, or folded, the drop begins.
     if (aloft && flying && (climb < -0.3 || folding)) aloft = false;
@@ -3269,11 +3342,15 @@ async function start(): Promise<void> {
     const steepest = mix(f.climb, ZOOM_PITCH, zoom);
     // Diving, a little climb only lifts the stoop a little.
     let wantPitch = climb !== 0 ? (diving ? mix(-STOOP, Math.sign(climb) * f.climb, Math.abs(climb)) : climb * (climb > 0 ? steepest : f.climb)) : sprinting ? marked?.pitch ?? 0 : approaching ? 0 : folding ? (marked ? Math.min(marked.pitch, fast ? ZOOM_PITCH : -DIVE_TIPS) : -STOOP) : 0;
-    // In the hare test, steered neither up nor down, it keeps its height over
+    // After a hare, steered neither up nor down, it keeps its height over
     // the land till it is seen.
     const keeps = hunting && playing && burstAt === Infinity && climb === 0 && !attacking && !folding && !approaching;
     if (keeps) {
-      const under = Math.max(...[0, 0.4, 0.8].map((d) => landAt(x + Math.cos(yaw) * d, z + Math.sin(yaw) * d)));
+      // (Over the woods near ahead too, high enough to clear them.)
+      const under = Math.max(...[0, 0.1, 0.2, 0.4, 0.8].map((d) => {
+        const [px, pz] = [x + Math.cos(yaw) * d, z + Math.sin(yaw) * d];
+        return landAt(px, pz) + (d <= 0.4 ? coverAt(px, pz) : 0);
+      }));
       const off = SEA + (aloft ? HARE_SOAR : under + HARE_HIGH) - y;
       // (Dropping from high, it goes on down steeply till it is near.)
       wantPitch = Math.max(!aloft && off < -DROP_OVER ? -STOOP : -0.3, Math.min(0.3, off * HARE_HOLDS));
@@ -3352,22 +3429,22 @@ async function start(): Promise<void> {
     if (speed > want) {
       // Faster than it flies on its own wings: climbing, gravity takes its
       // speed, and the air takes a little more, until it flies as it would.
-      speed = Math.max(speed - (GRAVITY * Math.max(rise, 0) + DRAG * (speed - want)) * dt, want);
+      speed = Math.max(speed - (GRAVITY * slowed() * Math.max(rise, 0) + DRAG * (speed - want)) * dt, want);
     } else speed += (want - speed) * Math.min(((sprinting || flapsOver) && sprint ? sprint.gather : EASE) * dt, 1);
     const dir = heading();
     let pos: Vec3 = add([x, y, z], dir, speed * dt);
-    pos[1] += lift * dt;
+    pos[1] += lift * slowed() * dt;
     let leaning = 0;
-    if (target && target.distance < SWERVE_FROM) {
+    if (target && target.distance < (hunting ? HARE_SWERVES_FROM : SWERVE_FROM)) {
       const to = target.at.map((v, i) => v - pos[i]);
       const ahead = to[0] * dir[0] + to[1] * dir[1] + to[2] * dir[2];
       const side = to.map((v, i) => v - dir[i] * ahead) as Vec3;
       const off = Math.hypot(...side);
       if (ahead > 0 && off > 1e-4) {
-        const most = SWERVE * Math.min(1.5 * hand, 1);
+        const most = SWERVE * slowed() * Math.min(1.5 * hand, 1);
         const pace = Math.min(most, off * 10);
         pos = add(pos, side, (pace * dt) / off);
-        leaning = (-Math.sign(angleTo(yaw, target.yaw)) * SWERVE_LEAN * (pace / SWERVE) * Math.hypot(side[0], side[2])) / off;
+        leaning = (-Math.sign(angleTo(yaw, target.yaw)) * SWERVE_LEAN * (pace / (SWERVE * slowed())) * Math.hypot(side[0], side[2])) / off;
       }
     }
     swerving += (leaning - swerving) * Math.min(8 * dt, 1);
@@ -3377,7 +3454,7 @@ async function start(): Promise<void> {
       const [wx, wz] = flock.wind;
       const w = Math.hypot(wx, wz);
       const blows = smooth(0.5 + 0.5 * Math.sin(played * 0.7) + 0.35 * Math.sin(played * 1.9 + 1));
-      if (w > 0) pos = add(pos, [wx / w, 0.25 * Math.sin(played * 2.6), wz / w], GUST * gusts * blows * dt);
+      if (w > 0) pos = add(pos, [wx / w, 0.25 * Math.sin(played * 2.6), wz / w], GUST * slowed() * gusts * blows * dt);
     }
     // It can't fly into a cliff: it glances off along the face, slower the more squarely it came.
     const wall = walled ? cliffs.meets([x, y, z], pos, floor) : null;
@@ -3392,6 +3469,21 @@ async function start(): Promise<void> {
         turning = Math.max(-f.turn, Math.min(f.turn, aside));
         speed = Math.max(speed * Math.exp(-GLANCE_SLOWS * into * dt), Math.min(speed, f.cruise * 0.5));
       }
+    }
+    // Nor into a tree, after a hare: it glances off round it, or, too deep
+    // among them for that, is up on top.
+    const solids = hunting && !cinema ? flock?.solids : null;
+    const tree = solids?.at(pos[0], pos[1], pos[2], EAGLE_WIDE, SEA, eyeHeight);
+    if (solids && tree) {
+      [pos[0], pos[2]] = tree.to;
+      const into = -(Math.cos(yaw) * tree.out[0] + Math.sin(yaw) * tree.out[1]);
+      if (into > 0) {
+        const left = Math.cos(yaw) * tree.out[1] - Math.sin(yaw) * tree.out[0];
+        yaw += Math.sign(left || 1) * GLANCE * into * dt;
+        speed = Math.max(speed * Math.exp(-GLANCE_SLOWS * into * dt), Math.min(speed, f.cruise * 0.5));
+      }
+      const still = solids.at(pos[0], pos[1], pos[2], EAGLE_WIDE / 2, SEA, eyeHeight);
+      if (still) pos[1] = still.top;
     }
     const lowest = floorAt(pos[0], pos[2]);
     if (hunting && !aloft && pitch < -0.4 && pos[1] - lowest > DROP_OVER) pos[1] -= DROP_SINK * dt;
@@ -3511,7 +3603,7 @@ async function start(): Promise<void> {
   // Diving, the air buffets it: a shake, faster than its wings, the stronger
   // the faster it goes (-1 to 1 each way, at full speed).
   const buffet = (): Vec3 => {
-    const k = dived * Math.min(speed / DIVE, 1.3);
+    const k = dived * Math.min(speed / (DIVE * slowed()), 1.3);
     const t = flown;
     return [k * (Math.sin(t * 23) + Math.sin(t * 37 + 1)) / 2, k * (Math.sin(t * 29 + 2) + Math.sin(t * 41)) / 2, k * Math.sin(t * 31 + 4)];
   };
@@ -3531,34 +3623,36 @@ async function start(): Promise<void> {
       const t = smooth(cinema.t / CINEMA);
       // (At a hare, from farther off, for the whole of both to be seen.)
       const room = Math.max(1, raptor(bird).size) ** 0.6 * (hunting ? 1.35 * HARE_SMALL : 1);
-      const low = hunting ? -0.025 * HARE_SMALL : 0; // and looking a little under the eagle, at what it holds
-      const eye = add(add(add(at, side, (0.33 - 0.12 * t) * room), ahead, (0.14 + 0.06 * t) * room), [0, 1, 0], hunting ? 0.04 * HARE_SMALL : -0.07 + 0.015 * t); // (above the leaves, at a hare)
+      const small = hunting ? HARE_SMALL : 1;
+      const low = hunting ? -0.025 * small : 0; // and looking a little under the eagle, at what it holds
+      const eye = add(add(add(at, side, (0.33 - 0.12 * t) * room), ahead, (0.14 + 0.06 * t) * room), [0, 1, 0], hunting ? 0.04 * small : -0.07 + 0.015 * t); // (above the leaves, at a hare)
       eye[1] = Math.max(eye[1], floorAt(eye[0], eye[2]));
-      return { eye, ahead: norm(add(add(at, [0, 1, 0], 0.03 - 0.045 * t + low), eye, -1)), up: [0, 1, 0], fov: (48 - 8 * t) * DEG };
+      return { eye, ahead: norm(add(add(at, [0, 1, 0], (0.03 - 0.045 * t) * small + low), eye, -1)), up: [0, 1, 0], fov: (48 - 8 * t) * DEG };
     }
     switch (mode()) {
       case 'behind': {
         behindDir = norm(mixV(behindDir, dir, 1 - Math.exp(-3.5 * dt)));
         // Farther from a big bird, though not by all its size: it should still look big.
         // (At a hare, nearer: the eagle is drawn small there.)
-        const room = Math.max(1, raptor(bird).size) ** 0.6 * (hunting ? 0.75 : 1);
+        const near = hunting ? HARE_VIEW : 1;
+        const room = Math.max(1, raptor(bird).size) ** 0.6 * near;
         const back = (0.55 - 0.15 * dived) * room;
         const rise = (0.13 - 0.04 * dived) * room;
-        // (Up high in the hare test the camera swings up over it, to look down on the land.)
+        // (Up high after a hare the camera swings up over it, to look down on the land.)
         const [cos, sin] = [Math.cos(HARE_LOOKS * stooped), Math.sin(HARE_LOOKS * stooped)];
         const eye = add(add(at, behindDir, rise * sin - back * cos), [0, 1, 0], back * sin + rise * cos);
-        const level = norm(add(add(add(at, behindDir, 0.6 * cos), [0, 1, 0], -0.6 * sin), eye, -1));
+        const level = norm(add(add(add(at, behindDir, 0.6 * near * cos), [0, 1, 0], -0.6 * near * sin), eye, -1));
         const down = norm(add([0, -1, 0], level, level[1])); // down, square to level
         const tilt = LIFT_TILT * liftView;
         const ahead = head.turned(add(level.map((v) => v * Math.cos(tilt)) as Vec3, down, Math.sin(tilt)));
-        const lifting = add(add(eye, behindDir, -LIFT_BACK * liftView), [0, 1, 0], LIFT_UP * liftView - LIFT_LAG * liftLag);
-        return { eye: add(lifting, buffet(), 0.004), ahead, up: banked(ahead, bank * 0.5 * head.lean + 0.012 * buffet()[0]), fov: (56 + 24 * dived) * DEG };
+        const lifting = add(add(eye, behindDir, -LIFT_BACK * near * liftView), [0, 1, 0], (LIFT_UP * liftView - LIFT_LAG * liftLag) * near);
+        return { eye: add(lifting, buffet(), 0.004 * near), ahead, up: banked(ahead, bank * 0.5 * head.lean + 0.012 * buffet()[0]), fov: (56 + 24 * dived) * DEG };
       }
       case 'eye': {
         eyeDir = norm(mixV(eyeDir, dir, 1 - Math.exp(-10 * dt)));
         const level = norm([eyeDir[0], 0, eyeDir[2]]);
         const ahead = head.turned(norm(mixV(eyeDir, [level[0] * Math.cos(HARE_LOOKS), -Math.sin(HARE_LOOKS), level[2] * Math.cos(HARE_LOOKS)], stooped)));
-        return { eye: add(add(at, dir, 0.03), buffet(), 0.002), ahead, up: banked(ahead, bank * 0.8 * head.lean + 0.015 * buffet()[0]), fov: (68 + 22 * dived) * DEG };
+        return { eye: add(add(at, dir, 0.03 * (hunting ? HARE_VIEW : 1)), buffet(), 0.002 * (hunting ? HARE_VIEW : 1)), ahead, up: banked(ahead, bank * 0.8 * head.lean + 0.015 * buffet()[0]), fov: (68 + 22 * dived) * DEG };
       }
       case 'flyby':
         return flyby.view(dt, at, dir, speed, course, head, floorAt, 0.3 * Math.max(1, raptor(bird).size) ** 0.6);
@@ -3579,7 +3673,6 @@ async function start(): Promise<void> {
       }
     }
   };
-  const overGround = () => falcon.pos[1] - floorAt(falcon.pos[0], falcon.pos[2]); // how high over the ground
   let armLong = 1; // how much of the way back to the camera is clear of the cliffs
   const moveCamera = (dt: number, real: number) => {
     const goal = poseFor(dt, real);
@@ -3611,11 +3704,12 @@ async function start(): Promise<void> {
       pose = { ...pose, eye, ahead: norm(eye.map((v) => -v) as Vec3) };
     }
     if (!overview && pose.eye[1] < least) pose = { ...pose, eye: [pose.eye[0], least, pose.eye[2]] };
+    pose = zoomPose(pose, real);
     rig.eye = pose.eye;
     rig.ahead = pose.ahead;
     rig.up = pose.up;
     rig.fov = pose.fov;
-    rig.near = overview ? Math.max(0.05, orbit.distance - 4) : hunting && overGround() > 3 ? 0.1 : 0.01;
+    rig.near = overview ? Math.max(0.05, orbit.distance - 4) : hunting ? 0.001 : 0.01;
     // (Far enough to see a bird across both circles.)
     rig.far = overview ? orbit.distance + FLOCK_REACH + 1 : FLOCK_REACH + ROAM + 1 + (hunting ? HARE_CEILING + 10 : 0);
     rig.distance = overview ? orbit.distance : 3.4;
@@ -3626,7 +3720,7 @@ async function start(): Promise<void> {
     if (flock) {
       // Through its eyes, the falcon itself is not drawn.
       const near = Math.hypot(...([0, 1, 2].map((k) => pose.eye[k] - falcon.pos[k]) as Vec3));
-      flock.hideFalcon = near < 0.06;
+      flock.hideFalcon = near < 0.06 * (hunting ? HARE_VIEW : 1);
       // (From far round the flock, the eye may be lower than that.)
       flock.sea = [pose.eye[0] / eyeHeight, pose.eye[2] / eyeHeight, Math.max(pose.eye[1] - SEA, OVER_SEA) / eyeHeight];
       flock.rocks = true;
@@ -3772,7 +3866,7 @@ async function start(): Promise<void> {
       }
     }
     drawPlumes(rushPen, h);
-    const strength = mode() === 'overview' || !playing || cinema ? 0 : dived * Math.min(speed / DIVE, 1.3);
+    const strength = mode() === 'overview' || !playing || cinema ? 0 : dived * Math.min(speed / (DIVE * slowed()), 1.3);
     rush.style.setProperty('--rush', strength.toFixed(3));
     sound.rush(strength);
     // Only on air that lifts it: beating its way up is heard as ever.
@@ -3966,7 +4060,7 @@ async function start(): Promise<void> {
         get flown() { return flown; },
         get flockAt() { return flockAt; },
         floorAt,
-        flush: (i = LEVELS.findIndex((L) => L.flush)) => { free = learning = hunting = false; level = i; setUp(); play(); },
+        flush: (i = LEVELS.findIndex((L) => L.flush)) => { free = learning = false; level = i; setUp(); play(); },
         get stalk() { return { seen, hidden, burstAt, seenFrom, facing: landed?.facing, cover: flock?.updraught?.cover, eyeHeight }; },
         get playing() { return playing; },
         get lift() { const [x, y, z] = falcon.pos; return slopeLift(x, y, z); },
@@ -3976,8 +4070,7 @@ async function start(): Promise<void> {
         get reached() { return reached(current()); },
         get hour() { return hour; },
         get lesson() { return learning ? lesson : -1; },
-        set level(n: number) { free = learning = hunting = false; level = n; brief(); },
-        hare: hareBrief,
+        set level(n: number) { free = learning = false; level = n; brief(); },
         start() { (card.querySelector('.herd-buttons button') as HTMLButtonElement | null)?.click(); },
         // Plays on at 60 frames a second, for tuning with a bot: steer(t) is called
         // each frame, once the GPU is done with the last, so the word of the prey is as late as in play.

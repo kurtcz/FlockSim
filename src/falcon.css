@@ -139,6 +139,42 @@ body.falcon-touching .falcon-key { display: none; }
 /* Where the bird of prey is flying (the settings' Aim): a dot, a square or the
    strike circle. Gold once the ringed bird is on its line, thick once that bird
    is within reach too, faint with no bird ringed. */
+/* The hare test's zoom: its button, and nothing over the view while zoomed. */
+.falcon-zoom {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 64px);
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border: 1px solid #ffd666;
+  border-radius: 999px;
+  background: rgba(11, 16, 32, 0.55);
+  color: #fff;
+  font: inherit;
+}
+.falcon-zoom.blocked { opacity: 0.4; }
+.falcon-zoom[hidden] { display: none; }
+/* By touch: the Attack button's twin, in the other corner. */
+body.falcon-touching .falcon-zoom {
+  left: calc(env(safe-area-inset-left) + 16px);
+  bottom: calc(env(safe-area-inset-bottom) + 60px);
+  transform: none;
+  width: 84px;
+  height: 84px;
+  padding: 0;
+  border: 2px solid rgba(255, 204, 77, 0.6);
+  border-radius: 50%;
+  background: rgba(11, 16, 32, 0.45);
+  color: #ffd666;
+  font: 600 16px/1 system-ui, sans-serif;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+body.falcon-touching .falcon-zoom:active { background: rgba(255, 204, 77, 0.35); }
+body.falcon-zoomed :is(.falcon-hare-dot, .falcon-flight, .falcon-flock, .falcon-target, .falcon-lock, .falcon-aim) { visibility: hidden; }
+
 .falcon-flight {
   position: fixed;
   inset: 0;
