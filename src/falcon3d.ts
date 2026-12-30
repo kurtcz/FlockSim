@@ -220,7 +220,7 @@ const LEVELS: Level[] = [
   { ...hareHunt(1.8, 0.28), tip: 'This one is sharp-eyed, and quick to turn. Stay hidden as long as you can.', stars: [50, 80], hour: 16, hare: { spots: [[3, -2.5], [1.25, 0]], dash: 1.1, turns: 0.75 } },
   { ...hareHunt(1.8, 0.28), tip: 'The sun is low: come at it out of the sun, and it cannot see into the glare.', stars: [55, 90], hour: 17.5, season: WINTER, hare: { spots: [[1.25, 0], [0.75, -3.25]], dash: 1.1, turns: 0.85 } },
   // Hedges in blossom: spring afternoons, when the male hunts for the whole family
-  { goal: 3, rule: 'below', tip: 'Stay low, under the flock, then dart up at a bird just above you: they do not look for you down there.', seconds: 170, prey: 'Sparrow', birds: 1600, crowd: 5, stars: [60, 100], hour: 13, land: 'Hills', season: SPRING, clouds: 1, aim: { cone: 0.28, range: 0.75, homing: 2.4 }, jink: 0.7 },
+  { goal: 3, rule: 'below', tip: 'Stay low, under the flock, then dart up at a bird just above you: they do not look for you down there.', seconds: 170, prey: 'Sparrow', birds: 1600, crowd: 5, stars: [60, 100], hour: 13, land: 'Hills', season: SPRING, clouds: 1, aim: { cone: 0.34, range: 0.9, homing: 2.8 }, jink: 0.5 },
   { goal: 5, tip: 'Its burst lasts two seconds. Get close before you attack.', seconds: 150, prey: 'Sparrow', birds: 1600, crowd: 5, stars: [70, 100], hour: 14, land: 'Hills', season: SPRING, clouds: 3, aim: { cone: 0.24, range: 0.65, homing: 1.7 }, jink: 1.5 },
   { goal: 4, misses: 5, seconds: 150, prey: 'Sparrow', birds: 1600, crowd: 5, stars: [70, 100], hour: 15, land: 'Hills', season: SPRING, clouds: 2, wind: 3, aim: { cone: 0.24, range: 0.65, homing: 1.7 }, jink: 1.5 },
   { goal: 3, rule: 'combo', seconds: 150, prey: 'Sparrow', birds: 1800, crowd: 5, stars: [60, 95], hour: 16, land: 'Hills', season: SPRING, clouds: 1, rivals: 1, rival: 'sparrowhawk', aim: { cone: 0.22, range: 0.65, homing: 1.7 }, jink: 1.6 },
@@ -534,6 +534,7 @@ const DIVE_COASTS = 1.25; // or while still this much faster than it cruises
 // What the stamina bar says, in turn, when the attack is held with none left.
 const SPENT_WORDS = ['No stamina', 'Tired', 'Winded', 'Blown', 'Spent'];
 const SPENT_SHOWS = 1.2; // seconds it flashes
+const FRESH = 0.95; // of its strength back, it is tired no longer, even with a climb or the attack held
 const CLIMBING = 0.05; // the sine of the slope from which climbing tires its wings (it is drawn flapping only in a steep climb: STEEP in common.wgsl)
 // The zoom climb: pulling up out of a dive, it swings its speed back into
 // height, steeply and without a wingbeat, as a real falcon throws up. Climbing
@@ -3414,7 +3415,8 @@ async function start(): Promise<void> {
     }
     // Run dry, any strength regained serves once the attack and the climb are
     // let go: held on, its wings would stutter on each sliver that came back.
-    if (tired && wings > 0 && !folding && climb < 0.1) tired = false;
+    // With the bar full again it is fresh, whatever is held.
+    if (tired && (wings >= FRESH || (wings > 0 && !folding && climb < 0.1))) tired = false;
     falcon.sprinting = sprinting;
     // Run dry with the attack held, or pressed while dry: the bar says why nothing happens.
     spentFor = Math.max(spentFor - dt, 0);
