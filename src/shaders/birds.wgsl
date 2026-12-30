@@ -1700,9 +1700,10 @@ fn bake_shade(@builtin(global_invocation_id) id: vec3u) {
       top = max(top, land_near(p + way * s, farm) - s * climb);
       s += max(0.17, 0.08 * s);
     }
-    // The ranges' too, which stand beyond (see open_country).
+    // The ranges' too, which stand beyond: only those drawn (see open_country),
+    // or a range not to be seen lays its shadow on the ground in a great arc.
     if (!farm) {
-      for (var n = FARTHEST; n < 3; n++) {
+      for (var n = FARTHEST; n < NEAR_RANGE; n++) {
         let far = RANGE_DIST * exp2(-f32(n));
         let along = dot(p, way);
         let inside = along * along + far * far - dot(p, p);
