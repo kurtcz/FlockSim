@@ -880,11 +880,13 @@ fn sky_side(n: vec3f, day: f32) -> f32 {
 // unbroken to the foot of each range, and shows between them, since from high
 // up you look down on what lies there. Each range stands on it, `far` off, and
 // its lower slopes go over into it. It stands there in the world, on a circle
-// round the middle, so the eye moves toward it and away from it. The nearest
-// range of land_from_home, a wooded bank round the foreground, is left out:
-// the ground takes its place. A low one sinks into the ground as the eye
-// climbs above its crest, from where it would look like a wall round the
-// middle.
+// round the middle, so the eye moves toward it and away from it. Only the far
+// ranges stand (the first NEAR_RANGE): the nearer ones of land_from_home would
+// be walls crossing the ground, ringed round the middle as seen from above,
+// and the ground with its own hills takes their place. A range keeps its height however high the eye
+// climbs (one that sank would rise out of nowhere on the way down), and over
+// its crest the ground runs on beyond it.
+const NEAR_RANGE = 2;
 fn open_country(c0: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, day: f32, farm: bool, ray: LandRay) -> vec3f {
   var c = c0;
   let far = select(vec4f(1.0, 0.5, 0.25, 0.125) * RANGE_DIST, vec4f(220.0, 90.0, 45.0, 25.0), farm);
@@ -898,14 +900,13 @@ fn open_country(c0: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, a
   var stands = vec4f(1.0); // how much of the range shows here, over the ground
   var es = vec4f(0.0); // the elevation and
   var azs = vec4f(0.0); // the azimuth it would be seen at from the landing page's viewpoint
-  var tall = rise;
   let farthest = select(FARTHEST, 0, farm);
   var first = farthest;
   var bare = ray.found; // whether the ground shows
   if (ray.found) {
     first = 3; // its hills stand before all the ranges
   }
-  for (var n = 2; n >= first; n--) {
+  for (var n = NEAR_RANGE - 1; n >= first; n--) {
     // Where the line of sight comes to it, and how high above the ground.
     let to = -along + sqrt(max(along * along + far[n] * far[n] - dot(eye.xy, eye.xy), 0.0));
     let at = eye.xy + way * to;
@@ -913,7 +914,6 @@ fn open_country(c0: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, a
     let e = (height - 1.0) / far[n];
     es[n] = e;
     azs[n] = atan2(at.x, at.y);
-    tall[n] = rise[n] * (1.0 - smoothstep(0.3, 1.4, (eye.z - 1.0) / (rise[n] * far[n])));
     let spurs = 0.6 + 0.8 * around(azs[n], 40.0, 171.0 + f32(n)); // the slopes come down lower here, less there
     stands[n] = smoothstep(0.0, select(0.035, 0.02, farm) * far[n] * spurs, height);
     if (stands[n] <= 0.0) {
@@ -921,50 +921,43 @@ fn open_country(c0: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, a
       bare = true;
       break;
     }
-    if (tall[n] < 0.1 * rise[n]) {
-      stands[n] = 0.0;
-      continue;
-    }
-    stands[n] *= smoothstep(0.1, 0.3, tall[n] / rise[n]);
     if (farm) {
       crest[n] = ridge(azs[n], n);
     } else {
-      crest[n] = range_crest(e, azs[n], n, base[n], tall[n]);
+      crest[n] = range_crest(e, azs[n], n, base[n], rise[n]);
     }
-    if (stands[n] >= 1.0 && e < base[n] + tall[n] * crest[n] - RIDGE_EDGE) {
+    if (stands[n] >= 1.0 && e < base[n] + rise[n] * crest[n] - RIDGE_EDGE) {
       first = n;
       break;
     }
   }
   // Behind the foot of the farthest range the ground runs on, not the sky:
   // as far as the horizon, and above that only where the range itself stands
-  // before the sky (once it has sunk, or over its crest, there is only sky).
-  if (bare || (first == farthest && stands[farthest] < 1.0)) {
-    let ranged = smoothstep(0.1, 0.3, tall[farthest] / rise[farthest]); // 0 once the farthest range has sunk
+  // before the sky. So too where the eye looks down past over its crest.
+  let top = base[farthest] + rise[farthest] * max(crest[farthest], 0.0);
+  if (bare || (first == farthest && (stands[farthest] < 1.0 || es[farthest] > top - RIDGE_EDGE))) {
     var ground = select(smoothstep(PIXEL_ANGLE, -PIXEL_ANGLE, elevation), 1.0, ray.found);
     if (first == farthest && crest[farthest] >= 0.0) {
-      let top = base[farthest] + tall[farthest] * crest[farthest];
-      ground = max(ground, smoothstep(top + RIDGE_EDGE, top - RIDGE_EDGE, es[farthest]) * ranged);
+      ground = max(ground, smoothstep(top + RIDGE_EDGE, top - RIDGE_EDGE, es[farthest]));
     }
     if (ground > 0.0) {
       let plain = valley_floor(c, land * select(0.6, 1.0, farm), mist, d, elevation, az, day, 0.0, farm, ray, true);
-      // With no range before it, the land is seen all the way to the horizon,
-      // its fields too small there to make out: it goes over into the haze.
+      // Far off, its fields are too small to make out: it goes over into the haze.
       let off = eye.z / max(-elevation, 1e-4);
-      let lost = (1.0 - ranged) * smoothstep(0.7 * far.x, 6.0 * far.x, off);
+      let lost = smoothstep(0.7 * far.x, 6.0 * far.x, off);
       c = mix(c, mix(plain, mist, lost), ground);
     }
   }
-  for (var n = first; n < 3; n++) {
+  for (var n = first; n < NEAR_RANGE; n++) {
     if (stands[n] <= 0.0) {
       continue;
     }
     let e = es[n];
     var over: vec3f;
     if (farm) {
-      over = over_hills(c, land, mist, e, azs[n], n, base[n], tall[n], haze[n], far[n], day);
+      over = over_hills(c, land, mist, e, azs[n], n, base[n], rise[n], haze[n], far[n], day);
     } else {
-      over = over_range(c, land, mist, d, e, azs[n], n, base[n], tall[n], haze[n], day, crest[n]);
+      over = over_range(c, land, mist, d, e, azs[n], n, base[n], rise[n], haze[n], day, crest[n]);
     }
     c = mix(c, over, stands[n]);
   }
