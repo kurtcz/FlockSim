@@ -171,10 +171,19 @@ fn vs_species(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) ->
   let stroke = beat_stroke(kind.stroke * mix(1.0, kind.hard, work));
   var out = species_vertex(species_at(v), kind, b.pos, b.vel, w, stroke, drawn_size(i, b.pos, b.phase, b.alarm), ground);
   out.alarm = shown_alarm(b.phase, b.alarm);
-  // (Birds below are painted pale, to stand out; one on the ground close by, or
-  // coming down to it, keeps its own colours.)
+  // (Birds below are painted pale, to stand out from dark water; on a field a
+  // dark bird stands out as it is, so one on the ground, or coming down to it,
+  // keeps its own colours however far off.)
   let down = select((1.0 - land_size(b.pos, b.phase)) / (1.0 - GROUND_SIZE), 1.0, is_landed(b.phase));
-  out.view.y *= mix(1.0, smoothstep(2.0, 4.5, length(out.view)), smoothstep(0.0, 0.6, down));
+  out.view.y *= 1.0 - smoothstep(0.0, 0.6, down);
+  // And from a way off, the sun and its gloss brighten a black bird on the
+  // ground less, or it fades into the field.
+  let which = kind_index();
+  if (which == SP_STARLING || which == SP_ROOK || which == SP_JACKDAW) {
+    let dim = 1.0 - 0.8 * smoothstep(0.0, 0.6, down) * smoothstep(0.3, 1.2, length(out.view));
+    out.lit *= dim;
+    out.through *= dim;
+  }
   if (running() && p.run.x > 1.5 && p.run.x < 2.5 && i == 0u) {
     out.alarm = -2.0;
   }

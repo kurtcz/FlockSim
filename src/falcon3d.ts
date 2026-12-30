@@ -38,6 +38,9 @@ interface Flush {
   bird: RaptorId; // lent for the level: unlike Level.bird, winning it opens nothing
   sees?: number; // how far off they see, times as far as SEES
   unawares?: number; // and how near it must be when they do, or they get away
+  wide?: number; // how far out from the middle they feed, if not FLUSH_WIDE
+  lookouts?: number; // how many stand at the edge, heads up, facing out
+  second?: number; // the share of them feeding in the next field, past a hedge
 }
 
 interface Level {
@@ -165,10 +168,10 @@ const LEVELS: Level[] = [
   { goal: 7, seconds: 120, prey: 'Starling', birds: 2400, crowd: 4, stars: [70, 95], hour: 19.6, until: 20, season: WINTER, rivals: 2, aim: { cone: 0.17, range: 0.55, homing: 1.1 }, jink: 1.8 },
   // Unseen: birds on the ground.
   { goal: 1, flush: { bird: 'goshawk', sees: 0.85, unawares: 0.75 }, tip: 'Come in low behind the hedges and trees: they hide you.', seconds: 150, prey: 'Starling', birds: 260, crowd: 9, stars: [30, 70], hour: 7.5, land: 'Hills', season: AUTUMN, clouds: 1, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.2 },
+  { goal: 2, flush: { bird: 'goshawk', sees: 0.7, unawares: 0.75, lookouts: 7 }, tip: 'Lookouts stand at the edge, heads up. Pass the nearest one behind a hedge, or out of the sun.', seconds: 200, prey: 'Rook', birds: 100, crowd: 9, stars: [60, 110], hour: 9.5, land: 'Hills', season: AUTUMN, clouds: 1, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.2 },
   { goal: 2, flush: { bird: 'goshawk' }, tip: 'Come out of the low sun: they cannot look into it.', seconds: 180, prey: 'Starling', birds: 260, crowd: 9, stars: [55, 100], hour: 8, land: 'Hills', season: AUTUMN, clouds: 1, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.2 },
-  { goal: 2, flush: { bird: 'sparrowhawk' }, tip: 'Come from behind them, and do not drop fast in the open.', seconds: 180, prey: 'Starling', birds: 260, crowd: 9, stars: [55, 100], hour: 15, land: 'Hills', season: WINTER, clouds: 2, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.3 },
-  { goal: 2, flush: { bird: 'goshawk' }, tip: 'They rest on the cliff top. Come up from below the edge, or low over the grass behind them.', seconds: 200, prey: 'Starling', birds: 220, crowd: 9, stars: [60, 110], hour: 9, land: 'Coast', season: AUTUMN, clouds: 1, wind: 2, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.3 },
-  { goal: 3, flush: { bird: 'sparrowhawk', sees: 1.1 }, tip: 'Under the rim of the wall they cannot see you.', seconds: 240, prey: 'Starling', birds: 220, crowd: 9, stars: [95, 160], hour: 16.5, until: 17.5, land: 'Canyon', clouds: 0, wind: 1, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.4 },
+  { goal: 2, flush: { bird: 'goshawk', sees: 1.15, wide: 0.36 }, tip: 'A big flock has many eyes, and they see you sooner. Stay behind cover all the way in.', seconds: 200, prey: 'Pigeon', birds: 420, crowd: 9, stars: [60, 110], hour: 11, land: 'Hills', season: AUTUMN, clouds: 1, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.3 },
+  { goal: 3, flush: { bird: 'sparrowhawk', second: 0.25 }, tip: 'Two fields: the big flock sees farther, the small one is harder to pick from. Choose by where the sun and the hedges are.', seconds: 240, prey: 'Starling', birds: 260, crowd: 9, stars: [90, 160], hour: 15, land: 'Hills', season: WINTER, clouds: 2, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.3 },
   // White cliffs: spring, when the birds that nest there fly in and out, by day, when the chalk is at its brightest
   { goal: 4, tip: 'The wind off the sea rises along the cliffs: fly beside them to climb for free.', seconds: 140, prey: 'Jackdaw', birds: 1600, crowd: 5, stars: [60, 90], hour: 9.5, land: 'Coast', season: SPRING, clouds: 1, wind: 2, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   { goal: 3, rule: 'combo', seconds: 150, prey: 'Pigeon', birds: 1800, crowd: 5, stars: [60, 95], hour: 10.3, land: 'Coast', season: SPRING, clouds: 3, wind: 2, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
@@ -300,6 +303,18 @@ const PRACTICE: Level = {
   goal: 1, seconds: 0, prey: 'Starling', birds: 1000, crowd: 6, stars: [0, 0], hour: 12, land: 'Hills', clouds: 1, wind: 0, aim: { cone: 0.28, range: 0.8, homing: 1.9 }, jink: 1.2,
 };
 const FLUSH_AT: [number, number] = [-2.95, 0.3]; // the middle of the pasture they feed on, over the hills
+// The next field, past the hedge east of it, where a level has two; how far
+// out they feed there, and how far they see beside the pasture's birds: the
+// bigger flock has more eyes.
+const NEXT_FIELD: [number, number] = [-2.06, 0.38];
+const NEXT_WIDE = 0.17;
+const SEES_BIG = 1.1;
+const SEES_SMALL = 0.75;
+// A lookout sees this many times as far as a bird that feeds, stands this far
+// out past the others, and looks this far either way of straight out (radians).
+const LOOKOUT_SEES = 1.5;
+const LOOKOUT_OUT = 1.15;
+const LOOKOUT_SWAY = 0.7;
 // On the coast and in the canyons they rest along a cliff top or a wall's,
 // facing out into the wind, and drop off the edge as they go.
 const LEDGE_IN = 0.16; // how far in from the edge the middle of them is
@@ -324,6 +339,18 @@ const WALKS = 0.03 * GROUND_SIZE;
 const STEPS = 13;
 const PROBES = 2.5;
 const HEAD_MOVES = 9; // how fast its head goes down or comes up (of the way a second)
+// Every so often a few flutter up and settle again a step on, as feeding
+// starlings do: seen from farther off than a bird on the ground.
+const HOP_EVERY = [0.8, 2]; // seconds from one lot to the next
+const HOP_BIRDS = [4, 9];
+const HOP_TAKES = [0.6, 1.1]; // seconds in the air
+const HOP_HIGH = [0.03, 0.07]; // world units
+const HOP_GOES = 0.05; // forward, world units a second
+const HOP_BEATS = 9; // wingbeats a second
+// The mark over the feeding flock fades as the hawk nears it (world units).
+const MARK_FADES = [0.7, 1.3];
+// px it keeps in from the sides, and from the foot, clear of the labels there.
+const MARK_IN = [34, 64];
 const SEES = 2.6; // how far off they can see it
 const SEES_AT_ALL = 0.35; // and how near they always do
 const SEEN_LOW = 0.2; // how much of the meter fills in a second, right by them, skimming the ground
@@ -710,6 +737,13 @@ async function start(): Promise<void> {
   airMeter.append(airFill);
   airBox.append(airArrow, airText, airMeter);
   airBox.hidden = true;
+  // The way to the feeding flock (see drawFlockMark).
+  const flockMarks = [0, 1].map(() => {
+    const [box, arrow, text] = [el('div', 'falcon-flock'), el('span', 'falcon-flock-arrow', '➤'), el('span', '')];
+    box.append(arrow, text);
+    box.hidden = true;
+    return { box, arrow, text };
+  });
   // How high it flies, from the sea or the lowest ground to as high as it can
   // go, with the ground right below it and the heights most of the flock is at.
   const heightBar = el('div', 'falcon-height');
@@ -810,7 +844,7 @@ async function start(): Promise<void> {
   settingsButton.hidden = true;
   const skipLabel = el('div', 'falcon-skip');
   skipLabel.hidden = true;
-  document.body.append(skipLabel, rush, aim, stickBase, ring, flightMark, lock, hud, lessonBox, hint, airBox, heightBar, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
+  document.body.append(skipLabel, rush, aim, stickBase, ring, flightMark, lock, ...flockMarks.map(({ box }) => box), hud, lessonBox, hint, airBox, heightBar, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
   document.body.append(wait);
 
   let level = nextUp();
@@ -820,6 +854,9 @@ async function start(): Promise<void> {
   let praised = 0; // seconds the lesson's tick still shows, before the next
   let flush: Flush | null = null; // the level's birds are on the ground (see setUp)
   let perch: [number, number] = FLUSH_AT; // the middle of where they are
+  // Each field or ledge they are on: its middle, how far out they go, and how
+  // far they see from it.
+  let fields: { at: [number, number]; wide: number; sees: number }[] = [];
   const freely = () => free && !learning;
   const current = () => (learning ? PRACTICE : free ? freeLevel() : LEVELS[level]);
   let flock: Flock | null = null;
@@ -996,9 +1033,14 @@ async function start(): Promise<void> {
     falcon.pos = [-Math.cos(yaw) * 2.3, 0.5, -Math.sin(yaw) * 2.3];
     if (flush) {
       perch = walled ? cliffs.ledge(LEDGE_IN, LEDGE_DROP, Math.random()) : FLUSH_AT;
+      const wide = walled ? LEDGE_WIDE : flush.wide ?? FLUSH_WIDE;
+      fields = flush.second
+        ? [{ at: perch, wide, sees: SEES_BIG }, { at: NEXT_FIELD, wide: NEXT_WIDE, sees: SEES_SMALL }]
+        : [{ at: perch, wide, sees: 1 }];
       yaw = Math.random() * Math.PI * 2;
       const from = mix(...FLUSH_FROM, Math.random());
-      falcon.pos = [perch[0] - Math.cos(yaw) * from, SEA + 1, perch[1] - Math.sin(yaw) * from];
+      const mid = [0, 1].map((k) => fields.reduce((sum, f) => sum + f.at[k], 0) / fields.length);
+      falcon.pos = [mid[0] - Math.cos(yaw) * from, SEA + 1, mid[1] - Math.sin(yaw) * from];
     }
     pitch = 0;
     speed = flight().cruise;
@@ -1014,8 +1056,11 @@ async function start(): Promise<void> {
   // The birds of the rough test on the ground, once the land is known: as
   // Flock.writeBirds takes them, and when each goes up (`flown`).
   type Doing = keyof typeof FEEDS;
-  interface Feeder { doing: Doing; left: number; turn: number; step: number; down: number }
-  let landed: { birds: Float32Array; shown: Float32Array; feeds: Feeder[]; goes: Float32Array; facing: number } | null = null;
+  // (`hop` is how far through its flutter it is, 0 to 1, or -1 on the ground.)
+  interface Feeder { doing: Doing; left: number; turn: number; step: number; down: number; hop: number; takes: number; high: number }
+  let hopIn = 0; // seconds to the next flutter
+  // (`home` is each bird's field; the first `lookouts` of them only watch.)
+  let landed: { birds: Float32Array; shown: Float32Array; feeds: Feeder[]; goes: Float32Array; facing: number; home: Uint8Array; lookouts: number; size: number } | null = null;
   let seen = 0; // how nearly they have seen the goshawk, 0 to 1
   let burstAt = Infinity; // when they did (`flown`)
   let seenFrom = 0; // and how far off it was
@@ -1035,12 +1080,23 @@ async function start(): Promise<void> {
     const birds = new Float32Array(n * 8);
     const out = walled ? cliffs.face(...perch).way : null; // the way in from the edge
     const { updraught } = flock;
-    trodden = [sills
-      ? { at: [perch[0], sills.topAt(...perch).y, perch[1]], wide: LEDGE_WIDE, perches: [], top: (x, z) => sills!.topAt(x, z) }
-      : groundThere(updraught, perch[0], perch[1], FLUSH_WIDE, eyeHeight)];
+    trodden = sills
+      ? [{ at: [perch[0], sills.topAt(...perch).y, perch[1]], wide: LEDGE_WIDE, perches: [], top: (x, z) => sills!.topAt(x, z) }]
+      : fields.map(({ at, wide }) => groundThere(updraught, at[0], at[1], wide, eyeHeight));
+    // A bigger bird keeps further off the rest, and walks faster.
+    const size = kindSize(current().prey);
+    const lookouts = flush?.lookouts ?? 0;
+    const home = Uint8Array.from({ length: n }, (_, i) => (i < n * (1 - (flush?.second ?? 0)) ? 0 : 1));
     const facing = out ? Math.atan2(-out[1], -out[0]) : Math.random() * Math.PI * 2;
     for (let i = 0; i < n; i++) {
-      let [x, z] = perch;
+      const field = fields[home[i]];
+      if (i < lookouts) {
+        const at = facing + ((i + Math.random() * 0.4) / lookouts) * Math.PI * 2;
+        const [x, z] = [field.at[0] + Math.cos(at) * field.wide * LOOKOUT_OUT, field.at[1] + Math.sin(at) * field.wide * LOOKOUT_OUT];
+        birds.set([x, standAt(x, z) + STANDS, z, 300, Math.cos(at) * 0.01, 0, Math.sin(at) * 0.01, 0], i * 8);
+        continue;
+      }
+      let [x, z] = field.at;
       for (let tries = 0; tries < 12; tries++) {
         if (sills && out) {
           // Along the brink, most of them right at it.
@@ -1052,11 +1108,11 @@ async function start(): Promise<void> {
           if (!sills.topAt(x, z).on) continue;
         } else {
           const at = Math.random() * Math.PI * 2;
-          const wide = FLUSH_WIDE * Math.sqrt(Math.random());
-          [x, z] = [perch[0] + Math.cos(at) * wide, perch[1] + Math.sin(at) * wide];
+          const wide = field.wide * Math.sqrt(Math.random());
+          [x, z] = [field.at[0] + Math.cos(at) * wide, field.at[1] + Math.sin(at) * wide];
         }
         let room = true;
-        for (let k = 0; room && k < i; k++) room = Math.hypot(birds[k * 8] - x, birds[k * 8 + 2] - z) > FLUSH_ROOM;
+        for (let k = 0; room && k < i; k++) room = Math.hypot(birds[k * 8] - x, birds[k * 8 + 2] - z) > FLUSH_ROOM * size;
         if (room) break;
       }
       const a = facing + (Math.random() - 0.5) * 2 * FEEDS_ASKEW; // a feeding flock mostly faces one way
@@ -1064,13 +1120,13 @@ async function start(): Promise<void> {
     }
     const feeds: Feeder[] = [];
     for (let i = 0; i < n; i++) {
-      const doing = (['walk', 'probe', 'probe', 'look'] as const)[Math.floor(Math.random() * 4)];
-      feeds.push({ doing, left: Math.random() * FEEDS[doing][1], turn: 0, step: Math.random() * Math.PI * 2, down: doing === 'probe' ? 1 : 0 });
+      const doing = i < lookouts ? 'look' : (['walk', 'probe', 'probe', 'look'] as const)[Math.floor(Math.random() * 4)];
+      feeds.push({ doing, left: Math.random() * FEEDS[doing][1], turn: 0, step: Math.random() * Math.PI * 2, down: doing === 'probe' ? 1 : 0, hop: -1, takes: 1, high: 0 });
     }
     const shown = birds.slice();
     // Its height over the ground, now that the ground is known.
     falcon.pos[1] = floorAt(falcon.pos[0], falcon.pos[2]) + mix(...FLUSH_HIGH, Math.random());
-    landed = { birds, shown, feeds, goes: new Float32Array(n).fill(Infinity), facing };
+    landed = { birds, shown, feeds, goes: new Float32Array(n).fill(Infinity), facing, home, lookouts, size };
     feed(0);
   };
   // The flock walks and feeds, till it is seen. Each bird's place and facing go
@@ -1079,11 +1135,44 @@ async function start(): Promise<void> {
   // vs_species in species.wgsl).
   const feed = (dt: number) => {
     if (!landed || !flock) return;
-    const { birds, shown, feeds, facing } = landed;
+    const { birds, shown, feeds, facing, home, lookouts, size } = landed;
+    hopIn -= dt;
+    if (hopIn <= 0) {
+      hopIn = mix(HOP_EVERY[0], HOP_EVERY[1], Math.random());
+      // A few close by one another, or it would hardly show.
+      const first = Math.floor(Math.random() * feeds.length);
+      const near = (i: number) => Math.hypot(birds[i * 8] - birds[first * 8], birds[i * 8 + 2] - birds[first * 8 + 2]);
+      const lot = feeds.map((_, i) => i).sort((a, b) => near(a) - near(b)).slice(0, Math.round(mix(HOP_BIRDS[0], HOP_BIRDS[1], Math.random())));
+      for (const i of lot) {
+        if (i < lookouts || feeds[i].hop >= 0) continue;
+        Object.assign(feeds[i], { hop: 0, takes: mix(HOP_TAKES[0], HOP_TAKES[1], Math.random()), high: mix(HOP_HIGH[0], HOP_HIGH[1], Math.random()) });
+      }
+    }
     feeds.forEach((bird, i) => {
       const b = i * 8;
+      if (bird.hop >= 0) {
+        bird.hop += dt / bird.takes;
+        const heading = Math.atan2(birds[b + 6], birds[b + 4]);
+        const [hx, hz] = [Math.cos(heading), Math.sin(heading)];
+        const [x, z] = [birds[b] + hx * HOP_GOES * dt, birds[b + 2] + hz * HOP_GOES * dt];
+        // (Never out past a cliff's edge.)
+        if (!sills || sills.topAt(x, z).on) birds.set([x, standAt(x, z) + STANDS, z], b);
+        if (bird.hop < 1) {
+          const up = Math.sin(bird.hop * Math.PI) * bird.high;
+          bird.step = (bird.step + HOP_BEATS * Math.PI * 2 * dt) % (Math.PI * 2);
+          shown.set([birds[b], birds[b + 1] + up, birds[b + 2], bird.step, hx * HOP_GOES, Math.cos(bird.hop * Math.PI) * bird.high, hz * HOP_GOES, 0], b);
+          return;
+        }
+        bird.hop = -1;
+      }
       bird.left -= dt;
-      if (bird.left <= 0) {
+      if (i < lookouts) {
+        // Head up, looking out from the flock, one way and then the other.
+        const { at } = fields[home[i]];
+        const way = Math.atan2(birds[b + 2] - at[1], birds[b] - at[0]) + LOOKOUT_SWAY * Math.sin(flown * 0.6 + i * 2.4);
+        birds[b + 4] = Math.cos(way) * 0.01;
+        birds[b + 6] = Math.sin(way) * 0.01;
+      } else if (bird.left <= 0) {
         bird.doing = bird.doing !== 'walk' ? (Math.random() < 0.7 ? 'walk' : bird.doing === 'look' ? 'probe' : 'look') : Math.random() < 0.8 ? 'probe' : 'look';
         bird.left = mix(FEEDS[bird.doing][0], FEEDS[bird.doing][1], Math.random());
         bird.turn = (Math.random() - 0.5) * 2; // radians a second
@@ -1096,16 +1185,17 @@ async function start(): Promise<void> {
         // One at the flock's edge turns back into it, and each keeps about to
         // the way the rest face.
         // (On a cliff top, one by the edge turns back from it too.)
+        const field = fields[home[i]];
         const atEdge = !!sills && !sills.topAt(x + Math.cos(heading) * LEDGE_EDGE, z + Math.sin(heading) * LEDGE_EDGE).on;
         const way = atEdge ? cliffs.face(x, z).way : null;
-        const out = atEdge || Math.hypot(x - perch[0], z - perch[1]) > (walled ? LEDGE_WIDE : FLUSH_WIDE);
-        const toward = way ? Math.atan2(way[1], way[0]) : out ? Math.atan2(perch[1] - z, perch[0] - x) : facing;
+        const out = atEdge || Math.hypot(x - field.at[0], z - field.at[1]) > field.wide;
+        const toward = way ? Math.atan2(way[1], way[0]) : out ? Math.atan2(field.at[1] - z, field.at[0] - x) : facing;
         const off = Math.atan2(Math.sin(toward - heading), Math.cos(toward - heading));
         if (out || Math.abs(off) > FEEDS_ASKEW) heading += Math.sign(off) * 1.5 * dt;
         const [hx, hz] = [Math.cos(heading), Math.sin(heading)];
         if (!atEdge) {
-          birds[b] = x + hx * WALKS * dt;
-          birds[b + 2] = z + hz * WALKS * dt;
+          birds[b] = x + hx * WALKS * size * dt;
+          birds[b + 2] = z + hz * WALKS * size * dt;
           birds[b + 1] = standAt(birds[b], birds[b + 2]) + STANDS;
         }
         birds[b + 4] = hx * 0.01;
@@ -1155,7 +1245,8 @@ async function start(): Promise<void> {
         const sunward = ((x - birds[b]) * light.dir[0] + (y - birds[b + 1]) * light.dir[1] + (z - birds[b + 2]) * light.dir[2]) / ((d || 1) * Math.hypot(...light.dir));
         const dazzled = smooth((sunward - Math.cos(SUN_WIDE[1])) / (Math.cos(SUN_WIDE[0]) - Math.cos(SUN_WIDE[1])));
         const sight = mix(SEES_BEHIND, 1, smooth(ahead + 0.5)) * mix(1, SUN_BLINDS, dazzled * Math.min(light.strength, 1));
-        const clear = (1 - d / (sees * sight)) * sight;
+        const reach = sees * fields[landed.home[i]].sees * (i < landed.lookouts ? LOOKOUT_SEES : 1);
+        const clear = (1 - d / (reach * sight)) * sight;
         const near = d <= SEES_AT_ALL * sight;
         // (The way to it is looked along only where it would tell something.)
         if (clear <= 0 && !near) continue;
@@ -1179,6 +1270,12 @@ async function start(): Promise<void> {
       hidden = false;
       if (nearest === Infinity) nearest = Math.min(...Array.from(goes, (_, i) => off(i)));
       for (let i = 0; i < goes.length; i++) goes[i] = flown + (off(i) - nearest) * BURST_SPREADS + Math.random() * BURST_TIMES;
+      // One already fluttering goes on from where it is, at once.
+      landed.feeds.forEach((bird, i) => {
+        if (bird.hop < 0) return;
+        birds.set(landed!.shown.subarray(i * 8, i * 8 + 3), i * 8);
+        goes[i] = flown;
+      });
       showToast(tooSoon() ? 'Seen too soon!' : 'Seen!', 1);
     }
     for (let i = 0; i < goes.length; i++) {
@@ -1899,6 +1996,42 @@ async function start(): Promise<void> {
     aim.classList.toggle('diving', falcon.diving);
   };
 
+  // Over the feeding flock, how far off it is; held at the view's edge, its
+  // arrow the way to turn, while the flock is out of the view. Gone once the
+  // birds are up, and faint and then gone close by, where they show themselves.
+  const drawFlockMarks = () => flockMarks.forEach(({ box, arrow, text }, k) => {
+    const field = flush && landed && playing && !cinema && burstAt === Infinity ? fields[k] : undefined;
+    box.hidden = !field;
+    if (!field) return;
+    const at: Vec3 = [field.at[0], standAt(...field.at), field.at[1]];
+    const view = pageView();
+    const { left, top, right, bottom } = view.r;
+    const under = Math.max(top, hud.getBoundingClientRect().bottom) + MARK_IN[0];
+    const [minX, maxX, maxY] = [left + MARK_IN[0], right - MARK_IN[0], bottom - MARK_IN[1]];
+    let p = onPage(at, view);
+    const off = !p || p[0] < minX || p[0] > maxX || p[1] < under || p[1] > maxY;
+    let turn = Math.PI / 2; // the arrow's, clockwise from the right: down, at the flock
+    if (off) {
+      const to = add(at, pose.eye, -1);
+      const { ahead, up } = pose;
+      const side: Vec3 = [ahead[1] * up[2] - ahead[2] * up[1], ahead[2] * up[0] - ahead[0] * up[2], ahead[0] * up[1] - ahead[1] * up[0]];
+      const dot = (v: Vec3) => to[0] * v[0] + to[1] * v[1] + to[2] * v[2];
+      let [dx, dy] = [dot(side), -dot(up)];
+      if (dot(ahead) < 0 && Math.hypot(dx, dy) < 1e-3) dy = 1; // right behind
+      turn = Math.atan2(dy, dx);
+      const [cx, cy] = [(minX + maxX) / 2, (under + maxY) / 2];
+      const out = Math.min((maxX - cx) / Math.abs(Math.cos(turn) || 1e-6), (maxY - cy) / Math.abs(Math.sin(turn) || 1e-6));
+      p = [cx + Math.cos(turn) * out, cy + Math.sin(turn) * out];
+    }
+    const far = Math.hypot(...add(at, falcon.pos as Vec3, -1));
+    box.style.opacity = String(off ? 1 : smooth((far - MARK_FADES[0]) / (MARK_FADES[1] - MARK_FADES[0])));
+    box.style.left = `${p![0]}px`;
+    // (On the flock, it stands above the birds, not over them.)
+    box.style.top = `${p![1] - (off ? 0 : 30)}px`;
+    arrow.style.transform = `rotate(${turn}rad)`;
+    text.textContent = `${Math.round(far * METRES)} m`;
+  });
+
   // Where the bird of prey is flying: the point on its line as far off as the
   // ringed bird, or as it can see if there is none. A bird is caught only close
   // to that line, so the strike circle is as wide as that, seen from here.
@@ -2123,8 +2256,10 @@ async function start(): Promise<void> {
   };
   const openSettings = () => {
     if (inSettings) return;
-    if (playing) settingsCard(play, 'Go on');
-    else if (cardShown) settingsCard(cardShown);
+    if (playing) {
+      settingsCard(play, 'Go on');
+      sound.quiet(); // as when paused: the birds and the wind fall silent
+    } else if (cardShown) settingsCard(cardShown);
   };
   settingsButton.addEventListener('click', () => {
     settingsButton.blur();
@@ -2508,6 +2643,7 @@ async function start(): Promise<void> {
     const out: [string, () => void] = free || learning ? ['Menu', mainMenu] : ['Levels', levels];
     show('Paused', [learning ? `Tutorial: step ${lesson + 1} of ${LESSONS.length}.` : free ? `Flying for ${clock(played)}, ${birdsText(caught, current().prey)} caught.` : `${clock(left)} left.`], [['Go on', play], ['Start over', brief], out, ['Settings', () => settingsCard(pause)]]);
     cardShown = pause;
+    sound.quiet();
   };
   // The clouds, kept with the landing page's settings, as it keeps them.
   const setClouds = (c: number) => {
@@ -3165,7 +3301,10 @@ async function start(): Promise<void> {
       pace = mix(SLOW_PACE, 1, smooth((sinceCatch - SLOW_HOLDS) / SLOW_EASES));
       sinceCatch += real;
     }
-    const dt = real * pace;
+    // Paused, and in the settings come to from there or from the flight, the
+    // world stands still: only the cameras move.
+    const still = !playing && (cardShown === pause || inSettings === pause || inSettings === play);
+    const dt = still ? 0 : real * pace;
     if (playing) {
       // Its goal reached, the clock stops, and the last catch is seen before the card.
       const done = !learning && !free && reached(L) >= L.goal;
@@ -3184,17 +3323,20 @@ async function start(): Promise<void> {
       else if (L.misses !== undefined && missed > L.misses) lost();
       else if (left <= 0) lost();
     }
-    // The flock flies on behind the cards, and the falcon glides about.
+    // The flock flies on behind the other cards, and the falcon glides about.
     const sky = underClouds(skyAt(skyNow(), autumnIn(settings.season), springIn(settings.season), winterIn(settings.season)), cloudsNow(), windNow());
     thermals.weather(!freely() && L.land ? underClouds(skyAt(hour), L.clouds ?? 1, L.wind) : sky, autumnIn(settings.season), winterIn(settings.season));
-    thermals.step(dt);
-    fly(dt);
-    if (flush) stalk(dt);
+    if (!still) {
+      thermals.step(dt);
+      fly(dt);
+      if (flush) stalk(dt);
+    }
     moveCamera(dt, real);
     if (flock) {
     // A real bird of the Kind menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
     if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
       sound.setWeather(sky.wind, sky.rain * (1 - winterIn(settings.season)));
+      flock.still = still;
       flock.frame(dt, sky, rig);
       if (!document.querySelector('#loader')) {
         const now = performance.now();
@@ -3406,6 +3548,7 @@ async function start(): Promise<void> {
     drawRush();
     drawAim();
     drawFlight(dt);
+    drawFlockMarks();
     // Seen from afar, a ring round the falcon, so it isn't lost among the birds.
     const at = mode() === 'overview' && !cinema ? onPage(falcon.pos as Vec3) : null;
     ring.hidden = !at;

@@ -108,6 +108,22 @@ body.falcon-touching .falcon-key { display: none; }
 
 .falcon-lock.thin { border-width: 1px; }
 
+/* The way to the feeding flock: an arrow, and how far off it is. */
+.falcon-flock {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  color: #ffd666;
+  font: 600 13px system-ui, sans-serif;
+  text-shadow: 0 0 3px #000, 0 0 3px #000;
+  white-space: nowrap;
+}
+.falcon-flock[hidden] { display: none; }
+.falcon-flock-arrow { font-size: 20px; line-height: 1; }
+
 /* Where the bird of prey is flying (the settings' Aim): a dot, a square or the
    strike circle. Gold once the ringed bird is on its line, thick once that bird
    is within reach too, faint with no bird ringed. */

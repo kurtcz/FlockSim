@@ -34,7 +34,7 @@ section 1. Nothing in the target is decided or built unless it says so.
 | # | Chapter | Predator | Prey | Land | Season | Time | Technique | Needs |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Sunset at sea | peregrine | starlings | sea, just off the coast | winter | sunset | split one off, stoop | ready |
-| 2 | Unseen | goshawk | woodpigeons, rooks, starlings, feeding | farmland | autumn | early morning | approach behind cover | built, in a first form |
+| 2 | Unseen | goshawk | woodpigeons, rooks, starlings, feeding | farmland | autumn | early morning | approach behind cover | built |
 | 3 | White cliffs | peregrine | jackdaws, pigeons | chalk coast | spring | late morning | climb on the sea wind | ready |
 | 4 | Summer evening | hobby | swifts, martins | hills | summer | late afternoon to dusk | follow every turn | ready |
 | 5 | Red walls | peregrine | swifts, pigeons | red canyons | spring | midday | thermals, then a very long stoop | ready |
@@ -69,14 +69,16 @@ section 1. Nothing in the target is decided or built unless it says so.
   It depends on surprise, and does worse against big flocks, which see it sooner.
 - **To master:** the approach. Use hedges, trees, dips in the ground and the low
   sun; do not drop fast in the open.
-- **Levels:** starlings and one long hedge; rooks with sentries; the sun as cover;
+- **Levels:** starlings and one long hedge; rooks with lookouts; the sun as cover;
   woodpigeons, a larger flock; two fields, choose one.
 - **Later, elsewhere:** the same approach at birds feeding on cliff tops and ledges, on
   the coast and in the canyons, as single levels in chapters 3 and 5.
-- **State:** built in a first form, with starlings only (see Current, 2). It has
-  birds that walk and feed, hedges that hide you and the Seen bar, and already has
-  one level on a cliff top and one on a canyon's rim. Still to come: rooks with
-  sentries, woodpigeons (new; feral pigeons can stand in) and two fields to choose from.
+- **State:** built, all five levels (see Current, 2). Feral pigeons stand in for
+  woodpigeons.
+- **Doubt:** no study was found showing that rooks post sentries. The game's lookouts
+  are birds at the edge of the flock with their heads up, and players are told no more
+  than that. Big flocks see a goshawk sooner: its surprise of woodpigeons fell as the
+  flock grew [17].
 
 #### 3. White cliffs
 
@@ -293,7 +295,7 @@ from photographs and measurements. The efforts are estimates.
 
 1. **Retune what exists** (done, December 2026): 1, 3, 4, 5, 6 and 8, plus 18 in its
    first form. Mostly seasons, hours, prey and level lists. This alone ends most of the repetition.
-2. **Finish Unseen** (2): it is a chapter now, with starlings only.
+2. **Finish Unseen** (2) (done, December 2026).
 3. **A small hover test** (13): one field, one minute. It decides whether ground hunting
    is fun, and its hover and drop are reused by the osprey.
 4. **Osprey** (10) and **gyrfalcon** (9): lands that exist, one new prey each.
@@ -327,6 +329,7 @@ general field-guide knowledge; check them before they are shown to players.
 14. [Saker LIFE, Hungary](https://sakerlife3.mme.hu/en/node/31)
 15. [Wilson Bulletin 101(3), Lake Mattamuskeet](https://sora.unm.edu/sites/default/files/journals/wilson/v101n03/p0494-p0496.pdf)
 16. [Diet of Eleonora's falcon in the Aegean, Diversity 2024](https://www.mdpi.com/1424-2818/16/9/538). Dawn is our choice, not confirmed
+17. [Kenward 1978, hawks and doves: goshawk attacks on woodpigeons](https://scilit.com/publications/4ba93b84963a794a55c245fe5dffbc8d)
 
 ## Current
 
@@ -375,16 +378,29 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
 
 #### 2. Unseen (levels 6 to 10)
 
-- **Predator and prey:** goshawk and sparrowhawk, lent for the level; starlings on
-  the ground
-- **Land:** hills with fields and hedges, then a chalk cliff top and a canyon's rim,
-  where the birds face into the wind and drop off the edge
-- **Season and hours:** autumn, 07:30 to 09:00; winter, 15:00; the canyon in summer, 16:30 to 17:30
-- **To master:** the approach. Come behind hedges and trees, out of the low sun, or
-  up from under the edge; be within a few metres when they see you.
-- **Levels:** hedges, with birds less watchful; the low sun; a sparrowhawk in
-  winter; the cliff top; the canyon's rim. Each catch comes from a new flock.
-- **Now:** starlings only: no rooks with sentries, no woodpigeons, no second field.
+- **Predator and prey:** goshawk, and sparrowhawk in the last level, lent for the
+  level; starlings, rooks and pigeons feeding on the ground
+- **Land, season, hours:** hills with fields and hedges; autumn, 07:30 to 11:00, and
+  winter, 15:00 in the last level
+- **To master:** the approach. Come behind hedges and trees, or out of the low sun;
+  be within a few metres when they see you. Each catch comes from a new flock.
+- **Levels:**
+
+| Level | Birds | What is new |
+| --- | --- | --- |
+| 6 | 260 starlings | hedges hide you; the birds are less watchful |
+| 7 | 100 rooks | seven lookouts stand round the edge, heads up, and see farther |
+| 8 | starlings | the low sun as cover |
+| 9 | 420 pigeons, a wider flock | many eyes: they see you sooner |
+| 10 | 260 starlings in two fields | sparrowhawk. A hedge between; the big flock sees farther, the small one is harder to pick from |
+
+- **Finding them:** a mark over each flock gives its distance, at the screen's edge
+  when the flock is out of view, and a few birds at a time flutter up and settle.
+- **Removed for now:** the cliff-top and canyon-rim levels, until chapters 3 and 5
+  take them. The game can still feed birds at an edge; the two levels are in git
+  (commit 409c435).
+- **Now:** woodpigeons are drawn as feral pigeons. Stars are saved by level number,
+  so stars won on the old levels 7 to 10 show on the new ones.
 
 #### 3. White cliffs (levels 11 to 15)
 
@@ -408,7 +424,8 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
 - **Land, season, hours:** red canyons, spring, 10:30 to 15:18
 - **To master:** circle up for free in the hot air over the plain, then spend that
   height in one long dive.
-- **Now:** the swift is the common one, not the white-throated.
+- **Now:** the swift is drawn as the common one, not the white-throated, though
+  level 22's briefing names the white-throated.
 
 #### 6. Winter fields (levels 26 to 30)
 
@@ -433,7 +450,7 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
 - **To master:** stay low where the flock does not look, then dart up at the
   last moment. The burst is short.
 - **Now:** sparrows have no voice of their own and chatter as starlings do. No
-  gardens. They fly high in one large flock, not from hedge to hedge.
+  gardens. They fly in six separate flocks, but not from hedge to hedge.
 
 #### 9. The ridge (levels 41 to 45)
 

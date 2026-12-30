@@ -1142,6 +1142,7 @@ export class Flock {
 
   private cells = 0;
   private time = 0;
+  still = false; // paused: the birds are drawn where they are
   private depth?: GPUTexture;
   private readonly predatorPipeline: GPURenderPipeline;
   // The Kind menu's real birds: which is drawn (of SPECIES, or -1 for the
@@ -1725,7 +1726,7 @@ export class Flock {
     if (this.falcon && this.is3d) encoder.clearBuffer(this.stats, PREY_SLOT * 4, 4);
     if (this.is3d) this.bakeShade(encoder);
     if (this.shrubRows) this.bakeShrubs(encoder);
-    this.step(encoder);
+    if (!this.still) this.step(encoder);
     const species = this.kind >= 0 && !warming ? SPECIES_MESHES.kinds[this.kind] : undefined;
     if (species) {
       // Each level of detail drawn as one draw, of as many birds as cull sorts to it.

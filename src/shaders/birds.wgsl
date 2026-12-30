@@ -8947,6 +8947,10 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
   if (leader) {
     out.alarm = -2.0;
   }
+  // (One on the ground is not painted pale: see vs_species.)
+  if (p.extent.z > 0.0 && is_landed(b.phase)) {
+    out.view.y = 0.0;
+  }
   return out;
 }
 
