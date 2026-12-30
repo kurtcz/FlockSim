@@ -944,7 +944,9 @@ fn open_country(c0: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, a
       let plain = valley_floor(c, land * select(0.6, 1.0, farm), mist, d, elevation, az, day, 0.0, farm, ray, true);
       // Far off, its fields are too small to make out: it goes over into the haze.
       let off = eye.z / max(-elevation, 1e-4);
-      let lost = smoothstep(0.7 * far.x, 6.0 * far.x, off);
+      // Not where a hill or a wood stands in the way: the line of sight to its
+      // top may run level, but it is near, and has its own air already.
+      let lost = select(smoothstep(0.7 * far.x, 6.0 * far.x, off), 0.0, ray.found);
       c = mix(c, mix(plain, mist, lost), ground);
     }
   }
@@ -8980,7 +8982,9 @@ fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -
   }
   let flung = strike * select(1.0, wings_up(since), holding);
   let stroke = raptor_beat(bird, raptor_work(h, k)).xy;
-  return hawk_vertex(hawk_at(bird.first + v), bird, h.pos, h.vel, w, stroke, size, h.bank, h.fold, strike, flung, select(0.0, grips(since), holding));
+  // At a hare the player's bird beats right through its strike, before the catch and after.
+  let through = k == 0u && p.player.x > 0.0 && p.quarry > 0.0;
+  return hawk_vertex(hawk_at(bird.first + v), bird, h.pos, h.vel, w, stroke, size, h.bank, h.fold, strike, flung, select(0.0, grips(since), holding), through);
 }
 
 // A bird's frame flying along `vel`: forward, its left and its up. A bird's
@@ -9017,7 +9021,7 @@ fn wing_raised(out: f32, w: vec3f, stroke: vec2f) -> f32 {
 // (see wing_beat), `size` long. Its wings beat between the angles of `stroke`,
 // top and bottom (see raptor_beat), bending along their length (see
 // wing_raised), their thickness and their normals with them.
-fn hawk_vertex(shape: HawkVertex, bird: Raptor, pos: vec3f, vel: vec3f, w: vec3f, stroke: vec2f, size: f32, bank: f32, fold: f32, strike: f32, flung: f32, grip: f32) -> VOut {
+fn hawk_vertex(shape: HawkVertex, bird: Raptor, pos: vec3f, vel: vec3f, w: vec3f, stroke: vec2f, size: f32, bank: f32, fold: f32, strike: f32, flung: f32, grip: f32, through: bool) -> VOut {
   var m = shape;
   let piece_of = u32(m.part + 0.5) % RAPTOR_PARTS;
   if (piece_of == HAWK_LEG) {
@@ -9069,13 +9073,14 @@ fn hawk_vertex(shape: HawkVertex, bird: Raptor, pos: vec3f, vel: vec3f, w: vec3f
   let folded_x = FOLD_PIVOT + chord * cos(swing) - span * sin(swing);
   let reach = chord * sin(swing) + span * cos(swing); // out from its root, now
   let flap = wing_raised(out_from, w, stroke);
-  let beating = w.z * (1.0 - brake);
+  let raised = select(brake, 0.0, through); // how far its wings are held up, braking
+  let beating = w.z * (1.0 - raised);
   // Its thickness turns with the wing, eased in past the root so the wing
   // does not crease where it meets the body. Folded, its wings lie close to
   // its sides and do not beat.
   // Gliding or soaring, held as its kind holds them; folded, raised a little in a
   // shallow V; braking, thrown up high, the hand cupped higher still.
-  let angle = mix(mix(mix(mix(bird.glide, bird.soar, spread), 0.18, tuck), flap, beating * (1.0 - tuck)), STRIKE_RAISE * (0.85 + 0.25 * smoothstep(0.4, 1.2, out_from)), brake);
+  let angle = mix(mix(mix(mix(bird.glide, bird.soar, spread), 0.18, tuck), flap, beating * (1.0 - tuck)), STRIKE_RAISE * (0.85 + 0.25 * smoothstep(0.4, 1.2, out_from)), raised);
   // The arch of a hawk's wing, gliding, soaring or beating, and its slope there; folded
   // or braking, none.
   let arched = 4.0 * mix(mix(bird.wing_arch, bird.soar_arch, spread), bird.wing_arch, beating) * beats * (1.0 - tuck) * (1.0 - brake);

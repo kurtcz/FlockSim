@@ -124,7 +124,7 @@ fn cull(@builtin(global_invocation_id) id: vec3u) {
   }
   let b = birds[i];
   let size = drawn_size(i, b.pos, b.phase, b.alarm);
-  if (size <= 0.0) {
+  if (size <= 0.0 || p.quarry > 0.0) { // (a hare is drawn apart, see vs_hare)
     return; // carried off by the falcon
   }
   let r = size * 1.6; // round it, wings and all
@@ -169,7 +169,8 @@ fn vs_species(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) ->
   }
   let work = flock_work(b.vel, select(b.alarm, 0.0, is_taken(b.phase)), p.extent.z > 0.0);
   let stroke = beat_stroke(kind.stroke * mix(1.0, kind.hard, work));
-  var out = species_vertex(species_at(v), kind, b.pos, b.vel, w, stroke, drawn_size(i, b.pos, b.phase, b.alarm), ground);
+  let size = drawn_size(i, b.pos, b.phase, b.alarm);
+  var out = species_vertex(species_at(v), kind, b.pos, b.vel, w, stroke, size, ground);
   out.alarm = shown_alarm(b.phase, b.alarm);
   // (Birds below are painted pale, to stand out from dark water; on a field a
   // dark bird stands out as it is, so one on the ground, or coming down to it,
@@ -966,4 +967,141 @@ fn fs_species(in: VOut) -> @location(0) vec4f {
     colour = TAG_GOLD * mix(0.8, 1.0, in.shade);
   }
   return fogged(colour, in);
+}
+
+// --- The hare the eagle hunts (hare-mesh.ts), which is bird 0 of the flock,
+// p.quarry long. On the ground it sits, hops slowly on, or gallops; taken, it
+// goes slack and hangs from the talons, which hold it at the top of its back,
+// where its place is (see carry in flock.wgsl). ---
+
+const HARE_HIGH = 0.35; // its back over its feet (hare-mesh.ts)
+const HARE_SLACKENS = 0.1; // seconds, taken up
+const HARE_BOUND = 0.1; // how high it bounds, galloping
+const HARE_HOP = 0.07; // and hopping slowly on
+
+struct HareIn {
+  @location(0) sit: vec3f,
+  @location(1) run: vec3f,
+  @location(2) hang: vec3f,
+  @location(3) gather: vec3f,
+  @location(4) sit_out: vec3f,
+  @location(5) run_out: vec3f,
+  @location(6) hang_out: vec3f,
+  @location(7) gather_out: vec3f,
+  @location(8) colour: vec3f,
+}
+
+struct HareOut {
+  @builtin(position) pos: vec4f,
+  @location(0) local: vec3f,
+  @location(1) colour: vec3f,
+  @location(2) view: vec3f,
+  @location(3) lit: f32,
+  @location(4) shade: f32,
+}
+
+struct HarePoint {
+  world: vec3f,
+  normal: vec3f,
+  ground: f32, // the height it stands on, or -1000 off the ground
+}
+
+const HARE_GRIPPED = 0.12; // how deep, in its lengths
+
+fn hare_point(m: HareIn) -> HarePoint {
+  let b = bird_at(0u);
+  let taken = is_taken(b.phase);
+  let landed = is_landed(b.phase);
+  // Its speed tells its gait, 0 sitting, 1 hopping, 2 galloping, and b.alarm
+  // how far round its stride it is (see moveHare in falcon3d.ts): bunched at 0,
+  // stretched out half way.
+  let gait = clamp((length(b.vel) - 0.01) * 100.0, 0.0, 2.0);
+  let hops = min(gait, 1.0);
+  let gallops = max(gait - 1.0, 0.0);
+  let round = select(b.alarm, 3.14159265, taken);
+  let reach = 0.5 - 0.5 * cos(round);
+  // (Hopping it goes from sitting up to half stretched, and back.)
+  let hopping = hops * min(reach * 1.5, 1.0);
+  var at = mix(mix(m.sit, m.run, 0.65 * hopping), mix(m.gather, m.run, reach), gallops);
+  var out = mix(mix(m.sit_out, m.run_out, 0.65 * hopping), mix(m.gather_out, m.run_out, reach), gallops);
+  var ahead = b.vel;
+  var origin = b.pos;
+  var ground = -1000.0;
+  if (landed) {
+    ground = b.pos.y;
+    origin.y += HARE_HIGH * p.quarry;
+    // Off the ground as it stretches, its head up leaving and down landing.
+    let high = hops * mix(HARE_HOP, HARE_BOUND, gallops);
+    origin.y += high * reach * reach * p.quarry;
+    ahead.y = 0.0;
+    ahead = normalize(ahead);
+    ahead.y = hops * mix(0.3, 0.16, gallops) * sin(round);
+  }
+  if (taken) {
+    let slack = smoothstep(0.0, HARE_SLACKENS, (1.0 - b.alarm) * CARRY);
+    at = mix(at, m.hang, slack);
+    out = mix(out, m.hang_out, slack);
+    ahead = normalize(ahead);
+    ahead.y *= 0.5;
+    origin.y += HARE_GRIPPED * p.quarry; // the claws close into its back
+  }
+  let forward = normalize(ahead + vec3f(1e-6, 0.0, 0.0));
+  let right = normalize(cross(forward, vec3f(0.0, 1.0, 0.0)));
+  let frame = mat3x3f(forward, cross(right, forward), right);
+  var world = origin + frame * at * p.quarry;
+  if (taken && b.alarm <= 0.0) {
+    world = vec3f(0.0, -100.0, 0.0); // gone
+  }
+  return HarePoint(world, normalize(frame * out), ground);
+}
+
+@vertex
+fn vs_hare(m: HareIn) -> HareOut {
+  let h = hare_point(m);
+  var out: HareOut;
+  out.pos = p.view_proj * vec4f(h.world, 1.0);
+  out.local = m.sit;
+  out.colour = m.colour;
+  out.view = h.world - p.eye;
+  out.lit = max(dot(h.normal, look.sun.xyz), 0.0) * look.light.w;
+  out.shade = h.normal.y * 0.5 + 0.5;
+  return out;
+}
+
+@fragment
+fn fs_hare(in: HareOut) -> @location(0) vec4f {
+  // Grizzled fur, its mottling fading where too fine to see.
+  let q = in.local;
+  let detail = 1.0 - smoothstep(0.008, 0.035, length(fwidth(q)));
+  let fur = 0.75 + 0.5 * sp_noise(vec2f(q.x * 60.0 + q.z * 45.0, q.y * 90.0));
+  let white = smoothstep(0.55, 0.75, dot(in.colour, vec3f(0.3, 0.59, 0.11)));
+  let coat = in.colour * mix(1.0, fur, detail * (1.0 - 0.7 * white));
+  var as_bird: VOut;
+  as_bird.pos = in.pos;
+  as_bird.view = in.view;
+  as_bird.lit = in.lit;
+  as_bird.shade = in.shade;
+  as_bird.through = 0.0;
+  as_bird.alarm = 0.0;
+  let sky_light = dot(look.sky_horizon.rgb, vec3f(0.3, 0.59, 0.11));
+  let overcast = clamp(look.sky_top.w - 0.6, 0.0, 1.4) / 1.4;
+  let base = coat * mix(0.35, 1.0, smoothstep(0.1, 0.6, sky_light)) * (1.0 - 0.55 * overcast) * mix(0.75, 1.0, in.shade);
+  return fogged(sunlit(base, coat * 2.2 / (1.0 + 1.4 * coat) + 0.02, as_bird), as_bird);
+}
+
+@vertex
+fn vs_hare_shadow(m: HareIn) -> ShadeOut {
+  let h = hare_point(m);
+  let sun = look.sun.xyz;
+  let strength = look.light.w;
+  let clear = smoothstep(0.05, 0.25, strength) * smoothstep(0.0, 0.05, sun.y);
+  let level = sun.xz / max(length(sun.xz), 1e-4);
+  let long = min(length(sun.xz) / max(sun.y, 0.01), SHADE_LONG) * clear;
+  let high = max(h.world.y - h.ground, 0.0);
+  let at = vec3f(h.world.x - level.x * long * high, h.ground, h.world.z - level.y * long * high);
+  var out: ShadeOut;
+  out.pos = select(vec4f(2.0, 2.0, 2.0, 1.0), p.view_proj * vec4f(at, 1.0), h.ground > -999.0);
+  out.pos.z -= 0.0002 * out.pos.w;
+  out.dark = mix(0.25, 0.6, clear * smoothstep(0.0, 0.6, strength));
+  return out;
 }

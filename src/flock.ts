@@ -13,6 +13,7 @@ import commonCode from './shaders/common.wgsl?raw';
 import flockCode from './shaders/flock.wgsl?raw';
 import birdsCode from './shaders/birds.wgsl?raw';
 import listenCode from './shaders/listen.wgsl?raw';
+import { HARE_FLOATS, hareMesh } from './hare-mesh';
 import speciesCode from './shaders/species.wgsl?raw';
 import storedCode from './shaders/stored.wgsl?raw';
 import steadyCode from './shaders/steady.wgsl?raw';
@@ -123,6 +124,12 @@ const WING_CLEAR = 3.0;
 
 // The Kind menu's real birds, each in its own shape (species-mesh.ts).
 const SPECIES_MESHES = speciesMeshes();
+const HARE = hareMesh();
+// Seven vec3f a vertex, see HareIn in species.wgsl.
+const HARE_LAYOUT: GPUVertexBufferLayout = {
+  arrayStride: HARE_FLOATS * 4,
+  attributes: Array.from({ length: HARE_FLOATS / 3 }, (_, i) => ({ shaderLocation: i, offset: i * 12, format: 'float32x3' as const })),
+};
 const INDIRECT_WORDS = 5; // a drawIndexedIndirect's arguments
 
 // Birds of prey, relative to the flock: the scale of a hawk's hunt (the crowd
@@ -136,7 +143,7 @@ const FLEE = 6;
 const FLEE_OVER_SEPARATION = 1.5;
 const HUNT_SPEED = 1.8;
 const PREDATOR_SIZE = 2.0;
-const PREDATOR_SIZE_3D = 3.0; // in perspective a near bird looks as big as a far hawk
+export const PREDATOR_SIZE_3D = 3.0; // in perspective a near bird looks as big as a far hawk
 
 export const MODE_2D = 0;
 export const MODE_3D = 1;
@@ -507,7 +514,7 @@ const COMPUTE_PASSES = [
   ['fly', 'birds'],
   ['hunt', 'one'],
 ] as const;
-const RENDER_PIPELINES = ['draw', 'species', 'shadow', 'predator', 'sky', 'skyBlit', 'steady', 'steadyShow', 'glare', 'rain', 'box', 'land'] as const;
+const RENDER_PIPELINES = ['draw', 'species', 'shadow', 'hare', 'hareShadow', 'predator', 'sky', 'skyBlit', 'steady', 'steadyShow', 'glare', 'rain', 'box', 'land'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
   compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie' | 'bakeCover' | 'bakeNear' | 'bakeTrees' | 'bakeShade' | 'bakeShrubs', GPUComputePipeline>;
@@ -687,6 +694,24 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
         fragment: { module: draw, entryPoint: 'fs_species', targets: [{ format, blend: FADING }] },
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
+      },
+      // The hare the eagle hunts (hare-mesh.ts), and its shadow.
+      hare: {
+        layout: layouts.species,
+        vertex: { module: draw, entryPoint: 'vs_hare', buffers: [HARE_LAYOUT] },
+        fragment: { module: draw, entryPoint: 'fs_hare', targets: [{ format, blend: FADING }] },
+        primitive: { topology: 'triangle-list' },
+        depthStencil: solid,
+      },
+      hareShadow: {
+        layout: layouts.species,
+        vertex: { module: draw, entryPoint: 'vs_hare_shadow', buffers: [HARE_LAYOUT] },
+        fragment: { module: draw, entryPoint: 'fs_shadow', targets: [{ format, blend: FADING }] },
+        primitive: { topology: 'triangle-list' },
+        depthStencil: {
+          format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'less-equal',
+          stencilFront: { compare: 'equal', passOp: 'increment-clamp' }, stencilBack: { compare: 'equal', passOp: 'increment-clamp' },
+        },
       },
       // The shadows of those on the ground, each pixel darkened once however many parts of a bird fall on it.
       shadow: {
@@ -1166,6 +1191,10 @@ export class Flock {
   private shadeIn = -1; // the landscape they are all there for
   private readonly cullGroup: GPUBindGroup;
   private readonly speciesIndices: GPUBuffer;
+  private readonly harePipeline: GPURenderPipeline;
+  private readonly hareShadowPipeline: GPURenderPipeline;
+  private readonly hareVertices: GPUBuffer;
+  private readonly hareIndices: GPUBuffer;
   private readonly lodDraws: GPUBuffer;
   private readonly lodData = new Uint32Array((SPECIES_LODS + 1) * INDIRECT_WORDS); // and the shadows'
   private predatorGroup!: GPUBindGroup;
@@ -1232,6 +1261,9 @@ export class Flock {
   // On the landing page, in 3D, a flock of bigger birds has a bigger world
   // to fly in (see worldScale); the games keep theirs as it is.
   growsWorld = false;
+  // Falcon 3D, the eagle and hare test: above 0, the one bird is a quarry,
+  // drawn as a hare (hare-mesh.ts) this long, in units of the eagle's shape.
+  quarry = 0;
   // In 3D, above 0, the flock flies in a circle of this radius about the
   // middle instead of the box, no taller: Falcon 3D gives its flocks more
   // room, and they and the falcon share its shape.
@@ -1542,12 +1574,18 @@ export class Flock {
     device.queue.writeBuffer(speciesMesh, 0, SPECIES_MESHES.vertices);
     this.speciesIndices = device.createBuffer({ size: SPECIES_MESHES.indices.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.speciesIndices, 0, SPECIES_MESHES.indices);
+    this.hareVertices = device.createBuffer({ size: HARE.vertices.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(this.hareVertices, 0, HARE.vertices);
+    const hare = new Uint16Array(HARE.indices.length + (HARE.indices.length % 2)); // (written four bytes at a time)
+    hare.set(HARE.indices);
+    this.hareIndices = device.createBuffer({ size: hare.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(this.hareIndices, 0, hare);
     const lodBirds = storage((SPECIES_LODS + 1) * count * 4);
     this.lodDraws = device.createBuffer({
       size: (SPECIES_LODS + 1) * INDIRECT_WORDS * 4,
       usage: GPUBufferUsage.INDIRECT | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
-    this.buffers.push(speciesMesh, this.speciesIndices, lodBirds, this.lodDraws);
+    this.buffers.push(speciesMesh, this.speciesIndices, this.hareVertices, this.hareIndices, lodBirds, this.lodDraws);
     this.cullPipeline = pipelines.compute.cull;
     this.cullGroup = device.createBindGroup({
       layout: this.cullPipeline.getBindGroupLayout(0),
@@ -1561,6 +1599,8 @@ export class Flock {
     });
     this.speciesPipeline = pipelines.render.species;
     this.shadowPipeline = pipelines.render.shadow;
+    this.harePipeline = pipelines.render.hare;
+    this.hareShadowPipeline = pipelines.render.hareShadow;
     this.skyPipeline = pipelines.render.sky;
     this.skyBlitPipeline = pipelines.render.skyBlit;
     this.steadyPipeline = pipelines.render.steady;
@@ -1878,6 +1918,14 @@ export class Flock {
       render.setPipeline(this.speciesPipeline);
       // The nearest first, so the depth test spares the plumage of what they hide.
       for (let level = SPECIES_LODS - 1; level >= 0; level--) render.drawIndexedIndirect(this.lodDraws, level * INDIRECT_WORDS * 4);
+      if (this.is3d && this.quarry > 0) {
+        render.setVertexBuffer(0, this.hareVertices);
+        render.setIndexBuffer(this.hareIndices, 'uint16');
+        render.setPipeline(this.hareShadowPipeline);
+        render.drawIndexed(HARE.indices.length);
+        render.setPipeline(this.harePipeline);
+        render.drawIndexed(HARE.indices.length);
+      }
     } else if (!warming) {
       render.setPipeline(this.drawPipeline);
       render.setBindGroup(0, this.drawGroup);
@@ -2764,6 +2812,7 @@ export class Flock {
     f(W + 31, fa?.chaseUp ?? 0);
     f(W + 32, this.kind >= 0 && !this.packs ? SPECIES[this.kind].beat.rate : 0);
     f(W + 33, this.is3d ? this.round : 0);
+    f(W + 34, this.is3d ? this.quarry * PREDATOR_SIZE_3D * s.birdSize : 0);
     // (Aligned: two are left over before it.)
     const places = this.is3d ? this.rests : null;
     f(W + 36, places ? (places.length ? Math.min(places.length, MAX_RESTS) : -1) : 0);

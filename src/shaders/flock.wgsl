@@ -880,6 +880,7 @@ const ALARM_PASSED_ON = vec2f(0.85, 0.93);
 // seconds, wherever within reach it was, and carried under its belly until
 // CARRY seconds after the catch; then it is put away, out of the world.
 const GRAB = 0.15; // as in falcon3d.ts
+const QUARRY_GRAB = 0.05; // a quarry is only caught once the feet are at it
 // Seen through the falcon's own eyes, its feet are out of sight or too near:
 // the bird is held out before it instead (world units), and sinks out of view.
 const EYES_OUT = vec2f(0.12, -0.055);
@@ -903,7 +904,9 @@ fn carry(i: u32, b: Bird) {
   let level = cross(right, ahead);
   let up = level * cos(falcon.bank) - right * sin(falcon.bank);
   let told = select(bitcast<f32>(falcon.prey), holds_out(b.alarm), by > 0u);
-  var feet = feet_at(falcon.kind, clamp(told, 0.0, 1.0), grips((1.0 - b.alarm) * CARRY)) * p.predator_size * raptor_of(falcon.kind).size;
+  let since = (1.0 - b.alarm) * CARRY;
+  let strike = clamp(told, 0.0, 1.0);
+  var feet = feet_at(falcon.kind, strike, grips(since), strike * wings_up(since)) * p.predator_size * raptor_of(falcon.kind).size;
   if (told > 5.0) {
     feet = mix(EYES_IN, EYES_OUT, told - 10.0);
   }
@@ -911,8 +914,17 @@ fn carry(i: u32, b: Bird) {
   let on = select(vec3f(0.0), (falcon.vel + air()) * p.dt, by > 0u);
   let at = falcon.pos + on + ahead * feet.x + up * feet.y;
   // The gap closes evenly, to nothing as GRAB is up, and stays closed.
-  let to_go = GRAB - (1.0 - b.alarm) * CARRY;
+  let quarry = p.quarry > 0.0;
+  let to_go = select(GRAB, QUARRY_GRAB, quarry) - (1.0 - b.alarm) * CARRY;
   let part = clamp(p.dt / max(to_go, p.dt), 0.0, 1.0);
+  if (quarry) {
+    // It goes on with the feet as the gap closes, and swings round to lie
+    // along the flight. (Its speed stays: it tells the pose, see vs_hare.)
+    let went = b.pos + (falcon.vel + air()) * p.dt;
+    let heading = normalize(mix(normalize(b.vel + vec3f(1e-6, 0.0, 0.0)), ahead, part));
+    birds[i] = Bird(mix(went, at, part), b.phase, heading * length(b.vel), left);
+    return;
+  }
   birds[i] = Bird(mix(b.pos, at, part), b.phase, falcon.vel, left);
 }
 
@@ -1337,6 +1349,11 @@ fn fly(@builtin(global_invocation_id) id: vec3u) {
   }
   keep_out(&pos, &vel);
   blade_strike(&pos, &vel, &alarm);
+  if (p.quarry > 0.0) {
+    // A quarry is written flying only for the catch: it stays where it is.
+    birds[i] = Bird(b.pos, select(b.phase, phase, tagged), b.vel, select(b.alarm, alarm, tagged));
+    return;
+  }
   birds[i] = Bird(pos, phase, vel, alarm);
 }
 

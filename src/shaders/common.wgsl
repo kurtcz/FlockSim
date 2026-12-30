@@ -157,6 +157,9 @@ struct Params {
   // Falcon 3D: above 0, the walls stand round: a circle of this radius about
   // the middle (see edge_steer in flock.wgsl).
   round: f32,
+  // Falcon 3D, the eagle and hare test: above 0, the one bird is a quarry,
+  // drawn as a hare of this length (world units).
+  quarry: f32,
   // Resting on the ground (3D; see rests.ts and rest in flock.wgsl): x, how
   // many places there are for it, 0 if the page itself puts the birds on the
   // ground (about the first of `rests`), -1 if there are none; y and z, how long a party of birds flies
@@ -261,12 +264,14 @@ fn leg_out(strike: f32, grip: f32) -> f32 {
   return max(smoothstep(0.0, 0.45, strike), grip);
 }
 // Where its feet hold a bird: ahead of and above its middle, in its lengths (as hawk_vertex draws them).
-fn feet_at(kind: u32, strike: f32, grip: f32) -> vec2f {
+// `flung` is how far its wings are up, which pitches its body: less than
+// `strike` once it has let them go and holds its catch with its feet still out.
+fn feet_at(kind: u32, strike: f32, grip: f32, flung: f32) -> vec2f {
   let bird = raptor_of(kind);
   let a = leg_angle(strike, grip);
   let long = bird.holds * leg_out(strike, grip);
   let foot = bird.hip + long * vec2f(sin(a), -cos(a));
-  let pitch = STRIKE_PITCH * smoothstep(0.0, 0.6, strike);
+  let pitch = STRIKE_PITCH * smoothstep(0.0, 0.6, flung);
   return vec2f(foot.x * cos(pitch) - foot.y * sin(pitch), foot.x * sin(pitch) + foot.y * cos(pitch));
 }
 // The alarm a bird is drawn with, or -1, in gold: caught, or a stray. A bird

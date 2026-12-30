@@ -267,6 +267,10 @@ Worth reading for real angles: [13], which is open access.
   in `common.wgsl`, `laden` in `falcon3d.ts`). That a load makes a bird beat harder is
   from kestrels carrying weights (Videler and others, 1988, read only as a search
   summary); the times and speeds are judged.
+- **At a hare** (Falcon 3D, the dev test): the eagle beats hard from about a second
+  before contact, is not held braking at the grab, and beats on as it carries the hare
+  off; in slow motion the beat keeps most of its pace (`HARE_HEAVES`, `HARE_BEATS` in
+  falcon3d.ts; `through` in birds.wgsl). The times are judged.
 - **The goshawk cruising**: on the level or climbing gently it also beats them in
   short bursts of some 3 to 6 strokes, one every 8 seconds (`cruiseBeats` in
   `raptors.ts`, `cruise_flapping` in `common.wgsl`), and glides between; not sinking,
