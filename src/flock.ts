@@ -28,7 +28,7 @@ import { CANYON_KINDS, COAST_KINDS, TREE_ACROSS, TREE_COARSE, TREE_DOWN, TREE_FI
 import { bakedFine, bakedKinds, bakedRock, bakedTrees } from './tree-baking';
 import { PERCHES } from './perches';
 import { Marks } from './marks';
-import { COLONY } from './colony';
+import { COLONY, Colony } from './colony';
 import { GROUND_SIZE, SKERRY_SIZE, type Rest } from './rests';
 import { whole } from './halves';
 import { Solids } from './solid';
@@ -1183,6 +1183,8 @@ export class Flock {
   private speciesGroup!: GPUBindGroup;
   private nestingGroup!: GPUBindGroup;
   private readonly nestingCull: GPUBindGroup;
+  private readonly nestingBirds: GPUBuffer;
+  private readonly colony = new Colony();
   private readonly nestingParams: GPUBuffer;
   private readonly nestingDraws: GPUBuffer;
   private readonly nestingData = new Uint32Array((SPECIES_LODS + 1) * INDIRECT_WORDS);
@@ -1614,6 +1616,7 @@ export class Flock {
     device.queue.writeBuffer(this.hareIndices, 0, hare);
     // The birds living on the rocks at sea (colony.ts): drawn as the flock's are, from buffers of their own.
     const nesting = storage(COLONY.birds.byteLength);
+    this.nestingBirds = nesting;
     device.queue.writeBuffer(nesting, 0, COLONY.birds);
     const nestingLod = storage((SPECIES_LODS + 1) * COLONY.count * 4);
     this.nestingParams = device.createBuffer({ size: PARAMS_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -1742,7 +1745,7 @@ export class Flock {
       ],
     });
     if (gpu.compat) {
-      this.changing = [birds, predators, lodBirds, nestingLod, ...this.soarBirds].map((buffer) => mirrors.get(buffer)!);
+      this.changing = [birds, predators, lodBirds, nesting, nestingLod, ...this.soarBirds].map((buffer) => mirrors.get(buffer)!);
       const copying = device.createCommandEncoder();
       for (const mirror of this.mirrors) mirror.copy(copying);
       device.queue.submit([copying.finish()]);
@@ -1827,6 +1830,9 @@ export class Flock {
     if (this.falcon) this.writeFalcon(this.falcon);
     this.writeSoaring();
 
+    // The birds living on the rocks are drawn, and need to know where the hunters are.
+    const nesting = this.kind >= 0 && !warming && this.is3d && this.rocks && LANDSCAPES[this.settings.landscape] === 'Sea';
+
     const encoder = device.createCommandEncoder();
     if (this.falcon && this.is3d) encoder.clearBuffer(this.stats, PREY_SLOT * 4, 4);
     if (this.is3d) this.bakeShade(encoder);
@@ -1847,8 +1853,8 @@ export class Flock {
       cull.dispatchWorkgroups(Math.ceil(this.count / WORKGROUP));
       cull.end();
     }
-    const nesting = !!species && this.is3d && this.rocks && LANDSCAPES[this.settings.landscape] === 'Sea';
-    if (nesting) this.sortNesting(encoder, species);
+    if (nesting) this.stirColony(dt);
+    if (nesting) this.sortNesting(encoder, species!);
     for (const mirror of this.changing) mirror.copy(encoder);
     // Listening: only while someone wants to hear, and a buffer is free to bring it back.
     let readback = this.onHear && dt > 0 ? this.readbacks.pop() : undefined;
@@ -1865,8 +1871,9 @@ export class Flock {
       listen.end();
       encoder.copyBufferToBuffer(this.stats, 0, readback, 0, STATS_BYTES);
     }
-    let watch = this.watchPredators && this.is3d ? this.predatorReadbacks.pop() : undefined;
-    if (this.watchPredators && this.is3d && !watch && this.predatorReadbacks.length + this.watchedOut < READBACKS) {
+    const watching = (this.watchPredators || nesting) && this.is3d;
+    let watch = watching ? this.predatorReadbacks.pop() : undefined;
+    if (watching && !watch && this.predatorReadbacks.length + this.watchedOut < READBACKS) {
       watch = device.createBuffer({ size: MAX_PREDATORS * PREDATOR_BYTES, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     }
     if (watch) encoder.copyBufferToBuffer(this.predatorBuffer, 0, watch, 0, MAX_PREDATORS * PREDATOR_BYTES);
@@ -2662,6 +2669,17 @@ export class Flock {
     return Number.isFinite(n) ? Math.min(Math.max(n, 0), MAX_PREDATORS) : 0;
   }
 
+  // The birds on the rocks take off from any bird of prey near.
+  private stirColony(dt: number): void {
+    const threats: number[][] = [];
+    if (this.falcon) threats.push(this.falcon.pos);
+    for (let k = this.falcon ? 1 : 0; k < this.predators(); k++) {
+      const seen = this.predatorAt(k);
+      if (seen) threats.push(seen.pos);
+    }
+    if (this.colony.update(dt, threats, SPECIES[this.kind].beat.rate)) this.gpu.device.queue.writeBuffer(this.nestingBirds, 0, this.colony.birds);
+  }
+
   // The birds on the rocks, sorted by level of detail as the flock is (see
   // cull): of its kind, with the frame's own figures but for their number.
   private sortNesting(encoder: GPUCommandEncoder, kind: (typeof SPECIES_MESHES.kinds)[number]): void {
@@ -2670,7 +2688,8 @@ export class Flock {
     const W = 68 + MAX_OBSTACLES * 4; // as in writeParams
     params.setUint32(7 * 4, COLONY.count, true);
     params.setFloat32((W + 34) * 4, 0, true); // none is a quarry
-    params.setFloat32((W + 36) * 4, 1, true); // they are on the ground (see land_size)
+    // (With no place to rest, land_size would draw them as if flying.)
+    if (params.getFloat32((W + 36) * 4, true) <= 0) params.setFloat32((W + 36) * 4, 1, true);
     device.queue.writeBuffer(this.nestingParams, 0, params.buffer);
     kind.lods.forEach(({ first, count }, level) => this.nestingData.set([count, 0, first, 0, 0], level * INDIRECT_WORDS));
     const { first, count } = kind.lods[1];

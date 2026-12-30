@@ -106,7 +106,9 @@ of them sitting. No nests are drawn. Parties stay twice as long there as in a fi
 **At sea** they rest on a skerry (`src/skerry.ts`), modelled mainly on *Skerry in
 shallow water.jpg* (Commons). Birds of the flock's own kind live all over it
 (`src/colony.ts`): most sit on nests, others sit on the bare rock or stand. They are not
-of the flock and cannot be caught. The nests are herring gulls' scrapes, some 38 cm
+of the flock and cannot be caught. A bird of prey within some 8 m puts them up; they circle
+their island and settle where they were once it has been gone some seconds. The distances
+and times are chosen by eye. The nests are herring gulls' scrapes, some 38 cm
 across and lined with dry grass (All About Birds, *Herring Gull*, life history), drawn
 smaller for smaller birds. That is liberty taken: starlings nest in holes, and no bird
 there would be nesting in winter. The flock's own parties come down sooner than over land,
