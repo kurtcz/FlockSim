@@ -123,6 +123,18 @@ body.falcon-touching .falcon-key { display: none; }
 }
 .falcon-flock[hidden] { display: none; }
 .falcon-flock-arrow { font-size: 20px; line-height: 1; }
+/* The hare test: the dot that blinks on the hare before its mark (development only). */
+.falcon-hare-dot {
+  position: fixed;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #ffd666;
+  box-shadow: 0 0 3px 1px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.falcon-hare-dot[hidden] { display: none; }
 
 /* Where the bird of prey is flying (the settings' Aim): a dot, a square or the
    strike circle. Gold once the ringed bird is on its line, thick once that bird

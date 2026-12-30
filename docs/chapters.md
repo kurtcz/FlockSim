@@ -330,23 +330,23 @@ not checked).
 | Step | The player does | The game does |
 | --- | --- | --- |
 | Soar | nothing, or steers | wheels the eagle some 100 m up, too high for the hare to see |
-| Look | flies about over the land | shows no mark yet |
-| Find | comes within about 40 m of the hare, over the ground | puts the mark over it, as over a flock on the ground, and keeps it |
+| Look | flies about over the land | tips the view down while the eagle is up high; no mark yet |
+| Find | comes within about 60 m of the hare over the ground, with it on screen | blinks a small dot on it three times, then puts the mark over it, as over a flock on the ground, and keeps it |
 | Drop | steers down, well off, behind a rise or a wood | keeps about 10 m over the land once neither up nor down is held |
 | Strike | dives on it and grabs | seen from far, the hare runs and gets away |
 
 **No zoom (tried, not fun).** An eagle eye that magnified the middle of a downward look
 was built and taken out again (30 December 2026). The normal view and the mark do the
-finding now. The eagle starts heading inland, out of the mark's reach.
+finding now. The eagle starts heading inland, out of reach of being picked out.
 
 **The hare:** a brown sitting gull stands in for it. It sits, sits up, and now and then
-walks a little, keeping out of the woods. It sees an eagle 70 m off; seen from within
+walks a little, keeping out of the woods. It sees an eagle 40 m off, and a fast drop does not
+catch its eye (with 70 m, doubled while dropping, every descent was seen and lost); seen from within
 30 m the chase lasts, seen from farther it is soon gone. It waits in one of five
 clearings, each with some cover on some sides.
 
-**Checked, by script in the browser:** no mark at the start; the mark once flown near,
-with the hare not seeing the eagle overhead; the mark over the hare's place after coming
-down. A catch and both end cards were checked before the zoom was taken out. The
+**Checked, by script in the browser:** no mark at the start; three blinks and
+then the mark once near, with the hare not seeing the eagle up high. A catch and both end cards were checked before the zoom was taken out. The
 clearings were picked from the ground's and the woods' heights.
 
 **Not checked:** how it feels to fly; a controller; touch; Firefox; a whole hunt in one
@@ -354,9 +354,9 @@ go from the soar to the catch, unseen.
 
 **Open questions**
 
-- **Is the way in too hard?** The woods stand only about 1 m tall, so they hide little,
-  and in the script's tries from 30 m and more the hare saw the eagle and got away.
-- **Is 40 m the right reach for the mark?** Shorter makes a longer search.
+- **Is the way in right now, or too easy?** By script, twelve descents from 40 to 120 m
+  off: none was seen from farther than 24 m. Land and woods hardly matter to it.
+- **Is 60 m the right reach for picking it out?** Shorter makes a longer search.
 - Once dropped there is no way back up to 100 m in this hunt.
 
 **What:** one slope, one ridge, one hare, a golden eagle, in development only. Come at

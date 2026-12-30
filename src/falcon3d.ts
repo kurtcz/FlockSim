@@ -307,14 +307,17 @@ const PRACTICE: Level = {
 // (docs/chapters.md, the eagle and hare test). A sitting gull in a sparrow's
 // brown stands in for the hare.
 const HARE: Level = {
-  goal: 1, flush: { bird: 'eagle', sees: 2.7, unawares: 3 }, seconds: 180, prey: 'Gull', birds: 1, crowd: 9, stars: [0, 0], hour: 8, land: 'Mountains', clouds: 0, wind: 0, aim: { cone: 0.3, range: 1.2, homing: 2 }, jink: 1.2,
+  goal: 1, flush: { bird: 'eagle', sees: 1.55, unawares: 3 }, seconds: 180, prey: 'Gull', birds: 1, crowd: 9, stars: [0, 0], hour: 8, land: 'Mountains', clouds: 0, wind: 0, aim: { cone: 0.3, range: 1.2, homing: 2 }, jink: 1.2,
 };
 // Where the hare may sit, each with ground near it to hide behind.
 const HARE_SPOTS: [number, number][] = [[0.75, -3.25], [3.25, -2.25], [2.5, -3], [3, -2.5], [1.25, 0]];
 const HARE_SOAR = 10; // how high over the sea the eagle starts, above what the hare sees
 const HARE_CEILING = HARE_SOAR + 2; // and how high it may go there
 const HARE_STARTS = 7.8; // how far from the middle it starts
-const HARE_NEAR = 4; // and how near over the ground it flies to the hare for the mark to show
+const HARE_NEAR = 6; // how near over the ground, at most, it is picked out once on screen
+const HARE_BLINK = 0.3; // seconds the dot on it is lit, and as long dark,
+const HARE_BLINKS = 3; // this many times, before the mark takes over
+const HARE_LOOKS = 0.6; // radians the view tips down while the eagle is up high
 const DROP_SINK = 1.2; // world units a second it falls by, beyond its flight, wings folded from high
 const DROP_OVER = 3; // while more than this over the ground
 const HARE_HIGH = 1; // and how high over the ground; steered neither up nor down, it keeps to that
@@ -769,6 +772,8 @@ async function start(): Promise<void> {
     box.hidden = true;
     return { box, arrow, text };
   });
+  const hareDot = el('div', 'falcon-hare-dot'); // blinks on the hare as it is picked out
+  hareDot.hidden = true;
   // How high it flies, from the sea or the lowest ground to as high as it can
   // go, with the ground right below it and the heights most of the flock is at.
   const heightBar = el('div', 'falcon-height');
@@ -869,7 +874,7 @@ async function start(): Promise<void> {
   settingsButton.hidden = true;
   const skipLabel = el('div', 'falcon-skip');
   skipLabel.hidden = true;
-  document.body.append(skipLabel, rush, aim, stickBase, ring, flightMark, lock, ...flockMarks.map(({ box }) => box), hud, lessonBox, hint, airBox, heightBar, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
+  document.body.append(hareDot, skipLabel, rush, aim, stickBase, ring, flightMark, lock, ...flockMarks.map(({ box }) => box), hud, lessonBox, hint, airBox, heightBar, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
   document.body.append(wait);
 
   let level = nextUp();
@@ -879,7 +884,8 @@ async function start(): Promise<void> {
   // The hare test: still high up and looking; looking close; where on the
   // ground; how nearly picked out; and where it was last seen.
   let aloft = false;
-  let found = false; // the hare has been flown near to, and wears its mark
+  let foundAt = Infinity; // when the hare was picked out (`flown`)
+  let stooped = 0; // how far the view is tipped down to the land, 0 to 1
   let lesson = 0;
   let praised = 0; // seconds the lesson's tick still shows, before the next
   let flush: Flush | null = null; // the level's birds are on the ground (see setUp)
@@ -1075,7 +1081,8 @@ async function start(): Promise<void> {
     if (hunting) {
       startHunt();
       aloft = true;
-      found = false;
+      foundAt = Infinity;
+      stooped = 1;
     }
     pitch = 0;
     speed = flight().cruise;
@@ -1344,12 +1351,6 @@ async function start(): Promise<void> {
       prey = { at: [birds[0], birds[1], birds[2]], vel: [Math.cos(hare.heading) * speed, 0, Math.sin(hare.heading) * speed], when: flock.flown, seen: flown };
     }
   };
-  // Flown near enough, the hare wears its mark, as a flock on the ground does.
-  const lookForHare = () => {
-    if (!landed || found) return;
-    const [hx, , hz] = landed.birds;
-    found = Math.hypot(hx - falcon.pos[0], hz - falcon.pos[2]) < HARE_NEAR;
-  };
   // Whether the bird standing at (bx, by, bz) sees past the hedges, trees and
   // rises between it and (x, y, z).
   const inSight = (bx: number, by: number, bz: number, x: number, y: number, z: number) => {
@@ -1372,14 +1373,14 @@ async function start(): Promise<void> {
       moveHare(dt);
       drawHare();
       if (grabbed > -Infinity) return;
-      lookForHare();
     }
     const { birds, goes } = landed;
     const [x, y, z] = falcon.pos;
     const off = (i: number) => Math.hypot(birds[i * 8] - x, birds[i * 8 + 1] - y, birds[i * 8 + 2] - z);
     if (burstAt === Infinity) {
       if (!hunting) feed(dt);
-      const drop = smooth((-falcon.vel[1] - DROPS_FROM) / (DROPS_FULL - DROPS_FROM));
+      // (A hare watches the land, not the sky: dropping doesn't catch its eye.)
+      const drop = hunting ? 0 : smooth((-falcon.vel[1] - DROPS_FROM) / (DROPS_FULL - DROPS_FROM));
       const sees = SEES * (flush?.sees ?? 1) * (1 + DROP_FARTHER * drop);
       // The bird that has the best sight of it: near, facing it, and not dazzled.
       const light = skyAt(skyNow(), autumnIn(settings.season), springIn(settings.season), winterIn(settings.season)).light;
@@ -2163,10 +2164,29 @@ async function start(): Promise<void> {
   // Over the feeding flock, how far off it is; held at the view's edge, its
   // arrow the way to turn, while the flock is out of the view. Gone once the
   // birds are up, and faint and then gone close by, where they show themselves.
+  // The hare test: near enough, on screen and not hidden, the hare is picked
+  // out. A dot blinks on it, and only then has it a mark.
+  const pickOutHare = () => {
+    hareDot.hidden = true;
+    if (!hunting || !landed || !playing || cinema || burstAt < Infinity || flown - foundAt >= 2 * HARE_BLINK * HARE_BLINKS) return;
+    const [hx, hy, hz] = landed.birds;
+    const [x, y, z] = falcon.pos;
+    const view = pageView();
+    const p = onPage([hx, hy, hz], view);
+    const under = Math.max(view.r.top, hud.getBoundingClientRect().bottom);
+    if (!p || p[0] < view.r.left || p[0] > view.r.right || p[1] < under || p[1] > view.r.bottom) return;
+    if (foundAt === Infinity) {
+      if (Math.hypot(hx - x, hz - z) > HARE_NEAR || !inSight(hx, hy, hz, x, y, z)) return;
+      foundAt = flown;
+    }
+    hareDot.hidden = Math.floor((flown - foundAt) / HARE_BLINK) % 2 === 1;
+    hareDot.style.left = `${p[0]}px`;
+    hareDot.style.top = `${p[1]}px`;
+  };
   const drawFlockMarks = () => flockMarks.forEach(({ box, arrow, text }, k) => {
-    // (In the hare test, only once it has been flown near.)
+    // (In the hare test, only once it has been picked out and has blinked.)
     const shows = flush && landed && playing && !cinema && burstAt === Infinity && grabbed === -Infinity;
-    const field = !shows || (hunting && !found) ? undefined : fields[k];
+    const field = !shows || (hunting && !(flown - foundAt >= 2 * HARE_BLINK * HARE_BLINKS)) ? undefined : fields[k];
     box.hidden = !field;
     if (!field) return;
     const at: Vec3 = [field.at[0], standAt(...field.at), field.at[1]];
@@ -2610,7 +2630,7 @@ async function start(): Promise<void> {
     setUp();
     show('Hare test', [
       `Catch the hare within ${clock(HARE.seconds)}. A brown sitting gull stands in for it.`,
-      'You start high, where it can’t see you. Fly inland: come near it and a mark stands over it, as over a flock on the ground.',
+      'You start high, where it can’t see you, looking down on the land. Fly about: when you come near and it is in view, a dot blinks on it, then a mark stands over it, as over a flock on the ground.',
       'Then drop, well off and behind a rise or a wood, and come in low: steer down with the arrow key or stick, or hold the mouse button to fold.',
       `It sees you from ${Math.round(SEES * HARE.flush!.sees! * METRES)} m. Keep a rise or a wood between you: be within ${HARE.flush!.unawares! * METRES} m when it sees you, or it gets away.`,
       'After the drop, steer neither up nor down and the eagle keeps about 10 m over the land.',
@@ -3392,6 +3412,7 @@ async function start(): Promise<void> {
     const dir = heading();
     const at = falcon.pos as Vec3;
     course += angleTo(course, yaw) * (1 - Math.exp(-3.5 * dt));
+    stooped += ((hunting && aloft ? 1 : 0) - stooped) * (1 - Math.exp(-2 * dt));
     if (cinema) {
       // From the side, a little below and in front, drifting forward and closer.
       cinema.dir = norm(mixV(cinema.dir, dir, 1 - Math.exp(-6 * dt)));
@@ -3410,8 +3431,11 @@ async function start(): Promise<void> {
         // Farther from a big bird, though not by all its size: it should still look big.
         const room = Math.max(1, raptor(bird).size) ** 0.6;
         const back = (0.55 - 0.15 * dived) * room;
-        const eye = add(add(at, behindDir, -back), [0, 1, 0], (0.13 - 0.04 * dived) * room);
-        const level = norm(add(add(at, behindDir, 0.6), eye, -1));
+        const rise = (0.13 - 0.04 * dived) * room;
+        // (Up high in the hare test the camera swings up over it, to look down on the land.)
+        const [cos, sin] = [Math.cos(HARE_LOOKS * stooped), Math.sin(HARE_LOOKS * stooped)];
+        const eye = add(add(at, behindDir, rise * sin - back * cos), [0, 1, 0], back * sin + rise * cos);
+        const level = norm(add(add(add(at, behindDir, 0.6 * cos), [0, 1, 0], -0.6 * sin), eye, -1));
         const down = norm(add([0, -1, 0], level, level[1])); // down, square to level
         const tilt = LIFT_TILT * liftView;
         const ahead = head.turned(add(level.map((v) => v * Math.cos(tilt)) as Vec3, down, Math.sin(tilt)));
@@ -3420,7 +3444,8 @@ async function start(): Promise<void> {
       }
       case 'eye': {
         eyeDir = norm(mixV(eyeDir, dir, 1 - Math.exp(-10 * dt)));
-        const ahead = head.turned(eyeDir);
+        const level = norm([eyeDir[0], 0, eyeDir[2]]);
+        const ahead = head.turned(norm(mixV(eyeDir, [level[0] * Math.cos(HARE_LOOKS), -Math.sin(HARE_LOOKS), level[2] * Math.cos(HARE_LOOKS)], stooped)));
         return { eye: add(add(at, dir, 0.03), buffet(), 0.002), ahead, up: banked(ahead, bank * 0.8 * head.lean + 0.015 * buffet()[0]), fov: (68 + 22 * dived) * DEG };
       }
       case 'flyby':
@@ -3770,6 +3795,7 @@ async function start(): Promise<void> {
     drawRush();
     drawAim();
     drawFlight(dt);
+    pickOutHare();
     drawFlockMarks();
     // Seen from afar, a ring round the falcon, so it isn't lost among the birds.
     const at = mode() === 'overview' && !cinema ? onPage(falcon.pos as Vec3) : null;
