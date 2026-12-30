@@ -372,7 +372,7 @@ const HARE_JINK_REST = 1.3; // and how long before it can again
 const HARE_KEEPS = 6; // how far from the middle of the land it runs
 // The ptarmigan, hunted by the gyrfalcon as the hare is by the eagle, but it
 // sits frozen till the falcon is all but on it, then bursts up and flies.
-const FOWL_LENGTH = 1.06; // 35 cm, in units of the falcon's shape, as HARE_LENGTH is of the eagle's
+const FOWL_LENGTH = 1.06; // 35 cm, in units of the falcon's shape, as HARE_LENGTH is
 const FOWL_FLUSHES: [number, number] = [0.04, 0.08]; // how near the falcon is when it goes up (13 to 26 m, never the same)
 const FOWL_STARTS = 1.1; // how far from it the falcon starts, low over the land
 const FOWL_NEAR = 0.45; // how near it is picked out, being white on snow,
@@ -421,9 +421,9 @@ const FLUSH_AHEAD = 0.15; // how far ahead it minds the trees
 const STANDS = 0.006 * GROUND_SIZE; // a bird's middle, over the ground
 const SITTING_DOWN = 311; // the phase of a landed bird that sits (SITTING in common.wgsl)
 const WATER_STANDS = -0.12; // the lowest dry ground of the mountains, in eye heights: their water is at -0.15
-// A brown hare's head and body, about 60 cm, in units of the golden eagle's
-// shape (its span, 2.1 m, is about 2.2 of them).
-const HARE_LENGTH = 1.38;
+// The length hare-mesh.ts is drawn to, in units of the falcon's shape (33 cm):
+// running, its head and body are 0.89 of it, a brown hare's 60 cm.
+const HARE_LENGTH = 2.04;
 // The land is drawn far smaller than the birds (a birch stands about 0.06
 // world units), so at a hare the eagle and hare are drawn at their true size
 // beside the trees, and the camera comes as much nearer.
@@ -3691,7 +3691,7 @@ async function start(): Promise<void> {
       onContact();
       onContact = null;
       void sound.cry(0, true); // not before: it dives in silence
-      shedPlumes();
+      if (!hunting || fowl()) shedPlumes(); // (a hare has none to lose)
     }
     // A rival's catch leaves a few feathers too, once the bird is in its feet.
     for (let k = 1; flock && k < flock.predatorCount; k++) {

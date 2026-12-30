@@ -3,8 +3,8 @@
 // limp from the talons. The side outlines of the first two are traced from
 // photos on Wikimedia Commons (European_hare_(_Lepus_europaeus).jpg and
 // Feldhase,_Lepus_europaeus_3a.JPG), the third from slow-motion film of one
-// running (youtube.com/watch?v=GTLBKCcSh2w); the last is let go slack. In lengths of its head and body
-// (about 60 cm), x forward, y up, z to its right; y = 0 at the top of its
+// running (youtube.com/watch?v=GTLBKCcSh2w); the last is let go slack. In lengths of HARE_LENGTH
+// (falcon3d.ts), x forward, y up, z to its right; y = 0 at the top of its
 // back, where the talons close, and on the ground its feet are HARE_HIGH below.
 
 export const HARE_HIGH = 0.35;
