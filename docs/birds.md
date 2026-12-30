@@ -55,6 +55,15 @@ Field-guide shape:
 How far and how often each beats its wings is in
 [flock-wingbeats.md](flock-wingbeats.md), with what is measured and what is not.
 
+## The ptarmigan
+
+Hunted in Falcon 3D's chapter White on white, and not in the Kind menu. A winter
+bird, about 35 cm long with a span of 54 to 60 cm, drawn to the same scale as
+the gyrfalcon: white, with a black outer tail, a dark bill and, in the male, a
+black stripe through the eye. So that it can be seen on snow it is shaded
+blue-grey, casts a shadow and leaves a trail of footprints. The shape was taken
+from photographs.
+
 ## On the ground
 
 Birds that have flown for long come down to rest (`src/rests.ts`), and the

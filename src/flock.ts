@@ -1619,6 +1619,7 @@ export class Flock {
         { binding: 1, resource: { buffer: birds } },
         { binding: 2, resource: { buffer: this.look } },
         { binding: 12, resource: { buffer: lodBirds } },
+        { binding: 14, resource: { buffer: speciesMesh } },
         { binding: 15, resource: { buffer: this.lodDraws } },
       ],
     });
@@ -1943,7 +1944,7 @@ export class Flock {
       render.setPipeline(this.speciesPipeline);
       // The nearest first, so the depth test spares the plumage of what they hide.
       for (let level = SPECIES_LODS - 1; level >= 0; level--) render.drawIndexedIndirect(this.lodDraws, level * INDIRECT_WORDS * 4);
-      if (this.is3d && this.quarry > 0) {
+      if (this.is3d && this.quarry > 0 && SPECIES[this.kind]?.name !== 'Ptarmigan') {
         render.setVertexBuffer(0, this.hareVertices);
         render.setIndexBuffer(this.hareIndices, 'uint16');
         render.setPipeline(this.hareShadowPipeline);
@@ -2433,7 +2434,11 @@ export class Flock {
     if (!places?.length || winter <= 0 || !kind?.leg || land === 'Sea' || land === 'City' || land === 'None') return;
     this.marks ??= new Marks(this.gpu, common, this.params, this.look, DEPTH_FORMAT);
     const name = BIRD_COLOURS[this.kind].name;
-    const feet = { cm: kind.leg * kind.size * this.settings.birdSize * GROUND_SIZE, hops: name === 'Sparrow', webbed: name === 'Gull' };
+    // (A ptarmigan is drawn as big as it is, see drawn_size in species.wgsl:
+    // its cm from that, and its tracks a little bolder, to be seen.)
+    const feet = name === 'Ptarmigan' && this.quarry > 0
+      ? { cm: (SPECIES[this.kind].legs * 1.4 * PREDATOR_SIZE_3D * this.settings.birdSize) / 33, hops: false, webbed: false, lone: true }
+      : { cm: kind.leg * kind.size * this.settings.birdSize * GROUND_SIZE, hops: name === 'Sparrow', webbed: name === 'Gull' };
     this.marks.draw(render, places, feet, winter, (place) => this.behindLand(place));
   }
 

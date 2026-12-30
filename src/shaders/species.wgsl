@@ -1,6 +1,6 @@
 // --- The Kind menu's real birds, each drawn in its own shape and plumage:
 // a starling, a rook, a jackdaw, a swift, a house sparrow, a feral pigeon and
-// a herring gull (see species-mesh.ts, and docs/birds.md for the sources).
+// a herring gull, and a rock ptarmigan in winter white (see species-mesh.ts, and docs/birds.md for the sources).
 // Appended to birds.wgsl.
 //
 // The whole flock is one kind. Each kind is built at three levels of detail;
@@ -27,6 +27,7 @@ const SP_SWIFT = 3u;
 const SP_SPARROW = 4u;
 const SP_PIGEON = 5u;
 const SP_GULL = 6u;
+const SP_PTARMIGAN = 7u;
 
 @group(0) @binding(12) var<storage, read_write> sorted_out: array<u32>; // cull: the birds of each level, each level `count` long
 @group(0) @binding(13) var<storage, read> drawn: array<u32>; // the same, to draw
@@ -97,9 +98,20 @@ fn kind_base() -> u32 {
   return u32(look.detail.w + 0.5);
 }
 
+// Whether the quarry (p.quarry) is this kind, not the hare.
+fn hunted_bird() -> bool {
+  return p.quarry > 0.0 && kind_index() == SP_PTARMIGAN;
+}
+
 // A bird's size as drawn: larger caught (Falcon) or leading (Migration).
 fn drawn_size(i: u32, pos: vec3f, phase: f32, alarm: f32) -> f32 {
   let leader = running() && p.run.x > 1.5 && p.run.x < 2.5 && i == 0u;
+  // The ptarmigan hunted (Falcon 3D) is drawn as big as it is beside its
+  // hunter, standing or flying: a falcon's unit of predator_size is 33 cm.
+  if (hunted_bird()) {
+    let carried = is_taken(phase) && alarm <= 0.0;
+    return select(p.predator_size / (33.0 * kind_at(kind_base()).cm), 0.0, carried);
+  }
   return p.size * select(tag_size(phase, alarm), LEADER_SIZE, leader) * land_size(pos, phase);
 }
 
@@ -124,7 +136,7 @@ fn cull(@builtin(global_invocation_id) id: vec3u) {
   }
   let b = birds[i];
   let size = drawn_size(i, b.pos, b.phase, b.alarm);
-  if (size <= 0.0 || p.quarry > 0.0) { // (a hare is drawn apart, see vs_hare)
+  if (size <= 0.0 || (p.quarry > 0.0 && !hunted_bird())) { // (a hare is drawn apart, see vs_hare)
     return; // carried off by the falcon
   }
   let r = size * 1.6; // round it, wings and all
@@ -279,6 +291,7 @@ fn stance_of(which: u32) -> Stance {
     case SP_JACKDAW: { return Stance(vec2f(0.45, -0.36), vec2f(-0.35, -0.9), vec2f(1.15, 1.25), -16.0); }
     case SP_SPARROW: { return Stance(vec2f(0.5, -0.28), vec2f(-0.4, -0.83), vec2f(1.2, 1.35), -10.8); }
     case SP_PIGEON: { return Stance(vec2f(0.3, -0.23), vec2f(-0.2, -0.78), vec2f(1.15, 1.25), -15.0); }
+    case SP_PTARMIGAN: { return Stance(vec2f(0.6, -0.3), vec2f(-0.15, -0.55), vec2f(1.08, 1.15), -11.2); }
     case SP_GULL: { return Stance(vec2f(0.15, -0.22), vec2f(-0.05, -0.75), vec2f(1.15, 1.25), -17.5); }
     default: { return Stance(vec2f(0.6, -0.36), vec2f(-0.45, -0.78), vec2f(1.25, 1.55), -14.0); }
   }
@@ -365,7 +378,9 @@ fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: v
       let round = sqrt(max(1.0 - pow((max(x, -14.0) + 5.8) / 7.0, 2.0), 0.02));
       let high = min(pow(z / 2.2, 2.0), 1.0);
       let y = max(1.95 * round * sqrt(1.0 - 0.7 * high), 0.2 * (1.0 - u) + 0.1) + 0.14 + 0.07 * sign(m.normal.z);
-      local = vec3f(nose + x * cm, left * y * stance.plump.x * cm, z * cm);
+      // A ptarmigan's lies lower and further out, on its rounder body.
+      let fat = kind_index() == SP_PTARMIGAN;
+      local = vec3f(nose + x * cm, left * y * stance.plump.x * select(1.0, 1.13, fat) * cm, z * select(1.0, 0.66, fat) * cm);
       normal = normalize(vec3f(0.0, left, z / 2.2));
     }
     let neck = vec2f(nose + NECK.x * cm, NECK.y * cm);
@@ -883,9 +898,67 @@ fn gull_plumage(q: vec4f, part: u32, kind: Kind, detail: f32) -> Plumage {
   return Plumage(above, below);
 }
 
+// A rock ptarmigan in winter: white all over, to the toes, but for its tail,
+// black outside the white feathers that lie over its middle; its short black
+// bill and, a cock's, the black stripe from it through the eye, with a red
+// comb above; and the dark shafts of its primaries.
+fn ptarmigan_plumage(q: vec4f, part: u32, kind: Kind, detail: f32) -> Plumage {
+  // Never one flat white: its feathers lie in faint, irregular shades.
+  let shade = mix(0.5, sp_noise(vec2f(q.x * 38.0 + q.z * 17.0, abs(q.y) * 29.0 - q.z * 23.0)), detail);
+  let white = vec3f(0.9, 0.91, 0.92) * (0.95 + 0.08 * shade);
+  let black = vec3f(0.025, 0.025, 0.03);
+  // Against snow it must still show: its underside and low on its sides take
+  // the blue-grey of shaded white, and its folded wing's feathers are edged.
+  let shaded = vec3f(0.6, 0.66, 0.79);
+  var above = white;
+  var below = mix(white, shaded, 0.85);
+  if (part == SP_BODY) {
+    let low = smoothstep(0.5, -3.5, q.z / kind.cm + 1.2 * (shade - 0.5));
+    above = mix(above, shaded, 0.7 * low);
+  }
+  if (part == SP_WING || part == SP_FINGER) {
+    let a = wing_at(q, part, kind);
+    let primaries = smoothstep(a.wrist - 0.02, a.wrist + 0.12, a.out) * smoothstep(0.15, 0.4, a.chord);
+    let shafts = sp_gaps(a.feather, a.chord, 10.0, detail) * primaries;
+    above = mix(white, vec3f(0.35, 0.33, 0.31), shafts * 0.6);
+    below = mix(below, vec3f(0.5, 0.49, 0.48), shafts * 0.35);
+    let edges = sp_edges(a.chord, a.out, 5.0, 0.3, detail) * (1.0 - primaries);
+    above = mix(above, shaded, 0.22 * edges + 0.3 * smoothstep(0.75, 0.95, a.chord) * (1.0 - primaries));
+  } else if (part == SP_TAIL) {
+    let half = kind.cm * (2.2 + 2.4 * pow(clamp(q.w, 0.0, 1.0), 0.8));
+    let across = abs(q.y) / half;
+    let ragged = 0.12 * (sp_noise(vec2f(q.y * 70.0, q.w * 6.0)) - 0.5);
+    let covered = (1.0 - smoothstep(0.55, 0.75, across + ragged)) * (1.0 - smoothstep(0.8, 0.95, q.w + ragged));
+    above = mix(black, white, covered);
+    below = mix(white, black, smoothstep(0.2, 0.35, q.w + ragged));
+  } else if (part == SP_BILL) {
+    above = black;
+    below = black;
+  }
+  if (part == SP_BODY || part == SP_BILL) {
+    // Where it is from its eye, in cm: forward, and up.
+    let from_eye = (vec2f(q.x, q.z) - vec2f(kind.eye.x, kind.eye.z)) / kind.cm;
+    let side = smoothstep(0.3, 0.8, abs(q.y) / kind.cm);
+    if (part == SP_BODY) {
+      let along = smoothstep(-1.5, -0.9, from_eye.x);
+      let stripe = along * (1.0 - smoothstep(0.32, 0.55, abs(from_eye.y - 0.08 * from_eye.x))) * side;
+      above = mix(above, black, stripe);
+      below = mix(below, black, stripe);
+      let comb = 1.0 - smoothstep(0.7, 1.0, length((from_eye - vec2f(-0.1, 0.8)) * vec2f(1.0, 2.6)));
+      above = mix(above, vec3f(0.62, 0.07, 0.05), comb * side);
+      below = mix(below, vec3f(0.62, 0.07, 0.05), comb * side);
+    }
+  }
+  let eye = in_eye(q, kind);
+  let iris = mix(vec3f(0.09, 0.05, 0.035), vec3f(0.01, 0.01, 0.01), in_pupil(q, kind));
+  above = mix(above, iris, eye);
+  below = mix(below, iris, eye);
+  return Plumage(above, below);
+}
+
 // The legs of the rest, feathered above and bare below: a rook's and a
 // jackdaw's black, a sparrow's pale brown, a pigeon's red, a herring gull's
-// pink. `down`: how far down one is, 0 to 1.
+// pink; a ptarmigan's feathered white to its toes. `down`: how far down one is, 0 to 1.
 fn legs_of(which: u32, down: f32) -> Plumage {
   var thigh = vec3f(0.035, 0.035, 0.045);
   var bare = vec3f(0.045, 0.045, 0.05);
@@ -894,6 +967,7 @@ fn legs_of(which: u32, down: f32) -> Plumage {
     case SP_SPARROW: { thigh = vec3f(0.55, 0.54, 0.5); bare = vec3f(0.5, 0.33, 0.25); }
     case SP_PIGEON: { thigh = vec3f(0.3, 0.33, 0.4); bare = vec3f(0.55, 0.12, 0.11); }
     case SP_GULL: { thigh = vec3f(0.9, 0.9, 0.88); bare = vec3f(0.78, 0.5, 0.48); }
+    case SP_PTARMIGAN: { thigh = vec3f(0.88, 0.89, 0.9); bare = vec3f(0.82, 0.81, 0.77); }
     default: {}
   }
   let colour = mix(thigh, bare, smoothstep(0.25, 0.45, down));
@@ -923,6 +997,7 @@ fn fs_species(in: VOut) -> @location(0) vec4f {
     case SP_SWIFT: { look_of = swift_plumage(q, in.part, kind, detail); }
     case SP_SPARROW: { look_of = sparrow_plumage(q, in.part, kind, detail); }
     case SP_PIGEON: { look_of = pigeon_plumage(q, in.part, kind, detail, sheen); }
+    case SP_PTARMIGAN: { look_of = ptarmigan_plumage(q, in.part, kind, detail); }
     default: { look_of = gull_plumage(q, in.part, kind, detail); }
   }
   if (in.part == SP_LEG && which != SP_STARLING) {

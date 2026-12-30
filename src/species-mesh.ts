@@ -1,6 +1,7 @@
 // The flock's birds as solids, each kind in its own shape, for the Colour
 // menu's real birds: a starling, a rook, a jackdaw, a swift, a house sparrow,
-// a feral pigeon and a herring gull. Their plumage is drawn in fs_species
+// a feral pigeon and a herring gull; and a rock ptarmigan in winter white, which
+// only Falcon 3D's gyrfalcon chapter flies. Their plumage is drawn in fs_species
 // (species.wgsl); their measurements, and where they come from, are listed in
 // docs/birds.md.
 //
@@ -29,7 +30,7 @@ const PART = { body: 0, wing: 1, tail: 2, bill: 3, finger: 4, leg: 5 }; // as in
 // The Kind menu's real birds: what each is called, its colour as the plain
 // bird is drawn in it, and the index of its shape (SPECIES, and the switch in
 // species.wgsl).
-export const BIRD_COLOURS: { name: string; colour: number }[] = [
+export const BIRD_COLOURS: { name: string; colour: number; hidden?: boolean }[] = [
   { name: 'Starling', colour: 0x1f2428 },
   { name: 'Rook', colour: 0x141417 },
   { name: 'Jackdaw', colour: 0x34363d },
@@ -37,6 +38,7 @@ export const BIRD_COLOURS: { name: string; colour: number }[] = [
   { name: 'Sparrow', colour: 0x6b5340 },
   { name: 'Pigeon', colour: 0x737885 },
   { name: 'Gull', colour: 0xe4e4de },
+  { name: 'Ptarmigan', colour: 0xf1f2f4, hidden: true }, // (not in the Kind menu)
 ];
 
 type Vec3 = [number, number, number];
@@ -87,6 +89,7 @@ interface Species {
   // How long its legs are beside a starling's, by the tarsus (docs/birds.md); 0
   // for one that never stands.
   legs: number;
+  feathered?: number; // how many times as thick, its legs and toes feathered all the way down
 }
 
 // Winter adult, as the murmurations are seen: short and stocky, a pointed
@@ -389,7 +392,53 @@ const GULL: Species = {
   legs: 2.17,
 };
 
-export const SPECIES: Species[] = [STARLING, ROOK, JACKDAW, SWIFT, SPARROW, PIGEON, GULL];
+// A rock ptarmigan: 35 cm long and 57 across, its tail 8 cm (the published
+// 34-36, 54-60 and 8), the outline after photographs of winter birds.
+const PTARMIGAN: Species = {
+  name: 'Ptarmigan',
+  body: [
+    [0.3, 0, 0, 0, 0.2],
+    [0, 0.75, 0.9, 0.7, 0.2],
+    [-1, 1.5, 1.7, 1.3, 0.3],
+    [-2.5, 2.1, 2.3, 1.9, 0.4], // a small head
+    [-4.2, 2.0, 2.1, 2.1, 0.4],
+    [-6, 2.2, 2.0, 2.6, 0.3], // a neck it can draw up
+    [-8.5, 3.6, 2.9, 4.2, 0.1],
+    [-12, 5.3, 4.2, 6.0, -0.2], // and a very round body
+    [-16, 5.7, 4.5, 6.2, -0.3],
+    [-20, 4.6, 3.6, 4.6, -0.1],
+    [-23.5, 2.8, 2.0, 2.5, 0.2],
+    [-26, 1.4, 0.9, 1.0, 0.4],
+    [-27, 0, 0, 0, 0.4],
+  ],
+  bill: { length: 1.5, depth: 1.0, width: 0.8, z: 0.15, droop: -0.3 }, // short, stout, curved
+  eye: { x: -1.5, angle: 0.4, r: 0.38 },
+  nape: -4.5,
+  breast: -9.5,
+  vent: -23,
+  wing: [
+    [3, -9.5, -21.5],
+    [8, -8.8, -21.8],
+    [13, -8.6, -21.0], // its wrist
+    [17, -9.6, -20.2],
+    [20, -10.8, -19.4], // where its fingers spread
+  ],
+  wrist: 13,
+  wingZ: 1.4,
+  fingers: {
+    hand: 20,
+    roots: [[-10.8, -12.8], [-12.8, -14.8], [-14.8, -17.0], [-17.0, -19.4]],
+    tips: [[-12.6, 26.5], [-15.2, 28.5], [-17.8, 27.8], [-20.6, 25.8]],
+  },
+  tail: { root: -25.5, length: 6.5, rootHalf: 2.2, endHalf: 4.4, end: (u) => -0.12 * u * u },
+  root: 4.8,
+  glide: -0.12, // its wings bowed down, gliding
+  beat: { up: 36, down: 52, rate: 8.5, hard: 1.4 },
+  legs: 1.15,
+  feathered: 3.4,
+};
+
+export const SPECIES: Species[] = [STARLING, ROOK, JACKDAW, SWIFT, SPARROW, PIGEON, GULL, PTARMIGAN];
 
 // The plain bird (bird-shape.ts): its length and span, in its units.
 const PLAIN_LENGTH = 1.32;
@@ -664,10 +713,11 @@ function legs(s: Species, mesh: Mesh, sides: number): void {
     const hip: Vec3 = [-7 * b, side * 0.75 * b, -0.8 * b];
     const ankle: Vec3 = [-7 * b - 0.7 * l, side * 0.8 * b, -0.8 * b - 2.8 * l];
     const foot: Vec3 = [-7 * b + 0.2 * l, side * 0.9 * b, -0.8 * b - 5.65 * l];
-    limb(mesh, hip, ankle, 0.55 * b, 0.22 * l, 0, 0.45, sides);
-    limb(mesh, ankle, foot, 0.2 * l, 0.17 * l, 0.45, 1, sides);
+    const thick = s.feathered ?? 1;
+    limb(mesh, hip, ankle, 0.55 * b, 0.22 * l * thick, 0, 0.45, sides);
+    limb(mesh, ankle, foot, 0.2 * l * thick, 0.17 * l * thick, 0.45, 1, sides);
     const toes: [number, number][] = [[1.7, side * 0.9], [2.0, 0], [1.7, side * -0.8], [-1.5, 0]];
-    for (const [x, y] of toes) limb(mesh, foot, [foot[0] + x * l, foot[1] + y * l, foot[2] - 0.15 * l], 0.15 * l, 0.05 * l, 1, 1, sides);
+    for (const [x, y] of toes) limb(mesh, foot, [foot[0] + x * l, foot[1] + y * l, foot[2] - 0.15 * l], 0.15 * l * thick, 0.05 * l * thick, 1, 1, sides);
   }
 }
 

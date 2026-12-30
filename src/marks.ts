@@ -3,7 +3,8 @@
 // and under the birds. After photographs: each bird's trail wanders on its own,
 // one foot before the other and turned a little in, a sparrow's in pairs as it
 // hops; trails cross, end where the bird flew up, and here and there a patch is
-// trampled, the ground showing dark through it (docs/birds.md).
+// trampled, the ground showing dark through it (docs/birds.md). A ptarmigan
+// sitting alone leaves one trail, ending where it sits.
 
 import marksCode from './shaders/marks.wgsl?raw';
 import type { Gpu } from './gpu';
@@ -19,15 +20,16 @@ const FLOATS = 9; // a vertex: where it is, where on the sheet, the sheet's turn
 const EASE = 0.25; // seconds in which a place comes into view or goes out of it
 
 // A kind's feet: a cm of a starling's leg on it, in world units (see `legs` in species-mesh.ts);
-// whether it hops; and whether they are webbed.
+// whether it hops; whether they are webbed; and whether it walked alone.
 export interface Feet {
   cm: number;
   hops: boolean;
   webbed: boolean;
+  lone?: boolean;
 }
 
 // The sheet, white where the snow is pressed in.
-function sheet({ hops, webbed }: Feet): OffscreenCanvas {
+function sheet({ hops, webbed, lone }: Feet): OffscreenCanvas {
   const canvas = new OffscreenCanvas(SIDE, SIDE);
   const c = canvas.getContext('2d')!;
   c.fillStyle = '#000';
@@ -42,7 +44,7 @@ function sheet({ hops, webbed }: Feet): OffscreenCanvas {
     c.save();
     c.translate(((x % SIDE) + SIDE) % SIDE, ((y % SIDE) + SIDE) % SIDE);
     c.rotate(way + side * -0.12 + about() * 0.15);
-    c.lineWidth = Math.max(0.42 * l, 1.1);
+    c.lineWidth = Math.max((lone ? 1.1 : 0.42) * l, 1.1); // (a ptarmigan's toes are feathered broad)
     const toes: [number, number][] = [[1.7, side * 0.9], [2, 0], [1.7, side * -0.8]];
     c.globalAlpha = deep;
     c.beginPath();
@@ -89,6 +91,21 @@ function sheet({ hops, webbed }: Feet): OffscreenCanvas {
       }
     }
   };
+  if (lone) {
+    // Back from the middle of the sheet, where it sits, to near its edge.
+    let [x, y] = [SIDE / 2, SIDE / 2];
+    let way = random() * Math.PI * 2;
+    let bend = 0;
+    for (let k = 0; Math.hypot(x - SIDE / 2, y - SIDE / 2) < SIDE * 0.46 && k < 400; k++) {
+      bend = bend * 0.85 + about() * 0.09;
+      way += bend;
+      x += Math.cos(way) * stride * 1.5; // apart, so each print shows
+      y += Math.sin(way) * stride * 1.5;
+      const side = k % 2 ? 1 : -1;
+      print(x - Math.sin(way) * side * 0.7 * l, y + Math.cos(way) * side * 0.7 * l, way + Math.PI, side, 0.75 + 0.25 * random());
+    }
+    return canvas;
+  }
   // As many prints as a flock leaves in a morning, fewer the bigger they are.
   const prints = Math.min((SIDE * SIDE) / (130 * l * l), 9000);
   for (let made = 0; made < prints; ) {
@@ -181,18 +198,18 @@ export class Marks {
     });
   }
 
-  private lay(places: Rest[], cm: number): void {
+  private lay(places: Rest[], cm: number, lone = false): void {
     const span = (cm * SIDE) / PER_CM;
     const at: number[] = [];
     places.slice(0, MARKED).forEach(({ at: [cx, , cz], wide, top }, which) => {
-      const reach = Math.min(wide + PAST, MOST);
+      const reach = lone ? span / 2 : Math.min(wide + PAST, MOST);
       const turn = which * 2.4 + 0.5; // each its own piece of the sheet, turned
       const [c, s] = [Math.cos(turn), Math.sin(turn)];
       const rows = Array.from({ length: GRID + 1 }, (_, j) => Array.from({ length: GRID + 1 }, (_, i) => {
         const [x, z] = [(i / GRID) * 2 - 1, (j / GRID) * 2 - 1].map((v) => v * reach);
         const { y, on } = top(cx + x, cz + z);
         const plain = Math.min(Math.max((1 - Math.hypot(x, z) / reach) / 0.4, 0), 1) * on;
-        return [cx + x, y, cz + z, (x * c - z * s) / span + which * 0.37, (x * s + z * c) / span + which * 0.61, c, s, plain, which];
+        return [cx + x, y, cz + z, (x * c - z * s) / span + (lone ? 0.5 : which * 0.37), (x * s + z * c) / span + (lone ? 0.5 : which * 0.61), c, s, plain, which];
       }));
       for (let j = 0; j < GRID; j++) {
         for (let i = 0; i < GRID; i++) {
@@ -221,7 +238,7 @@ export class Marks {
     const now = performance.now() / 1000;
     const step = places === this.places ? Math.min((now - this.last) / EASE, 1) : 1;
     this.last = now;
-    if (other || places !== this.places) this.lay(places, feet.cm);
+    if (other || places !== this.places) this.lay(places, feet.cm, feet.lone);
     this.places = places;
     if (!this.vertices || !this.group) return;
     places.slice(0, MARKED).forEach((place, k) => {

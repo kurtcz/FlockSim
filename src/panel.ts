@@ -636,7 +636,7 @@ function createColourControl(settings: FlockSettings, handlers: PanelHandlers) {
     return o;
   };
   option(SKY, 'Plain, sky colour');
-  for (const { name, colour } of BIRD_COLOURS) option(String(colour), name);
+  for (const { name, colour, hidden } of BIRD_COLOURS) if (!hidden) option(String(colour), name);
   // A colour saved from before there was this list keeps its own entry.
   const own = option('', 'Plain, your colour');
   const swatch = el('span', { className: 'colour-swatch' });

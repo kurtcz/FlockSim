@@ -158,6 +158,8 @@ section 1. Nothing in the target is decided or built unless it says so.
 - **Not a second merlin chapter:** the prey is hidden and alone, and finding it is
   half the hunt. The mountains should look like northern fells, not the Alps, where
   there are no gyrfalcons.
+- **State:** built (December 2026), as levels 41 to 45; see *The ptarmigan chapter*
+  below. The mountains are today's, not yet made to look like northern fells.
 
 #### 10. The plunge
 
@@ -302,7 +304,8 @@ from photographs and measurements. The efforts are estimates.
 2. **Finish Unseen** (2) (done, December 2026).
 3. **The hare** (7) (done, December 2026): hunting a ground animal from behind the
    land. See *The hare chapter* below.
-4. **Gyrfalcon** (9), then **osprey** (10): lands that exist, one new prey each. Before
+4. **Gyrfalcon** (9) (done, December 2026; see *The ptarmigan chapter* below), then
+   **osprey** (10): lands that exist, one new prey each. Before
    the osprey, a small hover test (13), whose hover and drop it reuses.
 5. **Reedbed** (11), which also gives chapter 18 its true home.
 6. **Marmots** (7), the largest of the ground hunts.
@@ -311,6 +314,30 @@ from photographs and measurements. The efforts are estimates.
 
 Until a chapter is ready its place is simply skipped. Birds still open with about
 half a chapter's stars.
+
+### The ptarmigan chapter
+
+White on white, levels 41 to 45. The gyrfalcon comes in low over the winter
+mountains; one ptarmigan sits frozen in the snow at the end of its own trail of
+footprints. The same arrow mark and zoom as for the hare.
+
+| Step | The player does | The game does |
+| --- | --- | --- |
+| Find | flies low, looking for the trail | marks the bird once near and on screen; after 20 seconds the mark points the way |
+| Flush | flies at it | it sits tight till the falcon is 13 to 26 m off, then bursts up and aside |
+| Outlast | holds the attack and follows | it flies fast, throwing itself aside, and slows as it tires |
+| Take | dives on it or runs it down | taken in the air; more than 400 m ahead, it has got away |
+
+| Level | What is new |
+| --- | --- |
+| 41 | it tires soon |
+| 42 | a strong bird |
+| 43 | it drops into the snow again and sits: watch where |
+| 44 | drifting snow and gusts |
+| 45 | strong, quick to turn, and it hides again |
+
+It took the place of The ridge, and opens with level 31. The storm still opens
+with level 43, now the third of these.
 
 ### The hare chapter
 
@@ -431,10 +458,12 @@ differs from the target.
 | Winter fields | 26 to 30 | level 21 | 6 |
 | The hare | 31 to 35 | level 15 | 7; marmots still to come |
 | Hedges in blossom | 36 to 40 | level 23 | 8 |
-| The ridge | 41 to 45 | level 13 | dropped: 3 teaches slope wind and 5 has the swifts. Kept until there is something to put in its place |
+| White on white | 41 to 45 | level 31 | 9 |
 | The storm | 46 to 50 | level 43 | 15, with an eagle and water birds |
 | The great roost | 51 to 55 | level 48 | 18 |
 | Bonus flights | 56 to 60 | level 55 | white-tailed eagle to 15, gyrfalcon to 9, lanner to 14; saker and bald eagle stay |
+
+The ridge is gone too: 3 teaches slope wind and 5 has the swifts.
 
 Warm air is a stand-in for Red walls, on devices that cannot draw the canyons
 (`STAND_IN` in `src/falcon3d.ts`). Last light and Hedges and gardens are gone.
@@ -533,11 +562,12 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
 - **Now:** sparrows have no voice of their own and chatter as starlings do. No
   gardens. They fly in six separate flocks, but not from hedge to hedge.
 
-#### 9. The ridge (levels 41 to 45)
+#### 9. White on white (levels 41 to 45)
 
-- **Predator and prey:** peregrine, swifts
-- **Land, season, hours:** mountains, summer, 07:00 to about 13:00
-- **To master:** ride the wind where it rises against a slope.
+- **Predator and prey:** gyrfalcon, ptarmigan
+- **Land, season, hours:** mountains, winter, 11:00 to 15:18
+- **To master:** find it by its tracks, then outlast it.
+- **Now:** today's mountains, with conifers in places, not open northern fells.
 
 #### 10. The storm (levels 46 to 50)
 

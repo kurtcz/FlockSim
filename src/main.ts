@@ -411,10 +411,10 @@ async function start(): Promise<void> {
       // steps on to the first real bird.
       const at = BIRD_COLOURS.findIndex(({ colour }) => colour === settings.birdColour);
       const next = settings.birdColour < 0 ? 0 : at < 0 ? 0 : at + 1;
-      settings.birdColour = next < BIRD_COLOURS.length ? BIRD_COLOURS[next].colour : -1;
+      settings.birdColour = BIRD_COLOURS[next] && !BIRD_COLOURS[next].hidden ? BIRD_COLOURS[next].colour : -1;
       changeKind();
       saveSettings(settings, STORAGE_KEY);
-      showToast(`Kind: ${next < BIRD_COLOURS.length ? BIRD_COLOURS[next].name : 'Plain, sky colour'}`);
+      showToast(`Kind: ${BIRD_COLOURS[next] && !BIRD_COLOURS[next].hidden ? BIRD_COLOURS[next].name : 'Plain, sky colour'}`);
     } else if (e.key === 't' || e.key === 'T') {
       // Clock, then each named sky in the menu's order, then Clock again; a
       // custom time steps on to the first named sky after it.
