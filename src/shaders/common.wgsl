@@ -160,6 +160,8 @@ struct Params {
   // Falcon 3D, the eagle and hare test: above 0, the one bird is a quarry,
   // drawn as a hare of this length (world units).
   quarry: f32,
+  // How big a bird on the ground is drawn, beside one in the air (see land_size).
+  grounded: f32,
   // Resting on the ground (3D; see rests.ts and rest in flock.wgsl): x, how
   // many places there are for it, 0 if the page itself puts the birds on the
   // ground (about the first of `rests`), -1 if there are none; y and z, how long a party of birds flies
@@ -294,7 +296,6 @@ fn tag_size(phase: f32, alarm: f32) -> f32 {
 // seen: some 28 times. So a bird that comes down among hedges and rocks grows
 // smaller on the way, and as it leaves them larger again (3D; how much it is
 // scaled at `pos`).
-const GROUND_SIZE = 0.2; // on the ground (as in rests.ts)
 const GROWN_BY = 0.45; // world units from its place to rest
 fn land_size(pos: vec3f, phase: f32) -> f32 {
   // (A flock that the page itself put on the ground has its one place first.)
@@ -303,7 +304,7 @@ fn land_size(pos: vec3f, phase: f32) -> f32 {
     return 1.0;
   }
   if (is_landed(phase)) {
-    return GROUND_SIZE;
+    return p.grounded;
   }
   var near = GROWN_BY;
   for (var k = 0u; k < min(places, 8u); k++) {
@@ -311,7 +312,7 @@ fn land_size(pos: vec3f, phase: f32) -> f32 {
     let off = pos - place.xyz;
     near = min(near, length(vec2f(max(length(off.xz) - place.w, 0.0), off.y)));
   }
-  return mix(GROUND_SIZE, 1.0, smoothstep(0.0, GROWN_BY, near));
+  return mix(p.grounded, 1.0, smoothstep(0.0, GROWN_BY, near));
 }
 // The grid slot of a bird left out of the grid: Migration's dead and waiting,
 // and Falcon 3D's taken.

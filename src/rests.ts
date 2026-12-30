@@ -28,6 +28,10 @@ export interface Rest {
 }
 
 const SEA = -1.5; // the ground's level (see falcon3d.ts)
+// At sea they sit on bare rock with nothing to hide them, and are drawn
+// larger than in a field, or they could not be made out: about as big as they
+// are beside the ones living there (colony.ts).
+export const SKERRY_SIZE = 0.6;
 const WIDE = 0.2; // how far a place in the open reaches
 const APART = 1; // and places there are at least this far from one another, if there is room
 const FAR = 4.5; // no place is further from the middle than this
@@ -141,7 +145,7 @@ function restsFor(landscape: string, kind: string, updraught: Updraught | null, 
   if (kind === 'Swift') return [];
   const long = BIRD_LONG * kindSize(kind);
   if (landscape === 'Sea') {
-    return best({ height: skerryHeight, open: (x, z) => skerryHeight(x, z) > 0.07 }, SKERRIES.room, long);
+    return best({ height: skerryHeight, open: (x, z) => skerryHeight(x, z) > 0.07 }, SKERRIES.room, long * (SKERRY_SIZE / GROUND_SIZE));
   }
   if (landscape === 'Coast' || landscape === 'Canyon') {
     cliffs.canyon = landscape === 'Canyon';

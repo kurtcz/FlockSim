@@ -186,8 +186,11 @@ fn vs_species(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) ->
   out.alarm = shown_alarm(b.phase, b.alarm);
   // (Birds below are painted pale, to stand out from dark water; on a field a
   // dark bird stands out as it is, so one on the ground, or coming down to it,
-  // keeps its own colours however far off.)
-  let down = select((1.0 - land_size(b.pos, b.phase)) / (1.0 - GROUND_SIZE), 1.0, is_landed(b.phase));
+  // keeps its own colours however far off. On the rocks at sea, where grounded
+  // birds are drawn that large, they are over dark water still, and match the
+  // ones flying.)
+  let landing = select((1.0 - land_size(b.pos, b.phase)) / (1.0 - p.grounded), 1.0, is_landed(b.phase));
+  let down = select(landing, 0.0, p.grounded > 0.4);
   out.view.y *= 1.0 - smoothstep(0.0, 0.6, down);
   // And from a way off, the sun and its gloss brighten a black bird on the
   // ground less, or it fades into the field.

@@ -701,7 +701,9 @@ fn stand(i: u32, b: Bird) {
     facing = vec3f(next.x, 0.0, next.y) * 0.01;
   }
   var pose = 300.0 + down * (0.85 + 0.15 * sin(p.time * 9.0 + own * 6.28));
-  if (cliff) {
+  // On a rock at sea (the one ground where birds are drawn that large) most of
+  // them settle down, as the gulls nesting there do.
+  if (cliff || (p.grounded > 0.4 && random01(hash(i + 17u)) < 0.65)) {
     pose = SITTING + min(max(b.phase - SITTING, 0.0) + 1.5 * p.dt, 1.0);
   }
   // (It came down a little off its spot, and settles onto it.)

@@ -28,7 +28,8 @@ import { CANYON_KINDS, COAST_KINDS, TREE_ACROSS, TREE_COARSE, TREE_DOWN, TREE_FI
 import { bakedFine, bakedKinds, bakedRock, bakedTrees } from './tree-baking';
 import { PERCHES } from './perches';
 import { Marks } from './marks';
-import { GROUND_SIZE, type Rest } from './rests';
+import { COLONY } from './colony';
+import { GROUND_SIZE, SKERRY_SIZE, type Rest } from './rests';
 import { whole } from './halves';
 import { Solids } from './solid';
 import { Skerry } from './skerry';
@@ -39,6 +40,7 @@ const BIRD_BYTES = 32; // vec3f pos + f32 wing phase, vec3f vel + f32 alarm
 // How long a party of birds flies before it comes down, and how long that and
 // its rest take, seconds; and how many places there may be (Params in common.wgsl).
 const REST_AFTER = 110;
+const REST_AFTER_SEA = 25; // sooner there: the rocks are all there is to sit on, and the levels short
 const REST_FOR = 55;
 const LOAF_FOR = 110; // on a cliff, where nothing can come at them on foot
 export const MAX_RESTS = 8;
@@ -1179,6 +1181,11 @@ export class Flock {
   private readonly speciesPipeline: GPURenderPipeline;
   private readonly shadowPipeline: GPURenderPipeline;
   private speciesGroup!: GPUBindGroup;
+  private nestingGroup!: GPUBindGroup;
+  private readonly nestingCull: GPUBindGroup;
+  private readonly nestingParams: GPUBuffer;
+  private readonly nestingDraws: GPUBuffer;
+  private readonly nestingData = new Uint32Array((SPECIES_LODS + 1) * INDIRECT_WORDS);
   private readonly cullPipeline: GPUComputePipeline;
   private readonly shadePipeline: GPUComputePipeline;
   private readonly shrubTable: GPUBuffer;
@@ -1605,6 +1612,16 @@ export class Flock {
     hare.set(HARE.indices);
     this.hareIndices = device.createBuffer({ size: hare.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.hareIndices, 0, hare);
+    // The birds living on the rocks at sea (colony.ts): drawn as the flock's are, from buffers of their own.
+    const nesting = storage(COLONY.birds.byteLength);
+    device.queue.writeBuffer(nesting, 0, COLONY.birds);
+    const nestingLod = storage((SPECIES_LODS + 1) * COLONY.count * 4);
+    this.nestingParams = device.createBuffer({ size: PARAMS_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.nestingDraws = device.createBuffer({
+      size: (SPECIES_LODS + 1) * INDIRECT_WORDS * 4,
+      usage: GPUBufferUsage.INDIRECT | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    this.buffers.push(nesting, nestingLod, this.nestingParams, this.nestingDraws);
     const lodBirds = storage((SPECIES_LODS + 1) * count * 4);
     this.lodDraws = device.createBuffer({
       size: (SPECIES_LODS + 1) * INDIRECT_WORDS * 4,
@@ -1621,6 +1638,17 @@ export class Flock {
         { binding: 12, resource: { buffer: lodBirds } },
         { binding: 14, resource: { buffer: speciesMesh } },
         { binding: 15, resource: { buffer: this.lodDraws } },
+      ],
+    });
+    this.nestingCull = device.createBindGroup({
+      layout: this.cullPipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: this.nestingParams } },
+        { binding: 1, resource: { buffer: nesting } },
+        { binding: 2, resource: { buffer: this.look } },
+        { binding: 12, resource: { buffer: nestingLod } },
+        { binding: 14, resource: { buffer: speciesMesh } },
+        { binding: 15, resource: { buffer: this.nestingDraws } },
       ],
     });
     this.speciesPipeline = pipelines.render.species;
@@ -1678,6 +1706,17 @@ export class Flock {
           ...trees(),
         ],
       });
+      this.nestingGroup = device.createBindGroup({
+        layout: this.speciesPipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: this.nestingParams } },
+          seen(1, nesting),
+          { binding: 2, resource: { buffer: this.look } },
+          seen(13, nestingLod, 4),
+          seen(14, speciesMesh),
+          ...trees(),
+        ],
+      });
       this.skyGroup = device.createBindGroup({
         layout: this.skyPipeline.getBindGroupLayout(0),
         entries: [{ binding: 2, resource: { buffer: this.look } }, ...trees()],
@@ -1703,7 +1742,7 @@ export class Flock {
       ],
     });
     if (gpu.compat) {
-      this.changing = [birds, predators, lodBirds, ...this.soarBirds].map((buffer) => mirrors.get(buffer)!);
+      this.changing = [birds, predators, lodBirds, nestingLod, ...this.soarBirds].map((buffer) => mirrors.get(buffer)!);
       const copying = device.createCommandEncoder();
       for (const mirror of this.mirrors) mirror.copy(copying);
       device.queue.submit([copying.finish()]);
@@ -1808,6 +1847,8 @@ export class Flock {
       cull.dispatchWorkgroups(Math.ceil(this.count / WORKGROUP));
       cull.end();
     }
+    const nesting = !!species && this.is3d && this.rocks && LANDSCAPES[this.settings.landscape] === 'Sea';
+    if (nesting) this.sortNesting(encoder, species);
     for (const mirror of this.changing) mirror.copy(encoder);
     // Listening: only while someone wants to hear, and a buffer is free to bring it back.
     let readback = this.onHear && dt > 0 ? this.readbacks.pop() : undefined;
@@ -1934,6 +1975,7 @@ export class Flock {
       this.skerry.draw(render);
     }
     if (this.is3d) this.drawMarks(render);
+    if (nesting) this.drawNesting(render);
     if (species) {
       render.setBindGroup(0, this.speciesGroup);
       render.setIndexBuffer(this.speciesIndices, 'uint32');
@@ -2620,6 +2662,36 @@ export class Flock {
     return Number.isFinite(n) ? Math.min(Math.max(n, 0), MAX_PREDATORS) : 0;
   }
 
+  // The birds on the rocks, sorted by level of detail as the flock is (see
+  // cull): of its kind, with the frame's own figures but for their number.
+  private sortNesting(encoder: GPUCommandEncoder, kind: (typeof SPECIES_MESHES.kinds)[number]): void {
+    const { device } = this.gpu;
+    const params = new DataView(this.paramData.slice(0));
+    const W = 68 + MAX_OBSTACLES * 4; // as in writeParams
+    params.setUint32(7 * 4, COLONY.count, true);
+    params.setFloat32((W + 34) * 4, 0, true); // none is a quarry
+    params.setFloat32((W + 36) * 4, 1, true); // they are on the ground (see land_size)
+    device.queue.writeBuffer(this.nestingParams, 0, params.buffer);
+    kind.lods.forEach(({ first, count }, level) => this.nestingData.set([count, 0, first, 0, 0], level * INDIRECT_WORDS));
+    const { first, count } = kind.lods[1];
+    this.nestingData.set([count, 0, first, 0, 0], SPECIES_LODS * INDIRECT_WORDS);
+    device.queue.writeBuffer(this.nestingDraws, 0, this.nestingData);
+    const cull = encoder.beginComputePass();
+    cull.setPipeline(this.cullPipeline);
+    cull.setBindGroup(0, this.nestingCull);
+    cull.dispatchWorkgroups(Math.ceil(COLONY.count / WORKGROUP));
+    cull.end();
+  }
+
+  private drawNesting(render: GPURenderPassEncoder): void {
+    render.setBindGroup(0, this.nestingGroup);
+    render.setIndexBuffer(this.speciesIndices, 'uint32');
+    render.setPipeline(this.shadowPipeline);
+    render.drawIndexedIndirect(this.nestingDraws, SPECIES_LODS * INDIRECT_WORDS * 4);
+    render.setPipeline(this.speciesPipeline);
+    for (let level = SPECIES_LODS - 1; level >= 0; level--) render.drawIndexedIndirect(this.nestingDraws, level * INDIRECT_WORDS * 4);
+  }
+
   // How much bigger than a starling's this flock's world is: as much as its
   // birds are, so it keeps the same room between them in wingspans and fills
   // as much more of the sky (OrbitCamera stands back by part of it).
@@ -2844,10 +2916,11 @@ export class Flock {
     f(W + 32, this.kind >= 0 && !this.packs ? SPECIES[this.kind].beat.rate : 0);
     f(W + 33, this.is3d ? this.round : 0);
     f(W + 34, this.is3d ? this.quarry * PREDATOR_SIZE_3D * s.birdSize : 0);
-    // (Aligned: two are left over before it.)
+    const atSkerries = LANDSCAPES[s.landscape] === 'Sea';
+    f(W + 35, atSkerries ? SKERRY_SIZE : GROUND_SIZE);
     const places = this.is3d ? this.rests : null;
     f(W + 36, places ? (places.length ? Math.min(places.length, MAX_RESTS) : -1) : 0);
-    f(W + 37, REST_AFTER);
+    f(W + 37, atSkerries ? REST_AFTER_SEA : REST_AFTER);
     f(W + 38, places?.some(({ perches }) => perches.some((v) => v[3] < 15)) ? LOAF_FOR : REST_FOR);
     f(W + 39, this.restShare);
     for (let k = 0; k < MAX_RESTS; k++) {

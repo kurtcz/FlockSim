@@ -4,6 +4,7 @@
 // parted into blocks by straight joints that gape toward the sea, a belt of
 // brown wrack where the tide wets them and bare rock above it.
 
+import { COLONY, NEST } from './colony';
 import skerryCode from './shaders/skerry.wgsl?raw';
 import type { Gpu } from './gpu';
 
@@ -18,7 +19,7 @@ const ROCKS: [number, number, number, number, number, number][] = [
 const DIP = 0.4; // how much higher one side stands than the other
 const UNDER = -0.05; // the mesh goes this far under water
 
-export const SKERRIES = { room: 0.26 }; // how far each place to rest on them reaches
+export const SKERRIES = { room: 0.4 }; // how far each place to rest on them reaches
 
 // How near `at` is to one of the joints about `apart` from one another, 1 on it.
 const joint = (at: number, apart: number) => {
@@ -48,6 +49,34 @@ export function skerryHeight(x: number, z: number): number {
   return most;
 }
 
+// The birds' nests: each a low ring of dry grass round a shallow bowl.
+function nests(at: number[]): void {
+  const SIDES = 9;
+  // Out from the middle: how far (of its width), how high (of its rim), and which way its side leans.
+  const rings = [[0.35, 0.3, -0.5], [0.65, 1, 0], [1, 0.1, 0.7]];
+  for (const [x, z] of COLONY.nests) {
+    const middle = SEA + skerryHeight(x, z);
+    const point = (ring: number, k: number) => {
+      const [out, high, lean] = rings[ring];
+      const a = (k / SIDES) * Math.PI * 2;
+      const rough = 1 + 0.2 * Math.sin((k % SIDES) * 2.7 + x * 90 + ring);
+      const [px, pz] = [x + Math.cos(a) * out * rough * NEST.wide, z + Math.sin(a) * out * rough * NEST.wide];
+      const l = Math.hypot(lean, 1);
+      const py = SEA + skerryHeight(px, pz) + high * NEST.high;
+      // (With its way from the nest's middle, by which it is drawn smaller for a smaller bird.)
+      return [px, py, pz, (Math.cos(a) * lean) / l, 1 / l, (Math.sin(a) * lean) / l, px - x, py - middle, pz - z, 1];
+    };
+    for (let k = 0; k < SIDES; k++) {
+      // (The bowl's floor, then the rim's two sides.)
+      at.push(x, middle + 0.3 * NEST.high, z, 0, 1, 0, 0, 0.3 * NEST.high, 0, 1, ...point(0, k + 1), ...point(0, k));
+      for (let r = 0; r < 2; r++) {
+        const [a, b, c, d] = [point(r, k), point(r, k + 1), point(r + 1, k), point(r + 1, k + 1)];
+        at.push(...a, ...b, ...c, ...b, ...d, ...c);
+      }
+    }
+  }
+}
+
 // Draws them, in the flock's own pass.
 export class Skerry {
   private pipeline: GPURenderPipeline;
@@ -68,7 +97,7 @@ export class Skerry {
         const h = skerryHeight(x, z);
         const [sx, sz] = [(skerryHeight(x + e, z) - skerryHeight(x - e, z)) / (2 * e), (skerryHeight(x, z + e) - skerryHeight(x, z - e)) / (2 * e)];
         const l = Math.hypot(sx, 1, sz);
-        return { h, data: [x, SEA + Math.max(h, UNDER * 4), z, -sx / l, 1 / l, -sz / l] };
+        return { h, data: [x, SEA + Math.max(h, UNDER * 4), z, -sx / l, 1 / l, -sz / l, 0, 0, 0, 0] };
       };
       const rows = Array.from({ length: n + 1 }, (_, j) => Array.from({ length: n + 1 }, (_, i) => point(i, j)));
       for (let j = 0; j < n; j++) {
@@ -79,7 +108,8 @@ export class Skerry {
         }
       }
     }
-    this.count = at.length / 6;
+    nests(at);
+    this.count = at.length / 10;
     this.vertices = device.createBuffer({ size: at.length * 4, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.vertices, 0, new Float32Array(at));
     const module = device.createShaderModule({ code: common + skerryCode });
@@ -88,7 +118,7 @@ export class Skerry {
       vertex: {
         module,
         entryPoint: 'vs_skerry',
-        buffers: [{ arrayStride: 24, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }] }],
+        buffers: [{ arrayStride: 40, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }, { shaderLocation: 2, offset: 24, format: 'float32x4' }] }],
       },
       fragment: { module, entryPoint: 'fs_skerry', targets: [{ format }] },
       primitive: { topology: 'triangle-list' },

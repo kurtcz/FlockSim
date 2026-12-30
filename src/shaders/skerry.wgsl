@@ -17,14 +17,21 @@ struct SkerryOut {
   @builtin(position) pos: vec4f,
   @location(0) at: vec3f,
   @location(1) normal: vec3f,
+  @location(2) nest: f32, // 1 on a bird's nest
 }
 
+const NEST_BIRD = 0.057; // as NEST.bird in colony.ts
+
 @vertex
-fn vs_skerry(@location(0) at: vec3f, @location(1) normal: vec3f) -> SkerryOut {
+fn vs_skerry(@location(0) at: vec3f, @location(1) normal: vec3f, @location(2) nest: vec4f) -> SkerryOut {
   var out: SkerryOut;
-  out.pos = p.view_proj * vec4f(at, 1.0);
-  out.at = at;
+  // A nest is as big as suits the birds here (NEST in colony.ts).
+  let suits = clamp(p.size * p.grounded / NEST_BIRD, 0.4, 1.2);
+  let drawn = at - nest.xyz * (1.0 - suits);
+  out.pos = p.view_proj * vec4f(drawn, 1.0);
+  out.at = drawn;
   out.normal = normal;
+  out.nest = nest.w;
   return out;
 }
 
@@ -105,6 +112,10 @@ fn fs_skerry(in: SkerryOut) -> @location(0) vec4f {
   rock *= 1.0 - 0.45 * (1.0 - smoothstep(tide, tide + 0.035, high));
   let fronds = sk_noise(vec2f(in.at.x * 70.0 + in.at.z * 50.0, high * 60.0));
   rock = mix(rock, mix(vec3f(0.1, 0.06, 0.02), vec3f(0.34, 0.2, 0.06), fronds), wet);
+
+  // A nest: dry grass and weed, strand by strand, lighter and darker.
+  let straw = sk_noise(in.at.xz * vec2f(900.0, 260.0)) * 0.5 + sk_noise(in.at.xz * vec2f(280.0, 1000.0) + 3.0) * 0.5;
+  rock = mix(rock, mix(vec3f(0.34, 0.25, 0.11), vec3f(0.95, 0.8, 0.46), straw), step(0.5, in.nest));
 
   let sky = mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.5 + 0.5 * n.y);
   let lit = max(dot(n, look.sun.xyz), 0.0) * look.light.w;

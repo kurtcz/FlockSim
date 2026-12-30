@@ -104,7 +104,13 @@ the angle is judged by eye. The other kinds take the same pose; no photograph wa
 of them sitting. No nests are drawn. Parties stay twice as long there as in a field.
 
 **At sea** they rest on a skerry (`src/skerry.ts`), modelled mainly on *Skerry in
-shallow water.jpg* (Commons).
+shallow water.jpg* (Commons). Birds of the flock's own kind live all over it
+(`src/colony.ts`): most sit on nests, others sit on the bare rock or stand. They are not
+of the flock and cannot be caught. The nests are herring gulls' scrapes, some 38 cm
+across and lined with dry grass (All About Birds, *Herring Gull*, life history), drawn
+smaller for smaller birds. That is liberty taken: starlings nest in holes, and no bird
+there would be nesting in winter. The flock's own parties come down sooner than over land,
+and grounded birds are painted pale from above as the flying ones are.
 
 **Snow** is trodden where birds rest (`src/marks.ts`): lines of single prints that cross
 and wind, and patches trampled bare. After, among others, *Bird tracks in the snow.jpg*,
