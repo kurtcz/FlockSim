@@ -203,6 +203,15 @@ body.falcon-zoomed :is(.falcon-hare-dot, .falcon-flight, .falcon-flock, .falcon-
   background: radial-gradient(ellipse at center, transparent 55%, rgba(5, 8, 18, calc(0.45 * var(--rush))) 100%);
 }
 
+/* The plunge: spray, and water on the camera's glass. */
+.falcon-wet {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 /* A card taller than the screen scrolls. */
 .herd-card { max-height: calc(100dvh - 24px); overflow: auto; }
 
@@ -335,8 +344,8 @@ body.falcon-zoomed :is(.falcon-hare-dot, .falcon-flight, .falcon-flock, .falcon-
   bottom: calc(env(safe-area-inset-bottom) + 60px);
 }
 .falcon-touch { display: flex; align-items: flex-end; gap: 12px; }
-.falcon-grab[hidden], .falcon-touch[hidden], .falcon-pause[hidden] { display: none; }
-.falcon-dive, .falcon-grab {
+.falcon-grab[hidden], .falcon-hover[hidden], .falcon-touch[hidden], .falcon-pause[hidden] { display: none; }
+.falcon-dive, .falcon-grab, .falcon-hover {
   width: 84px;
   height: 84px;
   border: 2px solid rgba(255, 204, 77, 0.6);
@@ -349,8 +358,8 @@ body.falcon-zoomed :is(.falcon-hare-dot, .falcon-flight, .falcon-flock, .falcon-
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-.falcon-grab { width: 68px; height: 68px; }
-.falcon-dive:active, .falcon-grab:active { background: rgba(255, 204, 77, 0.35); }
+.falcon-grab, .falcon-hover { width: 68px; height: 68px; }
+.falcon-dive:active, .falcon-grab:active, .falcon-hover:active { background: rgba(255, 204, 77, 0.35); }
 .falcon-pause {
   position: fixed;
   top: calc(env(safe-area-inset-top) + 12px);

@@ -9,9 +9,9 @@
 // are then of that kind too, by turns with the others, and Falcon 3D offers it
 // to the player.
 
-import { FALCON, GOSHAWK, HAWK, HOBBY, MERLIN, SPARROWHAWK, EAGLE, SEA_EAGLE, BALD_EAGLE, GYRFALCON, SAKER, LANNER, type Shape } from './raptor-mesh';
+import { FALCON, GOSHAWK, HAWK, HOBBY, MERLIN, SPARROWHAWK, EAGLE, SEA_EAGLE, BALD_EAGLE, GYRFALCON, SAKER, LANNER, OSPREY, type Shape } from './raptor-mesh';
 
-export type RaptorId = 'hawk' | 'falcon' | 'goshawk' | 'hobby' | 'merlin' | 'sparrowhawk' | 'eagle' | 'seaeagle' | 'bald' | 'gyrfalcon' | 'saker' | 'lanner';
+export type RaptorId = 'hawk' | 'falcon' | 'goshawk' | 'hobby' | 'merlin' | 'sparrowhawk' | 'eagle' | 'seaeagle' | 'bald' | 'gyrfalcon' | 'saker' | 'lanner' | 'osprey';
 export type Land = 'Hills' | 'Sea' | 'Mountains' | 'City';
 export type Quarry = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Sparrow' | 'Pigeon' | 'Gull';
 // How usual something is of the real bird: left out, it does not happen.
@@ -97,6 +97,7 @@ export interface Raptor {
   // Where the real bird hunts flying birds, and which: from the tables in
   // docs/ideas-world-and-predators.md. Nothing goes by `prey` yet: every kind
   // hunts whatever flies.
+  fisher?: boolean; // it takes fish, not birds: no hunter of flocks, and not to be chosen
   lands: Partial<Record<Land, Usual>>;
   prey: Partial<Record<Quarry, Usual>>;
 }
@@ -355,6 +356,26 @@ export const RAPTORS: Raptor[] = [
     flight: { cruise: 0.42, dive: 0.8, drop: 0.4, turn: 2.05, diveTurn: 1.5, climb: 0.65, climbLoss: 0.25, climbTime: 7, levelRest: 10, glideRest: 5, sprint: { speed: 0.675, gather: 2.2, time: 6, up: 0.2 }, swoop: false },
     lands: { Hills: 'rare' },
     prey: { Starling: 'real', Pigeon: 'real' },
+  },
+  {
+    id: 'osprey',
+    name: 'osprey',
+    many: 'ospreys',
+    way: 'A fisher: long narrow wings, raised at the wrist, that hover over the water and haul a heavy fish up out of it.',
+    // Hovering, seen from before and beneath, its wrists raised.
+    picture: { box: '0 -2 100 92', tip: '', path: 'M77.9 34.5L83.2 34.9L91.2 35.0L88.1 35.5L95.4 35.4L92.8 36.0L89.5 36.1L90.2 36.3L94.7 36.0L97.0 36.0L97.5 36.2L90.6 37.2L85.0 37.5L85.2 37.8L84.1 38.1L80.9 38.4L75.4 39.7L68.9 41.9L61.9 45.1L57.1 48.1L54.8 49.9L53.9 50.2L53.4 51.5L53.6 52.3L53.4 53.5L53.2 53.0L52.8 52.9L51.9 52.9L51.3 53.2L49.3 53.2L48.5 53.0L47.1 52.4L45.7 51.3L45.0 51.2L44.3 50.8L43.7 50.3L43.3 49.4L37.2 47.2L32.3 46.2L27.6 45.8L23.3 45.8L15.8 46.5L14.6 46.3L12.2 47.0L8.5 47.4L5.0 47.8L2.4 47.8L4.8 47.2L8.1 46.6L11.2 45.7L6.1 46.7L3.1 47.1L2.5 47.0L10.2 45.1L9.9 45.0L8.2 45.5L5.2 45.7L7.3 44.9L11.8 44.0L16.9 42.0L17.1 42.0L17.4 42.5L17.8 42.5L19.9 41.9L21.2 41.9L21.5 41.7L22.6 41.8L23.2 41.5L24.2 41.7L24.7 41.4L30.4 41.6L35.5 42.5L35.7 42.7L38.3 43.2L39.2 43.8L40.2 43.9L41.8 44.6L41.7 44.2L38.9 43.1L37.0 42.2L36.6 41.7L37.9 41.2L39.2 41.2L39.4 41.0L41.6 40.9L42.1 40.7L43.9 40.7L44.8 40.3L46.1 40.3L46.3 40.6L46.6 43.2L50.7 45.1L51.9 44.1L52.0 43.6L52.6 43.1L53.4 42.8L53.7 42.2L55.1 41.5L55.4 41.0L56.8 40.4L56.9 40.1L57.7 39.9L58.7 39.2L60.5 38.6L60.8 38.2L62.4 37.9L62.7 37.5L64.3 37.4L64.8 36.8L66.3 36.8L67.0 36.3L68.2 36.5L68.6 36.0L70.1 36.1L70.4 35.6L71.4 35.8L72.0 35.6L72.1 35.4L73.8 35.4L73.9 35.2L77.5 35.1L77.9 35.0z' },
+    shape: OSPREY,
+    size: 1.67, // a unit of its Shape is 55 cm, of the falcon's 33
+    beat: { level: { up: 25, down: 38, rate: 3.1 }, hard: { up: 45, down: 64, rate: 3.6 } },
+    glide: -3,
+    soar: 3,
+    soarArch: 0.07,
+    drawn: 0.7,
+    hunt: { cruiseSpeed: 0.34, cruiseTurn: 0.9, attackTurn: 2.1, stoopSpeed: 1.75, stoopTurn: 1.4, stoopChance: 0.5 },
+    flight: { cruise: 0.4, dive: 0.76, drop: 0.42, turn: 1.55, diveTurn: 1.2, climb: 0.62, climbLoss: 0.2, climbTime: 6, levelRest: 7, glideRest: 3, swoop: false },
+    fisher: true,
+    lands: {},
+    prey: {},
   },
 ];
 

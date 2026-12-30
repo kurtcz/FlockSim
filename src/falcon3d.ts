@@ -1,4 +1,5 @@
 import './style.css';
+import { Plunge, type PlungeWorld, type Waters } from './plunge';
 import { HARE_HIGH as HARE_TALL } from './hare-mesh';
 import './herding.css';
 import { padChoose, padMove, readPad, type Way } from './gamepad';
@@ -10,6 +11,7 @@ import { WheelKind, allowTilt, canTilt, createControlsPage, dragSign, falconOpti
 import { OVER_SEA, OrbitCamera, Rig, type Vec3 } from './camera';
 import { Flyby, Head, OUTSIDE, outsideView } from './raptor-camera';
 import { BIRD_COLOURS, loadSettings, saveSettings } from './panel';
+import { Wet } from './wet';
 import { RAPTORS, beatRate, climbRest, raptor, type RaptorId } from './raptors';
 import { GROUND_SIZE, Rests, groundThere, sillsOf, type Rest } from './rests';
 import type { Sills } from './perches';
@@ -55,6 +57,7 @@ interface Hare {
 }
 
 interface Level {
+  fish?: Waters; // the prey is fish, taken from a lake with the osprey (plunge.ts); `goal` is in points
   flush?: Flush;
   hare?: Hare; // the prey is one hare, and everything is drawn and flown to its size
   goal: number; // birds to catch
@@ -183,6 +186,11 @@ function fowlHunt() {
   return { goal: 1, flush: { bird: 'gyrfalcon' as const, sees: 1, unawares: 1 }, seconds: 180, prey: 'Ptarmigan' as const, birds: 1, crowd: 9, land: 'Mountains' as const, season: WINTER, clouds: 0, wind: 0, aim: { cone: 0.3, range: 0.6, homing: 1.3 }, jink: 1.2 };
 }
 
+// A level of the plunge: fish, at the hare hunt's scale.
+function fishHunt(swims = 1, glare = 0, ruffled = 0) {
+  return { fish: { swims, glare, ruffled }, lent: 'osprey' as const, prey: 'Gull' as const, birds: 1, crowd: 9, land: 'Mountains' as const, season: AUTUMN, aim: { cone: 0.3, range: 0.4, homing: 1.1 }, jink: 1.2 };
+}
+
 const LEVELS: Level[] = [
   // Sunset at sea: winter, when the starlings gather to roost
   { goal: 4, seconds: 90, prey: 'Starling', birds: 1200, crowd: 5, stars: [30, 50], hour: 19.1, season: WINTER, aim: { cone: 0.25, range: 0.7, homing: 1.7 }, jink: 1.5 },
@@ -239,6 +247,12 @@ const LEVELS: Level[] = [
   { ...fowlHunt(), tip: 'If it gets well ahead it drops into the snow and sits. Watch where.', stars: [70, 120], hour: 13, hare: { spots: [[2.5, -3], [1.25, 0]], tires: 14, drops: 6 } },
   { ...fowlHunt(), tip: 'Drifting snow and gusts: steer against the wind to hold your line.', stars: [70, 120], hour: 14, clouds: 4, wind: 3, gusts: 0.5, hare: { spots: [[0.75, -3.25], [3, -2.5]], tires: 14 } },
   { ...fowlHunt(), tip: 'The last of the winter light: strong, quick to turn, and it will hide again.', stars: [90, 150], hour: 15.3, clouds: 1, wind: 2, hare: { spots: [[0.75, -3.25], [2.5, -3], [3.25, -2.25]], tires: 18, drops: 8, turns: 0.7 } },
+  // The plunge: an osprey fishing a calm autumn lake.
+  { ...fishHunt(0.4), goal: 2, seconds: 180, stars: [70, 120], hour: 8.5, clouds: 0, wind: 0 },
+  { ...fishHunt(2.2), tip: 'These ones keep moving. Steer the ring ahead of them, to where they will be.', goal: 3, seconds: 200, stars: [90, 140], hour: 10, clouds: 0, wind: 0 },
+  { ...fishHunt(1, 0.95), tip: 'The low sun glares off the water and hides what is toward it. Come with the sun behind you, and mind your shadow.', goal: 3, seconds: 200, stars: [90, 140], hour: 16.8, clouds: 0, wind: 0 },
+  { ...fishHunt(1, 0, 0.8), tip: 'Wind ruffles the water and pushes you about. Watch for a fish to show again, and hold your line.', goal: 3, seconds: 220, stars: [100, 160], hour: 11, clouds: 2, wind: 3 },
+  { ...fishHunt(1.6, 0.6, 0.6), tip: 'Everything at once. You need more than one catch: take the pike while you are fresh.', goal: 4, seconds: 240, stars: [120, 180], hour: 16.5, clouds: 1, wind: 2 },
   // The storm
   { goal: 5, tip: 'Gusts push you off your line: steer against them.', seconds: 110, prey: 'Starling', birds: 1800, crowd: 5, stars: [50, 70], hour: 14, clouds: 2, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   { goal: 3, rule: 'combo', seconds: 130, prey: 'Starling', birds: 2000, crowd: 4, stars: [50, 80], hour: 15, clouds: 5, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
@@ -282,9 +296,10 @@ const CHAPTERS: Chapter[] = [
   { name: 'The hare', where: 'in the mountains, summer and winter', first: 30, after: 14, bird: { id: 'eagle', stars: 8 } },
   { name: 'Hedges in blossom', where: 'low over the spring hills', first: 35, after: 22, bird: { id: 'sparrowhawk', stars: 8 } },
   { name: 'White on white', where: 'ptarmigan on the winter fells', first: 40, after: 30 },
-  { name: 'The storm', where: 'over a rough sea', first: 45, after: 42 },
-  { name: 'The great roost', where: 'as night falls', first: 50, after: 47 },
-  { name: 'Bonus flights', where: 'five more birds, each on a hunt of its own', first: 55, after: 54 },
+  { name: 'The plunge', where: 'fish in a mountain lake', first: 45, after: 41 },
+  { name: 'The storm', where: 'over a rough sea', first: 50, after: 42 },
+  { name: 'The great roost', where: 'as night falls', first: 55, after: 52 },
+  { name: 'Bonus flights', where: 'five more birds, each on a hunt of its own', first: 60, after: 59 },
 ];
 const chapterOf = (i: number) => CHAPTERS.filter((c) => c.first <= i).at(-1)!;
 const starsIn = (chapter: Chapter, stars: number[]) =>
@@ -493,6 +508,7 @@ const PRAISE = 1.2; // seconds each lesson's tick shows before the next
 // seconds. The flock flies at 0.14 to 0.3, fleeing up to about 0.55.
 // How each kind of bird of prey flies in the player's hands is in raptors.ts.
 const DIVE = 0.85; // a dive's speed, for how strongly it looks and feels fast
+const LEG_CARRIES = 0.35; // radians, as in common.wgsl
 const STOOP = 0.45; // radians down a dive with no bird ringed tips it, unless ↑ or ↓ is held
 const DIVE_TIPS = 0.15; // and at least this far for a ringed bird, until it has its speed; else straight at it
 const PITCH_RATE = 1.4; // radians a second it can tip up or down
@@ -675,6 +691,24 @@ const loadNumbers = (key: string): number[] => {
   }
 };
 const loadStars = () => loadNumbers(STARS_KEY);
+// The plunge came in as levels 46 to 50 (December 2026): what was won from
+// there on moves up five, once.
+const LAYOUT_KEY = 'flocksim.falcon3d.layout';
+try {
+  if (!localStorage.getItem(LAYOUT_KEY)) {
+    for (const key of [STARS_KEY, SCORES_KEY]) {
+      const kept = loadNumbers(key);
+      if (kept.length <= 45) continue;
+      kept.splice(45, 0, 0, 0, 0, 0, 0);
+      localStorage.setItem(key, JSON.stringify(Array.from(kept, (n) => n ?? 0)));
+    }
+    const best = Number(localStorage.getItem(BEST_KEY)) || 0;
+    if (best > 45) localStorage.setItem(BEST_KEY, String(best + 5));
+    localStorage.setItem(LAYOUT_KEY, '2');
+  }
+} catch {
+  // private browsing
+}
 // Whether level i can be flown: any won, the one after a level won, and a
 // chapter's first, once its `after`, if any, is won.
 const isOpen = (i: number, stars = loadStars()) => {
@@ -858,7 +892,7 @@ async function start(): Promise<void> {
   airBox.append(airArrow, airText, airMeter);
   airBox.hidden = true;
   // The way to the feeding flock (see drawFlockMark).
-  const flockMarks = [0, 1].map(() => {
+  const flockMarks = [0, 1, 2].map(() => {
     const [box, arrow, text] = [el('div', 'falcon-flock'), el('span', 'falcon-flock-arrow', '➤'), el('span', '')];
     box.append(arrow, text);
     box.hidden = true;
@@ -931,6 +965,10 @@ async function start(): Promise<void> {
   // A dive's rush of air: streaks of it flying past, the edges darkening.
   const rush = el('canvas', 'falcon-rush');
   const rushPen = rush.getContext('2d');
+  // The plunge's water: spray, and drops on the camera's glass.
+  const wet = new Wet(el('canvas', 'falcon-wet'), 1 / 330);
+  let wetPhase = 'fly';
+  let flapped = 0; // whether this downstroke is heard yet
   // Steering with the pointer: a faint mark at the middle of the view and a
   // line from it to the pointer. On a touchscreen: a stick where the thumb
   // comes down, and buttons to attack and to pause.
@@ -956,7 +994,10 @@ async function start(): Promise<void> {
   pauseButton.setAttribute('aria-label', 'Pause');
   const grabButton = el('button', 'falcon-grab', 'Grab');
   grabButton.title = 'Grab the bird as it comes within reach';
-  touchBar.append(grabButton, diveButton);
+  const hoverButton = el('button', 'falcon-hover', 'Hover'); // over the fish only
+  hoverButton.title = 'Hold to hover';
+  hoverButton.hidden = true;
+  touchBar.append(hoverButton, grabButton, diveButton);
   touchBar.hidden = true;
   pauseButton.hidden = true;
   const settingsButton = el('button', 'falcon-settings');
@@ -966,13 +1007,15 @@ async function start(): Promise<void> {
   settingsButton.hidden = true;
   const skipLabel = el('div', 'falcon-skip');
   skipLabel.hidden = true;
-  document.body.append(hareDot, skipLabel, rush, aim, stickBase, ring, flightMark, lock, ...flockMarks.map(({ box }) => box), hud, lessonBox, hint, airBox, heightBar, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
+  document.body.append(hareDot, skipLabel, rush, wet.canvas, aim, stickBase, ring, flightMark, lock, ...flockMarks.map(({ box }) => box), hud, lessonBox, hint, airBox, heightBar, cameraLabel, touchBar, pauseButton, settingsButton, card, home);
   document.body.append(wait);
 
   let level = nextUp();
   let free = false; // flying freely, rather than a level
   let learning = false; // the tutorial: a free flight with lessons
-  let hunting = false; // after a hare (set by setUp, from the level)
+  let hunting = false; // after a hare (set by setUp, from the level), or fish
+  let plunge: Plunge | null = null; // and this is its hunt (set by setUp)
+  let plungeSnatched = -Infinity; // the last grab it has been told of
   // After a hare: still high up and looking; looking close; where on the
   // ground; how nearly picked out; and where it was last seen.
   let aloft = false;
@@ -1028,6 +1071,7 @@ async function start(): Promise<void> {
   // How far along the level's goal is.
   const reached = (L: Level) => (L.rule === 'high' ? high : L.rule === 'chase' ? chased : L.rule === 'below' ? below : L.rule === 'combo' ? bestCombo : L.rule === 'points' ? score : caught);
   const reachedText = (L: Level) => {
+    if (L.fish) return `${caught} of ${L.goal} points`;
     if (L.rule === 'high') return `${high} of ${L.goal} high dives`;
     if (L.rule === 'chase') return `${chased} of ${L.goal} run down`;
     if (L.rule === 'below') return `${below} of ${L.goal} from beneath`;
@@ -1117,6 +1161,9 @@ async function start(): Promise<void> {
   const stick = { x: 0, y: 0, on: false };
   const diveBy = new Set<string>(); // 'mouse', 'touch', 'button', 'pad'
   let keysLead = false;
+  // Hover held other than with Shift: by its button, and by a controller's ✕.
+  let touchHover = false;
+  let padHover = false;
   // Looking about: the head, the pointer or finger whose drag turns it, and
   // until when a trackpad's swipe holds it turned.
   const head = new Head();
@@ -1126,6 +1173,7 @@ async function start(): Promise<void> {
   const letGo = () => {
     keys.clear();
     diveBy.clear();
+    touchHover = false;
     stick.on = false;
     thumb = null;
     looker = null;
@@ -1652,6 +1700,7 @@ async function start(): Promise<void> {
   };
   // The view, `from` closing in on the hare from the eagle's eyes.
   const zoomPose = (from: Pose, dt: number): Pose => {
+    if (plunge) return lookDown(from, dt);
     const can = marked();
     const shows = can && hareShows();
     zoomButton.hidden = !can;
@@ -1801,7 +1850,7 @@ async function start(): Promise<void> {
   const setUp = () => {
     const L = current();
     flush = L.flush ?? null;
-    hunting = !!L.hare;
+    hunting = !!L.hare || !!L.fish;
     bird = (learning ? undefined : free ? freeChoice.bird : birdOf(level)) || chosen;
     showCameraLabel();
     hour = L.hour;
@@ -1825,7 +1874,7 @@ async function start(): Promise<void> {
     walled = coast || cliffs.canyon;
     // (The canyons' few trees are lower than that.)
     floor = land === 'Sea' || walled ? FLOOR : hunting ? SEA + FLUSH_FLOOR * HARE_SMALL * 2 : flush ? SEA + FLUSH_FLOOR : SEA + TREES_TALL * eyeHeight + 0.05;
-    thermals.reset(land !== 'Sea' && !coast && !learning && !flush, floor, land === 'Mountains'); // the tutorial raises its own, when it comes to it
+    thermals.reset(land !== 'Sea' && !coast && !learning && !flush && !L.fish, floor, land === 'Mountains'); // the tutorial raises its own, when it comes to it
     toldOfLift = learning; // a lesson has it soar
     overLand = land !== 'Sea' && !coast;
     toldOfSlope = false;
@@ -1842,7 +1891,7 @@ async function start(): Promise<void> {
     flock.falcon = falcon;
     note('land and flock made');
     flock.paleOverSea = true;
-    flock.quarry = hunting ? quarryLong() : 0;
+    flock.quarry = hunting && !L.fish ? quarryLong() : 0;
     reaching = heaving = 0;
     if (coast) flock.windWay = cliffs.onshore() + (Math.random() * 2 - 1) * SEA_BREEZE;
     armLong = 1;
@@ -1855,7 +1904,7 @@ async function start(): Promise<void> {
     falcon.aim = L.aim.cone;
     falcon.range = L.aim.range;
     falcon.jink = L.jink;
-    falcon.diving = false;
+    falcon.diving = falcon.gripping = false;
     falcon.swoop = -1e3; // nothing is in reach, so no ring, until it has flown a frame
     falcon.chase = 0;
     sprinting = false;
@@ -1940,6 +1989,7 @@ async function start(): Promise<void> {
     hud.classList.toggle('free', free);
     hud.classList.toggle('learning', learning);
     seenLabel.hidden = seenMeter.hidden = !flush || fowl(); // a ptarmigan sits tight, seen or not
+    startPlunge();
     if (import.meta.env.DEV) Object.assign(window, { flock, sound, thermals });
   };
 
@@ -2442,6 +2492,12 @@ async function start(): Promise<void> {
     diveBy.add('button');
   });
   for (const end of ['pointerup', 'pointercancel'] as const) diveButton.addEventListener(end, () => diveBy.delete('button'));
+  hoverButton.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { hoverButton.setPointerCapture(e.pointerId); } catch { /* gone already */ }
+    touchHover = true;
+  });
+  for (const end of ['pointerup', 'pointercancel'] as const) hoverButton.addEventListener(end, () => (touchHover = false));
   // Tapped, or slid onto by the thumb that holds Attack.
   grabButton.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -2479,6 +2535,7 @@ async function start(): Promise<void> {
     // Dive, only while flying: not under a card.
     touchBar.style.visibility = flying ? '' : 'hidden';
     grabButton.hidden = !falconOptions.grab;
+    hoverButton.hidden = !plunge;
     if (!shown || !mouseAt) return;
     const cx = innerWidth / 2;
     const cy = innerHeight / 2;
@@ -2526,14 +2583,15 @@ async function start(): Promise<void> {
     // (After a hare, only once it has been picked out and has blinked.)
     const shows = flush && landed && playing && !cinema && (hunting || burstAt === Infinity) && grabbed === -Infinity;
     const field = !shows || (hunting && !(flown - foundAt >= 2 * HARE_BLINK * HARE_BLINKS)) ? undefined : fields[k];
-    box.hidden = !field;
-    if (!field) return;
+    const fish = plunge && playing && !cinema ? plunge.marks[k] : undefined; // (the plunge's fish)
+    box.hidden = !field && !fish;
+    if (box.hidden) return;
     // (A ptarmigan's goes up with it.)
-    const at: Vec3 = [field.at[0], fowl() ? landed!.birds[1] : standAt(...field.at), field.at[1]];
+    const at: Vec3 = fish ? fish.at : [field!.at[0], fowl() ? landed!.birds[1] : standAt(...field!.at), field!.at[1]];
     const view = pageView();
     const { left, top, right, bottom } = view.r;
     const under = Math.max(top, hud.getBoundingClientRect().bottom) + MARK_IN[0];
-    const [minX, maxX, maxY] = [left + MARK_IN[0], right - MARK_IN[0], bottom - MARK_IN[1]];
+    const [minX, maxX, maxY] = [left + MARK_IN[0], right - MARK_IN[0], bottom - MARK_IN[1] - (fish ? 90 : 0)]; // (a fish's clear of Zoom)
     let p = onPage(at, view);
     const off = !p || p[0] < minX || p[0] > maxX || p[1] < under || p[1] > maxY;
     let turn = Math.PI / 2; // the arrow's, clockwise from the right: down, at the flock
@@ -2551,12 +2609,13 @@ async function start(): Promise<void> {
     }
     const far = Math.hypot(...add(at, falcon.pos as Vec3, -1));
     // (The hare's stays all the way in: so small a thing is soon lost.)
-    box.style.opacity = String(off || hunting ? 1 : smooth((far - MARK_FADES[0]) / (MARK_FADES[1] - MARK_FADES[0])));
+    // (A fish's goes as it comes over it, to leave the water clear to look into.)
+    box.style.opacity = String(off || hunting ? 1 : fish ? smooth((far / plungeWorld.metre - 30) / 20) : smooth((far - MARK_FADES[0]) / (MARK_FADES[1] - MARK_FADES[0])));
     box.style.left = `${p![0]}px`;
     // (On the flock, it stands above the birds, not over them.)
     box.style.top = `${p![1] - (off ? 0 : 30)}px`;
     arrow.style.transform = `rotate(${turn}rad)`;
-    text.textContent = `${Math.round(far * metres())} m`;
+    text.textContent = fish ? `${fish.name} · ${Math.round(far / plungeWorld.metre)} m` : `${Math.round(far * metres())} m`;
   });
 
   // Where the bird of prey is flying: the point on its line as far off as the
@@ -2810,7 +2869,7 @@ async function start(): Promise<void> {
     // What opens a locked bird, told when it is tapped.
     const opens = el('p', 'falcon-ways', 'Tap a locked bird to see what opens it.');
     // The open birds first, so that most of those out of sight are locked ones.
-    const birds = RAPTORS.filter(({ id }) => !made || id === made).map((r) => ({ ...r, lock: made || free ? undefined : lockedBy(r.id) }));
+    const birds = RAPTORS.filter(({ id, fisher }) => (made ? id === made : !fisher)).map((r) => ({ ...r, lock: made || free ? undefined : lockedBy(r.id) }));
     birds.sort((a, b) => Number(!!a.lock) - Number(!!b.lock));
     for (const { id: kind, name, picture, lock } of birds) {
       const b = el('button', kind === bird ? 'chosen' : '');
@@ -2930,6 +2989,7 @@ async function start(): Promise<void> {
   // What a level asks for, on its briefing.
   const goalText = (L: Level) => {
     const within = `within ${clock(L.seconds)}`;
+    if (L.fish) return `Take fish from the lake: ${L.goal} points ${within}. A roach is 1; the pike, lying still, is 3, but heavy.`;
     if (L.hare && L.prey === 'Ptarmigan') return `Catch the ptarmigan ${within}. It sits tight till you are all but on it, then flies: stay with it till it tires.`;
     if (L.hare) return `Catch the hare ${within}. It sees you from ${Math.round(SEES * L.flush!.sees! * HARE_SIGHT * HARE_METRES)} m: be within ${Math.round(L.flush!.unawares! * HARE_METRES)} m when it does, or it gets away.`;
     if (L.flush) return `Catch ${birdsText(L.goal, L.prey)} ${within}, each from a flock on the ground. Be within ${(L.flush.unawares ?? UNAWARES) * METRES} m when they see you, or they get away.`;
@@ -2956,9 +3016,10 @@ async function start(): Promise<void> {
     show(`Level ${level + 1}`, [
       goalText(L),
       ...(L.hare && chapterOf(level).first === level ? (L.prey === 'Ptarmigan' ? fowlWays() : hareWays()) : []),
+      ...(L.fish && chapterOf(level).first === level ? fishWays() : []),
       ...(L.tip ? [L.tip] : []),
       ...(L.rivals ? [`${L.rivals === 1 ? `A ${raptor(rivalIn(L)).name} hunts` : `Two ${raptor(rivalIn(L)).many} hunt`} the same flock.`] : []),
-      `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}${bestScore ? `, ${pointsText(bestScore)} points` : ''}` : ''),
+      `★★★ within ${clock(L.stars[0])}, ★★ within ${clock(L.stars[1])}.` + (best ? ` Your best: ${starText(best)}${bestScore && !L.fish ? `, ${pointsText(bestScore)} points` : ''}` : ''),
     ], [
       ['Start', play],
     ], birdChoice());
@@ -2974,6 +3035,11 @@ async function start(): Promise<void> {
   const fowlWays = () => [
     `A white bird sits still on white snow. Fly low over the fell till a dot blinks on it and a mark stands over it; not found in ${FOWL_HELPS} seconds, the mark points the way.`,
     'It will miss your first strike as often as not. Hold the attack level behind it to run it down, glide to get your strength back, and strike again: it tires before you do.',
+  ];
+  const fishWays = () => [
+    `${padding() ? `Hold ✕ to hover${falconOptions.gestures.right === 'dive' ? '' : ', and R1 or R2 to look closely'}.` : touching() ? 'Hold Hover to hover, and tap Zoom to look closely.' : 'Hold Shift to hover, and X to look closely.'} Dark shapes are fish: the sharper, the shallower. Keep your shadow off them.`,
+    'Over them, hold Space or the mouse button to plunge, and steer the ring onto where the fish will be. A higher plunge reaches deeper.',
+    ...(falconOptions.grab ? ['Press X just before the water to grab.'] : ['Your feet close by themselves.']),
   ];
   const seenText = () => (burstAt === Infinity ? 'It never saw you.' : `It saw you from ${(seenFrom * metres()).toFixed(0)} m.`);
   // How a ptarmigan's hunt ended.
@@ -3146,9 +3212,9 @@ async function start(): Promise<void> {
     const birdOpens = wasLocked && !lockedBy(made, all);
     show(last ? 'The sky is yours' : 'Well flown!', [
       starText(stars) + (better && before > 0 ? ' · new best' : ''),
-      `Level ${level + 1}: ${fowl() ? 'the ptarmigan' : hunting ? 'the hare' : birdsText(caught, current().prey)} caught in ${clock(time)}.`,
-      ...(hunting && !fowl() ? [seenText()] : []),
-      scoreLine() + (bestScore === 0 ? '' : score > bestScore ? ' New best!' : ` Your best: ${pointsText(bestScore)}.`),
+      `Level ${level + 1}: ${plunge ? `${caught} points of fish` : `${fowl() ? 'the ptarmigan' : hunting ? 'the hare' : birdsText(caught, current().prey)} caught`} in ${clock(time)}.`,
+      ...(hunting && !fowl() && !plunge ? [seenText()] : []),
+      ...(plunge ? [] : [scoreLine() + (bestScore === 0 ? '' : score > bestScore ? ' New best!' : ` Your best: ${pointsText(bestScore)}.`)]),
       ...(opens ? [`New levels: ${opens.name}, ${opens.where}.`] : []),
       ...(stars < 3 ? [`${starText(stars + 1)} within ${clock(LEVELS[level].stars[3 - stars - 1])}.`] : []),
       ...(last ? [`All levels: ${all.reduce((a, n) => a + (n || 0), 0)} of ${3 * LEVELS.length} stars.`] : []),
@@ -3185,8 +3251,9 @@ async function start(): Promise<void> {
       : L.rule === 'below' ? `${birdsText(below, current().prey)} caught from beneath; ${L.goal} needed.`
       : L.rule === 'combo' ? `Your best combo was ${bestCombo}; ${L.goal} needed.`
       : L.rule === 'points' ? `${pointsText(L.goal)} points needed.`
+      : L.fish ? `${caught} of ${L.goal} points of fish.`
       : `${birdsText(caught, current().prey)} caught; ${L.goal} needed.`;
-    show(left > 0 ? 'Too many misses' : "Time's up", [got, scoreLine()], [
+    show(left > 0 ? 'Too many misses' : "Time's up", [got, ...(L.fish ? [] : [scoreLine()])], [
       ['Try again', brief],
       ['Levels', levels],
     ]);
@@ -3232,7 +3299,10 @@ async function start(): Promise<void> {
     padSteer.x = padSteer.y = 0;
     orbit.hold = { turn: 0, tilt: 0, zoom: 0 };
     diveBy.delete('pad');
-    padZoom = !!pad && pad.held.has('r') && zoomsFor(falconOptions.gestures.right);
+    padHover = false;
+    // Over the fish as after a hare, unless R1 and R2 are set to attack.
+    const overFish = playing && plunge?.phase === 'fly' && falconOptions.gestures.right !== 'dive';
+    padZoom = !!pad && pad.held.has('r') && (zoomsFor(falconOptions.gestures.right) || overFish);
     if (!pad) {
       padButtons.clear();
       return;
@@ -3261,6 +3331,7 @@ async function start(): Promise<void> {
         return;
       }
       if (pad.hit.has('triangle')) switchCamera();
+      padHover = pad.held.has('cross');
       if (lx || ly) {
         const k = falconOptions.sensitivity;
         padSteer.x = Math.max(-1, Math.min(1, lx * k));
@@ -3347,6 +3418,11 @@ async function start(): Promise<void> {
       inSettings();
     } else if (e.key === 'Escape' && playing) {
       pause();
+    } else if (key === 'shift' && plunge && playing) {
+      keys.add(key); // held, to hover
+    } else if (key === 'x' && plunge && playing && plunge.phase !== 'plunge') {
+      if (plunge.phase === 'fly') keys.add(key); // held, to look closely
+      else if (!e.repeat) plunge.drop();
     } else if (key === 'x' && playing && marked() && !(falconOptions.grab && falcon.diving)) {
       keys.add(key); // held, to zoom in on the hare
     } else if (key === 'x' && playing) {
@@ -3714,6 +3790,119 @@ async function start(): Promise<void> {
     }
   };
 
+  // The plunge's hunt: its own flight (plunge.ts), which the eagle and the cameras follow.
+  const plungeWorld: PlungeWorld = { metre: 1 / HARE_METRES, eyeHeight, sea: SEA, roam: ROAM, sun: [0, 1, 0], floorAt: (x, z) => floorAt(x, z) };
+  const sunNow = () => skyAt(skyNow(), autumnIn(settings.season), springIn(settings.season), winterIn(settings.season)).light.dir;
+  const startPlunge = () => {
+    plunge = null;
+    const { fish } = current();
+    if (!fish) return;
+    plungeWorld.sun = sunNow() as Vec3;
+    plunge = new Plunge(plungeWorld, fish);
+    plungeSnatched = -Infinity;
+    falcon.pos = [...plunge.pos];
+    yaw = course = plunge.yaw;
+    pitch = 0;
+    behindDir = eyeDir = heading();
+    flyby.reset();
+    stooped = 1;
+  };
+  const flyPlunge = (dt: number) => {
+    const p = plunge!;
+    const flying = playing;
+    const held = (...k: string[]) => k.some((key) => keys.has(key));
+    const pointing = stick.on && !keysLead && !looker?.mouse && mode() !== 'overview';
+    const steer = (held('arrowleft') ? 1 : 0) - (held('arrowright') ? 1 : 0) || (padSteer.x ? -padSteer.x : pointing ? -stick.x : 0);
+    const climb = (held('arrowup') ? 1 : 0) - (held('arrowdown') ? 1 : 0) || (padSteer.y || (pointing ? stick.y : 0)) * (falconOptions.invertClimb ? -1 : 1);
+    if (flying) {
+      flown += dt;
+      plungeWorld.sun = sunNow() as Vec3;
+      p.step(dt, { steer, climb, hover: keys.has('shift') || touchHover || padHover, dive: diveHeld(), grab: snatchedAt !== plungeSnatched, byHand: falconOptions.grab });
+      plungeSnatched = snatchedAt;
+      caught = p.score;
+      const said = p.say();
+      if (said) showHint(said, 2500);
+    }
+    // (The flock's one bird has no part in this: it is kept far under the sea.)
+    flock?.writeBirds(0, new Float32Array([0, -20, 0, 0, 1e-3, 0, 0, 0]));
+    yaw = p.yaw;
+    pitch = p.pitch;
+    speed = p.speed * plungeWorld.metre;
+    wings = p.wings;
+    tired = p.tired;
+    soaring = false;
+    const plunged = p.phase === 'plunge';
+    aloft = p.phase === 'fly';
+    dived += ((plunged ? 1 : 0) - dived) * Math.min(3 * dt, 1);
+    const working = p.hovering || p.phase === 'lift';
+    // Hovering and lifting off, its body tips up, though it goes nowhere; in the
+    // water it is still head down.
+    const tilt = p.hovering ? 0.5 : p.phase === 'lift' ? 0.35 : p.phase === 'water' ? -0.6 : pitch;
+    falcon.pos = [...p.pos];
+    // Spray as it goes in and as it breaks out, and the glass left wet.
+    if (flying) {
+      const surface: Vec3 = [p.pos[0], p.seen.water, p.pos[2]];
+      if (p.phase === 'water' && wetPhase !== 'water') {
+        wet.throwUp(surface, 220, 1);
+        wet.plunged();
+        sound.splash(1);
+      } else if (p.phase !== 'water' && wetPhase === 'water') {
+        wet.throwUp(surface, 130, 0.8);
+        wet.surfaced();
+        sound.splash(0.6);
+      }
+      wetPhase = p.phase;
+      if (p.phase === 'lift') {
+        // Heaved up with each stroke.
+        falcon.pos[1] += 0.25 * plungeWorld.metre * Math.sin(falcon.phase);
+        const stroke = falcon.phase > Math.PI / 2 && falcon.phase < Math.PI * 1.5 ? 1 : 0;
+        if (stroke && !flapped) sound.flap();
+        flapped = stroke;
+      } else flapped = 0;
+      wet.step(dt);
+    }
+    falcon.vel = [Math.cos(tilt) * Math.cos(yaw), Math.sin(tilt), Math.cos(tilt) * Math.sin(yaw)].map((v) => v * Math.max(speed, 0.005));
+    falcon.diving = falcon.stoop = plunged;
+    falcon.cooldown = NEVER;
+    falcon.lock = null;
+    // Its wings stay folded all the way down and under, and open as it lifts off.
+    const folded = plunged || p.phase === 'water';
+    falcon.fold = (falcon.fold ?? 0) + ((folded ? 1 : 0) - (falcon.fold ?? 0)) * Math.min((folded ? 5 : 8) * dt, 1);
+    falcon.still = working ? -1 : 0;
+    falcon.strike = 0; // (a strike holds the wings up and still: they would not beat it off the water)
+    falcon.bank = aloft && !p.hovering ? -steer * 0.4 : 0;
+    falcon.ownEyes = mode() === 'eye';
+    falcon.gripping = !!p.carrying;
+    falcon.phase = (falcon.phase + Math.PI * 2 * beatRate(bird, Math.sin(pitch), working ? 1 : 0) * (p.phase === 'lift' ? 1.7 : working ? 1.3 : 1) * dt) % (Math.PI * 2);
+    if (flock) flock.fish = p.shapes(p.carrying ? talons() : undefined);
+  };
+  // Where its feet hang as it is drawn carrying: below and a little behind
+  // its hips (feet_at in common.wgsl, its legs LEG_CARRIES behind straight down).
+  const talons = (): Vec3 => {
+    const { shape, size } = raptor(bird);
+    const long = PREDATOR_SIZE_3D * settings.birdSize * size;
+    const [x, z] = shape.leg.hip;
+    const ahead = (x - shape.leg.holds * Math.sin(LEG_CARRIES)) * long;
+    const up = (z - shape.leg.holds * Math.cos(LEG_CARRIES)) * long;
+    const [fx, fy, fz] = norm(falcon.vel as Vec3);
+    const level = Math.hypot(fx, fz) || 1;
+    const above: Vec3 = [(-fx * fy) / level, level, (-fz * fy) / level];
+    return add(add(falcon.pos as Vec3, [fx, fy, fz], ahead), above, up);
+  };
+  // Holding Zoom, it looks down at the water from its own eyes.
+  const lookDown = (from: Pose, dt: number): Pose => {
+    const wants = playing && plunge!.phase === 'fly' && (zoomOn || keys.has('x') || (mouseZoom && mousePressed) || padZoom);
+    zoomed += ((wants ? 1 : 0) - zoomed) * (1 - Math.exp(-9 * dt));
+    if (!wants && zoomed < 0.01) zoomed = 0;
+    zoomButton.hidden = !playing;
+    zoomButton.classList.remove('blocked');
+    document.body.classList.toggle('falcon-zoomed', zoomed > 0);
+    if (!zoomed) return from;
+    const t = smooth(zoomed);
+    const eye = add(falcon.pos as Vec3, [Math.cos(yaw), 0, Math.sin(yaw)], 0.03 * HARE_VIEW);
+    const ahead = head.turned(norm([Math.cos(yaw), -1.6, Math.sin(yaw)])); // the water 5 to 35 m ahead, from 30 m up
+    return { eye: mixV(from.eye, eye, t), ahead: norm(mixV(from.ahead, ahead, t)), up: norm(mixV(from.up, [0, 1, 0], t)), fov: mix(from.fov, 36 * DEG, t) };
+  };
   // A few feathers, knocked out of a bird as it is taken, left in the air.
   const PLUME_LASTS = 1.6;
   const plumes: { at: Vec3; vel: Vec3; age: number; turn: number; spin: number; size: number }[] = [];
@@ -3766,7 +3955,7 @@ async function start(): Promise<void> {
     const dir = heading();
     const at = falcon.pos as Vec3;
     course += angleTo(course, yaw) * (1 - Math.exp(-3.5 * dt));
-    stooped += ((hunting && aloft ? 1 : 0) - stooped) * (1 - Math.exp(-2 * dt));
+    stooped += ((hunting && aloft ? (plunge?.hovering ? 1.5 : 1) : 0) - stooped) * (1 - Math.exp(-2 * dt));
     if (cinema) {
       // From the side, a little below and in front, drifting forward and closer.
       cinema.dir = norm(mixV(cinema.dir, dir, 1 - Math.exp(-6 * dt)));
@@ -3878,7 +4067,7 @@ async function start(): Promise<void> {
       flock.sea = [pose.eye[0] / eyeHeight, pose.eye[2] / eyeHeight, Math.max(pose.eye[1] - SEA, OVER_SEA) / eyeHeight];
       flock.rocks = true;
       // (Birds that were on the ground to begin with stay till they are put up.)
-      flock.rests = flush ? null : rests.of(flock);
+      flock.rests = flush || plunge ? null : rests.of(flock);
       flock.trodden = flush ? trodden : null;
       flock.restShare = free ? 1 : REST_SHARE;
       // The thermals' cumuli, their flat bases a little above the ceiling.
@@ -3934,7 +4123,8 @@ async function start(): Promise<void> {
     thermals.weather(!freely() && L.land ? underClouds(skyAt(hour), L.clouds ?? 1, L.wind) : sky, autumnIn(settings.season), winterIn(settings.season));
     if (!still) {
       thermals.step(dt);
-      fly(dt);
+      if (plunge) flyPlunge(dt);
+      else fly(dt);
       if (flush) stalk(dt);
     }
     moveCamera(dt, real);
@@ -3943,6 +4133,7 @@ async function start(): Promise<void> {
     if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
       sound.setWeather(sky.wind, sky.rain * (1 - winterIn(settings.season)));
       flock.still = still;
+      flock.film = plunge ? wet.film : null;
       flock.frame(dt, sky, rig);
       if (!document.querySelector('#loader')) {
         const now = performance.now();
@@ -4126,11 +4317,12 @@ async function start(): Promise<void> {
     const L = current();
     hudStars.textContent = free ? '' : starText(starsFor(L, played));
     hudCaughtText.data = learning ? `Step ${Math.min(lesson + 1, LESSONS.length)} of ${LESSONS.length}` : free ? `${caught} caught` : reachedText(L);
-    barLabel.textContent = L.rule ? 'Goal' : 'Caught';
-    hudScore.textContent = learning || L.rule === 'points' ? '' : ` · ${pointsText(score)}`;
+    barLabel.textContent = L.rule || L.fish ? 'Goal' : 'Caught';
+    hudScore.textContent = learning || plunge || L.rule === 'points' ? '' : ` · ${pointsText(score)}`;
     comboLabel.textContent = combo > 0 ? `Combo ×${combo}` : 'Combo';
     comboLabel.classList.toggle('on', combo > 1);
     comboFill.style.width = `${(comboLeft / comboTime()) * 100}%`;
+    comboLabel.hidden = comboMeter.hidden = !!plunge;
     hudTime.textContent = learning ? '' : clock(free ? played : left);
     hudTime.classList.toggle('short', playing && !free && left < 10);
     barFill.style.width = `${Math.min((L.rule === 'combo' ? combo : reached(L)) / L.goal, 1) * 100}%`;
@@ -4152,6 +4344,11 @@ async function start(): Promise<void> {
     drawAir();
     drawHeight();
     drawRush();
+    if (plunge) wet.draw((at) => onPage(at));
+    else {
+      wet.clear();
+      wetPhase = 'fly';
+    }
     drawAim();
     drawFlight(dt);
     pickOutHare();
@@ -4214,6 +4411,7 @@ async function start(): Promise<void> {
         get flockAt() { return flockAt; },
         floorAt,
         flush: (i = LEVELS.findIndex((L) => L.flush)) => { free = learning = false; level = i; setUp(); play(); },
+        get plunge() { return plunge && { phase: plunge.phase, score: plunge.score, wings: plunge.wings, yaw: plunge.yaw, pos: plunge.pos, ...plunge.seen }; },
         get stalk() { return { at: landed && Array.from(landed.birds.slice(0, 3)), seen, hidden, burstAt, seenFrom, facing: landed?.facing, cover: flock?.updraught?.cover, eyeHeight }; },
         get playing() { return playing; },
         get lift() { const [x, y, z] = falcon.pos; return slopeLift(x, y, z); },

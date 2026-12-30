@@ -1328,6 +1328,82 @@ export const LANNER: Shape = {
   face: { ...FALCON.face, size: 0.158 },
 };
 
+// The osprey (Pandion haliaetus), an adult, measured from photographs of real
+// ones: its outline from one seen from straight below, its head from a profile
+// and one from the front. A unit is about 55 cm: 1.6 m of span and 58 cm of
+// length, within what is published. Its wings are long and narrow, thrown a
+// little forward to the wrist and swept back along the hand, with five fingers;
+// its body slim, its head small, its tail of middling length, its legs long.
+export const OSPREY: Shape = {
+  body: [
+    // (its head is `face`)
+    [0.22, 0.085, 0.063, 0.08, 0],
+    [0.14, 0.112, 0.078, 0.105, -0.003],
+    [0.06, 0.133, 0.086, 0.124, -0.004],
+    [-0.03, 0.138, 0.088, 0.128, -0.004],
+    [-0.13, 0.128, 0.08, 0.115, -0.002],
+    [-0.22, 0.11, 0.066, 0.092, 0.001],
+    [-0.31, 0.09, 0.048, 0.068, 0.005],
+    [-0.39, 0.068, 0.032, 0.046, 0.008],
+    [-0.47, 0.04, 0.018, 0.026, 0.011],
+    [-0.53, 0, 0, 0, 0.012],
+  ],
+  keel: [0.45, 0.55],
+  wingLead: [[0.09, 0.205], [0.17, 0.2], [0.3, 0.21], [0.45, 0.228], [0.6, 0.242], [0.75, 0.232], [0.9, 0.205], [1.0, 0.18], [1.06, 0.165], [1.1, 0.14]],
+  wingTrail: [[0.09, -0.17], [0.17, -0.19], [0.3, -0.205], [0.45, -0.19], [0.6, -0.155], [0.72, -0.125], [0.85, -0.108], [0.95, -0.1], [1.05, -0.09], [1.1, -0.07]],
+  serrate: { from: 0.18, every: 0.055, depth: 0.017, round: true },
+  layers: { coverts: 0.006, quills: 0.003 },
+  wingThick: [[0.09, 0.033], [0.18, 0.056], [0.3, 0.052], [0.45, 0.044], [0.7, 0.032], [0.95, 0.021], [1.05, 0.013], [1.1, 0.0]],
+  wingEnd: 1.1,
+  // The front one reaches forward, the third the farthest out.
+  fingers: [
+    [[0.182, 1.0], [0.127, 1.0], [0.188, 1.145], [0.148, 1.148], [0.17, 1.215]],
+    [[0.127, 1.0], [0.072, 1.0], [0.215, 1.34], [0.17, 1.343], [0.212, 1.432]],
+    [[0.072, 1.0], [0.017, 1.0], [0.15, 1.39], [0.103, 1.393], [0.13, 1.482]],
+    [[0.017, 1.0], [-0.038, 1.0], [0.063, 1.355], [0.015, 1.36], [0.043, 1.443]],
+    [[-0.038, 1.0], [-0.095, 1.0], [0.0, 1.255], [-0.047, 1.26], [-0.022, 1.342]],
+  ],
+  bend: 0.1,
+  tailFront: [[0, -0.27], [0.055, -0.27], [0.072, -0.36], [0.15, -0.6]],
+  tailEnd: [[0, -0.636], [0.02, -0.629], [0.045, -0.634], [0.07, -0.621], [0.095, -0.624], [0.12, -0.609], [0.15, -0.6]],
+  tailHalf: 0.15,
+  tailRoot: -0.27,
+  tailLength: 0.365,
+  tailFan: -0.12,
+  // A small head, its crown rounded, its brow slight (an osprey has little of a
+  // ledge over its eye), its beak rising from a long cere into a deep hook.
+  face: {
+    x: 0.32, z: 0.015, size: 0.128,
+    rings: [
+      [0.58, 0.0, -0.03, -0.03], // inside its beak
+      [0.54, 0.072, 0.08, -0.17],
+      [0.47, 0.115, 0.17, -0.22],
+      [0.37, 0.165, 0.27, -0.27],
+      [0.25, 0.215, 0.322, -0.32],
+      [0.1, 0.268, 0.35, -0.37],
+      [-0.05, 0.31, 0.35, -0.42],
+      [-0.22, 0.36, 0.33, -0.46],
+      [-0.4, 0.42, 0.31, -0.52],
+      [-0.55, 0.47, 0.3, -0.56],
+    ],
+    brow: 0.018,
+    shelf: [[0.24, 0.1], [0.14, 0.112], [0.03, 0.108], [-0.09, 0.088], [-0.2, 0.045]],
+    shelfThick: 0.02,
+    eye: 0.1,
+    culmen: [[0.4, 0.215], [0.51, 0.14], [0.62, 0.095], [0.71, 0.04], [0.775, -0.04], [0.808, -0.13], [0.806, -0.2], [0.775, -0.272]],
+    edge: [[0.27, -0.195], [0.4, -0.15], [0.52, -0.14], [0.62, -0.145], [0.68, -0.14], [0.715, -0.16], [0.74, -0.2], [0.764, -0.268]],
+    wide: [0.135, 0.125, 0.105, 0.085, 0.065, 0.045, 0.025, 0.0],
+    lowerTop: [[0.27, -0.17], [0.4, -0.13], [0.52, -0.12], [0.61, -0.122], [0.675, -0.14]],
+    lowerBottom: [[0.27, -0.24], [0.4, -0.235], [0.51, -0.23], [0.6, -0.21], [0.675, -0.158]],
+  },
+  wingRoot: 0.11,
+  wingArch: 0.07,
+  tailClose: 0.5,
+  // Its legs long and bare, its claws long and curved, for gripping fish.
+  leg: { hip: [-0.1, -0.07], hipY: 0.055, holds: 0.33, length: 0.29, toe: 0.11, claw: 0.075, thick: 0.022 },
+  tuckedFeet: [0.03, 0.02],
+};
+
 // Where the finely drawn head gives way to the body, in the face's units.
 const NAPE = -0.6;
 

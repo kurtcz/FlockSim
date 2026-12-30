@@ -89,7 +89,8 @@ const SEA_EAGLE_CRIES: Cries = HAWK_CRIES; // TODO: its own recording
 const GYRFALCON_CRIES: Cries = { recording: 'gyrfalcon', starts: [0.38, 2.1, 3.88, 5.84], length: 1.59, fade: 1.54 };
 const SAKER_CRIES: Cries = GYRFALCON_CRIES; // TODO: its own recording
 const LANNER_CRIES: Cries = GYRFALCON_CRIES; // TODO: its own recording
-const CRIES: Record<RaptorId, Cries> = { hawk: HAWK_CRIES, falcon: FALCON_CRIES, goshawk: GOSHAWK_CRIES, hobby: HOBBY_CRIES, merlin: MERLIN_CRIES, sparrowhawk: SPARROWHAWK_CRIES, eagle: EAGLE_CRIES, seaeagle: SEA_EAGLE_CRIES, bald: BALD_CRIES, gyrfalcon: GYRFALCON_CRIES, saker: SAKER_CRIES, lanner: LANNER_CRIES };
+const OSPREY_CRIES: Cries = HAWK_CRIES; // TODO: its own recording
+const CRIES: Record<RaptorId, Cries> = { hawk: HAWK_CRIES, falcon: FALCON_CRIES, goshawk: GOSHAWK_CRIES, hobby: HOBBY_CRIES, merlin: MERLIN_CRIES, sparrowhawk: SPARROWHAWK_CRIES, eagle: EAGLE_CRIES, seaeagle: SEA_EAGLE_CRIES, bald: BALD_CRIES, gyrfalcon: GYRFALCON_CRIES, saker: SAKER_CRIES, lanner: LANNER_CRIES, osprey: OSPREY_CRIES };
 const CRY_PEAK = 0.12; // each cry is levelled to this peak
 const CRY_REST = 5;
 // The player's own cry at a catch (Falcon 3D) is this much louder, to be heard
@@ -128,6 +129,7 @@ export class FlockSound {
   stealthy = false;
   // Whose cry it is: the player's bird in Falcon 3D, or a hawk.
   private raptor: RaptorId = 'hawk';
+  private noise: AudioBuffer | null = null; // for wingbeats
   private nextSwish = 0; // audio time of the next swish of a climb; 0 when not climbing
   private swishSide = 1;
   private birdVolume = 0; // gains, from the volume settings
@@ -238,6 +240,7 @@ export class FlockSound {
       this.nodes.rainVolume.gain.value = this.windVolume / WIND_FULL;
       void this.playBird();
       void this.recording(CRIES[this.raptor].recording, false);
+      void this.recording('splash', false); // ready before the first plunge
     }
     void this.ctx.resume();
     this.nodes!.master.gain.setTargetAtTime(MASTER, this.ctx.currentTime, 0.3);
@@ -251,6 +254,43 @@ export class FlockSound {
     const t = this.ctx.currentTime;
     this.nodes.rush.gain.setTargetAtTime(RUSH_FULL * a ** 1.5, t, 0.12);
     this.nodes.rushTone.frequency.setTargetAtTime(RUSH_TONE[0] + (RUSH_TONE[1] - RUSH_TONE[0]) * Math.min(a, 1.3), t, 0.12);
+  }
+
+  // The plunge: into the water or out of it, `hard` 0 to 1. A recording, the
+  // smaller splash coming out played a little quicker, so higher.
+  splash(hard: number): void {
+    if (!this.ctx || !this.nodes || !this.wanted || this.ctx.state !== 'running') return;
+    void this.recording('splash', false).then((buffer) => {
+      if (!buffer) return;
+      const ctx = this.ctx!;
+      const source = new AudioBufferSourceNode(ctx, { buffer, playbackRate: 1.3 - 0.3 * hard });
+      // (As loud as the wind setting, as the air is.)
+      const gain = new GainNode(ctx, { gain: hard * (this.windVolume / WIND_FULL) });
+      source.connect(gain).connect(this.nodes!.master);
+      source.start();
+    });
+  }
+
+  // A heavy wingbeat, lifting off with a fish.
+  flap(): void {
+    this.burst(0.45, 'lowpass', 420, 160, 0.06, 0.22);
+  }
+
+  // Noise swelling over `rise` seconds and dying by `lasts`, its corner gliding.
+  private burst(level: number, type: BiquadFilterType, from: number, to: number, rise: number, lasts: number): void {
+    if (!this.ctx || !this.nodes || !this.wanted || this.ctx.state !== 'running') return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    this.noise ??= pinkNoise(ctx, 2);
+    const source = new AudioBufferSourceNode(ctx, { buffer: this.noise });
+    const tone = new BiquadFilterNode(ctx, { type, frequency: from, Q: 0.6 });
+    tone.frequency.exponentialRampToValueAtTime(to, t + lasts);
+    const gain = new GainNode(ctx, { gain: 0 });
+    // (As loud as the wind setting, and the air itself.)
+    gain.gain.linearRampToValueAtTime(2.5 * level * (this.windVolume / WIND_FULL), t + rise);
+    gain.gain.setTargetAtTime(0, t + rise, (lasts - rise) / 3);
+    source.connect(tone).connect(gain).connect(this.nodes.master);
+    source.start(t, Math.random(), lasts + 0.1);
   }
 
   // How fast it climbs on rising air (Falcon 3D), 0 (not at all) to 1.

@@ -28,6 +28,8 @@ import { CANYON_KINDS, COAST_KINDS, TREE_ACROSS, TREE_COARSE, TREE_DOWN, TREE_FI
 import { bakedFine, bakedKinds, bakedRock, bakedTrees } from './tree-baking';
 import { PERCHES } from './perches';
 import { Marks } from './marks';
+import { FishLayer } from './fish';
+import { Film, type Wetness } from './film';
 import { COLONY, Colony } from './colony';
 import { GROUND_SIZE, SKERRY_SIZE, type Rest } from './rests';
 import { whole } from './halves';
@@ -463,6 +465,7 @@ export interface Falcon {
   bank?: number; // Falcon 3D: its roll into a turn, radians, positive dropping its left wing (see bank_into in flock.wgsl)
   caught?: number; // Falcon 3D: when it last caught a bird, on Flock.flown's clock; 0 if never
   strike?: number; // Falcon 3D: how far it has thrown its feet forward to take a bird, 0 to 1
+  gripping?: boolean; // Falcon 3D: carrying a fish, its legs down, its wings beating on
   ownEyes?: boolean; // Falcon 3D: seen through its own eyes, so a bird it takes is held where they see it
   jink?: number; // Falcon 3D: how hard a lone bird it dives on breaks away (world units a second, a second)
   lock?: number[] | null; // Falcon 3D: where the bird it is diving on was last seen: it keeps its eye on that one
@@ -1292,6 +1295,10 @@ export class Flock {
   // winter, birds leave tracks in the snow at either (marks.ts).
   trodden: Rest[] | null = null;
   private marks: Marks | null = null;
+  private fishLayer: FishLayer | null = null;
+  film: Wetness | null = null; // water on the camera's glass (see film.ts)
+  private filmLayer: Film | null = null;
+  fish: Float32Array | null = null; // what shows on the lake to a fish hunter (plunge.ts)
   private eyeAt: number[] = [0, 0, 0]; // the camera's, as last drawn
   // The 2D games: the flock flies just as the game sets it, whatever the kind
   // of bird. Its birds pack as close as their personal space lets them, wings
@@ -1944,10 +1951,11 @@ export class Flock {
       pass.end();
     }
 
+    const wetted = this.film;
     const render = encoder.beginRenderPass({
       colorAttachments: [
         {
-          view: context.getCurrentTexture().createView(),
+          view: wetted ? (this.filmLayer ??= new Film(this.gpu)).aside() : context.getCurrentTexture().createView(),
           loadOp: 'clear', // the sky covers every pixel
           storeOp: 'store',
         },
@@ -1982,6 +1990,10 @@ export class Flock {
       this.skerry.draw(render);
     }
     if (this.is3d) this.drawMarks(render);
+    if (this.fish?.length) {
+      this.fishLayer ??= new FishLayer(this.gpu, common, this.params, this.look, DEPTH_FORMAT);
+      this.fishLayer.draw(render, this.fish);
+    }
     if (nesting) this.drawNesting(render);
     if (species) {
       render.setBindGroup(0, this.speciesGroup);
@@ -2037,6 +2049,7 @@ export class Flock {
       render.draw(3);
     }
     render.end();
+    if (wetted) this.filmLayer!.draw(encoder, context.getCurrentTexture().createView(), wetted);
     const timing = timer?.free.pop();
     if (timer && timing) {
       encoder.resolveQuerySet(timer.set, 0, 2, timer.resolve, 0);
@@ -2184,7 +2197,7 @@ export class Flock {
     const z = this.is3d ? fa.pos[2] ?? 0 : 0;
     f.set([fa.pos[0], fa.pos[1], z, fa.phase, fa.vel[0], fa.vel[1], this.is3d ? fa.vel[2] ?? 0 : 0, fa.aim ?? 0, ...(this.is3d ? fa.lock ?? [1e3, 1e3, 1e3] : [fa.pos[0], fa.pos[1], z])]);
     f[11] = fa.diving || fa.sprinting ? 0 : 1; // ATTACKING or CRUISING
-    f[12] = this.is3d ? (fa.strike ?? 0) + (fa.ownEyes ? 10 : 0) : 0; // (prey: as it never hunts by itself)
+    f[12] = this.is3d ? (fa.strike ?? 0) + (fa.ownEyes ? 10 : 0) + (fa.gripping ? 20 : 0) : 0; // (prey: as it never hunts by itself)
     f[13] = fa.range ?? PREY_RANGE; // how far it looks for prey (seed: as it never hunts by itself)
     f[14] = this.is3d ? fa.still ?? 0 : 0; // (style: as it never hunts by itself)
     f[15] = this.is3d ? fa.jink ?? 0 : 0; // Falcon 3D: how hard the bird it dives on jinks (crowd: the GPU's hunt skips predator 0)
@@ -2736,6 +2749,7 @@ export class Flock {
     this.waves?.destroy();
     this.skerry?.destroy();
     this.marks?.destroy();
+    this.fishLayer?.destroy();
     this.coastal?.destroy();
     this.canyons?.destroy();
     this.land?.texture.destroy();
@@ -3040,7 +3054,8 @@ function randomPredators(extent: [number, number, number]): Uint32Array {
   const f = new Float32Array(data);
   const u = new Uint32Array(data);
   const flat = extent[2] === 0;
-  const first = Math.floor(Math.random() * RAPTORS.length); // a lone hunter is any of them
+  const hunters = RAPTORS.flatMap((r, k) => (r.fisher ? [] : [k])); // those that hunt birds
+  const first = Math.floor(Math.random() * hunters.length); // a lone hunter is any of them
   for (let k = 0; k < MAX_PREDATORS; k++) {
     const o = (k * PREDATOR_BYTES) / 4;
     const side = Math.random() * Math.PI * 2;
@@ -3054,7 +3069,7 @@ function randomPredators(extent: [number, number, number]): Uint32Array {
     f[o + 11] = 1; // CRUISING
     u[o + 13] = (Math.random() * 0xffffffff) >>> 0; // seed
     u[o + 14] = !flat && Math.random() < 0.75 ? 1 : 0; // STOOP (its usual way, in 3D) or CHASE
-    u[o + 18] = (k + first) % RAPTORS.length; // each kind by turns
+    u[o + 18] = hunters[(k + first) % hunters.length]; // each kind by turns
   }
   return u;
 }

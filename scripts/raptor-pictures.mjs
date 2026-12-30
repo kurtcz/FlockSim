@@ -154,6 +154,7 @@ const PICTURES = [
   ['gyrfalcon', 'On a down-stroke, seen level from the side.', M.GYRFALCON, { angle: -0.5, tip: -0.3, sweep: -0.2 }, { elev: 0, yaw: 12 }],
   ['saker', 'Banking hard.', M.SAKER, { angle: 0.05 }, { elev: 68, yaw: 128, bank: 34, tilt: -8 }],
   ['lanner', 'Gliding, its hands drawn back.', M.LANNER, { drawn: 1.5, sweep: -0.2, close: 0.4 }, { tilt: -20 }],
+  ['osprey', 'Hovering, seen from before and beneath, its wrists raised.', M.OSPREY, { angle: 0.3, arch: 0.1, tip: -0.15 }, { elev: -20, yaw: 70 }],
 ];
 
 const file = new URL('src/raptors.ts', root);

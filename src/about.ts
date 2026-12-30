@@ -117,7 +117,8 @@ const HTML = `
     plays. Pigeons take off with a clatter of wings now and then, and when
     the flock takes fright, when the hawk cries too. In the 3D rain you hear it
     fall, harder in a storm. The recordings, here trimmed, filtered,
-    levelled and looped, are shared on Freesound or Wikimedia Commons. Four
+    levelled and looped, are shared on Freesound, Wikimedia Commons or
+    BigSoundBank. Four
     birds have no recording of their own yet: the bald and the white-tailed
     eagle borrow the hawk’s, the saker and the lanner the gyrfalcon’s:
   </p>
@@ -146,6 +147,7 @@ const HTML = `
     <li>The gyrfalcon: <a href="https://commons.wikimedia.org/wiki/File:Falco_rusticolus.ogg" target="_blank" rel="noopener">Falco rusticolus</a>
       by Bubulcus, from Wikimedia Commons (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)</li>
     ${credit('454146', 'kyles', 'rain porch light medium heavy', 'rain')}
+    <li>The splash: <a href="https://bigsoundbank.com/splash-big-1-s1519.html" target="_blank" rel="noopener">Splash, Big #1</a> by Joseph SARDIN, from BigSoundBank (CC0)</li>
   </ul>
 
   <h3>Other games</h3>

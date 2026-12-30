@@ -8978,8 +8978,11 @@ fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -
   var strike = 0.0;
   let since = p.time - h.caught;
   let holding = h.caught > 0.0 && since >= 0.0 && since < CARRY;
+  var carries = false;
   if (k == 0u && p.player.x > 0.0) {
-    let told = bitcast<f32>(h.prey); // the player's, as falcon3d.ts has it
+    var told = bitcast<f32>(h.prey); // the player's, as falcon3d.ts has it
+    carries = told > 15.0; // a fish (20 more)
+    told -= select(0.0, 20.0, carries);
     strike = clamp(select(told, told - 10.0, told > 5.0), 0.0, 1.0);
   } else if (holding) {
     strike = holds_out(1.0 - since / CARRY); // the bird in them
@@ -8992,7 +8995,7 @@ fn vs_predator(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) -
   let stroke = raptor_beat(bird, raptor_work(h, k)).xy;
   // At a hare the player's bird beats right through its strike, before the catch and after.
   let through = k == 0u && p.player.x > 0.0 && p.quarry > 0.0;
-  return hawk_vertex(hawk_at(bird.first + v), bird, h.pos, h.vel, w, stroke, size, h.bank, h.fold, strike, flung, select(0.0, grips(since), holding), through);
+  return hawk_vertex(hawk_at(bird.first + v), bird, h.pos, h.vel, w, stroke, size, h.bank, h.fold, strike, flung, select(select(0.0, grips(since), holding), 1.0, carries), through);
 }
 
 // A bird's frame flying along `vel`: forward, its left and its up. A bird's
@@ -9405,6 +9408,7 @@ const HOBBY_FACE = vec3f(0.46, 0.02, 0.153);
 const MERLIN_FACE = vec3f(0.45, 0.015, 0.172);
 const SPARROWHAWK_FACE = vec3f(0.327, 0.025, 0.155);
 const EAGLE_FACE = vec3f(0.365, 0.012, 0.137);
+const OSPREY_FACE = vec3f(0.32, 0.015, 0.128);
 const SEA_EAGLE_FACE = vec3f(0.444, 0.012, 0.127);
 const BALD_FACE = vec3f(0.4, 0.012, 0.133);
 const LANNER_FACE = vec3f(0.45, 0.03, 0.158); // the gyrfalcon's and the saker's are the falcon's
@@ -11408,6 +11412,170 @@ fn sea_eagle_plumage(q: vec4f, part: u32, detail: f32, shade: f32, pixel: f32, b
   return Plumage(above, below);
 }
 
+// The osprey, an adult, its colours judged from photographs of real ones: dark
+// brown above; white beneath, a band of brown streaks across its breast; its wing
+// linings white, a dark patch at each wrist and a dark band along the middle of
+// the wing; its flight feathers and tail barred; its head white, streaked on the
+// crown, a broad dark stripe through its eye and down the side of its neck.
+const OSPREY_BROWN = vec3f(0.205, 0.148, 0.108);
+const OSPREY_WORN = vec3f(0.36, 0.28, 0.205);
+const OSPREY_DARK = vec3f(0.11, 0.084, 0.07);
+const OSPREY_WHITE = vec3f(0.91, 0.895, 0.855);
+const OSPREY_BARRED = vec3f(0.66, 0.59, 0.5); // the pale bars of its flight feathers
+const OSPREY_SKIN = vec3f(0.6, 0.64, 0.65); // its cere and its feet, pale blue-grey
+
+// Its head: a bright yellow eye, a pale blue-grey cere, a dark beak.
+fn osprey_head(q: vec4f, ang: f32, shade: f32, detail: f32, pixel: f32) -> vec3f {
+  let X = (q.x - OSPREY_FACE.x) / OSPREY_FACE.z;
+  let Z = (q.z - OSPREY_FACE.y) / OSPREY_FACE.z;
+  let fine = max(pixel / OSPREY_FACE.z, 0.008);
+  if (q.w > 4.5 && q.w < 5.5) { // its lids
+    return vec3f(0.13, 0.11, 0.1);
+  }
+  if (q.w > 2.5 && q.w < 4.5) {
+    return eyeball(q.w - 3.0, X, Z, vec3f(0.95, 0.76, 0.1), 0.42, 0.095, fine);
+  }
+  let form = mix(0.76, 1.0, shade);
+  let own_side = select(0.0, 17.1, q.y > 0.0); // its two sides are not alike
+  let flow = 0.45 * ang - 0.2 * max(X, -1.0) * smoothstep(0.5, -0.8, ang);
+  let strand = blotch(vec2f(X * 5.0 + own_side, flow * 50.0)) - 0.5;
+  let hair = blotch(vec2f(X * 13.0 + 3.0, flow * 140.0)) - 0.5;
+  var c = OSPREY_WHITE * (1.0 + 0.1 * hair * detail);
+  // Its crown streaked, more thickly toward the nape.
+  let streak = drops(max(0.6 - X, 0.0) * 7.0, flow * 34.0 + own_side, 0.55, 0.6, detail);
+  let crown = smoothstep(0.15, 0.3, Z + 0.05 * strand) * smoothstep(0.35, 0.0, X);
+  c = mix(c, OSPREY_DARK, crown * (0.75 * streak + 0.35 * smoothstep(-0.4, -1.2, X)));
+  // The stripe: from before its eye, back and down, broadening.
+  let back = max(-X, 0.0);
+  let middle = -0.005 - 0.1 * back - 0.05 * back * back;
+  let half = 0.1 + 0.07 * min(back, 1.5) + 0.07 * strand;
+  let stripe = (1.0 - smoothstep(half - 0.035, half + 0.035, abs(Z - middle))) * smoothstep(0.36, 0.2, X);
+  c = mix(c, OSPREY_DARK * (1.0 + 0.6 * hair * detail), stripe);
+
+  // Its cere and beak.
+  let mouth = -0.145 - 0.33 * max(0.45 - X, 0.0) - 0.3 * max(X - 0.7, 0.0);
+  let rear = 0.39 + 0.05 * smoothstep(0.0, -0.12, Z);
+  let bare = step(0.5, q.w) * step(q.w, 2.5);
+  let cere = max(smoothstep(-0.025, 0.02, X - rear + 0.04 * strand) * step(mouth, Z), bare);
+  let front = 0.575 - 0.22 * max(-Z, 0.0);
+  let horn = smoothstep(-0.015 - fine, 0.015 + fine, X - front);
+  let uneven = blotch(vec2f(X * 11.0, Z * 19.0 + 3.0));
+  let soft = OSPREY_SKIN * (0.82 + 0.22 * uneven);
+  let hard = vec3f(0.11, 0.115, 0.13) * (0.75 + 0.6 * uneven);
+  c = mix(c, mix(soft, hard, horn), cere);
+  let hole = vec2f(X - 0.49, Z - 0.035);
+  let slant = vec2f(0.82 * hole.x + 0.57 * hole.y, 0.82 * hole.y - 0.57 * hole.x);
+  c = mix(c, vec3f(0.07, 0.07, 0.08), cere * within((length(slant / vec2f(0.022, 0.045)) - 1.0) * 0.022, fine));
+  // The line of its mouth, back to beneath its eye.
+  c = mix(c, vec3f(0.1, 0.09, 0.08), 0.8 * within(abs(Z - mouth) - 0.008, fine) * step(0.12, X) * (1.0 - step(0.7, X)));
+  return c * form;
+}
+
+// An osprey's feathers, as hawk_plumage.
+fn osprey_plumage(q: vec4f, part: u32, detail: f32, shade: f32, pixel: f32) -> Plumage {
+  let side = abs(q.y);
+  let own_side = select(0.0, 13.7, q.y > 0.0); // its two wings are not alike
+  var above = OSPREY_BROWN;
+  var below = OSPREY_WHITE;
+
+  switch part {
+    case 1u: { // a wing: coverts in front, flight feathers behind
+      let c = q.w; // 0 at its leading edge, 1 at its trailing edge
+      let hand = smoothstep(0.72, 0.95, side);
+      let slant = 0.07 * (1.0 - c) + 0.012 * sin(c * 9.0 + side * 13.0);
+      let qu = quills((side - 0.18 + slant) / 0.055);
+      let own = hawk_hash(vec2f(qu.z + own_side, 3.0));
+      let gap = qu.x * detail * (0.5 + 0.5 * hawk_hash(vec2f(qu.z, 5.0)));
+      let edge = 0.03 * sin(side * 31.0 + 2.0 * sin(side * 9.0));
+      let coverts = 1.0 - smoothstep(0.54, 0.6, c + edge);
+      let ruffled = blotch(vec2f(side * 13.0 + own_side, c * 5.0)) - 0.5;
+      let row = c * 17.0 + 0.4 * sin(side * 15.0 + 2.0 * sin(c * 6.0)) + 0.9 * ruffled;
+      let place = side / 0.032 + 0.4 * sin(c * 10.0 + side * 6.0) + 1.3 * (blotch(vec2f(side * 9.0 + 40.0, c * 7.0)) - 0.5);
+      let sc = scales(row, place, 0.0) * detail;
+      let feather = hawk_hash(vec2f(floor(row) + own_side, floor(place + 0.5 * floor(row))));
+      // Above: all dark brown, the coverts worn paler at their edges.
+      var covert_above = mix(OSPREY_BROWN * (0.84 + 0.32 * mix(0.5, feather, detail)), OSPREY_WORN, 0.5 * sc.x * feather);
+      covert_above = mix(covert_above, OSPREY_DARK, 0.45 * sc.z);
+      let quill_above = mix(OSPREY_DARK * (0.95 + 0.4 * own), OSPREY_DARK * 0.55, 0.6 * gap);
+      above = mix(quill_above, covert_above, coverts);
+      // Beneath: the flight feathers barred, dark at their ends.
+      let bars = smoothstep(-0.25, 0.25, sin(c * 58.0 + 1.2 * sin(qu.z * 2.3) + 5.0 * own * 0.2));
+      var quill_below = mix(OSPREY_DARK * 1.9, OSPREY_BARRED * (0.86 + 0.26 * own), mix(0.55, bars, detail));
+      quill_below = mix(quill_below, OSPREY_DARK * 1.3, 0.85 * smoothstep(0.86, 0.96, c));
+      quill_below = mix(quill_below, OSPREY_DARK, 0.5 * gap);
+      // The linings: white, spotted; a dark band along the middle of the wing
+      // and a dark patch at the wrist; mottled out along the hand.
+      var lining = OSPREY_WHITE * (0.93 + 0.07 * sc.x);
+      let spot = drops(c * 14.0, side / 0.028 + own_side, 0.5, 0.75, detail);
+      let ragged = ruffled * 0.14;
+      // The band begins further back by the body, and runs forward into the wrist.
+      let begins = mix(0.38, 0.24, smoothstep(0.2, 0.6, side));
+      let band = smoothstep(begins - 0.05, begins + 0.03, c + 0.6 * ragged) * smoothstep(0.1, 0.2, side);
+      lining = mix(lining, OSPREY_DARK * 1.25, band * (0.8 + 0.2 * mix(0.6, step(0.3, feather), detail)));
+      lining = mix(lining, OSPREY_DARK, 0.9 * spot * smoothstep(0.1, 0.2, c) * smoothstep(0.2, 0.4, side));
+      // The wrist's patch, long from front to back and aslant.
+      let wrist = 1.0 - smoothstep(0.8, 1.15, length(vec2f((side - 0.65 + 0.12 * (c - 0.3)) / 0.11, (c - 0.3) / 0.34)) + 1.8 * ragged);
+      lining = mix(lining, OSPREY_DARK * (0.9 + 0.5 * feather), wrist);
+      lining = mix(lining, mix(OSPREY_DARK * 1.4, OSPREY_BARRED, 0.55 * sc.x + 0.25 * feather), 0.85 * smoothstep(0.68, 0.82, side) * (1.0 - wrist) * smoothstep(0.05, 0.2, c));
+      // Its leading edge finely streaked.
+      lining = mix(lining, OSPREY_BROWN, 0.6 * (1.0 - smoothstep(0.03, 0.09, c)) * mix(0.6, step(0.45, feather), detail));
+      below = mix(quill_below, lining, coverts);
+      above = mix(above, OSPREY_DARK, 0.35 * hand);
+    }
+    case 2u: { // a finger: dark, barred near its root
+      let t = q.w; // 0 at its root, 1 at its tip
+      let sheen = 0.9 + 0.3 * blotch(vec2f(t * 6.0, q.x * 70.0 + own_side));
+      above = OSPREY_DARK * 0.85 * sheen;
+      let bars = smoothstep(-0.2, 0.2, sin(t * 26.0));
+      below = mix(OSPREY_DARK * 1.3 * sheen, OSPREY_BARRED * 0.8, mix(0.5, bars, detail) * (1.0 - smoothstep(0.3, 0.6, t)));
+    }
+    case 3u: { // the tail: barred, the last bar the broadest, its very tip pale
+      let u = q.w; // 0 at the body, 1 at its end
+      let way = q.y / max(-0.12 - q.x, 0.05);
+      let fq = quills(way / 0.085 + 0.5);
+      let fan = fq.x * detail;
+      let grain = blotch(vec2f(way * 60.0, u * 12.0)) - 0.5;
+      let v = u + 0.025 * grain;
+      let bars = smoothstep(-0.2, 0.2, sin(v * 38.0 - 1.0)) * (1.0 - smoothstep(0.72, 0.76, v));
+      let last = smoothstep(0.76, 0.8, v) * (1.0 - smoothstep(0.93, 0.95, v));
+      let tip = smoothstep(0.94, 0.96, v);
+      let dark = max(mix(0.45, bars, detail), last);
+      above = mix(mix(OSPREY_BROWN * 1.3, OSPREY_DARK, 0.7 * dark), OSPREY_WORN, 0.6 * tip);
+      below = mix(mix(OSPREY_WHITE * 0.86, OSPREY_DARK * 1.6, dark), OSPREY_WHITE * 0.85, tip);
+      above = mix(above, OSPREY_DARK, 0.5 * fan);
+      below = mix(below, OSPREY_DARK * 1.6, 0.45 * fan);
+    }
+    default: { // the body
+      let ang = atan2(q.z, side); // -pi/2 beneath, 0 at its side, pi/2 on top
+      let round = atan2(q.y, -q.z);
+      let across = q.y * 28.0;
+      let row = -q.x * 23.0 + 0.3 * sin(across * 0.9 + 0.6) + 1.0 * (blotch(vec2f(across * 0.45, q.x * 9.0)) - 0.5);
+      let place = across + 0.3 * sin(q.x * 23.0) + 1.3 * (blotch(vec2f(across * 0.4 + 30.0, q.x * 12.0)) - 0.5);
+      let sc = scales(row, place, 0.0) * detail;
+      let feather = hawk_hash(vec2f(floor(row), floor(place + 0.5 * floor(row))));
+      above = mix(OSPREY_BROWN * (0.82 + 0.36 * mix(0.5, feather, detail)), OSPREY_WORN, 0.45 * sc.x * feather);
+      above = mix(above, OSPREY_DARK, 0.4 * sc.z);
+      let white = OSPREY_WHITE * (0.94 + 0.06 * sc.x);
+      // White up its sides to where the back begins.
+      let back = smoothstep(0.02, 0.3, ang + 0.16 * (blotch(vec2f(q.x * 17.0, side * 30.0)) - 0.5));
+      // The band across its breast, of short brown streaks.
+      let breast = smoothstep(0.07, 0.13, q.x) * (1.0 - smoothstep(0.19, 0.25, q.x));
+      let streak = drops(-q.x * 28.0, round * 9.0, 0.6, 0.8, detail);
+      below = mix(white, OSPREY_BROWN * 1.25, breast * (0.4 + 0.55 * streak));
+      above = mix(below, above, back);
+      below = mix(below, above, 0.6 * back);
+      if (q.x > 0.17) {
+        let head = osprey_head(q, ang, shade, detail, pixel);
+        let lock = blotch(vec2f(q.x * 16.0, round * 7.0 + 40.0)) - 0.5;
+        let on = smoothstep(0.19, 0.235, q.x + 0.05 * lock);
+        above = mix(above, head, on);
+        below = mix(below, head, on);
+      }
+    }
+  }
+  return Plumage(above, below);
+}
+
 // The three large falcons, adults, their colours judged from photographs of real
 // ones. `kind` is one of their kinds' numbers.
 // The gyrfalcon, of the white form: white, its back and wings barred dark grey,
@@ -11701,6 +11869,7 @@ fn fs_predator(in: VOut) -> @location(0) vec4f {
     let eagle = in.part / RAPTOR_PARTS == EAGLE_KIND;
     let bald = in.part / RAPTOR_PARTS == BALD_KIND;
     let sea_eagle = bald || in.part / RAPTOR_PARTS == SEAEAGLE_KIND;
+    let osprey = in.part / RAPTOR_PARTS == OSPREY_KIND;
     let large = in.part / RAPTOR_PARTS == GYRFALCON_KIND || in.part / RAPTOR_PARTS == SAKER_KIND || in.part / RAPTOR_PARTS == LANNER_KIND;
     let bars = 0.5 + 0.5 * sin(q.z * 140.0 + 3.0 * sin(q.x * 60.0));
     var trousers = mix(HAWK_BREAST, HAWK_BUFF, 0.3 + 0.45 * bars);
@@ -11724,18 +11893,22 @@ fn fs_predator(in: VOut) -> @location(0) vec4f {
       let hue = large_falcon(in.part / RAPTOR_PARTS);
       trousers = mix(hue.ground, hue.mark, 0.8 * drops(select(q.z, -q.x, t < 0.0) * 22.0, q.y * 45.0, 0.7 * hue.spots, 0.8, detail));
     }
+    if (osprey) { // short and white
+      trousers = OSPREY_WHITE * (0.9 + 0.1 * blotch(vec2f(select(q.z, -q.x, t < 0.0) * 40.0, q.y * 70.0)));
+    }
     let scales = 0.9 + 0.1 * sin(t * 47.0 + q.y * 30.0);
-    let skin = HAWK_CERE * scales;
+    let bare_skin = select(HAWK_CERE, OSPREY_SKIN, osprey);
+    let skin = bare_skin * scales;
     let talon = mix(HAWK_BEAK, vec3f(0.05, 0.05, 0.06), smoothstep(2.0, 2.4, t));
     var c = mix(mix(trousers, skin, select(smoothstep(0.3, 0.38, t), smoothstep(0.96, 1.08, t), eagle)), talon, smoothstep(1.97, 2.05, t));
     if (t < 0.0) {
       // Tucked up in flight: its shin feathered as its belly, its closed toes
       // in the shade of its tail, their claws dark.
       var belly = mix(mix(HAWK_BREAST, HAWK_BUFF, 0.6), HAWK_BREAST, 0.8 * wavebars(-q.x * 30.0, q.y * 24.0, 0.3, detail));
-      if (goshawk || falcon || hobby || merlin || sparrowhawk || eagle || sea_eagle || large) {
+      if (goshawk || falcon || hobby || merlin || sparrowhawk || eagle || sea_eagle || large || osprey) {
         belly = trousers;
       }
-      c = mix(mix(belly, HAWK_CERE * 0.8, step(t, -0.75)), HAWK_BEAK, smoothstep(-1.72, -1.8, t));
+      c = mix(mix(belly, bare_skin * 0.8, step(t, -0.75)), HAWK_BEAK, smoothstep(-1.72, -1.8, t));
     }
     look_of = Plumage(c, c);
   } else if (in.part / RAPTOR_PARTS == FALCON_KIND) {
@@ -11752,6 +11925,8 @@ fn fs_predator(in: VOut) -> @location(0) vec4f {
     look_of = eagle_plumage(q, piece, detail, in.shade, pixel);
   } else if (in.part / RAPTOR_PARTS == SEAEAGLE_KIND) {
     look_of = sea_eagle_plumage(q, piece, detail, in.shade, pixel, false);
+  } else if (in.part / RAPTOR_PARTS == OSPREY_KIND) {
+    look_of = osprey_plumage(q, piece, detail, in.shade, pixel);
   } else if (in.part / RAPTOR_PARTS == BALD_KIND) {
     look_of = sea_eagle_plumage(q, piece, detail, in.shade, pixel, true);
   } else if (in.part / RAPTOR_PARTS == GYRFALCON_KIND || in.part / RAPTOR_PARTS == SAKER_KIND || in.part / RAPTOR_PARTS == LANNER_KIND) {

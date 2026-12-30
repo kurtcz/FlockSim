@@ -171,6 +171,7 @@ section 1. Nothing in the target is decided or built unless it says so.
   a thief (a white-tailed eagle: likely, to be checked).
 - **From Gemini:** the osprey and wind as the hazard. **Not** skimming the waves:
   that is nearer to how sea eagles fish.
+- **State:** built, levels 46 to 50, without the thief. See *The plunge chapter* below.
 
 #### 11. Reedbed
 
@@ -305,8 +306,8 @@ from photographs and measurements. The efforts are estimates.
 3. **The hare** (7) (done, December 2026): hunting a ground animal from behind the
    land. See *The hare chapter* below.
 4. **Gyrfalcon** (9) (done, December 2026; see *The ptarmigan chapter* below), then
-   **osprey** (10): lands that exist, one new prey each. Before
-   the osprey, a small hover test (13), whose hover and drop it reuses.
+   **osprey** (10) (done, December 2026; see *The plunge chapter* below): lands that
+   exist, one new prey each. The kestrel (13) can reuse the osprey's hover and drop.
 5. **Reedbed** (11), which also gives chapter 18 its true home.
 6. **Marmots** (7), the largest of the ground hunts.
 7. **Estuary** (12), **storm** (15), **waterhole** (14).
@@ -338,6 +339,34 @@ footprints. The same arrow mark and zoom as for the hare.
 
 It took the place of The ridge, and opens with level 31. The storm still opens
 with level 43, now the third of these.
+
+### The plunge chapter
+
+Levels 46 to 50. The osprey, lent for the chapter, fishes a mountain lake in early
+autumn (`src/plunge.ts`). Dark shapes in the water are fish: the sharper, the
+shallower. A roach is 1 point; the pike, lying still, is 3, but heavy to carry off.
+
+| Step | The player does | The game does |
+| --- | --- | --- |
+| Find | hovers, looks closely | marks the nearest fish with their distance |
+| Keep hidden | keeps the shadow off them | frightened fish sink and dart off |
+| Plunge | dives, steers a ring onto where the fish will be | a higher plunge reaches deeper |
+| Lift off | beats hard | the fish hangs in the feet |
+
+| Level | Hour | What is new |
+| --- | --- | --- |
+| 46 | 8:30 | a calm lake, slow fish; 2 points |
+| 47 | 10:00 | fish that keep moving; 3 points |
+| 48 | 16:48 | a low sun: fish toward it are hard to see |
+| 49 | 11:00 | wind: the water hides them by turns and pushes the osprey about |
+| 50 | 16:30 | all of it, and 4 points |
+
+**Not settled:** the star times are guesses; touch and a controller cannot hover;
+the levels have not all been won by hand. The thief on the way home is not built,
+and whether a white-tailed eagle really robs ospreys is not checked.
+
+Stars won before the plunge came in are moved up five from level 46, once
+(`flocksim.falcon3d.layout`).
 
 ### The hare chapter
 
@@ -459,9 +488,10 @@ differs from the target.
 | The hare | 31 to 35 | level 15 | 7; marmots still to come |
 | Hedges in blossom | 36 to 40 | level 23 | 8 |
 | White on white | 41 to 45 | level 31 | 9 |
-| The storm | 46 to 50 | level 43 | 15, with an eagle and water birds |
-| The great roost | 51 to 55 | level 48 | 18 |
-| Bonus flights | 56 to 60 | level 55 | white-tailed eagle to 15, gyrfalcon to 9, lanner to 14; saker and bald eagle stay |
+| The plunge | 46 to 50 | level 42 | 10, without the thief |
+| The storm | 51 to 55 | level 43 | 15, with an eagle and water birds |
+| The great roost | 56 to 60 | level 53 | 18 |
+| Bonus flights | 61 to 65 | level 60 | white-tailed eagle to 15, gyrfalcon to 9, lanner to 14; saker and bald eagle stay |
 
 The ridge is gone too: 3 teaches slope wind and 5 has the swifts.
 
@@ -569,13 +599,19 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
 - **To master:** find it by its tracks, then outlast it.
 - **Now:** today's mountains, with conifers in places, not open northern fells.
 
-#### 10. The storm (levels 46 to 50)
+#### 10. The plunge (levels 46 to 50)
+
+- **Predator and prey:** osprey; roach and pike
+- **Land, season, hours:** mountain lake, autumn, 08:30 to 16:48
+- **To master:** see *The plunge chapter* above.
+
+#### 11. The storm (levels 51 to 55)
 
 - **Predator and prey:** peregrine, starlings
 - **Land, season, hours:** rough sea, summer, 14:00 to 19:00, under darkening cloud
 - **To master:** hold your line in gusts.
 
-#### 11. The great roost (levels 51 to 55)
+#### 12. The great roost (levels 56 to 60)
 
 - **Predator and prey:** starlings; a sparrowhawk, a merlin and a peregrine lent for
   one level each, then the player's own bird for two
@@ -584,7 +620,7 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
   then twelve birds from sunset into the night.
 - **Now:** hills, not a reedbed.
 
-#### 12. Bonus flights (levels 56 to 60)
+#### 13. Bonus flights (levels 61 to 65)
 
 Five birds, each on a hunt of its own.
 
