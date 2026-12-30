@@ -170,9 +170,10 @@ export class Flyby {
     this.post = null;
   }
 
-  // `fills`: world units across the bird that the view zooms to hold.
-  view(dt: number, at: Vec3, heading: Vec3, speed: number, course: number, head: Head, floorAt: Floor, fills = FLYBY_FILLS): Pose {
-    const lead = Math.max(FLYBY_NEAR, Math.min(FLYBY_FAR, speed * FLYBY_LEAD));
+  // `fills`: world units across the bird that the view zooms to hold. `scale`:
+  // below 1 for a bird drawn small, to wait that much nearer it.
+  view(dt: number, at: Vec3, heading: Vec3, speed: number, course: number, head: Head, floorAt: Floor, fills = FLYBY_FILLS, scale = 1): Pose {
+    const lead = Math.max(FLYBY_NEAR * scale, Math.min(FLYBY_FAR * scale, speed * FLYBY_LEAD));
     this.waited += dt;
     const gone = (post: Vec3) => {
       const to = add(at, post, -1);
@@ -183,12 +184,12 @@ export class Flyby {
       this.side = -this.side;
       this.waited = 0;
       const left: Vec3 = [Math.sin(course), 0, -Math.cos(course)];
-      const post = add(add(add(at, heading, lead), left, FLYBY_ASIDE * this.side), [0, 1, 0], -FLYBY_UNDER);
+      const post = add(add(add(at, heading, lead), left, FLYBY_ASIDE * scale * this.side), [0, 1, 0], -FLYBY_UNDER * scale);
       post[1] = Math.max(post[1], floorAt(post[0], post[2]));
       this.post = post;
     }
     const to = add(at, this.post, -1);
-    const fov = 2 * Math.atan(fills / Math.max(Math.hypot(...to), 1e-3));
+    const fov = 2 * Math.atan(fills / Math.max(Math.hypot(...to), 1e-3 * scale));
     return { eye: this.post, ahead: head.turned(norm(to)), up: [0, 1, 0], fov: Math.max(24 * DEG, Math.min(62 * DEG, fov)) };
   }
 }

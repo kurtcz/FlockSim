@@ -170,10 +170,17 @@ const freePrey = (): Prey => {
   const here = FREE_PREY[FREE_LANDSCAPES[freeChoice.landscape]];
   return here.find((name) => name === freeChoice.prey) ?? here[0];
 };
-const freeLevel = (): Level => ({
-  goal: 0, seconds: 0, birds: FREE_SIZES[freeChoice.size].birds, crowd: 4, stars: [0, 0], hour: 19.3,
-  prey: freePrey(), rivals: freeChoice.hawks, aim: { cone: 0.22, range: 0.65, homing: 1.5 }, jink: 1.6,
-});
+// Its own sky there is the day's: at sunset the lake lies in shadow, and the fish with it.
+const FISH_HOUR = PRESETS.find((p) => p.name === 'Day')!.hour;
+// A fisher flies free to fish: over the mountain lake, with no flock or rivals.
+const freeLevel = (): Level => (freeChoice.bird && raptor(freeChoice.bird).fisher
+  ? { ...fishHunt(), goal: 0, seconds: 0, stars: [0, 0], hour: FISH_HOUR }
+  : {
+    goal: 0, seconds: 0, birds: FREE_SIZES[freeChoice.size].birds, crowd: 4, stars: [0, 0], hour: 19.3,
+    prey: freePrey(), rivals: freeChoice.hawks, aim: { cone: 0.22, range: 0.65, homing: 1.5 }, jink: 1.6,
+  });
+
+const fishText = (points: number) => `${points} ${points === 1 ? 'point' : 'points'} of fish`;
 
 // What the hare's levels share: the eagle lent, one hare to take, and how far
 // off it sees (times HARE_SIGHT of what a bird would) and lets the eagle be.
@@ -1854,7 +1861,7 @@ async function start(): Promise<void> {
     bird = (learning ? undefined : free ? freeChoice.bird : birdOf(level)) || chosen;
     showCameraLabel();
     hour = L.hour;
-    const land = freely() ? FREE_LANDSCAPES[freeChoice.landscape] : L.land ?? 'Sea';
+    const land = freely() && !L.fish ? FREE_LANDSCAPES[freeChoice.landscape] : L.land ?? 'Sea';
     levelClouds = L.clouds ?? null;
     levelWind = L.wind ?? null;
     settings.landscape = LANDSCAPES.indexOf(land);
@@ -2868,8 +2875,9 @@ async function start(): Promise<void> {
     }
     // What opens a locked bird, told when it is tapped.
     const opens = el('p', 'falcon-ways', 'Tap a locked bird to see what opens it.');
+    // Every bird of prey flies free; to the levels, the fisher goes only where it is lent.
     // The open birds first, so that most of those out of sight are locked ones.
-    const birds = RAPTORS.filter(({ id, fisher }) => (made ? id === made : !fisher)).map((r) => ({ ...r, lock: made || free ? undefined : lockedBy(r.id) }));
+    const birds = RAPTORS.filter(({ id, fisher }) => (made ? id === made : free || !fisher)).map((r) => ({ ...r, lock: made || free ? undefined : lockedBy(r.id) }));
     birds.sort((a, b) => Number(!!a.lock) - Number(!!b.lock));
     for (const { id: kind, name, picture, lock } of birds) {
       const b = el('button', kind === bird ? 'chosen' : '');
@@ -2962,24 +2970,29 @@ async function start(): Promise<void> {
   };
   const freeBrief = () => {
     setUp();
+    const fishing = !!current().fish;
     const here = FREE_PREY[FREE_LANDSCAPES[freeChoice.landscape]];
     const above = el('div', '');
     // Its own evening shows as the sunset, which it all but is.
     const times = [...PRESETS.map((p) => p.hour), 'clock' as const];
-    const time = times.indexOf(freeChoice.sky ?? PRESETS.find((p) => p.name === 'Sunset')!.hour);
+    const time = times.indexOf(freeChoice.sky ?? (fishing ? FISH_HOUR : PRESETS.find((p) => p.name === 'Sunset')!.hour));
     above.append(
       birdChoice(),
-      choiceRow('Flock', FREE_SIZES.map((f) => f.name), freeChoice.size, (i) => { freeChoice.size = i; }),
-      choiceRow('Rivals', FREE_RIVALS, freeChoice.hawks, (i) => { freeChoice.hawks = i; }),
-      choiceRow('Over', FREE_LANDSCAPES, freeChoice.landscape, (i) => { freeChoice.landscape = i; }),
+      ...(fishing ? [] : [
+        choiceRow('Flock', FREE_SIZES.map((f) => f.name), freeChoice.size, (i) => { freeChoice.size = i; }),
+        choiceRow('Rivals', FREE_RIVALS, freeChoice.hawks, (i) => { freeChoice.hawks = i; }),
+        choiceRow('Over', FREE_LANDSCAPES, freeChoice.landscape, (i) => { freeChoice.landscape = i; }),
+      ]),
       choiceRow('Season', SEASONS_DRAWN.map((i) => SEASONS[i].replace('’s date', '')), SEASONS_DRAWN.indexOf(freeChoice.season), (i) => { freeChoice.season = SEASONS_DRAWN[i]; }),
       choiceRow('Time', [...PRESETS.map((p) => p.name), 'Clock'], time, (i) => { freeChoice.sky = times[i]; }),
-      choiceRow('Birds', here.map((name) => name + 's'), here.indexOf(freePrey()), (i) => { freeChoice.prey = here[i]; }),
+      ...(fishing ? [] : [choiceRow('Birds', here.map((name) => name + 's'), here.indexOf(freePrey()), (i) => { freeChoice.prey = here[i]; })]),
     );
     show('Free flight', [
-      'No clock and no goal: hunt, or just fly.',
-      ...(FREE_LANDSCAPES[freeChoice.landscape] === 'Coast' ? ['The wind off the sea rises along the cliffs: fly beside them to climb for free.'] : []),
-      ...(FREE_LANDSCAPES[freeChoice.landscape] === 'Canyon' ? ['The sun raises strong thermals over the plain, and the wind rises along the walls.'] : []),
+      ...(fishing ? ['No clock and no goal: fish the mountain lake, or just fly.', ...fishWays()] : [
+        'No clock and no goal: hunt, or just fly.',
+        ...(FREE_LANDSCAPES[freeChoice.landscape] === 'Coast' ? ['The wind off the sea rises along the cliffs: fly beside them to climb for free.'] : []),
+        ...(FREE_LANDSCAPES[freeChoice.landscape] === 'Canyon' ? ['The sun raises strong thermals over the plain, and the wind rises along the walls.'] : []),
+      ]),
     ], [
       ['Start', play],
     ], above);
@@ -3260,7 +3273,7 @@ async function start(): Promise<void> {
   };
   const pause = () => {
     const out: [string, () => void] = free || learning ? ['Menu', mainMenu] : ['Levels', levels];
-    show('Paused', [learning ? `Tutorial: step ${lesson + 1} of ${LESSONS.length}.` : free ? `Flying for ${clock(played)}, ${birdsText(caught, current().prey)} caught.` : `${clock(left)} left.`], [['Go on', play], ['Start over', brief], out, ['Settings', () => settingsCard(pause)]]);
+    show('Paused', [learning ? `Tutorial: step ${lesson + 1} of ${LESSONS.length}.` : free ? `Flying for ${clock(played)}, ${current().fish ? fishText(caught) : `${birdsText(caught, current().prey)} caught`}.` : `${clock(left)} left.`], [['Go on', play], ['Start over', brief], out, ['Settings', () => settingsCard(pause)]]);
     cardShown = pause;
     sound.quiet();
   };
@@ -3812,7 +3825,9 @@ async function start(): Promise<void> {
     const flying = playing;
     const held = (...k: string[]) => k.some((key) => keys.has(key));
     const pointing = stick.on && !keysLead && !looker?.mouse && mode() !== 'overview';
-    const steer = (held('arrowleft') ? 1 : 0) - (held('arrowright') ? 1 : 0) || (padSteer.x ? -padSteer.x : pointing ? -stick.x : 0);
+    // From in front or below, it turns the way pushed on the screen.
+    const facing = mode() === 'front' || mode() === 'below';
+    const steer = ((held('arrowleft') ? 1 : 0) - (held('arrowright') ? 1 : 0) || (padSteer.x ? -padSteer.x : pointing ? -stick.x : 0)) * (facing ? -1 : 1);
     const climb = (held('arrowup') ? 1 : 0) - (held('arrowdown') ? 1 : 0) || (padSteer.y || (pointing ? stick.y : 0)) * (falconOptions.invertClimb ? -1 : 1);
     if (flying) {
       flown += dt;
@@ -3996,17 +4011,20 @@ async function start(): Promise<void> {
         const ahead = head.turned(norm(mixV(eyeDir, [level[0] * Math.cos(HARE_LOOKS), -Math.sin(HARE_LOOKS), level[2] * Math.cos(HARE_LOOKS)], stooped)));
         return { eye: add(add(at, dir, 0.03 * (hunting ? HARE_VIEW : 1)), buffet(), 0.002 * (hunting ? HARE_VIEW : 1)), ahead, up: banked(ahead, bank * 0.8 * head.lean + 0.015 * buffet()[0]), fov: (68 + 22 * dived) * DEG };
       }
-      case 'flyby':
-        return flyby.view(dt, at, dir, speed, course, head, floorAt, 0.3 * Math.max(1, raptor(bird).size) ** 0.6);
+      case 'flyby': {
+        const near = hunting ? HARE_VIEW : 1; // (as behind)
+        return flyby.view(dt, at, dir, speed, course, head, floorAt, 0.3 * near * Math.max(1, raptor(bird).size) ** 0.6, near);
+      }
       case 'side':
       case 'front':
       case 'above':
       case 'below': {
         // As on the landing page, but farther from a big bird, and nearer and wider in a dive.
         const from = OUTSIDE[mode() as keyof typeof OUTSIDE];
-        const off = from.off * Math.max(1, raptor(bird).size) ** 0.6 * (1 - 0.2 * dived);
+        const near = hunting ? HARE_VIEW : 1; // (as behind)
+        const off = from.off * near * Math.max(1, raptor(bird).size) ** 0.6 * (1 - 0.2 * dived);
         const view = outsideView(at, course, { ...from, off }, head, floorAt);
-        return { ...view, eye: add(view.eye, buffet(), 0.004), fov: view.fov + 24 * DEG * dived };
+        return { ...view, eye: add(view.eye, buffet(), 0.004 * near), fov: view.fov + 24 * DEG * dived };
       }
       default: {
         orbit.update(real, 3);
@@ -4316,7 +4334,7 @@ async function start(): Promise<void> {
     step(dt);
     const L = current();
     hudStars.textContent = free ? '' : starText(starsFor(L, played));
-    hudCaughtText.data = learning ? `Step ${Math.min(lesson + 1, LESSONS.length)} of ${LESSONS.length}` : free ? `${caught} caught` : reachedText(L);
+    hudCaughtText.data = learning ? `Step ${Math.min(lesson + 1, LESSONS.length)} of ${LESSONS.length}` : free ? (L.fish ? fishText(caught) : `${caught} caught`) : reachedText(L);
     barLabel.textContent = L.rule || L.fish ? 'Goal' : 'Caught';
     hudScore.textContent = learning || plunge || L.rule === 'points' ? '' : ` · ${pointsText(score)}`;
     comboLabel.textContent = combo > 0 ? `Combo ×${combo}` : 'Combo';
