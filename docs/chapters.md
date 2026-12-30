@@ -201,6 +201,10 @@ section 1. Nothing in the target is decided or built unless it says so.
   hunting from a post to save strength.
 - **From Gemini**, where it came first. As a short, calm prototype it can be built at
   any time; if it proves easy and fun, move it to place 2.
+- **Finding the vole** is the biggest risk: from 10 m it is about a dozen pixels on a
+  desktop screen. Ideas to test first: worn runs that show where to hover; a view that
+  narrows and drains of still colour as you hold steady; a rustle; a vole that runs in
+  bursts and leaves a fading trail. These are game aids, not claims about kestrel sight.
 
 #### 14. The waterhole
 
@@ -296,9 +300,10 @@ from photographs and measurements. The efforts are estimates.
 1. **Retune what exists** (done, December 2026): 1, 3, 4, 5, 6 and 8, plus 18 in its
    first form. Mostly seasons, hours, prey and level lists. This alone ends most of the repetition.
 2. **Finish Unseen** (2) (done, December 2026).
-3. **A small hover test** (13): one field, one minute. It decides whether ground hunting
-   is fun, and its hover and drop are reused by the osprey.
-4. **Osprey** (10) and **gyrfalcon** (9): lands that exist, one new prey each.
+3. **The eagle and hare test** (7): one slope, one ridge. It decides whether hunting
+   ground animals from behind the land is fun. See *Next step* below.
+4. **Gyrfalcon** (9), then **osprey** (10): lands that exist, one new prey each. Before
+   the osprey, a small hover test (13), whose hover and drop it reuses.
 5. **Reedbed** (11), which also gives chapter 18 its true home.
 6. **Marmots** (7), the largest of the ground hunts.
 7. **Estuary** (12), **storm** (15), **waterhole** (14).
@@ -306,6 +311,149 @@ from photographs and measurements. The efforts are estimates.
 
 Until a chapter is ready its place is simply skipped. Birds still open with about
 half a chapter's stars.
+
+### Next step: the eagle and hare test
+
+**Built, in development only, and not yet played by hand** (30 December 2026). Step 3
+of the order above. The menu has a "Hare test (dev)" button. The plan below it is the
+one first proposed, kept for the ridge check's numbers; where the two differ, this is
+what was built.
+
+**Decided on the way:** 1 to 3 m is too low to fly; woods count as cover; the eagle
+flies about 10 m over the land; and the hunt is **high, then drop**, as more fun than
+a low approach alone. Golden eagles are told to spot a hare from high up, then drop
+behind a ridge and come in low ([account](https://icarusfalconry.co.uk/golden-eagle/),
+not checked).
+
+**The play**
+
+| Step | The player does | The game does |
+| --- | --- | --- |
+| Soar | nothing, or steers | wheels the eagle some 100 m up, too high for the hare to see |
+| Look | flies about over the land | shows no mark yet |
+| Find | comes within about 40 m of the hare, over the ground | puts the mark over it, as over a flock on the ground, and keeps it |
+| Drop | steers down, well off, behind a rise or a wood | keeps about 10 m over the land once neither up nor down is held |
+| Strike | dives on it and grabs | seen from far, the hare runs and gets away |
+
+**No zoom (tried, not fun).** An eagle eye that magnified the middle of a downward look
+was built and taken out again (30 December 2026). The normal view and the mark do the
+finding now. The eagle starts heading inland, out of the mark's reach.
+
+**The hare:** a brown sitting gull stands in for it. It sits, sits up, and now and then
+walks a little, keeping out of the woods. It sees an eagle 70 m off; seen from within
+30 m the chase lasts, seen from farther it is soon gone. It waits in one of five
+clearings, each with some cover on some sides.
+
+**Checked, by script in the browser:** no mark at the start; the mark once flown near,
+with the hare not seeing the eagle overhead; the mark over the hare's place after coming
+down. A catch and both end cards were checked before the zoom was taken out. The
+clearings were picked from the ground's and the woods' heights.
+
+**Not checked:** how it feels to fly; a controller; touch; Firefox; a whole hunt in one
+go from the soar to the catch, unseen.
+
+**Open questions**
+
+- **Is the way in too hard?** The woods stand only about 1 m tall, so they hide little,
+  and in the script's tries from 30 m and more the hare saw the eagle and got away.
+- **Is 40 m the right reach for the mark?** Shorter makes a longer search.
+- Once dropped there is no way back up to 100 m in this hunt.
+
+**What:** one slope, one ridge, one hare, a golden eagle, in development only. Come at
+the hare unseen behind the land, then take it as it runs. A first taste of chapter 7,
+with a hare because it needs no burrows, colony or sentry.
+
+**The question it answers:** is it fun to use the mountain itself as cover? It says
+nothing about hovering, which waits for its own test before the osprey.
+
+**Two approaches.** The main one, which the test is built round, is the contour
+flight: low along the ground, some 5 to 15 m up, hidden by the ridge until a short
+last drop [4]. A second to try afterwards is a high soar, then a long, shallow glide
+at a hare in the open. It is told of from 50 m up or more, which is not checked; the
+game's ceiling is only about 30 m over low ground, so here it would be a lower glide.
+
+**The play** (the contour flight)
+
+| Step | The player does | The game does |
+| --- | --- | --- |
+| Find | follows the mark | shows where the hare sits and how far |
+| Approach | flies low, with a ridge between | the Seen bar stays still while the land hides the eagle |
+| Cross | tops the ridge close to the hare | the bar fills; the nearer and higher, the faster |
+| Strike | drops on it | if seen from far, the hare runs, jinks and doubles back |
+
+**How to build it**, each step tried before the next. Numbers are first guesses, in
+world units (1 is about 10 m).
+
+1. **A way in**, as the feeding flock's test had (commit 82c4e8a): a `HARE` level
+   beside `PRACTICE` in `src/falcon3d.ts`, and a menu button under
+   `import.meta.env.DEV`. Mountains, summer, morning, calm, `bird: 'eagle'`, with
+   `flush` set so that the Seen bar and the approach work as in Unseen.
+2. **Does a ridge hide?** `landAt` asks for the hills' ground
+   (`groundAt(x, z, true, …)`); it must ask for the mountains' there, and `coverAt`
+   must not use the hills' hedges. Then pick a slope with a ridge 3 to 6 from the
+   hare, and check what `inSight` says from both sides. **If no place on the mountains
+   hides an eagle well, stop and settle that first.**
+
+   **Checked (30 December 2026), on the winter mountains: a ridge does hide, if the
+   eagle keeps very low.** Worked out from the ground's heights, for hares all over
+   the middle of the land and an eagle on every side. The share of those places where
+   the land alone hides it:
+
+   | Eagle over the ground | 20 m off | 30 m | 40 m | 60 m |
+   | --- | --- | --- | --- | --- |
+   | 1 m | 33 % | 48 % | 58 % | 69 % |
+   | 3 m | 13 % | 27 % | 36 % | 48 % |
+   | 5 m | 4 % | 13 % | 21 % | 33 % |
+   | 10 m | 0 % | 2 % | 5 % | 13 % |
+
+   - The land round the middle rises and falls only some 5 m. **The contour flight's
+     5 to 15 m is too high here**; the test needs 1 to 3 m.
+   - Still there are good places. At 3 m, the best way in stays hidden to within 20 m
+     for one hare in two, and to within 30 m for four in five. One to build on:
+     the hare at x 0.5, z 2.5, come at from the +x side, hidden to about 8 m.
+   - The woods would hide much more, but the eagle flies through the mountains' trees
+     as if they were not there.
+   - A hare now sees 26 m at most (`SEES`), less than where the ridge starts to matter.
+     It has to see some 60 to 100 m.
+   - Not checked: summer's ground and water (the test is set in summer), and whether
+     it can be flown that low without fighting the controls. Some of the places counted
+     may be on a lake.
+
+   **1 to 3 m is too low to fly (decided). What would work higher:** measured again
+   over all the ground the eagle may fly over, lakes left out. The share of hares with
+   a way in that stays hidden from 60 m off to within 30 m (in brackets, to within 20 m):
+
+   | Eagle over the ground | As the land is | Woods hide too | Ground twice as tall | Three times |
+   | --- | --- | --- | --- | --- |
+   | 5 m | 70 % (38 %) | 94 % (75 %) | 96 % (79 %) | 99 % (89 %) |
+   | 10 m | 21 % (3 %) | 51 % (17 %) | 75 % (45 %) | 92 % (69 %) |
+   | 15 m | 5 % (0 %) | 16 % (1 %) | 51 % (18 %) | 77 % (47 %) |
+
+   - **Woods hide too:** no change to the land. At 10 m the eagle is over the trees, so
+     they need not be solid. But they are scattered trees, and this counts each wood as
+     a solid bank: the hare may seem blind to an eagle in plain view through a gap.
+   - **Taller ground** works best, but changes how every winter mountain level looks
+     and flies, unless only this level gets it.
+3. **The still hare:** one animal written to the flock each frame on the ground, as
+   the feeding birds are (`settle` and `feed`), so that the ring and the catch may work
+   unchanged. A plain stand-in shape at first. It sits, and now and then moves a little
+   or sits up.
+4. **The running hare:** seen, it bolts across the slope, faster than the eagle can
+   turn with it, with a sharp turn every second or two. It never leaves the ground, so
+   its path is worked out here, not by the flock's rules. A miss leaves it running and
+   the eagle low: one more pass, then it gets away.
+5. **The card** says from how far it saw you, and whether you caught it.
+
+**It passes if**, after several goes:
+
+- you choose your way in, and different ways give different results;
+- the eagle can fly low along the slope without fighting the controls;
+- you can tell when you are hidden without watching only the Seen bar;
+- the chase after a running hare is catchable but not sure.
+
+**If it passes:** the hare from photographs and measurements, then marmots with their
+burrows and sentry, and chapter 7. **If it fails:** High snows stays, and the
+gyrfalcon (9) is next.
 
 ### Sources and doubts
 
