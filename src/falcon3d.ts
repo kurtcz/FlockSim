@@ -3870,7 +3870,7 @@ async function start(): Promise<void> {
     falcon.fold = (falcon.fold ?? 0) + ((folded ? 1 : 0) - (falcon.fold ?? 0)) * Math.min((folded ? 5 : 8) * dt, 1);
     falcon.still = working ? -1 : 0;
     falcon.strike = 0; // (a strike holds the wings up and still: they would not beat it off the water)
-    falcon.bank = aloft && !p.hovering ? -steer * 0.4 : 0;
+    falcon.bank = aloft && !p.hovering ? steer * 0.4 : 0; // rolled into the turn: left is above 0
     falcon.ownEyes = mode() === 'eye';
     falcon.gripping = !!p.carrying;
     falcon.phase = (falcon.phase + Math.PI * 2 * beatRate(bird, Math.sin(pitch), working ? 1 : 0) * (p.phase === 'lift' ? 1.7 : working ? 1.3 : 1) * dt) % (Math.PI * 2);
