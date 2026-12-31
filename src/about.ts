@@ -126,6 +126,7 @@ const HTML = `
     ${credit('523896', 'steffcaffrey', 'One Thousand Birds', 'starlings')}
     ${credit('855714', 'Shuhmi', 'AmbBird_Rookery Breeding Season Urban Background', 'rooks', 'CC BY 4.0')}
     ${credit('612814', 'GeniusKevin', 'Group of jackdaw', 'jackdaws')}
+    ${credit('706495', 'SEF7', 'House Sparrows chirping - large flock', 'sparrows')}
     ${credit('478455', 'Kinoton', 'Isolated Swift Calls', 'swifts')}
     ${credit('554806', 'Tom Corax', 'Colony Blackheaded Gulls Zwillbrock', 'gulls')}
     ${credit('616623', 'TRP', 'Pigeon flock fly away, wing flaps', 'pigeons')}
@@ -176,7 +177,7 @@ const HTML = `
     <dt><kbd>Y</kbd></dt><dd>Change the season (3D): spring, summer, autumn, winter, or today's date</dd>
     <dt><kbd>D</kbd></dt><dd>Change the detail of the ground close by (3D, following a bird of prey over hills or mountains): auto, low, medium or high</dd>
     <dt><kbd>W</kbd></dt><dd>Change the weather: a few clouds, many, overcast, rain (in winter, snow), a windy storm, or clear (3D). The cloudier, the windier, unless the Wind menu says otherwise</dd>
-    <dt><kbd>B</kbd></dt><dd>Change the bird: the plain one in the sky's colour, or a starling, rook, jackdaw, swift, sparrow, pigeon or gull, each in its own shape, plumage and size</dd>
+    <dt><kbd>B</kbd></dt><dd>Change the bird: the plain one in the sky's colour, or a starling, rook, jackdaw, swift, sparrow, pigeon, gull, woodpigeon or white-throated swift, each in its own shape, plumage and size</dd>
     <dt><kbd>T</kbd></dt><dd>Change the time of day: your clock, dawn, day, sunset, dusk or night</dd>
     <dt><kbd>G</kbd></dt><dd>Play Falcon 3D</dd>
     <dt><kbd>I</kbd></dt><dd>This page</dd>

@@ -98,15 +98,18 @@ const CRY_REST = 5;
 const CATCH_CRY = 5;
 
 // What plays for each bird of the Kind menu (by its name there): a loop, or
-// a take-off. Any other colour has the starlings: every sparrow recording
-// found had a city's noise behind it.
+// a take-off. Any other colour has the starlings.
 const BIRDS: Record<string, { loop?: string; takeOff?: string }> = {
+  Coot: {}, // silent: no recording of it
   Starling: { loop: 'starling' },
   Rook: { loop: 'rook' },
   Jackdaw: { loop: 'jackdaw' },
+  Sparrow: { loop: 'sparrow' },
   Swift: { loop: 'swift' },
+  'White-throated swift': { loop: 'swift' }, // (the common swift's calls: none of its own yet)
   Gull: { loop: 'gull' },
   Pigeon: { takeOff: 'pigeon' },
+  Woodpigeon: { takeOff: 'pigeon' },
 };
 const DEFAULT_BIRD = 'Starling';
 

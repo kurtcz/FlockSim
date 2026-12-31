@@ -142,7 +142,7 @@ export function sillsOf(canyon: boolean, noise: Float32Array | null, eyeHeight: 
 // null while its ground is still being worked out. `eyeHeight`: the landing
 // page's, in world units, by which the land is measured.
 function restsFor(landscape: string, kind: string, updraught: Updraught | null, noise: Float32Array | null, cliffs: Cliffs, eyeHeight: number): Rest[] | null {
-  if (kind === 'Swift') return [];
+  if (kind === 'Swift' || kind === 'White-throated swift') return [];
   const long = BIRD_LONG * kindSize(kind);
   if (landscape === 'Sea') {
     return best({ height: skerryHeight, open: (x, z) => skerryHeight(x, z) > 0.07 }, SKERRIES.room, long * (SKERRY_SIZE / GROUND_SIZE));

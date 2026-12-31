@@ -39,6 +39,9 @@ export const BIRD_COLOURS: { name: string; colour: number; hidden?: boolean }[] 
   { name: 'Pigeon', colour: 0x737885 },
   { name: 'Gull', colour: 0xe4e4de },
   { name: 'Ptarmigan', colour: 0xf1f2f4, hidden: true }, // (not in the Kind menu)
+  { name: 'Woodpigeon', colour: 0x6a6a74 },
+  { name: 'White-throated swift', colour: 0x25211f },
+  { name: 'Coot', colour: 0x23252b, hidden: true },
 ];
 
 type Vec3 = [number, number, number];
@@ -438,9 +441,108 @@ const PTARMIGAN: Species = {
   feathered: 3.4,
 };
 
-export const SPECIES: Species[] = [STARLING, ROOK, JACKDAW, SWIFT, SPARROW, PIGEON, GULL, PTARMIGAN];
+// A woodpigeon, about 41 cm long, 75 across: a small head on a very deep
+// breast, long broad wings and a long, broad tail. Measurements from
+// Wikipedia, the shape from photographs (see docs/birds.md).
+const WOODPIGEON: Species = {
+  name: 'Woodpigeon',
+  body: [
+    [0.3, 0, 0, 0, 0.2],
+    [0, 0.65, 0.7, 0.55, 0.25],
+    [-1.1, 1.15, 1.3, 1.0, 0.3],
+    [-2.5, 1.5, 1.7, 1.35, 0.35], // a small head
+    [-4.5, 1.7, 1.8, 1.9, 0.2],
+    [-7.5, 3.0, 2.6, 3.5, 0],
+    [-10.8, 4.0, 3.1, 4.6, -0.1], // a deep breast
+    [-15, 4.0, 3.0, 4.1, -0.1],
+    [-20, 2.9, 2.1, 2.4, 0],
+    [-23.5, 1.8, 1.2, 1.2, 0.2],
+    [-25.4, 0, 0, 0, 0.3],
+  ],
+  bill: { length: 2.1, depth: 0.65, width: 0.6, z: 0.1, droop: -0.12 },
+  eye: { x: -1.25, angle: 0.45, r: 0.42 },
+  nape: -3.4,
+  breast: -6.6,
+  vent: -21,
+  wing: [
+    [2.3, -7.4, -22.5],
+    [8, -6.9, -24.6],
+    [12.5, -6.7, -23.8], // its wrist
+    [18, -8.2, -22.0],
+    [25, -11.0, -20.4],
+    [31, -14.2, -19.8],
+    [35.5, -17.2, -20.2],
+    [37.5, -19.4, -20.4],
+  ],
+  wrist: 12.5,
+  wingZ: 0.9,
+  tail: { root: -24.3, length: 15.2, rootHalf: 1.8, endHalf: 5.0, end: (u) => -0.06 * u * u },
+  root: 3.6,
+  glide: 0.35,
+  beat: { up: 30, down: 44, rate: 5.6, hard: 1.6 },
+  legs: 0.92,
+};
+
+// A white-throated swift, 16.5 cm long, 35.5 across: the common swift's build
+// with rather shorter wings, and a longer tail only shallowly notched.
+const WHITE_SWIFT: Species = {
+  ...SWIFT,
+  name: 'White-throated swift',
+  wing: SWIFT.wing.map(([y, lead, trail]): [number, number, number] => [y * 0.8875, lead, trail]),
+  wrist: 4.0,
+  root: 1.15,
+  tail: { root: -9.4, length: 5.4, rootHalf: 0.5, endHalf: 1.3, end: (u) => 0.2 * Math.pow(u, 1.3) },
+};
+
 
 // The plain bird (bird-shape.ts): its length and span, in its units.
+// A Eurasian coot, 37 cm long, 75 across: a small head held up over its
+// breast, a short ivory bill and a round body that floats low, with next to no
+// tail. Measurements from Wikipedia, the outline after photographs of coots
+// swimming (see docs/birds.md). Its neck is raised in its body's rings, since
+// it is only ever drawn on the water, its wings folded.
+const COOT: Species = {
+  name: 'Coot',
+  body: [
+    [0.3, 0, 0, 0, 5.2],
+    [0, 0.7, 1.0, 0.7, 5.2],
+    [-1.2, 1.6, 2.0, 1.6, 5.3],
+    [-3, 2.2, 2.4, 2.2, 5.2], // its head
+    [-4.8, 2.0, 2.2, 2.6, 4.5],
+    [-6.5, 2.3, 2.2, 4.2, 2.4], // its neck, down into its breast
+    [-8.5, 4.5, 3.0, 5.0, 0.3],
+    [-12, 6.0, 3.6, 4.9, 0],
+    [-18, 6.5, 4.0, 4.9, 0],
+    [-23, 5.5, 3.4, 4.2, 0.2],
+    [-27, 3.0, 1.8, 1.8, 1.2],
+    [-29, 1.5, 0.8, 0.8, 1.6],
+    [-30, 0, 0, 0, 1.6],
+  ],
+  bill: { length: 3.1, depth: 1.5, width: 0.9, z: 0, droop: -0.2 },
+  eye: { x: -2.2, angle: 0.45, r: 0.4 },
+  nape: -5.7,
+  breast: -9,
+  vent: -25,
+  wing: [
+    [3, -9, -21],
+    [8, -8.5, -21.5],
+    [13, -8.5, -20.5], // its wrist
+    [22, -10, -19.5],
+    [30, -12, -19],
+    [35, -14, -19.5],
+    [37.5, -16.5, -19],
+  ],
+  wrist: 13,
+  wingZ: 1.2,
+  tail: { root: -28.5, length: 5.5, rootHalf: 1.2, endHalf: 2.2, end: (u) => -0.1 * u * u },
+  root: 5,
+  glide: 0.1,
+  beat: { up: 35, down: 45, rate: 8, hard: 1.4 },
+  legs: 1.2,
+};
+
+export const SPECIES: Species[] = [STARLING, ROOK, JACKDAW, SWIFT, SPARROW, PIGEON, GULL, PTARMIGAN, WOODPIGEON, WHITE_SWIFT, COOT];
+
 const PLAIN_LENGTH = 1.32;
 const PLAIN_SPAN = 2.24;
 

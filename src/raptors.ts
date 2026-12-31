@@ -13,7 +13,7 @@ import { FALCON, GOSHAWK, HAWK, HOBBY, MERLIN, SPARROWHAWK, EAGLE, SEA_EAGLE, BA
 
 export type RaptorId = 'hawk' | 'falcon' | 'goshawk' | 'hobby' | 'merlin' | 'sparrowhawk' | 'eagle' | 'seaeagle' | 'bald' | 'gyrfalcon' | 'saker' | 'lanner' | 'osprey';
 export type Land = 'Hills' | 'Sea' | 'Mountains' | 'City';
-export type Quarry = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Sparrow' | 'Pigeon' | 'Gull';
+export type Quarry = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Sparrow' | 'Pigeon' | 'Gull' | 'Woodpigeon' | 'White-throated swift' | 'Coot';
 // How usual something is of the real bird: left out, it does not happen.
 type Usual = 'real' | 'rare';
 

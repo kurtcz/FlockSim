@@ -1,5 +1,6 @@
 import './style.css';
 import { Plunge, type PlungeWorld, type Waters } from './plunge';
+import { Raft, type Waters as Swimmers } from './raft';
 import { HARE_HIGH as HARE_TALL } from './hare-mesh';
 import './herding.css';
 import { padChoose, padMove, readPad, type Way } from './gamepad';
@@ -57,6 +58,7 @@ interface Hare {
 }
 
 interface Level {
+  raft?: Swimmers; // the prey sits on the sea, taken with the white-tailed eagle (raft.ts)
   fish?: Waters; // the prey is fish, taken from a lake with the osprey (plunge.ts); `goal` is in points
   flush?: Flush;
   hare?: Hare; // the prey is one hare, and everything is drawn and flown to its size
@@ -82,6 +84,7 @@ interface Level {
   season?: number; // an index into SEASONS; summer if left out
   until?: number; // the hour it has become as the clock runs out: the light changes as it is flown
   gusts?: number; // how hard the wind throws the falcon about, 0 to 1
+  veers?: number; // how far the wind swings off the cliffs and back (radians)
   heat?: number; // how many times as fast flapping to climb tires its wings
   airOnly?: boolean; // only rising air rests them
   // What `goal` counts: the birds caught if left out; else only those from a
@@ -105,7 +108,7 @@ const rivalIn = (L: Level): RaptorId => L.rival ?? rivalOver(L.land ?? 'Sea');
 // keep in step and to the flock's middle, beside a starling; `share` is how
 // many birds there are for each of a level's or free flight's: five swifts, and gulls
 // a tenth, being so big that the full number fills the box from wall to wall.
-type Prey = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Sparrow' | 'Pigeon' | 'Gull' | 'Ptarmigan';
+type Prey = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Sparrow' | 'Pigeon' | 'Gull' | 'Ptarmigan' | 'Woodpigeon' | 'White-throated swift' | 'Coot';
 const PREY: Record<Prey, { one: string; many: string; pace: number; together: number; share?: number; parties?: number }> = {
   Starling: { one: 'starling', many: 'starlings', pace: 1, together: 1 },
   Rook: { one: 'rook', many: 'rooks', pace: 0.85, together: 0.8 },
@@ -114,6 +117,9 @@ const PREY: Record<Prey, { one: string; many: string; pace: number; together: nu
   Sparrow: { one: 'sparrow', many: 'sparrows', pace: 0.95, together: 1, parties: 6 }, // (a village's flocks, each keeping to itself)
   Pigeon: { one: 'pigeon', many: 'pigeons', pace: 1, together: 0.9 },
   Gull: { one: 'gull', many: 'gulls', pace: 0.8, together: 0.7, share: 1 / 10 },
+  Woodpigeon: { one: 'woodpigeon', many: 'woodpigeons', pace: 1, together: 0.9 },
+  'White-throated swift': { one: 'white-throated swift', many: 'white-throated swifts', pace: 1.05, together: 0.9, share: 5, parties: 12 },
+  Coot: { one: 'coot', many: 'coots', pace: 1, together: 1 }, // (on the water, see raft.ts)
   Ptarmigan: { one: 'ptarmigan', many: 'ptarmigan', pace: 1, together: 1 }, // (one, hunted as the hare is)
 };
 
@@ -144,7 +150,7 @@ const FREE_PREY: Record<string, Prey[]> = {
   Hills: ['Starling', 'Rook', 'Jackdaw', 'Pigeon', 'Swift'],
   Mountains: ['Swift', 'Jackdaw'],
   Coast: ['Jackdaw', 'Pigeon', 'Starling', 'Gull'], // the first two nest in the cliffs
-  Canyon: ['Swift', 'Pigeon'], // both nest in the walls
+  Canyon: ['White-throated swift', 'Pigeon'], // both nest in the walls
 };
 const FREE_KEY = 'flocksim.falcon3d.free';
 const freeChoice = (() => {
@@ -193,6 +199,12 @@ function fowlHunt() {
   return { goal: 1, flush: { bird: 'gyrfalcon' as const, sees: 1, unawares: 1 }, seconds: 180, prey: 'Ptarmigan' as const, birds: 1, crowd: 9, land: 'Mountains' as const, season: WINTER, clouds: 0, wind: 0, aim: { cone: 0.3, range: 0.6, homing: 1.3 }, jink: 1.2 };
 }
 
+// What Winter storm's levels share: the white-tailed eagle lent, birds on a
+// rough winter sea, and one of them to take.
+function winterStorm(raft: Swimmers) {
+  return { raft, goal: 1, flush: { bird: 'seaeagle' as const }, seconds: 180, prey: (raft.flies ? 'Gull' : 'Coot') as Prey, birds: raft.birds, crowd: 9, season: WINTER, aim: { cone: 0.3, range: 0.6, homing: 1.3 }, jink: 1.2 };
+}
+
 // A level of the plunge: fish, at the hare hunt's scale.
 function fishHunt(swims = 1, glare = 0, ruffled = 0) {
   return { fish: { swims, glare, ruffled }, lent: 'osprey' as const, prey: 'Gull' as const, birds: 1, crowd: 9, land: 'Mountains' as const, season: AUTUMN, aim: { cone: 0.3, range: 0.4, homing: 1.1 }, jink: 1.2 };
@@ -209,13 +221,13 @@ const LEVELS: Level[] = [
   { goal: 1, flush: { bird: 'goshawk', sees: 0.85, unawares: 0.75 }, tip: 'Come in low behind the hedges and trees: they hide you.', seconds: 150, prey: 'Starling', birds: 260, crowd: 9, stars: [30, 70], hour: 7.5, land: 'Hills', season: AUTUMN, clouds: 1, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.2 },
   { goal: 2, flush: { bird: 'goshawk', sees: 0.7, unawares: 0.75, lookouts: 7 }, tip: 'Lookouts stand at the edge, heads up. Pass the nearest one behind a hedge, or out of the sun.', seconds: 200, prey: 'Rook', birds: 100, crowd: 9, stars: [60, 110], hour: 9.5, land: 'Hills', season: AUTUMN, clouds: 1, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.2 },
   { goal: 2, flush: { bird: 'goshawk' }, tip: 'Come out of the low sun: they cannot look into it.', seconds: 180, prey: 'Starling', birds: 260, crowd: 9, stars: [55, 100], hour: 8, land: 'Hills', season: AUTUMN, clouds: 1, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.2 },
-  { goal: 2, flush: { bird: 'goshawk', sees: 1.15, wide: 0.36 }, tip: 'A big flock has many eyes, and they see you sooner. Stay behind cover all the way in.', seconds: 200, prey: 'Pigeon', birds: 420, crowd: 9, stars: [60, 110], hour: 11, land: 'Hills', season: AUTUMN, clouds: 1, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.3 },
+  { goal: 2, flush: { bird: 'goshawk', sees: 1.15, wide: 0.36 }, tip: 'A big flock has many eyes, and they see you sooner. Stay behind cover all the way in.', seconds: 200, prey: 'Woodpigeon', birds: 420, crowd: 9, stars: [60, 110], hour: 11, land: 'Hills', season: AUTUMN, clouds: 1, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.3 },
   { goal: 3, flush: { bird: 'sparrowhawk', second: 0.25 }, tip: 'Two fields: the big flock sees farther, the small one is harder to pick from. Choose by where the sun and the hedges are.', seconds: 240, prey: 'Starling', birds: 260, crowd: 9, stars: [90, 160], hour: 15, land: 'Hills', season: WINTER, clouds: 2, wind: 0, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.3 },
   // White cliffs: spring, when the birds that nest there fly in and out, by day, when the chalk is at its brightest
   { goal: 4, tip: 'The wind off the sea rises along the cliffs: fly beside them to climb for free.', seconds: 140, prey: 'Jackdaw', birds: 1600, crowd: 5, stars: [60, 90], hour: 9.5, land: 'Coast', season: SPRING, clouds: 1, wind: 2, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 3, rule: 'combo', seconds: 150, prey: 'Pigeon', birds: 1800, crowd: 5, stars: [60, 95], hour: 10.3, land: 'Coast', season: SPRING, clouds: 3, wind: 2, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   { goal: 3, rule: 'high', tip: 'Ride the wind up at the cliffs, then dive on the pigeons from above.', seconds: 160, prey: 'Pigeon', birds: 2000, crowd: 4, stars: [85, 120], hour: 11, land: 'Coast', season: SPRING, clouds: 1, wind: 3, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 900, rule: 'points', seconds: 150, prey: 'Jackdaw', birds: 2200, crowd: 4, stars: [70, 100], hour: 11.8, land: 'Coast', season: SPRING, clouds: 3, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 4, veers: 1.9, tip: 'The wind will not hold. Climb while it blows onto the cliffs, and spend that height when it swings away.', seconds: 180, prey: 'Jackdaw', birds: 2000, crowd: 4, stars: [85, 125], hour: 11.4, land: 'Coast', season: SPRING, clouds: 2, wind: 3, heat: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
+  { goal: 2, flush: { bird: 'goshawk' }, tip: 'They feed on the cliff top. Come up from below the edge, or low over the grass behind them.', seconds: 200, prey: 'Jackdaw', birds: 220, crowd: 9, stars: [60, 110], hour: 11.8, land: 'Coast', season: SPRING, clouds: 1, wind: 2, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.3 },
   { goal: 6, tip: 'Stamina comes back only in rising air.', seconds: 180, prey: 'Pigeon', birds: 2400, crowd: 4, stars: [105, 130], hour: 12.5, until: 13.5, land: 'Coast', season: SPRING, clouds: 1, wind: 3, heat: 2, airOnly: true, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
   // Summer evening
   { goal: 3, tip: 'Swifts turn hard. Stay behind one and keep steering after it.', seconds: 130, prey: 'Swift', birds: 1800, crowd: 5, stars: [50, 80], hour: 16, until: 16.6, land: 'Hills', clouds: 1, aim: { cone: 0.25, range: 0.75, homing: 1.8 }, jink: 1.5 },
@@ -225,10 +237,10 @@ const LEVELS: Level[] = [
   { goal: 5, tip: 'The swifts go up to sleep on the wing. Catch them before dark.', seconds: 170, prey: 'Swift', birds: 2400, crowd: 5, stars: [95, 120], hour: 19.3, until: 20.4, land: 'Hills', clouds: 1, rivals: 2, rival: 'hobby', aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.7 },
   // Red walls: spring at midday, when the sun on the rock raises the strongest air. (See STAND_IN.)
   { goal: 4, tip: 'Climbing tires you fast here. Circle in the rising specks over the plain to climb for free.', seconds: 150, prey: 'Pigeon', birds: 1600, crowd: 5, stars: [65, 95], hour: 10.5, land: 'Canyon', season: SPRING, clouds: 1, wind: 2, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 900, rule: 'points', tip: 'White-throated swifts are what these falcons hunt most.', seconds: 160, prey: 'Swift', birds: 1600, crowd: 5, stars: [75, 110], hour: 11.5, land: 'Canyon', season: SPRING, clouds: 1, wind: 2, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
+  { goal: 900, rule: 'points', tip: 'White-throated swifts are what these falcons hunt most.', seconds: 160, prey: 'White-throated swift', birds: 1600, crowd: 5, stars: [75, 110], hour: 11.5, land: 'Canyon', season: SPRING, clouds: 1, wind: 2, heat: 1.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
   { goal: 3, rule: 'high', tip: 'Climb over the hot plain, then spend all that height in one long dive beside the wall.', seconds: 170, prey: 'Pigeon', birds: 2000, crowd: 4, stars: [85, 125], hour: 12.5, land: 'Canyon', season: SPRING, clouds: 0, wind: 2, heat: 1.5, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 4, misses: 5, seconds: 160, prey: 'Swift', birds: 1800, crowd: 4, stars: [75, 110], hour: 13.5, land: 'Canyon', season: SPRING, clouds: 3, wind: 3, heat: 1.5, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 6, tip: 'Stamina comes back only in rising air.', seconds: 190, prey: 'Swift', birds: 2000, crowd: 4, stars: [105, 140], hour: 14.3, until: 15.3, land: 'Canyon', season: SPRING, clouds: 1, wind: 2, heat: 2, airOnly: true, rivals: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  { goal: 3, flush: { bird: 'sparrowhawk', sees: 1.1 }, tip: 'Under the rim of the wall they cannot see you.', seconds: 240, prey: 'Pigeon', birds: 220, crowd: 9, stars: [95, 160], hour: 13.5, land: 'Canyon', season: SPRING, clouds: 1, wind: 1, aim: { cone: 0.3, range: 0.9, homing: 1.9 }, jink: 1.4 },
+  { goal: 6, tip: 'Stamina comes back only in rising air.', seconds: 190, prey: 'White-throated swift', birds: 2000, crowd: 4, stars: [105, 140], hour: 14.3, until: 15.3, land: 'Canyon', season: SPRING, clouds: 1, wind: 2, heat: 2, airOnly: true, rivals: 1, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
   // Winter fields
   { goal: 3, rule: 'chase', tip: 'Come up behind a starling, level with it, then hold the attack: the merlin runs it down on its wings.', seconds: 140, prey: 'Starling', birds: 1600, crowd: 5, stars: [55, 85], hour: 13, land: 'Hills', season: WINTER, clouds: 1, aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.5 },
   { goal: 3, rule: 'combo', seconds: 150, prey: 'Starling', birds: 2000, crowd: 5, stars: [60, 95], hour: 14, land: 'Hills', season: WINTER, clouds: 2, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
@@ -260,24 +272,20 @@ const LEVELS: Level[] = [
   { ...fishHunt(1, 0.95), tip: 'The low sun glares off the water and hides what is toward it. Come with the sun behind you, and mind your shadow.', goal: 3, seconds: 200, stars: [90, 140], hour: 16.8, clouds: 0, wind: 0 },
   { ...fishHunt(1, 0, 0.8), tip: 'Wind ruffles the water and pushes you about. Watch for a fish to show again, and hold your line.', goal: 3, seconds: 220, stars: [100, 160], hour: 11, clouds: 2, wind: 3 },
   { ...fishHunt(1.6, 0.6, 0.6), tip: 'Everything at once. You need more than one catch: take the pike while you are fresh.', goal: 4, seconds: 240, stars: [120, 180], hour: 16.5, clouds: 1, wind: 2 },
-  // The storm
-  { goal: 5, tip: 'Gusts push you off your line: steer against them.', seconds: 110, prey: 'Starling', birds: 1800, crowd: 5, stars: [50, 70], hour: 14, clouds: 2, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 3, rule: 'combo', seconds: 130, prey: 'Starling', birds: 2000, crowd: 4, stars: [50, 80], hour: 15, clouds: 5, wind: 3, gusts: 0.5, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 4, rule: 'high', seconds: 170, prey: 'Starling', birds: 2200, crowd: 4, stars: [90, 125], hour: 16, clouds: 5, wind: 3, gusts: 0.6, rivals: 1, aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 1500, rule: 'points', seconds: 130, prey: 'Starling', birds: 2200, crowd: 4, stars: [65, 90], hour: 16.5, clouds: 4, wind: 4, gusts: 1, rivals: 1, aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
-  { goal: 8, seconds: 160, prey: 'Starling', birds: 2600, crowd: 4, stars: [100, 120], hour: 17.5, until: 19, clouds: 4, wind: 4, gusts: 1, rivals: 2, aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
+  // Winter storm: a white-tailed eagle wears down birds on a rough sea (raft.ts)
+  { ...winterStorm({ birds: 1, wide: 0.01, nerve: 0.07, dives: 3 }), tip: 'One coot, alone. Come round again, and be there as it comes up.', stars: [50, 80], hour: 13, clouds: 3, wind: 1 },
+  { ...winterStorm({ birds: 30, wide: 0.014, nerve: 0.08, dives: 4 }), tip: 'A tight raft. Attack it again and again: the ones that tire first stay up longest.', stars: [55, 90], hour: 14, clouds: 2, wind: 2, gusts: 0.3 },
+  { ...winterStorm({ birds: 1, wide: 0.01, nerve: 0.11, dives: 1, flies: true }), tip: 'Come in low over the water, and the gull sees you late.', stars: [55, 90], hour: 14.5, clouds: 2, wind: 3, gusts: 0.5 },
+  { ...winterStorm({ birds: 8, wide: 0.02, nerve: 0.08, dives: 5 }), tip: 'These are hardy. Keep your strength, and do not let them rest.', stars: [70, 110], hour: 15, clouds: 2, wind: 3, gusts: 0.6 },
+  { ...winterStorm({ birds: 3, wide: 0.025, nerve: 0.085, dives: 5 }), tip: 'The gale: hold your line against the gusts, and know when to come round again.', seconds: 210, stars: [80, 130], hour: 15.3, clouds: 5, wind: 4, gusts: 1 },
   // The great roost: one winter roost from sunset into the night, and the birds that come to it
   { goal: 4, rule: 'below', lent: 'sparrowhawk', tip: 'They pour in low over the trees. Wait beneath them.', seconds: 160, prey: 'Starling', birds: 2600, crowd: 5, stars: [80, 115], hour: 18.6, until: 19.2, land: 'Hills', season: WINTER, clouds: 1, aim: { cone: 0.24, range: 0.7, homing: 1.8 }, jink: 1.4 },
   { goal: 4, rule: 'chase', lent: 'merlin', tip: 'Late birds hurry in to the roost. Run them down.', seconds: 170, prey: 'Starling', birds: 2800, crowd: 4, stars: [80, 120], hour: 19, until: 19.6, land: 'Hills', season: WINTER, clouds: 3, rivals: 1, rival: 'merlin', aim: { cone: 0.2, range: 0.6, homing: 1.5 }, jink: 1.7 },
   { goal: 3, rule: 'high', lent: 'falcon', tip: 'Climb above the whole flock, then come down through its edge.', seconds: 170, prey: 'Starling', birds: 3200, crowd: 4, stars: [85, 125], hour: 19.3, until: 20, land: 'Hills', season: WINTER, clouds: 1, wind: 3, rivals: 1, rival: 'sparrowhawk', aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 1600, rule: 'points', seconds: 160, prey: 'Starling', birds: 3600, crowd: 4, stars: [90, 115], hour: 19.6, until: 20.6, land: 'Hills', season: WINTER, clouds: 0, rivals: 2, rival: 'falcon', aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
   { goal: 12, tip: 'The last hunt: from sunset into the night.', seconds: 240, prey: 'Starling', birds: 4000, crowd: 4, stars: [140, 175], hour: 19, until: 22, land: 'Hills', season: WINTER, clouds: 1, rivals: 2, rival: 'falcon', aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
-  // Bonus flights: each with a bird of its own, as that bird hunts
-  { goal: 3, bird: 'seaeagle', tip: 'A flying barn door. It turns slowly and cannot chase: line up from far off, then drop on a gull below you.', seconds: 170, prey: 'Gull', birds: 1400, crowd: 6, stars: [70, 115], hour: 7.5, until: 8.5, clouds: 1, wind: 2, aim: { cone: 0.28, range: 0.85, homing: 2 }, jink: 1.2 },
-  { goal: 4, rule: 'chase', bird: 'gyrfalcon', tip: 'It is slow to get going, then outflies everything on the level. Start far behind a bird and hold the attack.', seconds: 180, prey: 'Jackdaw', birds: 1800, crowd: 5, stars: [80, 120], hour: 11, land: 'Mountains', season: WINTER, clouds: 1, aim: { cone: 0.24, range: 0.8, homing: 1.7 }, jink: 1.5 },
-  { goal: 4, rule: 'chase', bird: 'saker', tip: 'Low and fast over the open fields: come up level behind a starling and run it down.', seconds: 170, prey: 'Starling', birds: 2000, crowd: 5, stars: [70, 110], hour: 9, land: 'Hills', season: AUTUMN, clouds: 1, wind: 3, aim: { cone: 0.24, range: 0.7, homing: 1.7 }, jink: 1.5 },
+  // Bonus flight: a bird of its own, as it hunts
   { goal: 5, bird: 'lanner', tip: 'A second lanner hunts this flock with you. Watch for the birds it splits off.', seconds: 170, prey: 'Pigeon', birds: 2000, crowd: 5, stars: [80, 120], hour: 15, until: 16, land: 'Hills', clouds: 0, rivals: 1, rival: 'lanner', aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
-  { goal: 4, bird: 'bald', misses: 5, tip: 'Gusts throw even an eagle about. Keep your height for the next attack.', seconds: 190, prey: 'Gull', birds: 1800, crowd: 6, stars: [90, 135], hour: 16.5, until: 18.5, clouds: 4, wind: 3, gusts: 0.5, aim: { cone: 0.27, range: 0.8, homing: 1.9 }, jink: 1.3 },
 ];
 // The canyons cannot be drawn where WebGPU is only at its compatibility level:
 // there these stand in for Red walls, and teach the same.
@@ -291,24 +299,27 @@ const STAND_IN: Level[] = [
 
 // The levels come in chapters, each bringing in one thing. A chapter is
 // open from the start, or once the level `after` is won. One made for a bird
-// is flown with it, and `stars` won there open that bird everywhere else.
-interface Chapter { name: string; where: string; first: number; after?: number; bird?: { id: RaptorId; stars: number } }
+// is flown with it, and `stars` won there open that bird everywhere else; so do
+// the stars of a chapter that only `opens` one, flown with other birds.
+interface Prize { id: RaptorId; stars: number }
+interface Chapter { name: string; where: string; first: number; after?: number; bird?: Prize; opens?: Prize }
 const CHAPTERS: Chapter[] = [
   { name: 'Sunset at sea', where: 'just off the coast', first: 0 },
   { name: 'Unseen', where: 'birds on the ground', first: 5, after: 1 },
   { name: 'White cliffs', where: 'along the chalk coast', first: 10 },
   { name: 'Summer evening', where: 'swifts over the hills', first: 15, after: 10, bird: { id: 'hobby', stars: 8 } },
-  { name: 'Red walls', where: 'in the red canyons', first: 20 },
+  { name: 'Red walls', where: 'in the red canyons', first: 20, opens: { id: 'saker', stars: 8 } },
   { name: 'Winter fields', where: 'over the snowy hills', first: 25, after: 20, bird: { id: 'merlin', stars: 8 } },
   { name: 'The hare', where: 'in the mountains, summer and winter', first: 30, after: 14, bird: { id: 'eagle', stars: 8 } },
   { name: 'Hedges in blossom', where: 'low over the spring hills', first: 35, after: 22, bird: { id: 'sparrowhawk', stars: 8 } },
-  { name: 'White on white', where: 'ptarmigan on the winter fells', first: 40, after: 30 },
+  { name: 'White on white', where: 'ptarmigan on the winter fells', first: 40, after: 30, bird: { id: 'gyrfalcon', stars: 8 } },
   { name: 'The plunge', where: 'fish in a mountain lake', first: 45, after: 41 },
-  { name: 'The storm', where: 'over a rough sea', first: 50, after: 42 },
-  { name: 'The great roost', where: 'as night falls', first: 55, after: 52 },
-  { name: 'Bonus flights', where: 'five more birds, each on a hunt of its own', first: 60, after: 59 },
+  { name: 'Winter storm', where: 'birds on a rough winter sea', first: 50, after: 42, bird: { id: 'seaeagle', stars: 8 } },
+  { name: 'The great roost', where: 'as night falls', first: 55, after: 52, opens: { id: 'bald', stars: 8 } },
+  { name: 'Bonus flight', where: 'the lanner, and a second one to share the flock with', first: 60, after: 59 },
 ];
 const chapterOf = (i: number) => CHAPTERS.filter((c) => c.first <= i).at(-1)!;
+const prizeOf = (c: Chapter) => c.bird ?? c.opens;
 const starsIn = (chapter: Chapter, stars: number[]) =>
   stars.reduce((a, n, i) => a + (i < LEVELS.length && chapterOf(i) === chapter ? n : 0), 0);
 
@@ -335,6 +346,7 @@ const MISS_SPENDS = 0.25; // or the share of its strength a sprint spends
 const MISS_APART = 4;
 const WORD_COMES = 0.4; // seconds after a dive by which word of a catch has come
 const GUST = 0.16; // world units a second the hardest gust carries the falcon
+const VEER_TIME = 70; // seconds for a shifting wind to swing away and back
 
 // And what it says of the marks where the bird of prey is flying.
 const AIM_TIPS: Record<Aim, string> = {
@@ -349,6 +361,10 @@ const AIM_TIPS: Record<Aim, string> = {
 const PRACTICE: Level = {
   goal: 1, seconds: 0, prey: 'Starling', birds: 1000, crowd: 6, stars: [0, 0], hour: 12, land: 'Hills', clouds: 1, wind: 0, aim: { cone: 0.28, range: 0.8, homing: 1.9 }, jink: 1.2,
 };
+// Winter storm: how far off the birds the eagle starts, and how high over the sea.
+const RAFT_STARTS = 0.7;
+const RAFT_HIGH = 0.25; // (some 80 m)
+const RAFT_FLOATS = 0.00005; // a bird on the water, its place over the sea (its belly is below it)
 const HARE_SOAR = 1.2; // how high over the sea the eagle starts, above what the hare sees
 const HARE_CEILING = HARE_SOAR + 0.5; // and how high it may go there
 const HARE_STARTS = 2; // how far from the hare it starts
@@ -478,6 +494,7 @@ const HOP_BEATS = 9; // wingbeats a second
 const MARK_FADES = [0.7, 1.3];
 // px it keeps in from the sides, and from the foot, clear of the labels there.
 const MARK_IN = [34, 64];
+const MARK_ROOM = [90, 40]; // px a mark takes up, wide and high
 const SEES = 2.6; // how far off they can see it
 const SEES_AT_ALL = 0.35; // and how near they always do
 const SEEN_LOW = 0.2; // how much of the meter fills in a second, right by them, skimming the ground
@@ -681,6 +698,7 @@ const CAMERA_KEY = 'flocksim.falcon3d.camera';
 const LEARNT_KEY = 'flocksim.falcon3d.tutorial'; // the tutorial has been flown to its end
 const BIRD_KEY = 'flocksim.falcon3d.bird'; // which bird the player flies
 const BIRDS_KEY = 'flocksim.falcon3d.birds'; // '1' once the cheat has opened every bird
+const WON_BIRDS_KEY = 'flocksim.falcon3d.won-birds'; // birds won on levels since dropped
 const SLOW_KEY = 'flocksim.falcon3d.slow-motion'; // '1' or '0', once chosen
 const WISPS_KEY = 'flocksim.falcon3d.wisps'; // '0' once turned off: the pale streaks in rising air
 const SOARERS_KEY = 'flocksim.falcon3d.soarers'; // '0' once turned off: the birds circling in it
@@ -713,6 +731,23 @@ try {
     if (best > 45) localStorage.setItem(BEST_KEY, String(best + 5));
     localStorage.setItem(LAYOUT_KEY, '2');
   }
+  // Four of the five bonus flights, levels 61 to 63 and 65, were dropped: their
+  // birds now come with chapters. One already won stays open, and the lanner's
+  // level, the fourth, is now the first.
+  if (localStorage.getItem(LAYOUT_KEY) !== '3') {
+    const stars = loadNumbers(STARS_KEY);
+    const had = ([[60, 'seaeagle'], [61, 'gyrfalcon'], [62, 'saker'], [64, 'bald']] as const).filter(([i]) => stars[i]);
+    if (had.length) localStorage.setItem(WON_BIRDS_KEY, JSON.stringify(had.map(([, id]) => id)));
+    for (const key of [STARS_KEY, SCORES_KEY]) {
+      const kept = loadNumbers(key);
+      if (kept.length <= 60) continue;
+      kept.splice(60, 5, kept[63] ?? 0);
+      localStorage.setItem(key, JSON.stringify(Array.from(kept, (n) => n ?? 0)));
+    }
+    const best = Number(localStorage.getItem(BEST_KEY)) || 0;
+    if (best > 60) localStorage.setItem(BEST_KEY, '60');
+    localStorage.setItem(LAYOUT_KEY, '3');
+  }
 } catch {
   // private browsing
 }
@@ -728,9 +763,9 @@ const isOpen = (i: number, stars = loadStars()) => {
 const birdOf = (i: number): RaptorId | undefined => LEVELS[i].flush?.bird ?? LEVELS[i].lent ?? LEVELS[i].bird ?? chapterOf(i).bird?.id;
 // What opens a bird, if it has yet to be opened: stars in its chapter, or a win in its level.
 const lockedBy = (id: RaptorId, stars = loadStars()): string | undefined => {
-  if (localStorage.getItem(BIRDS_KEY) === '1') return undefined;
-  const chapter = CHAPTERS.find((c) => c.bird?.id === id);
-  if (chapter) return starsIn(chapter, stars) < chapter.bird!.stars ? `${chapter.bird!.stars} ★ in ${chapter.name}` : undefined;
+  if (localStorage.getItem(BIRDS_KEY) === '1' || localStorage.getItem(WON_BIRDS_KEY)?.includes(`"${id}"`)) return undefined;
+  const chapter = CHAPTERS.find((c) => prizeOf(c)?.id === id);
+  if (chapter) return starsIn(chapter, stars) < prizeOf(chapter)!.stars ? `${prizeOf(chapter)!.stars} ★ in ${chapter.name}` : undefined;
   const own = LEVELS.findIndex((L) => L.bird === id);
   return own >= 0 && !stars[own] ? `level ${own + 1}` : undefined;
 };
@@ -818,7 +853,7 @@ async function start(): Promise<void> {
   const slowed = () => (hunting ? HARE_PACE : 1);
   const metres = () => (hunting ? HARE_METRES : METRES);
   const fowl = () => hunting && current().prey === 'Ptarmigan';
-  const quarryLong = () => (fowl() ? FOWL_LENGTH : HARE_LENGTH);
+  const quarryLong = () => (fowl() || afloat() ? FOWL_LENGTH : HARE_LENGTH);
   let cameraIndex = Math.max(0, CAMERAS.findIndex(({ mode }) => mode === localStorage.getItem(CAMERA_KEY)));
   const mode = () => CAMERAS[cameraIndex].mode;
   const orbit = new OrbitCamera(canvas, () => mode() === 'overview', () => {});
@@ -1022,6 +1057,10 @@ async function start(): Promise<void> {
   let learning = false; // the tutorial: a free flight with lessons
   let hunting = false; // after a hare (set by setUp, from the level), or fish
   let plunge: Plunge | null = null; // and this is its hunt (set by setUp)
+  let raft: Raft | null = null; // Winter storm's birds on the water (set when they settle)
+  let rafted = new Float32Array(0); // as written to the flock
+  let taking = -1; // which of them is written flying, for the catch
+  const afloat = () => hunting && !!current().raft;
   let plungeSnatched = -Infinity; // the last grab it has been told of
   // After a hare: still high up and looking; looking close; where on the
   // ground; how nearly picked out; and where it was last seen.
@@ -1228,7 +1267,7 @@ async function start(): Promise<void> {
     }
     if (hunting) {
       startHunt();
-      aloft = !fowl(); // the gyrfalcon comes in low
+      aloft = !fowl() && !afloat(); // the gyrfalcon comes in low, and so does the eagle over the sea
       foundAt = Infinity;
       soughtFrom = flown;
       stooped = 1;
@@ -1257,7 +1296,7 @@ async function start(): Promise<void> {
   let seenFrom = 0; // and how far off it was
   let hidden = false; // close enough to be seen, but behind something
   // How high the ground and what grows on it stand at (x, z), over the sea's level.
-  const landAt = (x: number, z: number) => (walled ? cliffs.groundAt(x, z) : flock?.updraught?.groundAt(x, z, !hunting, eyeHeight) ?? 0);
+  const landAt = (x: number, z: number) => (current().raft ? 0 : walled ? cliffs.groundAt(x, z) : flock?.updraught?.groundAt(x, z, !hunting, eyeHeight) ?? 0);
   // (In the mountains the woods hide, each as a solid bank.)
   const coverAt = (x: number, z: number) => {
     if (walled) return 0;
@@ -1428,11 +1467,11 @@ async function start(): Promise<void> {
   // The eagle starts somewhere round the edge, out of the mark's reach of the
   // hare, flying inward.
   const startHunt = () => {
-    const at = landed && hunting ? hare.home : [0, 0];
+    const at = landed && hunting ? (afloat() ? raft?.centre ?? [0, 0] : hare.home) : [0, 0];
     const round = Math.random() * Math.PI * 2;
-    const far = fowl() ? FOWL_STARTS : HARE_STARTS;
+    const far = fowl() ? FOWL_STARTS : afloat() ? RAFT_STARTS : HARE_STARTS;
     const [px, pz] = [at[0] + Math.cos(round) * far, at[1] + Math.sin(round) * far];
-    falcon.pos = [px, fowl() ? SEA + landAt(px, pz) + HARE_HIGH : SEA + HARE_SOAR, pz];
+    falcon.pos = [px, fowl() ? SEA + landAt(px, pz) + HARE_HIGH : SEA + (afloat() ? RAFT_HIGH : HARE_SOAR), pz];
     yaw = round + Math.PI + (Math.random() - 0.5);
     falcon.vel = heading().map((v) => v * speed);
     behindDir = eyeDir = heading();
@@ -1662,6 +1701,88 @@ async function start(): Promise<void> {
       prey = { at: [birds[0], birds[1], birds[2]], vel: flies ? [birds[4], birds[5], birds[6]] : [0, 0, 0], when: flock.flown, seen: flown };
     }
   };
+  // Winter storm: the birds on the water (raft.ts). `landed` holds only the
+  // one the eagle is nearest to, for the mark, the zoom and the dot on it.
+  const settleRaft = () => {
+    const waters = current().raft!;
+    const way = Math.random() * Math.PI * 2;
+    raft = new Raft(waters, [Math.cos(way) * 0.4, Math.sin(way) * 0.4]);
+    rafted = new Float32Array(waters.birds * 8);
+    taking = -1;
+    hare.loosed = -Infinity;
+    const [x, z] = raft.centre;
+    const birds = new Float32Array([x, SEA, z, SITTING_DOWN, 0.01, 0, 0, 0]);
+    fields = [{ at: [x, z], wide: 0, sees: 1 }];
+    landed = { birds, shown: birds.slice(), feeds: [], goes: new Float32Array(1).fill(Infinity), facing: 0, home: new Uint8Array(1), lookouts: 0, size: 1 };
+    startHunt();
+    drawRaft(); // (already on the water behind the briefing)
+  };
+  const moveRaft = (dt: number) => {
+    raft!.step(dt, [falcon.pos[0], falcon.pos[1] - SEA, falcon.pos[2]], falcon.vel as Vec3, true);
+    for (const { x, z } of raft!.splashes) wet.throwUp([x, SEA, z], 25, 0.2);
+    const said = raft!.say();
+    if (said) showToast(said, 1.2);
+    if (raft!.waters.flies && raft!.swimmers[0].flown === 0) burstAt = Math.min(burstAt, flown);
+  };
+  // Writes them to the flock. As the eagle's feet reach one, it is written
+  // flying, for the catch there, as the hare is.
+  const drawRaft = () => {
+    reaching = heaving = 0;
+    if (!landed || !flock || !raft || grabbed > -Infinity) return;
+    if (flown - hare.loosed >= HARE_LOOSE) taking = -1;
+    const ahead = norm(falcon.vel as Vec3);
+    const high = HARE_TALL * HARE_LENGTH * PREDATOR_SIZE_3D * settings.birdSize;
+    let takes = false;
+    let target = -1; // the one it has its eye on
+    let best = Infinity;
+    let nearest = -1; // and the nearest to be seen, for the mark
+    let near = Infinity;
+    raft.swimmers.forEach((s, i) => {
+      const b = i * 8;
+      const flies = s.flown >= 0;
+      const speed = raft!.speed(s);
+      const under = s.under > 0;
+      rafted.set([s.x, under ? SEA - 0.5 : SEA + s.y + (flies ? 0 : RAFT_FLOATS), s.z, flies ? (s.flown * 4 * Math.PI * 2) % (Math.PI * 2) : SITTING_DOWN, Math.cos(s.heading) * Math.max(speed, 0.01), 0, Math.sin(s.heading) * Math.max(speed, 0.01), flies ? 1 : 0], b);
+      if (under) return;
+      const rel = [s.x - falcon.pos[0], rafted[b + 1] - falcon.pos[1], s.z - falcon.pos[2]];
+      const away = Math.hypot(...rel);
+      const along = rel[0] * ahead[0] + rel[1] * ahead[1] + rel[2] * ahead[2];
+      const beside = Math.sqrt(Math.max(away * away - along * along, 0));
+      if (away < near) [near, nearest] = [away, i];
+      if (away < current().aim.range && along > away * Math.cos(HARE_EYED) && beside < best) [best, target] = [beside, i];
+      if (takes || (taking >= 0 && taking !== i)) return;
+      if (taking < 0 && falcon.diving && falcon.cooldown !== NEVER && beside < CATCH_SIDE * 2 && along > 0) {
+        const due = Math.max(along - HARE_TALONS * HARE_SMALL, 0) / Math.max(Math.hypot(...falcon.vel), 0.01);
+        reaching = Math.max(reaching, smooth((HARE_REACHES - due) / (HARE_REACHES * 0.7)));
+        heaving = Math.max(heaving, smooth((HARE_HEAVES - due) / 0.3));
+        if (along <= HARE_GRIP && beside < HARE_BESIDE) {
+          taking = i;
+          hare.loosed = flown;
+        }
+      }
+      if (taking === i) {
+        takes = true;
+        if (!flies) rafted[b + 1] = SEA + RAFT_FLOATS + high;
+        rafted[b + 3] = 0;
+        rafted[b + 7] = 0;
+      }
+    });
+    // (A gull in the air is the game's to take, not the flock's till then.)
+    if (raft.waters.flies && raft.swimmers[0].flown >= 0 && !takes) falcon.cooldown = NEVER;
+    flock.writeBirds(0, rafted);
+    const marked = taking >= 0 ? taking : target >= 0 ? target : nearest;
+    if (marked >= 0) {
+      const s = raft.swimmers[marked];
+      const at: Vec3 = [s.x, SEA + s.y, s.z];
+      landed.birds.set(at);
+      fields[0].at = [s.x, s.z];
+    }
+    if (target >= 0) {
+      const s = raft.swimmers[target];
+      const speed = raft.speed(s);
+      prey = { at: [s.x, rafted[target * 8 + 1], s.z], vel: [Math.cos(s.heading) * speed, 0, Math.sin(s.heading) * speed], when: flock.flown, seen: flown };
+    }
+  };
   // Whether the bird standing at (bx, by, bz) sees past the hedges, trees and
   // rises between it and (x, y, z).
   const inSight = (bx: number, by: number, bz: number, x: number, y: number, z: number) => {
@@ -1694,6 +1815,7 @@ async function start(): Promise<void> {
   // only: the hare sees past them, and is seen).
   const hareShows = () => {
     if (!landed) return false;
+    if (afloat()) return true; // (open water: nothing to hide it)
     const [hx, hy, hz] = landed.birds;
     const [x, y, z] = falcon.pos;
     if (!inSight(hx, hy, hz, x, y, z)) return false;
@@ -1742,10 +1864,20 @@ async function start(): Promise<void> {
   };
   const stalk = (dt: number) => {
     if (!landed) {
-      if (!hunting) settle();
+      if (afloat()) settleRaft();
+      else if (!hunting) settle();
       else if (flock?.updraught) settleHare();
     }
     if (!landed || !flock || !playing) return;
+    if (afloat()) {
+      if (grabbed > -Infinity) return;
+      moveRaft(dt);
+      drawRaft();
+      wet.step(dt);
+      const gull = raft!.swimmers[0];
+      if (raft!.waters.flies && gull.flown >= 0 && Math.hypot(gull.x - falcon.pos[0], gull.z - falcon.pos[2]) > FOWL_GONE) lost();
+      return;
+    }
     if (fowl()) {
       if (grabbed > -Infinity) return;
       if (flown - hare.loosed >= HARE_LOOSE) moveFowl(dt);
@@ -1857,7 +1989,8 @@ async function start(): Promise<void> {
   const setUp = () => {
     const L = current();
     flush = L.flush ?? null;
-    hunting = !!L.hare || !!L.fish;
+    hunting = !!L.hare || !!L.fish || !!L.raft;
+    raft = null;
     bird = (learning ? undefined : free ? freeChoice.bird : birdOf(level)) || chosen;
     showCameraLabel();
     hour = L.hour;
@@ -1869,7 +2002,7 @@ async function start(): Promise<void> {
     const { pace, together, share = 1 } = PREY[L.prey];
     const usual = defaultsFor(MODE_3D);
     settings.birdSize = usual.birdSize * (hunting ? HARE_SMALL : 1);
-    settings.birdColour = BIRD_COLOURS.find(({ name }) => name === (hunting && L.prey !== 'Ptarmigan' ? 'Sparrow' : L.prey))!.colour;
+    settings.birdColour = BIRD_COLOURS.find(({ name }) => name === (hunting && L.prey !== 'Ptarmigan' && !L.raft ? 'Sparrow' : L.prey))!.colour;
     settings.minSpeed = usual.minSpeed * pace / kindSize(L.prey);
     settings.maxSpeed = usual.maxSpeed * pace / kindSize(L.prey);
     settings.alignment = usual.alignment * together;
@@ -1880,7 +2013,7 @@ async function start(): Promise<void> {
     cliffs.canyon = land === 'Canyon';
     walled = coast || cliffs.canyon;
     // (The canyons' few trees are lower than that.)
-    floor = land === 'Sea' || walled ? FLOOR : hunting ? SEA + FLUSH_FLOOR * HARE_SMALL * 2 : flush ? SEA + FLUSH_FLOOR : SEA + TREES_TALL * eyeHeight + 0.05;
+    floor = (land === 'Sea' && !L.raft) || walled ? FLOOR : hunting ? SEA + FLUSH_FLOOR * HARE_SMALL * 2 : flush ? SEA + FLUSH_FLOOR : SEA + TREES_TALL * eyeHeight + 0.05;
     thermals.reset(land !== 'Sea' && !coast && !learning && !flush && !L.fish, floor, land === 'Mountains'); // the tutorial raises its own, when it comes to it
     toldOfLift = learning; // a lesson has it soar
     overLand = land !== 'Sea' && !coast;
@@ -1898,7 +2031,8 @@ async function start(): Promise<void> {
     flock.falcon = falcon;
     note('land and flock made');
     flock.paleOverSea = true;
-    flock.quarry = hunting && !L.fish ? quarryLong() : 0;
+    flock.quarry = L.hare || L.raft ? quarryLong() : 0; // (drawn as big as it is)
+    flock.flat = !!L.raft; // (a bird on the water would be lost among the waves)
     reaching = heaving = 0;
     if (coast) flock.windWay = cliffs.onshore() + (Math.random() * 2 - 1) * SEA_BREEZE;
     armLong = 1;
@@ -1995,7 +2129,7 @@ async function start(): Promise<void> {
     hudLevelText.data = learning ? 'Tutorial' : free ? 'Free flight' : `Level ${level + 1}`;
     hud.classList.toggle('free', free);
     hud.classList.toggle('learning', learning);
-    seenLabel.hidden = seenMeter.hidden = !flush || fowl(); // a ptarmigan sits tight, seen or not
+    seenLabel.hidden = seenMeter.hidden = !flush || fowl() || afloat(); // a ptarmigan sits tight, seen or not
     startPlunge();
     if (import.meta.env.DEV) Object.assign(window, { flock, sound, thermals });
   };
@@ -2280,7 +2414,10 @@ async function start(): Promise<void> {
         grid = el('div', 'herd-levels');
         const name = el('h2', '', chapter.name);
         if (!open) name.append(el('span', 'falcon-locked', ` · win level ${chapter.after! + 1} to open`));
-        else if (chapter.bird && lockedBy(chapter.bird.id, stars)) name.append(el('span', 'falcon-locked', ` · ${starsIn(chapter, stars)} of ${chapter.bird.stars} ★ to open the ${raptor(chapter.bird.id).name}`));
+        else {
+          const prize = prizeOf(chapter);
+          if (prize && lockedBy(prize.id, stars)) name.append(el('span', 'falcon-locked', ` · ${starsIn(chapter, stars)} of ${prize.stars} ★ to open the ${raptor(prize.id).name}`));
+        }
         content.push(name, grid);
       }
       const b = el('button', '');
@@ -2586,7 +2723,9 @@ async function start(): Promise<void> {
     hareDot.style.left = `${p[0]}px`;
     hareDot.style.top = `${p[1]}px`;
   };
+  const stood: [number, number][] = []; // where this frame's marks stand, so none covers another
   const drawFlockMarks = () => flockMarks.forEach(({ box, arrow, text }, k) => {
+    if (k === 0) stood.length = 0;
     // (After a hare, only once it has been picked out and has blinked.)
     const shows = flush && landed && playing && !cinema && (hunting || burstAt === Infinity) && grabbed === -Infinity;
     const field = !shows || (hunting && !(flown - foundAt >= 2 * HARE_BLINK * HARE_BLINKS)) ? undefined : fields[k];
@@ -2618,9 +2757,15 @@ async function start(): Promise<void> {
     // (The hare's stays all the way in: so small a thing is soon lost.)
     // (A fish's goes as it comes over it, to leave the water clear to look into.)
     box.style.opacity = String(off || hunting ? 1 : fish ? smooth((far / plungeWorld.metre - 30) / 20) : smooth((far - MARK_FADES[0]) / (MARK_FADES[1] - MARK_FADES[0])));
-    box.style.left = `${p![0]}px`;
     // (On the flock, it stands above the birds, not over them.)
-    box.style.top = `${p![1] - (off ? 0 : 30)}px`;
+    const [mx, my] = [p![0], p![1] - (off ? 0 : 30)];
+    // (One that would cover another, as two fish nearly in line, goes above or below it.)
+    const [wide, high] = MARK_ROOM;
+    const y = [0, -1, 1, -2, 2].map((n) => my + n * high)
+      .find((y) => (y === my || y >= under) && !stood.some(([x, other]) => Math.abs(x - mx) < wide && Math.abs(other - y) < high)) ?? my;
+    if (Number(box.style.opacity) > 0.05) stood.push([mx, y]);
+    box.style.left = `${mx}px`;
+    box.style.top = `${y}px`;
     arrow.style.transform = `rotate(${turn}rad)`;
     text.textContent = fish ? `${fish.name} · ${Math.round(far / plungeWorld.metre)} m` : `${Math.round(far * metres())} m`;
   });
@@ -3004,6 +3149,8 @@ async function start(): Promise<void> {
     const within = `within ${clock(L.seconds)}`;
     if (L.fish) return `Take fish from the lake: ${L.goal} points ${within}. A roach is 1; the pike, lying still, is 3, but heavy.`;
     if (L.hare && L.prey === 'Ptarmigan') return `Catch the ptarmigan ${within}. It sits tight till you are all but on it, then flies: stay with it till it tires.`;
+    if (L.raft) return L.raft.flies ? `Take the gull ${within}. It sits till it has seen you, then flies: stay with it till it tires.`
+      : `Take ${L.raft.birds === 1 ? 'the coot' : 'one of the coots'} ${within}. A coot dives as you close: each dive tires it, till it can no longer get under.`;
     if (L.hare) return `Catch the hare ${within}. It sees you from ${Math.round(SEES * L.flush!.sees! * HARE_SIGHT * HARE_METRES)} m: be within ${Math.round(L.flush!.unawares! * HARE_METRES)} m when it does, or it gets away.`;
     if (L.flush) return `Catch ${birdsText(L.goal, L.prey)} ${within}, each from a flock on the ground. Be within ${(L.flush.unawares ?? UNAWARES) * METRES} m when they see you, or they get away.`;
     if (L.rule === 'high') return `Catch ${birdsText(L.goal, L.prey)} ${within}, each from a high dive: climb well above the flock first.`;
@@ -3209,7 +3356,8 @@ async function start(): Promise<void> {
     const before = all[level] ?? 0;
     const better = stars > before;
     const made = birdOf(level);
-    const wasLocked = made && lockedBy(made, all);
+    const prize = prizeOf(chapterOf(level))?.id ?? made;
+    const wasLocked = prize && lockedBy(prize, all);
     if (better) {
       all[level] = stars;
       store(STARS_KEY, JSON.stringify(Array.from(all, (n) => n ?? 0)));
@@ -3222,11 +3370,11 @@ async function start(): Promise<void> {
       store(SCORES_KEY, JSON.stringify(Array.from(scores, (n) => n ?? 0)));
     }
     const opens = before === 0 ? CHAPTERS.find((c) => c.after === level) : undefined;
-    const birdOpens = wasLocked && !lockedBy(made, all);
+    const birdOpens = wasLocked && !lockedBy(prize, all);
     show(last ? 'The sky is yours' : 'Well flown!', [
       starText(stars) + (better && before > 0 ? ' · new best' : ''),
-      `Level ${level + 1}: ${plunge ? `${caught} points of fish` : `${fowl() ? 'the ptarmigan' : hunting ? 'the hare' : birdsText(caught, current().prey)} caught`} in ${clock(time)}.`,
-      ...(hunting && !fowl() && !plunge ? [seenText()] : []),
+      `Level ${level + 1}: ${plunge ? `${caught} points of fish` : `${fowl() ? 'the ptarmigan' : afloat() ? `the ${PREY[current().prey].one}` : hunting ? 'the hare' : birdsText(caught, current().prey)} caught`} in ${clock(time)}.`,
+      ...(hunting && !fowl() && !plunge && !afloat() ? [seenText()] : []),
       ...(plunge ? [] : [scoreLine() + (bestScore === 0 ? '' : score > bestScore ? ' New best!' : ` Your best: ${pointsText(bestScore)}.`)]),
       ...(opens ? [`New levels: ${opens.name}, ${opens.where}.`] : []),
       ...(stars < 3 ? [`${starText(stars + 1)} within ${clock(LEVELS[level].stars[3 - stars - 1])}.`] : []),
@@ -3234,7 +3382,7 @@ async function start(): Promise<void> {
     ], last
       ? [['Levels', levels], ['Play again', brief]]
       : [['Next level', () => { level++; brief(); }], ['Play again', brief], ['Levels', levels]]);
-    if (birdOpens) card.querySelector('h1')!.after(birdUnlocked(made));
+    if (birdOpens) card.querySelector('h1')!.after(birdUnlocked(prize));
   };
   // The achievement of opening a bird, at the head of the winning card.
   const birdUnlocked = (id: RaptorId) => {
@@ -3252,6 +3400,13 @@ async function start(): Promise<void> {
   };
   const lost = () => {
     const L = LEVELS[level];
+    if (L.raft) {
+      show(left > 0 ? 'It got away' : "Time's up", [L.raft.flies ? 'The gull is still free.' : `No coot taken. They dived ${raft?.dived ?? 0} times.`], [
+        ['Try again', brief],
+        ['Levels', levels],
+      ]);
+      return;
+    }
     if (L.hare) {
       show(left > 0 ? 'It got away' : "Time's up", [L.prey === 'Ptarmigan' ? fowlText(false) : seenText()], [
         ['Try again', brief],
@@ -3585,7 +3740,7 @@ async function start(): Promise<void> {
     let wantPitch = climb !== 0 ? (diving ? mix(-STOOP, Math.sign(climb) * f.climb, Math.abs(climb)) : climb * (climb > 0 ? steepest : f.climb)) : sprinting ? marked?.pitch ?? 0 : approaching ? 0 : folding ? (marked ? Math.min(marked.pitch, fast ? ZOOM_PITCH : -DIVE_TIPS) : -STOOP) : 0;
     // After a hare, steered neither up nor down, it keeps its height over
     // the land till it is seen.
-    const keeps = hunting && playing && (burstAt === Infinity || fowl()) && climb === 0 && !attacking && !folding && !approaching;
+    const keeps = hunting && playing && (burstAt === Infinity || fowl() || afloat()) && climb === 0 && !attacking && !folding && !approaching;
     if (keeps) {
       // (Over the woods near ahead too, high enough to clear them.)
       const under = Math.max(...[0, 0.1, 0.2, 0.4, 0.8].map((d) => {
@@ -3690,6 +3845,16 @@ async function start(): Promise<void> {
       }
     }
     swerving += (leaning - swerving) * Math.min(8 * dt, 1);
+    // A shifting wind blows onto the cliffs, swings away along them, and back.
+    const veers = current().veers ?? 0;
+    if (flock) {
+      // (Held a while at either end: it starts onshore.)
+      const swung = playing && veers ? smooth(0.5 - 1.2 * Math.cos((2 * Math.PI * played) / VEER_TIME)) : 0;
+      if (veers && playing && (swung > 0.5) !== (flock.veer > veers / 2)) {
+        showToast(swung > 0.5 ? 'The wind is swinging off the cliffs: the lift is going' : 'The wind is back off the sea: climb', 3.5);
+      }
+      flock.veer = veers * swung;
+    }
     // The gusts carry it downwind, now harder, now hardly at all.
     const gusts = current().gusts ?? 0;
     if (playing && gusts > 0 && flock) {
@@ -3780,7 +3945,7 @@ async function start(): Promise<void> {
       onContact();
       onContact = null;
       void sound.cry(0, true); // not before: it dives in silence
-      if (!hunting || fowl()) shedPlumes(); // (a hare has none to lose)
+      if (!hunting || fowl() || afloat()) shedPlumes(); // (a hare has none to lose)
     }
     // A rival's catch leaves a few feathers too, once the bird is in its feet.
     for (let k = 1; flock && k < flock.predatorCount; k++) {
@@ -4362,7 +4527,7 @@ async function start(): Promise<void> {
     drawAir();
     drawHeight();
     drawRush();
-    if (plunge) wet.draw((at) => onPage(at));
+    if (plunge || raft) wet.draw((at) => onPage(at));
     else {
       wet.clear();
       wetPhase = 'fly';

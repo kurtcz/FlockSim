@@ -22,43 +22,25 @@ new land for now.** Chapter numbers are kept, so there are gaps.
 
 | Order | Chapter | To do |
 | --- | --- | --- |
-| 1 | The plunge (10) | make hovering work with touch and a controller; win every level by hand; settle the star times |
+| 1 | The plunge (10) | try hovering on a phone and with a real controller; win every level by hand; settle the star times |
 | 2 | The hare (7) | try touch, a controller and the zoom on the right mouse button; fly the gusts, low sun and winter levels; settle the star times |
 | 3 | White on white (9) | settle the star times |
+| 4 | Winter storm (15) | make the coot and the gull hunts by hand; fly the gale; settle the star times |
+| 5 | White cliffs (3) and Red walls (5) | fly the shifting wind and the two Unseen approaches by hand; settle their star times |
 
-### 2. Fix what does not match
+### 2 to 5. Done
 
-- Woodpigeons are drawn as feral pigeons (2).
-- The white-throated swift is named in a briefing and drawn as the common swift (5).
-- Sparrows chatter as starlings do (8).
-- The hare stays brown in winter (7).
+- Mismatches fixed (the white-throated swift and the woodpigeon are their own
+  birds), and two fish nearly in line no longer share a label.
+- **Winter storm** is built, in place of the old storm; see *Winter storm* below.
+- **The repeating bonus flights are gone.** Their birds open with 8 ★ in a chapter:
+  white-tailed eagle in Winter storm, gyrfalcon in White on white, saker in Red
+  walls, bald eagle in The great roost. A bird already won stays won.
 
-### 3. Winter storm (15)
-
-Decided: build it. A white-tailed eagle wears down water birds in the gale, in
-place of the old storm. Start on today's rough sea, with no new coast. It needs
-birds that sit on water and dive.
-
-### 4. Ditch the bonus flights that repeat
-
-| Bonus level | Verdict | The bird then opens by (proposed) |
-| --- | --- | --- |
-| 61 white-tailed eagle | ditch, with the storm | 8 ★ in Winter storm |
-| 62 gyrfalcon | ditch | 8 ★ in White on white |
-| 63 saker | ditch: the merlin's chase | 8 ★ in Red walls |
-| 64 lanner | keep: the only hunt as a pair | its level, as today |
-| 65 bald eagle | ditch: the white-tailed eagle's hunt | 8 ★ in The great roost |
-
-- **Give each bird its new way to open before its level goes.** A bird with neither
-  a chapter nor a level of its own is open from the start.
-- Today a chapter's bird also flies its levels. Red walls and The great roost need
-  a way to open a bird without that.
-- Stars are saved by level number, so the levels that stay need their stars moved.
-
-### 5. Small additions, if wanted
-
-- A shifting wind on the white cliffs (3).
-- The cliff-top and canyon-rim approaches for Unseen (3 and 5; in git, commit 409c435).
+- **A shifting wind** on the white cliffs (level 13).
+- **The cliff-top and canyon-rim approaches** are back (levels 14 and 24).
+  These three took the places of the old levels 13 and 14 and level 24, so stars
+  won there show on the new ones.
 
 ### 6. Maybe
 
@@ -99,7 +81,7 @@ birds that sit on water and dive.
 | 9 | White on white | gyrfalcon | ptarmigan | snowy mountains | late winter | midday, low sun | flush it, then outlast it | built |
 | 10 | The plunge | osprey | fish | lake or sheltered bay | early autumn | calm morning | hover, aim, feet first | built |
 | 11 | Reedbed | marsh harrier | young coots, young water birds | reeds and pools | summer | evening | slow quartering, sudden drop | planned |
-| 15 | Winter storm | white-tailed eagle | coots, sea ducks, gulls | rough sheltered coast | winter | midday to dusk | wear it down in gusts | first form |
+| 15 | Winter storm | white-tailed eagle | coots, sea ducks, gulls | rough sheltered coast | winter | midday to dusk | wear it down in gusts | built |
 | 18 | The great roost | the player's choice | starlings | reedbed, or the hills | winter | sunset to dark | everything | first form |
 
 ### The chapters
@@ -123,8 +105,7 @@ birds that sit on water and dive.
   woodpigeons, a larger flock; two fields, choose one.
 - **Later, elsewhere:** the same approach at birds feeding on cliff tops and ledges, on
   the coast and in the canyons, as single levels in chapters 3 and 5.
-- **State:** built, all five levels (see Current, 2). Feral pigeons stand in for
-  woodpigeons.
+- **State:** built, all five levels (see Current, 2).
 - **Doubt:** no study was found showing that rooks post sentries. The game's lookouts
   are birds at the edge of the flock with their heads up, and players are told no more
   than that. Big flocks see a goshawk sooner: its surprise of woodpigeons fell as the
@@ -136,10 +117,10 @@ birds that sit on water and dive.
   take them as they fly out.
 - **To master:** ride the sea wind up the face, wait above, dive on birds crossing
   below.
-- **Levels:** ride the wind; high dives on pigeons; a wind that shifts; points
-  with a rival; stamina only from rising air.
-- **State:** retuned, but the wind does not shift yet. The gull level is gone: a herring
-  gull is a rare and dangerous prey for a peregrine.
+- **Levels:** ride the wind; high dives on pigeons; a wind that shifts; an approach
+  along the cliff top; stamina only from rising air.
+- **State:** built. The gull level is gone: a herring gull is a rare and dangerous
+  prey for a peregrine.
 
 #### 4. Summer evening
 
@@ -156,12 +137,12 @@ birds that sit on water and dive.
   of height [3].
 - **To master:** find a thermal over the hot plain, circle up for free, then spend
   all that height in one long stoop beside the wall.
-- **Levels:** climb; pigeons over the plain; swifts along the rim; high dives only;
-  stamina only from rising air.
+- **Levels:** climb; pigeons over the plain; swifts along the rim; an approach under
+  the rim; stamina only from rising air.
 - **From Gemini:** the peregrine and the canyon. **Not** threading slots at full
   speed: peregrines stoop past walls through open air, they do not slalom between them.
 - **Replaces** Warm air as the thermal lesson. Warm air stays for devices that
-  cannot draw the canyons. The swift here should be the white-throated one: a repaint.
+  cannot draw the canyons.
 
 #### 6. Winter fields
 
@@ -235,7 +216,9 @@ birds that sit on water and dive.
   when to give up.
 - **Levels:** one coot; a tight raft of birds; a gull taken by surprise; the gale.
 - **Replaces** The storm, whose gusts it keeps. Starlings murmuring in a gale at sea
-  were not convincing. Needs birds that dive.
+  were not convincing.
+- **State:** built, levels 51 to 55 (see Current, 11). The rough sea is today's, with no
+  new coast, and one eagle hunts, not a pair.
 
 #### 18. The great roost
 
@@ -250,7 +233,7 @@ birds that sit on water and dive.
 ### Bonus flights
 
 One is left: the **lanner**, which hunts pigeons as a pair. The others repeat a
-chapter's hunt and go (see *Priorities*, 4). The hawk and Eleonora's falcon are
+chapter's hunt and are gone. The hawk and Eleonora's falcon are
 [set aside](chapters-set-aside.md).
 
 ### What happened to Gemini's ideas
@@ -269,7 +252,7 @@ chapter's hunt and go (see *Priorities*, 4). The hawk and Eleonora's falcon are
 
 | Mechanic | Opens | Effort |
 | --- | --- | --- |
-| Birds that sit on water and dive | 15, 11 | M |
+| Young water birds among reeds | 11 | M |
 
 New bird of prey: marsh harrier. New prey: coot and other water birds. Each has to
 come from photographs and measurements. The efforts are estimates.
@@ -315,7 +298,7 @@ footprints. The same arrow mark and zoom as for the hare.
 | 44 | drifting snow and gusts |
 | 45 | strong, quick to turn, and it hides again |
 
-It took the place of The ridge, and opens with level 31. The storm still opens
+It took the place of The ridge, and opens with level 31. Winter storm opens
 with level 43, now the third of these.
 
 ### The plunge chapter
@@ -339,8 +322,9 @@ shallower. A roach is 1 point; the pike, lying still, is 3, but heavy to carry o
 | 49 | 11:00 | wind: the water hides them by turns and pushes the osprey about |
 | 50 | 16:30 | all of it, and 4 points |
 
-**Not settled:** the star times are guesses; touch and a controller cannot hover;
-the levels have not all been won by hand.
+**Not settled:** the star times are guesses; hovering by the Hover button and by a
+controller's ✕ has been tried only in a desktop browser with simulated input; the levels
+have not all been won by hand.
 
 Stars won before the plunge came in are moved up five from level 46, once
 (`flocksim.falcon3d.layout`).
@@ -423,9 +407,9 @@ differs from the target.
 | Hedges in blossom | 36 to 40 | level 23 | 8 |
 | White on white | 41 to 45 | level 31 | 9 |
 | The plunge | 46 to 50 | level 42 | 10 |
-| The storm | 51 to 55 | level 43 | 15, with an eagle and water birds |
+| Winter storm | 51 to 55 | level 43 | 15 |
 | The great roost | 56 to 60 | level 53 | 18 |
-| Bonus flights | 61 to 65 | level 60 | lanner stays; the other four go |
+| Bonus flight | 61 | level 60 | the lanner |
 
 The ridge is gone too: 3 teaches slope wind and 5 has the swifts.
 
@@ -471,10 +455,9 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
 
 - **Finding them:** a mark over each flock gives its distance, at the screen's edge
   when the flock is out of view, and a few birds at a time flutter up and settle.
-- **Removed for now:** the cliff-top and canyon-rim levels, until chapters 3 and 5
-  take them. The game can still feed birds at an edge; the two levels are in git
-  (commit 409c435).
-- **Now:** woodpigeons are drawn as feral pigeons. Stars are saved by level number,
+- **Elsewhere:** the same approach is level 14 on the cliffs and level 24 in the
+  canyons.
+- **Now:** Stars are saved by level number,
   so stars won on the old levels 7 to 10 show on the new ones.
 
 #### 3. White cliffs (levels 11 to 15)
@@ -482,9 +465,11 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
 - **Predator and prey:** peregrine; jackdaws and pigeons
 - **Land, season, hours:** chalk coast, spring, 09:30 to 13:30
 - **To master:** climb beside the cliffs on the sea wind, then attack from above.
-- **Levels:** ride the wind; pigeons in a row; high dives; points with a rival;
-  stamina only from rising air, with two rivals.
-- **Now:** the wind does not shift.
+- **Levels:** ride the wind; high dives on pigeons; a shifting wind; a goshawk, lent
+  for the level, coming at jackdaws feeding on the cliff top; stamina only from
+  rising air, with two rivals.
+- **Shifting wind:** every 70 seconds it swings off the cliffs for about half the
+  time. The lift goes, and the air off the edge sinks. A message says so each way.
 
 #### 4. Summer evening (levels 16 to 20)
 
@@ -499,8 +484,10 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
 - **Land, season, hours:** red canyons, spring, 10:30 to 15:18
 - **To master:** circle up for free in the hot air over the plain, then spend that
   height in one long dive.
-- **Now:** the swift is drawn as the common one, not the white-throated, though
-  level 22's briefing names the white-throated.
+- **Level 24:** a sparrowhawk, lent for the level, coming at pigeons feeding on the
+  brink of the wall, from under it. Devices that cannot draw the canyons play the
+  stand-in level instead.
+- **Now:** the swift is the white-throated one, with the common swift's calls.
 
 #### 6. Winter fields (levels 26 to 30)
 
@@ -514,7 +501,8 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
 - **Predator and prey:** golden eagle, one brown hare
 - **Land, season, hours:** mountains, summer and winter, 8:00 to 17:30
 - **To master:** find it from high up, drop out of its sight, and come in low.
-- **Now:** the hare stays brown in winter.
+- **Now:** the hare stays brown in winter, as a brown hare does in life (only the
+  mountain hare turns white).
 
 #### 8. Hedges in blossom (levels 36 to 40)
 
@@ -522,8 +510,8 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
 - **Land, season, hours:** hills with hedges, spring, 13:00 to 18:00
 - **To master:** stay low where the flock does not look, then dart up at the
   last moment. The burst is short.
-- **Now:** sparrows have no voice of their own and chatter as starlings do. No
-  gardens. They fly in six separate flocks, but not from hedge to hedge.
+- **Now:** no gardens. They fly in six separate flocks, but not from hedge to
+  hedge.
 
 #### 9. White on white (levels 41 to 45)
 
@@ -538,11 +526,14 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
 - **Land, season, hours:** mountain lake, autumn, 08:30 to 16:48
 - **To master:** see *The plunge chapter* above.
 
-#### 11. The storm (levels 51 to 55)
+#### 11. Winter storm (levels 51 to 55)
 
-- **Predator and prey:** peregrine, starlings
-- **Land, season, hours:** rough sea, summer, 14:00 to 19:00, under darkening cloud
-- **To master:** hold your line in gusts.
+- **Predator and prey:** white-tailed eagle, lent for the chapter; coots, and a gull
+- **Land, season, hours:** rough sea, winter
+- **To master:** stoop, pass again as the coot comes up, until it is worn out.
+- **Levels:** one coot; a raft of 30; a gull taken by surprise; eight coots; the gale.
+- **Not settled:** star times and how soon a coot tires are guesses; not all the levels
+  have been won.
 
 #### 12. The great roost (levels 56 to 60)
 
@@ -553,14 +544,7 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
   then twelve birds from sunset into the night.
 - **Now:** hills, not a reedbed.
 
-#### 13. Bonus flights (levels 61 to 65)
+#### 13. Bonus flight (level 61)
 
-Five birds, each on a hunt of its own.
-
-| Bird | Prey | Land | Season | Hours | To master |
-| --- | --- | --- | --- | --- | --- |
-| White-tailed eagle | gulls | sea (a coast would suit it better) | summer (winter is ideal) | 07:30 to 08:30 | one well-lined drop |
-| Gyrfalcon | jackdaws (grouse and seabirds in life) | mountains | winter | 11:00 | outflying on the level |
-| Saker | starlings (ground squirrels and pigeons in life) | hills | autumn | 09:00 | the low fast run |
-| Lanner | pigeons | hills (dry country is ideal) | summer | 15:00 to 16:00 | hunting as a pair |
-| Bald eagle | gulls | rough sea (lakes are ideal) | summer (winter is ideal) | 16:30 to 18:30 | keeping height in gusts |
+The lanner, which hunts pigeons as a pair: hills, summer, 15:00 to 16:00 (dry country
+would suit it better).

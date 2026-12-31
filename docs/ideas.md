@@ -114,7 +114,7 @@ best showcase of the flock splitting.
 - **Weather**: wind gusts that push the whole flock, rain that makes the birds
   fly lower and tighter. Wind also makes Herding harder in a readable way.
 - ~~**Starling calls**~~: done, as recordings of each bird in the Kind menu.
-  Still open: sparrows (every recording found had city noise behind it).
+  Sparrows too, from a recording without city noise (December 2026).
 
 ## Falcon 3D: other ways to aim (December 2026)
 

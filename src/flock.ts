@@ -341,12 +341,16 @@ const KIND_RULES: Record<string, Partial<KindRules>> = {
   Starling: { separationRadius: 0.8, alignment: 1.6, cohesion: 1.2 },
   // A wheeling flock, tight and in step.
   Pigeon: { separationRadius: 0.9, alignment: 2.2, cohesion: 1.4, minSpeed: 0.9, maxSpeed: 0.9 },
+  // As the pigeon: its levels were set with those rules.
+  Woodpigeon: { separationRadius: 0.9, alignment: 2.2, cohesion: 1.4, minSpeed: 0.9, maxSpeed: 0.9 },
   // Looser and less in step: a tumbling, jinking flock.
   Jackdaw: { separationRadius: 2.5, separation: 1.2, viewRadius: 1.8, alignment: 0.6, cohesion: 0.8, minSpeed: 0.6, maxSpeed: 0.75 },
   // Wide apart and straggling, on slow, steady wings.
   Rook: { separationRadius: 4.5, separation: 1.3, viewRadius: 3, alignment: 0.5, cohesion: 0.5, minSpeed: 0.5, maxSpeed: 0.6 },
   // A screaming party: fast, apart, chasing more than flocking.
   Swift: { separationRadius: 3.5, separation: 1.2, viewRadius: 2.5, alignment: 0.7, cohesion: 0.5, minSpeed: 1.2, maxSpeed: 1.4 },
+  Coot: { separationRadius: 2, separation: 1, viewRadius: 2, alignment: 1, cohesion: 1, minSpeed: 1, maxSpeed: 1.2 }, // (on the water only, see raft.ts)
+  'White-throated swift': { separationRadius: 3.5, separation: 1.2, viewRadius: 2.5, alignment: 0.7, cohesion: 0.5, minSpeed: 1.2, maxSpeed: 1.4 },
   // A small, bunched, untidy flock that flits rather than sweeps.
   Sparrow: { viewRadius: 1.3, alignment: 0.4, cohesion: 1.8, minSpeed: 0.75, maxSpeed: 0.85 },
   // The widest apart of all, wheeling slowly and loosely.
@@ -1238,6 +1242,7 @@ export class Flock {
   // The 3D wind: the way it blows (radians, about up), veering slowly, and
   // where its gusts are up to.
   windWay = Math.random() * Math.PI * 2;
+  veer = 0; // how far the wind has swung from that (radians); the sea's waves keep to windWay
   private waves?: Sea; // (see wavy)
   private coastal?: Coast; // (see coast)
   private canyons?: Canyon; // (see canyon)
@@ -2005,7 +2010,7 @@ export class Flock {
       render.setPipeline(this.speciesPipeline);
       // The nearest first, so the depth test spares the plumage of what they hide.
       for (let level = SPECIES_LODS - 1; level >= 0; level--) render.drawIndexedIndirect(this.lodDraws, level * INDIRECT_WORDS * 4);
-      if (this.is3d && this.quarry > 0 && SPECIES[this.kind]?.name !== 'Ptarmigan') {
+      if (this.is3d && this.quarry > 0 && !this.flat && SPECIES[this.kind]?.name !== 'Ptarmigan') {
         render.setVertexBuffer(0, this.hareVertices);
         render.setIndexBuffer(this.hareIndices, 'uint16');
         render.setPipeline(this.hareShadowPipeline);
@@ -2268,7 +2273,7 @@ export class Flock {
 
   // Whether the sea drawn has waves that are still to come.
   get awaitsWaves(): boolean {
-    return this.atSea && !this.flatSea && !this.waves?.broken && !this.waves?.whole;
+    return this.atSea && !this.flat && !this.flatSea && !this.waves?.broken && !this.waves?.whole;
   }
 
   // Whether anything of the land drawn is still to come: the coast's or the
@@ -2619,7 +2624,9 @@ export class Flock {
 
   // The sea with waves, if it is ready to be drawn in this frame: made when the sea
   // is first shown. Without all of WebGPU, it stays the flat one of birds.wgsl.
+  flat = false; // the flat sea, whatever the device: for birds on the water, which waves would hide
   private get wavy(): Sea | null {
+    if (this.flat) return null;
     const coast = this.is3d && !this.gpu.compat && LANDSCAPES[this.settings.landscape] === 'Coast';
     if (!coast && (!this.atSea || this.flatSea)) return null;
     this.waves ??= new Sea(this.gpu, this.look, this.noise, drawCode(false, ['relief', 'trees']), DEPTH_FORMAT);
@@ -2801,7 +2808,7 @@ export class Flock {
     const n = (Math.sin(t * 0.9) + 0.7 * Math.sin(t * 2.3 + 1.3) + 0.8 * Math.sin(t * 0.37 + 4.1)) / 2.5;
     const gust = Math.min(Math.max(n, 0) ** 1.5 / 0.75 ** 1.5, 1);
     const speed = strength * (WIND_SPEED + WIND_GUST * gust);
-    const way = this.windWay + 0.35 * Math.sin(t * 0.05) + 0.15 * Math.sin(t * 0.31 + 2);
+    const way = this.windWay + this.veer + 0.35 * Math.sin(t * 0.05) + 0.15 * Math.sin(t * 0.31 + 2);
     return [Math.cos(way) * speed, Math.sin(way) * speed];
   }
 

@@ -15,7 +15,7 @@ only on birds that stand on the ground (below). The swift has none: it never lan
 Each is drawn at its real size beside the starling (the Bird size slider on the Flock tab sets
 the starling's): by sqrt(length × span), the rook is 2.3 times a starling,
 the jackdaw 1.7, the swift 0.9, the sparrow 0.67, the pigeon 1.7 and the gull
-3.3. Its personal space grows or shrinks with it.
+3.3 (the woodpigeon and white-throated swift by the same rule). Its personal space grows or shrinks with it.
 
 Aspect ratio is span² / wing area for both wings. In the mesh it is measured by
 integrating each wing's chord along the span. The values below are what the
@@ -30,9 +30,22 @@ meshes produce.
 | House sparrow | 15 / 23 | 4.5 | about 4 (Wikipedia, *Lift-to-drag ratio*) |
 | Feral pigeon | 33 / 66 | 7.0 | about 7.0: area 0.062 m², semispan 0.33 m (PMC4058082) |
 | Herring gull | 60 / 140 | 9.0 | 8–10 (Canadian Encyclopedia, *Bird flight*; Wikipedia, *Lift-to-drag ratio*) |
+| Woodpigeon | 41 / 75 | not measured | no measurement found; the feral pigeon's build, scaled |
+| White-throated swift | 16.5 / 35.5 | not measured | no measurement found; the common swift's wing, shortened |
 
 Lengths and spans: **sourced** from the RSPB species pages, with Wikipedia as a
 check.
+
+The woodpigeon's length and span are Wikipedia's (*Common wood pigeon*: 38 to
+44.5 cm, 68 to 80 cm); the white-throated swift's too (*White-throated swift*:
+15 to 18 cm, 35.5 cm, a tail notched about 1 cm). Their shapes and plumage are
+after photographs on Commons: *Woodpigeon (Columba palumbus) in flight
+Rowant.jpg*, *Anflug einer Ringeltaube.jpg*, *Columba palumbus EM1B2020
+(48009490303).jpg*; *White-throated Swift (Aeronautes saxatalis) in flight.jpg*,
+*Aeronautes saxatalis, Patagonia Lake, Arizona 1.jpg* and *2.jpg*, *White-throated
+Swift (Aeronaut saxatalis) (6814242340).jpg*. The woodpigeon's wingbeat rate is
+an estimate, a little slower than the pigeon's. It has no voice of its own (the
+pigeon's take-off), nor has the white-throated swift (the common swift's calls).
 
 Field-guide shape:
 
@@ -63,6 +76,12 @@ the gyrfalcon: white, with a black outer tail, a dark bill and, in the male, a
 black stripe through the eye. So that it can be seen on snow it is shaded
 blue-grey, casts a shadow and leaves a trail of footprints. The shape was taken
 from photographs.
+
+## The coot
+
+Winter storm's prey, afloat. 36 to 38 cm long with a 70 to 80 cm span; slaty black with a
+glossy black head, a white bill and frontal shield, and it escapes by short dives
+(figures from Wikipedia).
 
 ## On the ground
 
