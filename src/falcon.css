@@ -467,7 +467,11 @@ body.falcon-touching #view { touch-action: none; }
   font: 600 0.75rem system-ui, sans-serif;
   cursor: pointer;
 }
-.falcon-options.few button { flex: 0 0 72px; }
+/* One that wraps onto a line by itself is no wider than the rest. */
+.falcon-choice:not([aria-label='Prey']) .falcon-options button { max-width: 76px; }
+/* Up to three stay on one line, a little narrower on the smallest screens. */
+.falcon-options.few { flex-wrap: nowrap; }
+.falcon-options.few button { flex: 0 1 72px; min-width: 0; }
 /* Prey's many names run onto a second line, at their own widths there. */
 .falcon-choice[aria-label='Prey'] .falcon-options:not(.few) button { flex-grow: 0; padding-inline: 6px; }
 .falcon-options button:hover { background: rgba(255, 255, 255, 0.12); color: #e6e9f0; }

@@ -3378,7 +3378,8 @@ async function start(): Promise<void> {
     // Its own evening shows as the sunset, which it all but is.
     const times = [...PRESETS.map((p) => p.hour), 'clock' as const];
     const time = times.indexOf(freeChoice.sky ?? (hunt ? FISH_HOUR : PRESETS.find((p) => p.name === 'Sunset')!.hour));
-    const many = (name: string) => (name === 'Fish' || name === 'Ptarmigan' ? name : `${name}s`);
+    // (The canyon has only the one swift, so its short name will do.)
+    const many = (name: string) => (name === 'Fish' || name === 'Ptarmigan' ? name : name === 'White-throated swift' ? 'Swifts' : `${name}s`);
     above.append(
       birdChoice(),
       // A quarry on its own has no flock or rivals: choosing either goes back to a flock.
