@@ -43,12 +43,12 @@ const SOUNDS = `  <ul class="about-sounds">
 `;
 
 // The dialog, under the page's name: the small card, and what "How it works" unfolds.
-const page = (name: string, details: string) => `
+const page = (name: string, icon: string, details: string) => `
   <form method="dialog" class="about-close-form">
     <button class="about-close" aria-label="Close" title="Close (Esc)">×</button>
   </form>
   <div class="about-head">
-    <img class="about-icon" src="/icon.svg" alt="" width="64" height="64" />
+    <img class="about-icon" src="${icon}" alt="" width="64" height="64" />
     <div>
       <h2>${name} <span class="about-version">${version}</span></h2>
       <p class="about-credits">
@@ -254,7 +254,7 @@ export function createAbout(of: 'FlockSim' | 'Falcon 3D' = 'FlockSim'): About {
   const dialog = document.createElement('dialog');
   dialog.id = 'about';
   dialog.setAttribute('aria-label', `About ${of}`);
-  dialog.innerHTML = page(of, of === 'FlockSim' ? FLOCKSIM : FALCON);
+  dialog.innerHTML = of === 'FlockSim' ? page(of, '/icon.svg', FLOCKSIM) : page(of, '/falcon3d.svg', FALCON);
   document.body.append(dialog);
 
   const details = dialog.querySelector<HTMLElement>('.about-details')!;
