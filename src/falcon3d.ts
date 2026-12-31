@@ -3404,16 +3404,8 @@ async function start(): Promise<void> {
         freeChoice.prey = offered[i];
       }, (i) => inWinter.includes(offered[i]) || (fishing && offered[i] !== 'Fish')),
     );
-    const ways = !hunt ? [
-      'No clock and no goal: hunt, or just fly.',
-      ...(land === 'Coast' ? ['The wind off the sea rises along the cliffs: fly beside them to climb for free.'] : []),
-      ...(land === 'Canyon' ? ['The sun raises strong thermals over the plain, and the wind rises along the walls.'] : []),
-      ...(land === 'Marsh' ? ['Reeds and pools, with woods all round.'] : []),
-    ] : prey === 'Fish' ? ['No clock and no goal: fish the mountain lake, or just fly.']
-      : ['No clock and no goal: after each hunt there is another.', ...(prey === 'Hare' ? hareWays() : prey === 'Ptarmigan' ? fowlWays() : [])];
-    // Winter's own prey is told of where it would be, once it has been met.
-    if (inWinter.length) ways.push(`${inWinter.join(' and ')} are hunted here in winter.`);
-    show('Free flight', ways, [
+    // One line at the top, whatever is chosen, short enough for the narrowest screen.
+    show('Free flight', ['No clock and no goal: just fly.'], [
       ['Start', () => {
         setUp();
         hud.style.visibility = '';
