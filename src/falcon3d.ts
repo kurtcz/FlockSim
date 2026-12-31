@@ -39,7 +39,7 @@ import { Thermals } from './thermals';
 // Birds feeding or resting on the ground, to be come at unseen (see stalk).
 // `goal` counts the approaches that end in a catch.
 interface Flush {
-  bird: RaptorId; // lent for the level: unlike Level.bird, winning it opens nothing
+  bird: RaptorId; // lent for the level: winning it opens nothing
   sees?: number; // how far off they see, times as far as SEES
   unawares?: number; // and how near it must be when they do, or they get away
   wide?: number; // how far out from the middle they feed, if not FLUSH_WIDE
@@ -93,7 +93,6 @@ interface Level {
   // points to score.
   rule?: 'high' | 'chase' | 'below' | 'combo' | 'points';
   lent?: RaptorId; // the kind it is flown with, only for the level: winning it opens nothing
-  bird?: RaptorId; // the kind it is flown with, whatever the player's choice; winning it opens that kind everywhere
   tip?: string; // said on its briefing: what is new
   misses?: number; // how many attacks on a ringed bird may catch nothing: one more loses
 }
@@ -284,8 +283,6 @@ const LEVELS: Level[] = [
   { goal: 3, rule: 'high', lent: 'falcon', tip: 'Climb above the whole flock, then come down through its edge.', seconds: 170, prey: 'Starling', birds: 3200, crowd: 4, stars: [85, 125], hour: 19.3, until: 20, land: 'Hills', season: WINTER, clouds: 1, wind: 3, rivals: 1, rival: 'sparrowhawk', aim: { cone: 0.2, range: 0.6, homing: 1.4 }, jink: 1.7 },
   { goal: 1600, rule: 'points', seconds: 160, prey: 'Starling', birds: 3600, crowd: 4, stars: [90, 115], hour: 19.6, until: 20.6, land: 'Hills', season: WINTER, clouds: 0, rivals: 2, rival: 'falcon', aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
   { goal: 12, tip: 'The last hunt: from sunset into the night.', seconds: 240, prey: 'Starling', birds: 4000, crowd: 4, stars: [140, 175], hour: 19, until: 22, land: 'Hills', season: WINTER, clouds: 1, rivals: 2, rival: 'falcon', aim: { cone: 0.18, range: 0.55, homing: 1.2 }, jink: 1.8 },
-  // Bonus flight: a bird of its own, as it hunts
-  { goal: 5, bird: 'lanner', tip: 'A second lanner hunts this flock with you. Watch for the birds it splits off.', seconds: 170, prey: 'Pigeon', birds: 2000, crowd: 5, stars: [80, 120], hour: 15, until: 16, land: 'Hills', clouds: 0, rivals: 1, rival: 'lanner', aim: { cone: 0.22, range: 0.65, homing: 1.6 }, jink: 1.6 },
 ];
 // The canyons cannot be drawn where WebGPU is only at its compatibility level:
 // there these stand in for Red walls, and teach the same.
@@ -306,7 +303,7 @@ interface Chapter { name: string; where: string; first: number; after?: number; 
 const CHAPTERS: Chapter[] = [
   { name: 'Sunset at sea', where: 'just off the coast', first: 0 },
   { name: 'Unseen', where: 'birds on the ground', first: 5, after: 1 },
-  { name: 'White cliffs', where: 'along the chalk coast', first: 10 },
+  { name: 'White cliffs', where: 'along the chalk coast', first: 10, opens: { id: 'lanner', stars: 8 } },
   { name: 'Summer evening', where: 'swifts over the hills', first: 15, after: 10, bird: { id: 'hobby', stars: 8 } },
   { name: 'Red walls', where: 'in the red canyons', first: 20, opens: { id: 'saker', stars: 8 } },
   { name: 'Winter fields', where: 'over the snowy hills', first: 25, after: 20, bird: { id: 'merlin', stars: 8 } },
@@ -316,7 +313,6 @@ const CHAPTERS: Chapter[] = [
   { name: 'The plunge', where: 'fish in a mountain lake', first: 45, after: 41 },
   { name: 'Winter storm', where: 'birds on a rough winter sea', first: 50, after: 42, bird: { id: 'seaeagle', stars: 8 } },
   { name: 'The great roost', where: 'as night falls', first: 55, after: 52, opens: { id: 'bald', stars: 8 } },
-  { name: 'Bonus flight', where: 'the lanner, and a second one to share the flock with', first: 60, after: 59 },
 ];
 const chapterOf = (i: number) => CHAPTERS.filter((c) => c.first <= i).at(-1)!;
 const prizeOf = (c: Chapter) => c.bird ?? c.opens;
@@ -734,7 +730,7 @@ try {
   // Four of the five bonus flights, levels 61 to 63 and 65, were dropped: their
   // birds now come with chapters. One already won stays open, and the lanner's
   // level, the fourth, is now the first.
-  if (localStorage.getItem(LAYOUT_KEY) !== '3') {
+  if (!['3', '4'].includes(localStorage.getItem(LAYOUT_KEY)!)) {
     const stars = loadNumbers(STARS_KEY);
     const had = ([[60, 'seaeagle'], [61, 'gyrfalcon'], [62, 'saker'], [64, 'bald']] as const).filter(([i]) => stars[i]);
     if (had.length) localStorage.setItem(WON_BIRDS_KEY, JSON.stringify(had.map(([, id]) => id)));
@@ -748,6 +744,21 @@ try {
     if (best > 60) localStorage.setItem(BEST_KEY, '60');
     localStorage.setItem(LAYOUT_KEY, '3');
   }
+  // The last bonus flight, level 61, went too: the lanner now comes with White
+  // cliffs. One already won stays open.
+  if (localStorage.getItem(LAYOUT_KEY) !== '4') {
+    if (loadStars()[60]) {
+      const had = JSON.parse(localStorage.getItem(WON_BIRDS_KEY) ?? '[]') as string[];
+      localStorage.setItem(WON_BIRDS_KEY, JSON.stringify([...had, 'lanner']));
+    }
+    for (const key of [STARS_KEY, SCORES_KEY]) {
+      const kept = loadNumbers(key);
+      if (kept.length > 60) localStorage.setItem(key, JSON.stringify(kept.slice(0, 60)));
+    }
+    const best = Number(localStorage.getItem(BEST_KEY)) || 0;
+    if (best > 59) localStorage.setItem(BEST_KEY, '59');
+    localStorage.setItem(LAYOUT_KEY, '4');
+  }
 } catch {
   // private browsing
 }
@@ -760,14 +771,12 @@ const isOpen = (i: number, stars = loadStars()) => {
   return won(i) || won(i - 1) || (i === first && (after === undefined || won(after)));
 };
 // The bird level i is flown with, if it or its chapter is made for one.
-const birdOf = (i: number): RaptorId | undefined => LEVELS[i].flush?.bird ?? LEVELS[i].lent ?? LEVELS[i].bird ?? chapterOf(i).bird?.id;
-// What opens a bird, if it has yet to be opened: stars in its chapter, or a win in its level.
+const birdOf = (i: number): RaptorId | undefined => LEVELS[i].flush?.bird ?? LEVELS[i].lent ?? chapterOf(i).bird?.id;
+// What opens a bird, if it has yet to be opened: stars in a chapter.
 const lockedBy = (id: RaptorId, stars = loadStars()): string | undefined => {
   if (localStorage.getItem(BIRDS_KEY) === '1' || localStorage.getItem(WON_BIRDS_KEY)?.includes(`"${id}"`)) return undefined;
   const chapter = CHAPTERS.find((c) => prizeOf(c)?.id === id);
-  if (chapter) return starsIn(chapter, stars) < prizeOf(chapter)!.stars ? `${prizeOf(chapter)!.stars} ★ in ${chapter.name}` : undefined;
-  const own = LEVELS.findIndex((L) => L.bird === id);
-  return own >= 0 && !stars[own] ? `level ${own + 1}` : undefined;
+  return chapter && starsIn(chapter, stars) < prizeOf(chapter)!.stars ? `${prizeOf(chapter)!.stars} ★ in ${chapter.name}` : undefined;
 };
 // The level to go on with: the first open one not won yet.
 const nextUp = () => {
@@ -2988,9 +2997,26 @@ async function start(): Promise<void> {
         resetFalconOptions();
         controls.refresh();
       }],
+      ['Reset game…', () => confirmReset(() => settingsCard(back, backLabel))],
     ], body);
     card.classList.add('controls');
     inSettings = back;
+  };
+  // Back to a new game, once asked for twice: what has been won is forgotten,
+  // and the settings are kept. The page loads afresh, with nothing left over.
+  const confirmReset = (back: () => void) => {
+    show('Reset the game?', ['Your stars, best scores and opened birds will be lost, and the tutorial starts as new. Your settings are kept.', 'This cannot be undone.'], [
+      ['Cancel', back],
+      ['Reset', () => {
+        try {
+          for (const key of [BEST_KEY, STARS_KEY, SCORES_KEY, LEARNT_KEY, BIRD_KEY, BIRDS_KEY, WON_BIRDS_KEY]) localStorage.removeItem(key);
+        } catch {
+          // private browsing
+        }
+        location.reload();
+      }],
+    ]);
+    inSettings = back; // Escape goes back too
   };
   const openSettings = () => {
     if (inSettings) return;

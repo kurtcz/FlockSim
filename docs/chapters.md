@@ -33,8 +33,8 @@ new land for now.** Chapter numbers are kept, so there are gaps.
 - Mismatches fixed (the white-throated swift and the woodpigeon are their own
   birds), and two fish nearly in line no longer share a label.
 - **Winter storm** is built, in place of the old storm; see *Winter storm* below.
-- **The repeating bonus flights are gone.** Their birds open with 8 ★ in a chapter:
-  white-tailed eagle in Winter storm, gyrfalcon in White on white, saker in Red
+- **The bonus flights are gone.** Their birds open with 8 ★ in a chapter: lanner in
+  White cliffs, white-tailed eagle in Winter storm, gyrfalcon in White on white, saker in Red
   walls, bald eagle in The great roost. A bird already won stays won.
 
 - **A shifting wind** on the white cliffs (level 13).
@@ -232,8 +232,8 @@ new land for now.** Chapter numbers are kept, so there are gaps.
 
 ### Bonus flights
 
-One is left: the **lanner**, which hunts pigeons as a pair. The others repeat a
-chapter's hunt and are gone. The hawk and Eleonora's falcon are
+All are gone. They repeated a chapter's hunt, the lanner's too; its bird comes with
+White cliffs. The hawk and Eleonora's falcon are
 [set aside](chapters-set-aside.md).
 
 ### What happened to Gemini's ideas
@@ -409,7 +409,6 @@ differs from the target.
 | The plunge | 46 to 50 | level 42 | 10 |
 | Winter storm | 51 to 55 | level 43 | 15 |
 | The great roost | 56 to 60 | level 53 | 18 |
-| Bonus flight | 61 | level 60 | the lanner |
 
 The ridge is gone too: 3 teaches slope wind and 5 has the swifts.
 
@@ -543,8 +542,3 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
 - **To master:** all of it: from below, on the level, from above, then for points,
   then twelve birds from sunset into the night.
 - **Now:** hills, not a reedbed.
-
-#### 13. Bonus flight (level 61)
-
-The lanner, which hunts pigeons as a pair: hills, summer, 15:00 to 16:00 (dry country
-would suit it better).

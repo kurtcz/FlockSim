@@ -824,7 +824,8 @@ painted beside photographs on Wikimedia Commons and set to published sizes. How
 they fly is judged from what is written about them. The hook of every beak was
 shortened after eight photographs in profile.
 
-The merlin, sparrowhawk and golden eagle have a chapter each. The other five
+The merlin, sparrowhawk and golden eagle have a chapter each. (The bonus flights
+below have since been removed: see [chapters.md](chapters.md).) The other five
 share the last chapter, Bonus flights, levels 61 to 65, open after level 60: each
 level is flown with its own bird, and winning it opens that bird everywhere.
 
