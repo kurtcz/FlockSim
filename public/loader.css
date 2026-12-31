@@ -22,6 +22,44 @@
   pointer-events: none;
 }
 
+/* Falcon 3D: behind the falcon, the land about to be flown over, on the loading
+   screen and on the wait for a land just chosen (falcon3d.ts sets data-land).
+   The pictures are drawn by scripts/backdrops.mjs. */
+#loader[data-land],
+.falcon-wait[data-land] {
+  text-shadow: 0 1px 8px rgba(5, 8, 18, 0.9);
+}
+
+#loader[data-land='Sea'],
+.falcon-wait[data-land='Sea'] {
+  background: #0b1020 url('loading/sea.svg') center bottom / cover;
+}
+
+#loader[data-land='Coast'],
+.falcon-wait[data-land='Coast'] {
+  background: #0b1020 url('loading/coast.svg') center bottom / cover;
+}
+
+#loader[data-land='Hills'],
+.falcon-wait[data-land='Hills'] {
+  background: #0b1020 url('loading/hills.svg') center bottom / cover;
+}
+
+#loader[data-land='Marsh'],
+.falcon-wait[data-land='Marsh'] {
+  background: #0b1020 url('loading/marsh.svg') center bottom / cover;
+}
+
+#loader[data-land='Mountains'],
+.falcon-wait[data-land='Mountains'] {
+  background: #0b1020 url('loading/mountains.svg') center bottom / cover;
+}
+
+#loader[data-land='Canyon'],
+.falcon-wait[data-land='Canyon'] {
+  background: #0b1020 url('loading/canyon.svg') center bottom / cover;
+}
+
 /* Errors (no WebGPU, a lost device) are shown in #message instead. */
 #message:not([hidden]) ~ #loader {
   display: none;

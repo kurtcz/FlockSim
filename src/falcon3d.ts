@@ -831,6 +831,8 @@ async function start(): Promise<void> {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const { light } = await startDiagnostics();
   bakeAhead(0); // trees in leaf: the first level is over the sea, and the first over land is in autumn
+  // The loading screen shows the land of the level the game opens at.
+  document.getElementById('loader')?.setAttribute('data-land', LEVELS[nextUp()].land ?? 'Sea');
   const gpu = await prepareGpu(canvas, light);
   gpu.device.lost.then((info) => showMessage(`The GPU device was lost: ${info.message}`));
 
@@ -991,6 +993,7 @@ async function start(): Promise<void> {
   const flapping = (window as { loaderFalcon?: (canvas: HTMLCanvasElement) => () => void }).loaderFalcon;
   let waitFalcon: (() => void) | null = null; // stops it
   const showWait = (waiting: boolean) => {
+    if (waiting) wait.dataset.land = LANDSCAPES[settings.landscape]; // its backdrop (public/loader.css)
     if (waiting === !wait.hidden) return;
     wait.hidden = !waiting;
     card.inert = waiting; // no starting a flight over land that isn't there
