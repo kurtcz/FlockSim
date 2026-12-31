@@ -248,6 +248,44 @@ export function marshHeight(x: number, z: number): number {
   return high;
 }
 
+// How far within the reeds (x, z) is as they are drawn, below 0 outside them: as grows() in marsh.wgsl. Their
+// tufts stand out over the water, up to some 4 m past the map's own edge.
+function grows(x: number, z: number, m: [number, number, number, number]): number {
+  const by = Math.min(m[1], m[0] + 0.016);
+  if (Math.abs(by) > 0.05) return by;
+  return by + 0.034 * (noise(x * 13, z * 13) - 0.5) + 0.014 * (noise(x * 47, z * 47) - 0.5);
+}
+
+// Whether there is open water at (x, z), clear of the reeds and the shore as they are drawn (see shore_at() there too).
+const CLEAR = 0.012; // a metre: they sway, and a bird is not a point
+export function marshOpen(x: number, z: number): boolean {
+  const m = marshAt(x, z);
+  if (!m || grows(x, z, m) > -CLEAR) return false;
+  const shore = Math.abs(m[0]) > 0.06 ? m[0] : m[0] + 0.034 * (noise(x * 9 + 5, z * 9 + 5) - 0.5) + 0.015 * (noise(x * 33, z * 33) - 0.5);
+  return shore < -CLEAR;
+}
+
+// Whether the reeds or a tree, as they are drawn, stand between `at` and `eye` (x, height over the water, z).
+export function marshHides(at: [number, number, number], eye: [number, number, number]): boolean {
+  const way = [eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]];
+  const far = Math.hypot(...way);
+  // (Finely by the water, where a tuft may be all there is; and not right before the eye, where they give way.)
+  let step = 0.008;
+  for (let s = step; s < far - 0.012; s += step) {
+    const [x, y, z] = at.map((a, k) => a + (way[k] * s) / far);
+    if (y > WOOD_TOP && way[1] >= 0) return false;
+    const m = marshAt(x, z);
+    if (m) {
+      if (grows(x, z, m) > 0 && m[2] * (0.84 + 0.32 * noise(x * 21, z * 21)) > y) return true;
+      if (m[3] > y) return true;
+      const tree = marshTree(x, z);
+      if (tree && Math.hypot((x - tree[0]) / 0.42, (y - 0.55 * tree[2]) / 0.5, (z - tree[1]) / 0.42) < tree[2]) return true;
+    }
+    step = Math.min(step * 1.05, 0.03);
+  }
+  return false;
+}
+
 // The tree whose crown reaches into the square (x, z) is in: where it stands and how tall it is, or null.
 export function marshTree(x: number, z: number): [number, number, number] | null {
   if (!known) return null;

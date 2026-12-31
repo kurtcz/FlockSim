@@ -807,6 +807,7 @@ fn fs_marsh(in: SkyOut) -> MarshOut {
   let near = reeds_near(eye, d, select(1e9, t, t > 0.0), pixel);
   let low = normalize(vec3f(d.x, 0.003, d.z));
   var c: vec3f;
+  var stands = plant.found; // whether it stands up, for birds behind it
   if (t > 0.0) {
     let fp = t * pixel;
     let q = eye + d * t;
@@ -825,6 +826,7 @@ fn fs_marsh(in: SkyOut) -> MarshOut {
       let m = marsh_at(q.xz);
       if (q.y > 0.0006) {
         let top = stand_top(q.xz, m, t, fp);
+        stands = top.y > 0.004;
         if (top.wood) {
           c = wood_colour(q, d, q.y, fp);
         } else {
@@ -850,10 +852,12 @@ fn fs_marsh(in: SkyOut) -> MarshOut {
     c = eased(with_cumuli(clouds_over(open_sky(d, true), d), d));
   }
   c = c * (1.0 - near.cover) + near.c;
+  // (The depth is only for the birds, see stands.ts: of what stands up. Water and ground would cut into those sitting on them.)
   if (near.t > 0.0) {
     t = near.t;
+    stands = true;
   }
-  if (t > 0.0) {
+  if (t > 0.0 && stands) {
     let deep = dot(d, look.ahead.xyz) * t * MARSH_METRES;
     out.depth = clamp((deep * 1.000004 - marsh.near) / max(deep, 1e-3), 0.0, 0.9999999);
   }

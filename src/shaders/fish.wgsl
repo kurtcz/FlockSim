@@ -158,6 +158,71 @@ fn fish_side(t: f32, up: f32, pike: bool, swing: f32, soft: f32) -> Painted {
   return Painted(colour, max(body, max(tail, max(back_fin, low_fins))));
 }
 
+fn speck(cell: vec2f) -> f32 {
+  let q = fract(cell * vec2f(0.1031, 0.1137));
+  let w = q + dot(q, q.yx + 33.33);
+  return fract((w.x + w.y) * w.x * 7.13);
+}
+
+fn mottle(at: vec2f) -> f32 {
+  let cell = floor(at);
+  let f = fract(at);
+  let w = f * f * (3.0 - 2.0 * f);
+  return mix(mix(speck(cell), speck(cell + vec2f(1.0, 0.0)), w.x), mix(speck(cell + vec2f(0.0, 1.0)), speck(cell + 1.0), w.x), w.y);
+}
+
+// What still water shows, its surface leaning by `lean`: the sky, more of it the lower one looks, over the dark below.
+fn still_water(v: vec3f, lean: vec2f, light: vec3f) -> vec3f {
+  let n = normalize(vec3f(-lean.x, 1.0, -lean.y));
+  let facing = clamp(dot(n, v), 0.0, 1.0);
+  let to = reflect(-v, n);
+  let mirror = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+  let seen = mix(look.sky_horizon.rgb, look.sky_top.rgb, smoothstep(0.0, 0.7, to.y));
+  let sun = pow(max(dot(to, normalize(look.sun.xyz)), 0.0), 180.0) * look.light.w;
+  return mix(vec3f(0.02, 0.05, 0.045) * light, seen, mirror) + look.light.rgb * sun * 0.8;
+}
+
+// Waves on deep water from a splash `size` metres wide, `age` seconds ago: the
+// long ones run ahead of the short, so there are ever more of them, closer
+// together inward. They show by how they lean: the far side of each takes the
+// low bright sky, the near side the dark of the water.
+fn waves_out(at: vec2f, size: f32, age: f32, v: vec3f, sky: vec3f, light: vec3f, haze: f32) -> vec4f {
+  let r = max(length(at), 0.02);
+  // (Bent a little by what other waves there are.)
+  let bent = r * (1.0 + 0.05 * (mottle(at * 1.3 / sqrt(size) + 7.0) - 0.5));
+  let k = 2.45 * age * age / (bent * bent);
+  let ks = k * size;
+  let fine = 1.0 - smoothstep(0.8, 2.2, k * max(fwidth(r), 1e-4)); // (too fine for the picture)
+  let lasts = 3.0 + 4.0 * sqrt(size);
+  let much = ks * ks * exp(2.0 - ks) * 0.25 * pow(size / (size + r), 0.6) * fine;
+  let fades = smoothstep(0.0, 0.15, age) * pow(clamp(1.0 - age / lasts, 0.0, 1.0), 1.3);
+  let uneven = 0.55 + 0.9 * mottle(at / (size + 0.25 * r) + 3.0);
+  let lean = 0.42 * much * fades * uneven * cos(k * bent);
+  let change = 1.5 * (still_water(v, at / r * lean, light) - still_water(v, vec2f(0.0), light));
+  let more = dot(change, vec3f(0.3, 0.5, 0.2));
+  let bright = max(dot(sky, vec3f(0.3, 0.5, 0.2)), 0.05);
+  let rim = 1.0 - haze;
+  if (more > 0.0) {
+    return vec4f(mix(sky, light, 0.4), clamp(more / bright, 0.0, 0.75) * rim);
+  }
+  return vec4f(vec3f(0.02, 0.05, 0.045) * light, clamp(-1.1 * more / bright, 0.0, 0.4) * rim);
+}
+
+// Foam: closed at first, then torn into a net that thins till it is gone. `gone` from 0 to 1.
+fn foam_left(at: vec2f, size: f32, gone: f32) -> f32 {
+  let r = length(at) / (size * (0.55 + 0.75 * sqrt(gone)));
+  // Bubbles of a few centimetres, bunched, however wide the whole.
+  let warp = vec2f(mottle(at * 7.0), mottle(at * 7.0 + 31.0)) - 0.5;
+  let q = at * 17.0 + 3.0 * warp;
+  let turned = vec2f(0.8 * q.x - 0.6 * q.y, 0.6 * q.x + 0.8 * q.y);
+  let net = 1.0 - abs(2.0 * mottle(q) - 1.0); // thin lines about its cells
+  let finer = 1.0 - abs(2.0 * mottle(turned * 2.3 + 5.0) - 1.0);
+  let grain = 0.38 * net + 0.3 * finer + 0.2 * mottle(turned * 5.0) + 0.12 * mottle(at * 4.0 / sqrt(size) + 19.0);
+  let edge = 1.0 - smoothstep(0.35, 1.1, r + 0.7 * (mottle(at * 3.0 + 11.0) - 0.5));
+  let least = mix(0.3, 0.78, smoothstep(0.0, 0.8, gone));
+  return smoothstep(least, least + 0.3, grain * (0.55 + 0.45 * edge)) * edge * 0.85 * pow(1.0 - gone, 0.7);
+}
+
 @fragment
 fn fs_fish(in: FishOut) -> @location(0) vec4f {
   let kind = i32(in.more.x + 0.5);
@@ -173,6 +238,7 @@ fn fs_fish(in: FishOut) -> @location(0) vec4f {
   let glint = pow(max(dot(mirrored, normalize(look.sun.xyz)), 0.0), 30.0);
   let fresnel = pow(1.0 - clamp(v.y, 0.0, 1.0), 4.0);
   let through = 1.0 - clamp(1.1 * fresnel + glint, 0.0, 0.92);
+  let haze = p.fog * smoothstep(p.fog_start, p.fog_end, distance(in.at, p.eye));
   var colour = vec3f(0.015, 0.045, 0.04);
   var much = 0.0;
   switch kind {
@@ -185,15 +251,13 @@ fn fs_fish(in: FishOut) -> @location(0) vec4f {
       colour = light * 1.25;
       much = smoothstep(1.0, 0.0, length(in.uv * vec2f(1.0, 2.2))) * (1.0 - 0.6 * fresnel);
     }
-    case 3: { // a ring spreading
-      colour = light * 1.1;
-      let edge = 1.0 - smoothstep(0.0, 0.1 + round_soft, abs(r - 0.85));
-      much = edge * 0.6;
+    case 3: { // the waves running out from a splash
+      return waves_out(in.uv, in.more.y, in.more.z, v, sky, light, haze);
     }
-    case 4: { // the white water of a plunge
-      colour = light * 1.2;
-      let lumps = 0.6 + 0.4 * sin(in.uv.x * 13.0 + in.more.z) * sin(in.uv.y * 11.0 - in.more.z);
-      much = smoothstep(1.0, 0.2, r) * lumps;
+    case 4: { // the white water it leaves
+      colour = light * 1.15;
+      much = foam_left(in.uv, in.more.y, in.more.z);
+      return vec4f(colour, much * (1.0 - haze));
     }
     case 5: { // the hunter's shadow: body and spread wings
       let wing = smoothstep(1.0, 0.7, length(vec2f((in.uv.x - 0.05 + 0.25 * in.uv.y * in.uv.y) / 0.24, in.uv.y)));
@@ -215,6 +279,5 @@ fn fs_fish(in: FishOut) -> @location(0) vec4f {
       much = fish.much;
     }
   }
-  let haze = p.fog * smoothstep(p.fog_start, p.fog_end, distance(in.at, p.eye));
   return vec4f(colour, clamp(much * in.more.y * (1.0 - haze), 0.0, 1.0));
 }

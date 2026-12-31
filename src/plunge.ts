@@ -4,6 +4,8 @@
 // fish is by then, deep enough to reach it. Lengths here are in metres unless
 // said; `metre` turns them into world units.
 
+import { agedRipples, rippleShape, ringsOn, splashOn, type Ripple } from './ripples';
+
 type Vec3 = [number, number, number];
 
 // The lakes, as in birds.wgsl (LAKES, basin, lake_level and water_level): in eye heights.
@@ -73,8 +75,6 @@ interface Fish {
   shoal: number; // which shoal, or -1
 }
 
-interface Ripple { x: number; z: number; age: number; wide: number; lasts: number; splash: boolean }
-
 export interface PlungeInput {
   steer: number; // -1 right to 1 left, as smaller yaw is left
   climb: number; // -1 down to 1 up
@@ -134,6 +134,10 @@ export class Plunge {
 
   private wet(x: number, z: number, by = 0): boolean {
     return basin(x / this.world.eyeHeight, z / this.world.eyeHeight) < SHORE - by;
+  }
+
+  private get lake() {
+    return { metre: this.world.metre, open: (x: number, z: number) => this.wet(x, z) };
   }
 
   private under(x: number, z: number): number {
@@ -219,7 +223,7 @@ export class Plunge {
       f.z += Math.sin(f.heading) * speed * m * dt;
       f.tail += (5 + 8 * speed) * dt;
       if (f.deep < 0.5 && Math.random() < 0.3 * dt) f.flash = 0.25;
-      if (f.deep < 0.3 && Math.random() < 0.12 * dt) this.ripples.push({ x: f.x, z: f.z, age: 0, wide: 0.9, lasts: 2.5, splash: false });
+      if (f.deep < 0.3 && Math.random() < 0.12 * dt) this.ripples.push(ringsOn(f.x, f.z, 0.12, this.lake));
     }
   }
 
@@ -261,8 +265,7 @@ export class Plunge {
   }
 
   private splash(x: number, z: number, wide: number): void {
-    this.ripples.push({ x, z, age: 0, wide, lasts: 0.9, splash: true });
-    for (let k = 0; k < 3; k++) this.ripples.push({ x, z, age: -0.3 * k, wide: wide * 3, lasts: 3, splash: false });
+    splashOn(this.ripples, x, z, wide, this.lake);
   }
 
   // The feet go in here.
@@ -315,8 +318,7 @@ export class Plunge {
     this.since += dt;
     if (input.grab) this.grabbed = this.time;
     this.swim(dt);
-    for (const r of this.ripples) r.age += dt;
-    this.ripples = this.ripples.filter((r) => r.age < r.lasts);
+    this.ripples = agedRipples(this.ripples, dt);
     if (!this.fish.some((f) => f.kind === 'roach')) {
       this.wait += dt;
       if (this.wait > 4) {
@@ -471,12 +473,7 @@ export class Plunge {
       flat(f.x, f.z, f.heading, half, half * 0.5, pike ? 1 : 0, plain, f.tail);
       if (f.flash > 0) flat(f.x, f.z, f.heading, half * 1.4, half * 0.8, 2, Math.min(f.flash / 0.15, 1));
     }
-    for (const r of this.ripples) {
-      if (r.age < 0) continue;
-      const t = r.age / r.lasts;
-      const wide = r.splash ? r.wide * (0.6 + t) : 0.15 + r.wide * t;
-      flat(r.x, r.z, 0, wide, wide, r.splash ? 4 : 3, 1 - t, r.age * 9);
-    }
+    for (const r of this.ripples) rippleShape(out, r, this.water + 0.05 * m, m);
     const shadow = this.shadow();
     const h = (this.pos[1] - this.water) / m;
     // (An osprey is some 1.6 m across; diving, its wings are drawn in.)

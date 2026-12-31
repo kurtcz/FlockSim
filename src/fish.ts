@@ -6,7 +6,7 @@ import fishCode from './shaders/fish.wgsl?raw';
 import type { Gpu } from './gpu';
 
 export const FISH_FLOATS = 8; // a vertex: where it is, where on the shape, which shape, how plain, its tail
-const MOST = 6 * 200; // vertices
+const MOST = 6 * 800; // vertices
 
 export class FishLayer {
   private readonly pipeline: GPURenderPipeline;

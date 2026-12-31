@@ -9,6 +9,7 @@ import { setRenderScale, type Gpu } from './gpu';
 import { Sea, SEA_SHADERS, seaHaze, seaNear } from './sea';
 import { CANYON_SHADERS, Canyon } from './canyon';
 import { MARSH_SHADERS, Marsh } from './marsh';
+import { Stands } from './stands';
 import { COAST_SHADERS, Coast } from './coast';
 import commonCode from './shaders/common.wgsl?raw';
 import flockCode from './shaders/flock.wgsl?raw';
@@ -289,6 +290,7 @@ const STEADY_SCALES = [0.36, 0.5, 0.36, 0.55];
 const STEADY_PIXELS = [420_000, 420_000, 420_000, 420_000];
 const STEADY_HOME_SCALES = [0.6, 0.7, 0.6, 0.7];
 const STEADY_HOME_PIXELS = [650_000, 650_000, 650_000, 850_000];
+const SETTLES = 16; // frames of the whole land drawn before the loading screen lifts (see settle)
 const STEADY_WAYS = 32; // frames until the small picture looks the same way again
 const STEADY_FORMAT: GPUTextureFormat = 'rgb10a2unorm'; // finer than the canvas, so slow changes aren't lost
 const STEADY_BYTES = 144; // see Steady in steady.wgsl
@@ -977,6 +979,7 @@ interface Steady {
   joins: GPUBindGroup[]; // into each picture, from the other one and the small one
   shows: GPUBindGroup[];
   small: GPUTexture; // what `joins` read
+  aside: number[]; // how far to one side it looked in this frame
   at: number; // the picture last drawn into
   land: string; // what it shows: another land or season starts anew
   view: number[] | null; // from where, as in Steady of steady.wgsl
@@ -1059,7 +1062,8 @@ export class Flock {
       return;
     }
     this.level = this.autoLevel;
-    if (!lowEye || !this.hilly || this.groundShare < 0.2) {
+    // (Nor behind the loading screen: the frames held up there would have the land open at Low, and fill in later.)
+    if (this.unseen || !lowEye || !this.hilly || this.groundShare < 0.2) {
       this.judgedAt = 0;
       return;
     }
@@ -1310,6 +1314,8 @@ export class Flock {
   private fishLayer: FishLayer | null = null;
   film: Wetness | null = null; // water on the camera's glass (see film.ts)
   private filmLayer: Film | null = null;
+  private stands?: Stands;
+  seenFrom: [near: number, far: number] | null = null; // how near and far the camera sees birds, metres, for those behind the marsh's reeds
   fish: Float32Array | null = null; // what shows on the lake to a fish hunter (plunge.ts)
   private eyeAt: number[] = [0, 0, 0]; // the camera's, as last drawn
   // The 2D games: the flock flies just as the game sets it, whatever the kind
@@ -1384,6 +1390,10 @@ export class Flock {
   private rockIn = false; // the rock is baked, or won't be
   private treesSwap = false; // they, or those they stood in for, are being baked
   private treesFine = false; // the fine one is in place, or on its way, or failed
+  private awaitsClouds = false; // the clouds in the round are wanted, and still to come
+  private settledAs = -1; // the landscape that has been drawn whole (see settle)
+  private settlingAs = -1; // the one that is getting there
+  private settling = 0; // and the frames of all of it drawn so far
   unseen = false; // the loading screen still hides the view (see whenDrawn): frames may be held up
 
   // `settings` is read every frame, so changes to it apply live (except count).
@@ -1915,7 +1925,7 @@ export class Flock {
     // first, smaller (SKY_SCALES, HOME_SCALES). On Low, the whole picture drawn at LOW_SCALE.
     const lowEye = this.is3d && (this.sea[0] !== 0 || this.sea[1] !== 0 || this.sea[2] !== 1);
     if (!this.atSea) this.judgeDetail(lowEye);
-    this.eased += Math.max(-dt / DETAIL_EASE, Math.min(dt / DETAIL_EASE, this.level - this.eased));
+    this.eased = this.unseen ? this.level : this.eased + Math.max(-dt / DETAIL_EASE, Math.min(dt / DETAIL_EASE, this.level - this.eased));
     setRenderScale(this.gpu.canvas, this.is3d && this.level === 1 ? LOW_SCALE : 1);
     const low = this.skySmaller(lowEye);
     const steady = low && this.steadies ? this.steadied(low) : null;
@@ -1950,7 +1960,7 @@ export class Flock {
     if (low) {
       const pass = encoder.beginRenderPass({
         colorAttachments: [{ view: low.texture.createView(), loadOp: 'clear', storeOp: 'store' }],
-        depthStencilAttachment: { view: low.depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard', stencilLoadOp: 'clear', stencilStoreOp: 'discard' },
+        depthStencilAttachment: { view: low.depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store', stencilLoadOp: 'clear', stencilStoreOp: 'discard' },
         timestampWrites: started,
       });
       pass.setBindGroup(1, this.clouds.group);
@@ -2016,6 +2026,11 @@ export class Flock {
       this.skerry.draw(render);
     }
     if (this.is3d) this.drawMarks(render);
+    // The reeds and trees of the marsh before the birds. (After the marks, which show through them.)
+    if (low && this.seenFrom && this.drawnApart instanceof Marsh && this.drawnApart.ready) {
+      this.stands ??= new Stands(this.gpu.device, this.gpu.format, DEPTH_FORMAT);
+      this.stands.draw(render, low.depth, steady ? steady.aside : [0, 0], ...this.seenFrom);
+    }
     if (this.fish?.length) {
       this.fishLayer ??= new FishLayer(this.gpu, common, this.params, this.look, DEPTH_FORMAT);
       this.fishLayer.draw(render, this.fish);
@@ -2083,6 +2098,7 @@ export class Flock {
     }
 
     device.queue.submit([encoder.finish()]);
+    this.settle();
     if (timer && timing) this.readTime(timer, timing);
     if (readback) this.hear(readback);
     if (watch) this.watch(watch, this.time);
@@ -2300,17 +2316,39 @@ export class Flock {
     return this.is3d && this.hilly && (!this.rockIn || (this.shadeRow < NOISE_SIDE && this.shadeIn !== this.settings.landscape));
   }
 
-  // Whether the sea drawn has waves that are still to come.
+  // Whether the sea drawn, the coast's too, has waves that are still to come.
   get awaitsWaves(): boolean {
-    return this.atSea && !this.flat && !this.flatSea && !this.waves?.broken && !this.waves?.whole;
+    const sea = this.coast ? !this.gpu.compat : this.atSea && !this.flatSea;
+    return sea && !this.flat && !this.waves?.broken && !this.waves?.whole;
   }
 
   // Whether anything of the land drawn is still to come: the coast's or the
-  // canyons' map and the pipeline that draws them, the trees, the rock, the waves.
-  get awaitsLand(): boolean {
+  // canyons' map and the pipeline that draws them, the trees, the rock, the waves, the clouds.
+  private get landMissing(): boolean {
     const coast = this.coast;
     const apart = this.drawnApart;
-    return (!!coast && !coast.ready) || (!!apart && !apart.ready) || this.awaitsTrees || this.awaitsHills || this.awaitsWaves;
+    return (!!coast && !coast.ready) || (!!apart && !apart.ready) || this.awaitsTrees || this.awaitsHills || this.awaitsWaves || this.awaitsClouds;
+  }
+
+  // The same, or whether it has yet to be drawn: a few frames of all of it, for the
+  // land and the clouds are joined from several, and the GPU done with them.
+  get awaitsLand(): boolean {
+    return this.is3d && (this.landMissing || this.settledAs !== this.settings.landscape);
+  }
+
+  // Counts those frames, once each is sent to the GPU.
+  private settle(): void {
+    const land = this.settings.landscape;
+    if (!this.is3d || this.settledAs === land) return;
+    if (this.landMissing || this.settlingAs !== land) {
+      this.settlingAs = land;
+      this.settling = 0;
+      return;
+    }
+    if (++this.settling !== SETTLES) return;
+    void this.gpu.device.queue.onSubmittedWorkDone().then(() => {
+      if (this.settlingAs === land && this.settling >= SETTLES) this.settledAs = land;
+    });
   }
 
   // Whether the trees should be drawn with their leaves and twigs fine: not on a phone, nor at Low.
@@ -2504,8 +2542,14 @@ export class Flock {
   // Medium up. Not on phones and tablets, nor on devices of the
   // compatibility level, where they haven't been tried.
   private cloudsRound({ cover }: SkyColours): number {
-    if (!this.is3d || this.gpu.compat || HANDHELD || this.level < 2 || cover <= 0.001) return 0;
-    return this.clouds.shown;
+    if (!this.is3d || this.gpu.compat || HANDHELD || this.level < 2 || cover <= 0.001) {
+      this.awaitsClouds = false;
+      return 0;
+    }
+    this.clouds.atOnce = this.unseen;
+    const { shown } = this.clouds;
+    this.awaitsClouds = !this.clouds.broken && shown < 1;
+    return shown;
   }
 
   // Which way, and how far, the rain leans from upright in the wind (see
@@ -2627,7 +2671,7 @@ export class Flock {
           ],
         }),
       );
-      s = this.steady = { pictures, joins, shows, small: low.texture, at: 0, land: '', view: null };
+      s = this.steady = { pictures, joins, shows, small: low.texture, aside: [0, 0], at: 0, land: '', view: null };
     }
     const land = `${this.settings.landscape} ${this.seasonShown}`;
     const rays = this.lookData.subarray(LOOK_RAYS, LOOK_RAYS + 12);
@@ -2645,6 +2689,7 @@ export class Flock {
     device.queue.writeBuffer(this.look, LOOK_BYTES - 16, new Float32Array([...jitter, 1, this.cloudy]));
     s.view = view;
     s.land = land;
+    s.aside = jitter;
     s.at = 1 - s.at;
     return s;
   }
@@ -2712,7 +2757,7 @@ export class Flock {
           { binding: 8, resource: this.skySampler },
         ],
       });
-      const depth = device.createTexture({ size: [width, height], format: DEPTH_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      const depth = device.createTexture({ size: [width, height], format: DEPTH_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
       this.skyLow = { texture, depth, group };
     }
     return this.skyLow;

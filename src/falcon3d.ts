@@ -3,7 +3,7 @@ import { createAbout } from './about';
 import { Plunge, type PlungeWorld, type Waters } from './plunge';
 import { Raft, type Waters as Swimmers } from './raft';
 import { HARE_HIGH as HARE_TALL } from './hare-mesh';
-import { marshAt, marshHeight } from './marsh-map';
+import { marshAt, marshHeight, marshHides, marshOpen } from './marsh-map';
 import './herding.css';
 import { padChoose, padMove, readPad, type Way } from './gamepad';
 import './falcon.css';
@@ -23,6 +23,7 @@ import { speciesOf } from './species-mesh';
 import { CLOUD_ORDER, PRESETS, WINDS, clockHour, cloudsName, nextClouds, rgbFromNumber, skyAt, underClouds } from './sky';
 import { AUTUMN, SEASONS, SEASONS_DRAWN, SPRING, WINTER, autumnIn, nextSeason, seasonDrawn, springIn, winterIn } from './season';
 import { FlockSound } from './sound';
+import { agedRipples, rippleShape, splashOn, type Ripple } from './ripples';
 import { Cliffs, SEA_BREEZE } from './cliffs';
 import { Thermals } from './thermals';
 
@@ -1166,6 +1167,7 @@ async function start(): Promise<void> {
   let learning = false; // the tutorial: a free flight with lessons
   let hunting = false; // after a hare (set by setUp, from the level), or fish
   let plunge: Plunge | null = null; // and this is its hunt (set by setUp)
+  let ripples: Ripple[] = []; // what their splashes leave on the marsh's still water
   let raft: Raft | null = null; // Winter storm's birds on the water (set when they settle)
   let rafted = new Float32Array(0); // as written to the flock
   let taking = -1; // which of them is written flying, for the catch
@@ -1816,6 +1818,13 @@ async function start(): Promise<void> {
   // one the eagle is nearest to, for the mark, the zoom and the dot on it.
   // How far out on the water (x, z) is, in the marsh; below 0 on land.
   const offShore = (x: number, z: number) => -(marshAt(x / eyeHeight, z / eyeHeight)?.[0] ?? 1) * eyeHeight;
+  // Whether it is open there, clear of the reeds as they are drawn: a bird among them would seem to sit on them.
+  const openWater = (x: number, z: number) => marshOpen(x / eyeHeight, z / eyeHeight);
+  // Whether the reeds or a tree hide `at` from the camera.
+  const behindReeds = ([x, y, z]: Vec3) => {
+    const [ex, ey, ez] = pose.eye;
+    return marshHides([x / eyeHeight, (y - SEA) / eyeHeight, z / eyeHeight], [ex / eyeHeight, (ey - SEA) / eyeHeight, ez / eyeHeight]);
+  };
   // Somewhere on its pools as far from the reeds as `waters` asks; null before it is laid out.
   const poolFor = ({ shore = [0.01, 0.05] }: Swimmers): [number, number] | null => {
     if (!marshAt(0, 0)) return null;
@@ -1824,6 +1833,7 @@ async function start(): Promise<void> {
     for (let k = 0; k < 4000 && off > 0; k++) {
       const [way, far] = [Math.random() * Math.PI * 2, 3.5 * Math.sqrt(Math.random())];
       const at: [number, number] = [Math.cos(way) * far, Math.sin(way) * far];
+      if (!openWater(...at)) continue;
       const out = offShore(...at);
       const miss = Math.max(shore[0] - out, out - shore[1], 0);
       if (miss < off) [off, best] = [miss, at];
@@ -1846,7 +1856,7 @@ async function start(): Promise<void> {
     let at: [number, number] | null = [Math.cos(way) * 0.4, Math.sin(way) * 0.4];
     if (marsh) at = poolFor(waters);
     if (!at) return; // (the marsh is still being laid out: asked again)
-    raft = new Raft(waters, at, marsh ? (x, z) => offShore(x, z) > 0.002 : undefined);
+    raft = new Raft(waters, at, marsh ? openWater : undefined);
     rafted = new Float32Array(waters.birds * 8);
     taking = -1;
     hare.loosed = -Infinity;
@@ -1859,7 +1869,10 @@ async function start(): Promise<void> {
   };
   const moveRaft = (dt: number) => {
     raft!.step(dt, [falcon.pos[0], falcon.pos[1] - SEA, falcon.pos[2]], falcon.vel as Vec3, !marsh || overReeds(...raft!.centre));
-    for (const { x, z } of raft!.splashes) wet.throwUp([x, SEA, z], 25, 0.2);
+    for (const { x, z } of raft!.splashes) {
+      wet.throwUp([x, SEA, z], 70, 0.45);
+      if (marsh) splashOn(ripples, x, z, 0.4, { metre: 1 / 330, open: openWater });
+    }
     const said = raft!.say();
     if (said) showToast(said, 1.2);
     if (raft!.waters.flies && raft!.swimmers[0].flown === 0) burstAt = Math.min(burstAt, flown);
@@ -2021,10 +2034,16 @@ async function start(): Promise<void> {
       return;
     }
     if (afloat()) {
+      wet.step(dt);
+      if (marsh) {
+        ripples = agedRipples(ripples, dt);
+        const shapes: number[] = [];
+        for (const r of ripples) rippleShape(shapes, r, SEA + 0.03 / 330, 1 / 330);
+        flock.fish = new Float32Array(shapes);
+      }
       if (grabbed > -Infinity) return;
       moveRaft(dt);
       drawRaft();
-      wet.step(dt);
       const gull = raft!.swimmers[0];
       if (raft!.waters.flies && gull.flown >= 0 && Math.hypot(gull.x - falcon.pos[0], gull.z - falcon.pos[2]) > FOWL_GONE) gotAway();
       return;
@@ -2150,6 +2169,8 @@ async function start(): Promise<void> {
     tired = false;
     grabbed = -Infinity;
     raft = null;
+    ripples = [];
+    if (flock) flock.fish = null;
   };
 
   const setUp = () => {
@@ -2158,6 +2179,8 @@ async function start(): Promise<void> {
     flush = L.flush ?? null;
     hunting = !!L.hare || !!L.fish || !!L.raft;
     raft = null;
+    ripples = [];
+    if (flock) flock.fish = null;
     const own = freeChoice.bird && !lockedBy(freeChoice.bird) ? freeChoice.bird : undefined;
     bird = (learning ? undefined : free ? L.flush?.bird ?? L.lent ?? own : birdOf(level)) || chosen;
     showCameraLabel();
@@ -4454,8 +4477,10 @@ async function start(): Promise<void> {
       // Through its eyes, the falcon itself is not drawn.
       const near = Math.hypot(...([0, 1, 2].map((k) => pose.eye[k] - falcon.pos[k]) as Vec3));
       flock.hideFalcon = near < 0.06 * (hunting ? HARE_VIEW : 1);
-      // (From far round the flock, the eye may be lower than that.)
-      flock.sea = [pose.eye[0] / eyeHeight, pose.eye[2] / eyeHeight, Math.max(pose.eye[1] - SEA, OVER_SEA) / eyeHeight];
+      // (From far round the flock, the eye may be lower than that. Over the marsh the camera follows a hunter
+      // right down to the water, and the land must be seen from there too, or the birds on it are out of place.)
+      flock.sea = [pose.eye[0] / eyeHeight, pose.eye[2] / eyeHeight, Math.max(pose.eye[1] - SEA, marsh && hunting ? 0.0005 : OVER_SEA) / eyeHeight];
+      flock.seenFrom = marsh ? [(rig.near / eyeHeight) * 95, (rig.far / eyeHeight) * 95] : null;
       flock.rocks = true;
       // (Birds that were on the ground to begin with stay till they are put up.)
       flock.rests = flush || plunge ? null : rests.of(flock);
@@ -4738,8 +4763,13 @@ async function start(): Promise<void> {
     drawAir();
     drawHeight();
     drawRush();
-    if (plunge || raft) wet.draw((at) => onPage(at));
-    else {
+    if (plunge || raft) {
+      // As white water is lit (vs_spray in sea.wgsl).
+      const { top, horizon, light } = skyAt(skyNow(), autumnIn(settings.season), springIn(settings.season), winterIn(settings.season));
+      const sun = light.strength * Math.max(light.dir[1], 0) * 0.75;
+      wet.lit = [0, 1, 2].map((c) => 255 * Math.min(light.colour[c] * sun + (0.4 * top[c] + 0.6 * horizon[c]) * 0.75, 0.97)) as Vec3;
+      wet.draw((at) => onPage(at), marsh ? behindReeds : undefined);
+    } else {
       wet.clear();
       wetPhase = 'fly';
     }

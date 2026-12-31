@@ -65,6 +65,8 @@ export class Clouds {
   group: GPUBindGroup; // for birds.wgsl to read
   private made: Made | null = null;
   private asked = false;
+  broken = false; // they could not be made
+  atOnce = false; // nothing is seen yet: they need not fade in
   private since = 0; // when they were first ready, ms
   private readonly uniform: GPUBuffer;
   private readonly data = new Float32Array(14 * 4);
@@ -99,9 +101,13 @@ export class Clouds {
   get shown(): number {
     if (!this.asked) {
       this.asked = true;
-      this.make().catch((e: unknown) => console.warn('The clouds in the round could not be made:', e));
+      this.make().catch((e: unknown) => {
+        this.broken = true;
+        console.warn('The clouds in the round could not be made:', e);
+      });
     }
     if (!this.made) return 0;
+    if (this.atOnce) this.since = performance.now() - FADE * 1000;
     this.since ||= performance.now();
     return Math.min((performance.now() - this.since) / 1000 / FADE, 1);
   }
