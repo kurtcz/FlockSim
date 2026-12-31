@@ -332,8 +332,8 @@ is in `src/shaders/birds.wgsl`.
   it cut the tops off near trees. Compare pictures of old and new pixel by pixel
   before you believe a time, and time again after every mend.
 - **Wait until everything has loaded** before you compare. The loading screen now stays
-  until the baked trees are in place, but only for so long (TREES_WAIT in loader.ts), and
-  after a change of season they still come late. A picture taken early shows other woods than one taken
+  until the baked trees are in place, but only for so long (`LAND_WAIT` in `loader.ts`), and
+  so does a change of land or season (`waiting.ts`). A picture taken early shows other woods than one taken
   late, from the same shader. Start with a few views to throw away, and do not take
   pictures in several browsers at once: one then compared a shore with trees to one without.
 - **Compare the old shader with itself too.** Two runs of one shader differ a little, so only
@@ -442,6 +442,22 @@ is in `src/shaders/birds.wgsl`.
   fringe on the outside and where rock comes near: 12 to 120 m here, half of it under 27 (`beltOf`). It narrows, but never breaks off.
 - **Test a season only once it is there.** Winter waits for the bare trees to load; a picture taken before shows summer.
 
+## Reeds, pools and a wood all round, learned at the marsh
+
+- **Everything appears at once.** Whatever a new land still waits for (its map, its plants' pictures, its shaders) goes into
+  `awaitsLand` in `src/flock.ts`. The loading screen and `src/waiting.ts` then hold until it is there; nothing pops in.
+- **Air and light must go through a crown.** Far crowns as solid shapes were called opaque blobs. Use the grown trees'
+  pictures (`src/tree-baking.ts`) near and middle, in every season.
+- **From high up one step of a ray skips thin reeds altogether.** Draw them from above with a picture of their own there.
+- **A wood of trees that do not overlap shows its floor from above.** In summer put a lower surface of leaves between
+  them. In winter let the snow show, and blend the floor into the crowns' colour with distance.
+- **A bare crown far off whose twigs are finer than a pixel is a black dot.** Fade it to a haze. Bare trees near the
+  eye need the finer pictures, and twigs that spring from the crown, not the trunk.
+- **Stop the trees at the rim of the painted map**, or they stand on nothing.
+- **Look at the landing page's own first view too**, in every season, not only at the game's.
+- **Try the compatibility level**, which many phones have. It can be faked in Firefox. Whatever a shader reads, those that
+  compute included, must be bound with `seen()` in `flock.ts`: one buffer that was not made the whole picture black.
+
 ## Before calling it done
 
 - [ ] `npm run build` passes, and all ten versions of the shader compile
@@ -458,5 +474,6 @@ is in `src/shaders/birds.wgsl`.
 - [ ] Slope lift is about as strong as before, or changed on purpose
 - [ ] Times of old and new, at 1280 by 800 and at 2560 by 1280, low views included
 - [ ] First compile, old and new
+- [ ] Tried with the compatibility level of WebGPU, and its stand-in lands looked at
 - [ ] Tried on a phone. **This has not been done for any of this work yet**
 - [ ] The ideas file says what is done, what it costs and what is left

@@ -16,7 +16,7 @@ section 1. Nothing in the target is decided or built unless it says so.
 ## Priorities
 
 Decided 31 December 2026: **finish and clean up what is in the game, and build no
-new land for now.** Chapter numbers are kept, so there are gaps.
+new land for now.** The reedbed is the one exception, built since at Kurt's word. Chapter numbers are kept, so there are gaps.
 
 ### 1. Finish and test what is built
 
@@ -27,6 +27,7 @@ new land for now.** Chapter numbers are kept, so there are gaps.
 | 3 | White on white (9) | settle the star times |
 | 4 | Winter storm (15) | make the coot and the gull hunts by hand; fly the gale; settle the star times |
 | 5 | White cliffs (3) and Red walls (5) | fly the shifting wind and the two Unseen approaches by hand; settle their star times |
+| 6 | Reedbed (11) and The great roost (18) | win every level by hand, also on a phone; settle the star times; a marsh harrier's own cries (it borrows the hawk's) |
 
 ### 2 to 5. Done
 
@@ -44,8 +45,9 @@ new land for now.** Chapter numbers are kept, so there are gaps.
 
 ### 6. Maybe
 
-- **Reedbed** (11): a new land. Only with coots and other young water birds as prey;
-  see *Prey size on screen* below.
+- **Reedbed** (11): done, the new land and its chapter, and The great roost moved there.
+  Left out: the food pass, as the game has no mate in the air to drop prey to.
+- **Black sand** (19): a new land. The reedbed it was to wait for is built.
 
 ## Target
 
@@ -80,9 +82,10 @@ new land for now.** Chapter numbers are kept, so there are gaps.
 | 8 | Hedges in blossom | sparrowhawk | house sparrows, starlings | hedges, orchards, gardens | spring | afternoon | hedge-hop, two-second burst | built |
 | 9 | White on white | gyrfalcon | ptarmigan | snowy mountains | late winter | midday, low sun | flush it, then outlast it | built |
 | 10 | The plunge | osprey | fish | lake or sheltered bay | early autumn | calm morning | hover, aim, feet first | built |
-| 11 | Reedbed | marsh harrier | young coots, young water birds | reeds and pools | summer | evening | slow quartering, sudden drop | planned |
+| 11 | Reedbed | marsh harrier | young coots, coots | reeds and pools | summer | morning to evening | slow quartering, sudden drop | built |
 | 15 | Winter storm | white-tailed eagle | coots, sea ducks, gulls | rough sheltered coast | winter | midday to dusk | wear it down in gusts | built |
-| 18 | The great roost | the player's choice | starlings | reedbed, or the hills | winter | sunset to dark | everything | first form |
+| 18 | The great roost | the player's choice | starlings | reedbed | winter | sunset to dark | everything | built |
+| 19 | Black sand | gyrfalcon | puffins | dark sea cliffs with an arch, black beach | June or July | late evening, low sun | cut it off before its burrow | planned |
 
 ### The chapters
 
@@ -207,6 +210,8 @@ new land for now.** Chapter numbers are kept, so there are gaps.
 - **Levels:** young birds at the edge; in the pools; coots that bunch together and
   dive; the food pass, dropping prey to the mate in the air.
 - **From Gemini**, nearly as it was. The same land serves chapter 18.
+- **State:** built, levels 51 to 55 (see Current, 11), all but the food pass. The prey is coots,
+  young and grown.
 
 #### 15. Winter storm
 
@@ -217,7 +222,7 @@ new land for now.** Chapter numbers are kept, so there are gaps.
 - **Levels:** one coot; a tight raft of birds; a gull taken by surprise; the gale.
 - **Replaces** The storm, whose gusts it keeps. Starlings murmuring in a gale at sea
   were not convincing.
-- **State:** built, levels 51 to 55 (see Current, 11). The rough sea is today's, with no
+- **State:** built, levels 56 to 60 (see Current, 12). The rough sea is today's, with no
   new coast, and one eagle hunts, not a pair.
 
 #### 18. The great roost
@@ -228,7 +233,111 @@ new land for now.** Chapter numbers are kept, so there are gaps.
   over the reeds as it pours down.
 - **Levels:** three, each hunted by a different bird; then one long last hunt from
   sunset into the night, with the others as rivals.
-- **Until the reedbed is built** Last light stands in, over the winter hills.
+- **State:** built, levels 61 to 65, over the reedbed in winter (see Current, 13). Of the three
+  lent birds none is a marsh harrier.
+
+#### 19. Black sand
+
+Kurt's idea, 31 December 2026: a land inspired by Dyrhólaey and Reynisfjara in Iceland,
+not a copy of the place. To be built after the reedbed. The number only says when it was
+added: it would be played before The great roost, which stays last.
+
+- **The hunt:** puffins fly fast, low and straight between the sea and their burrows
+  above the cliff. The gyrfalcon has to reach one before it is down its hole or
+  under the water. Puffins are real prey: 12.4% of the 1,704 remains at 18 nests in
+  northeast Iceland in 2019, second only to adult ptarmigan (60.3%) [18]. All auks
+  together averaged 5.1% over 1981 to 2010, from 0.8 to 13.4% by year [19].
+- **When:** June or July. Puffins are at the south coast from about late April to
+  mid-August [20], and the remains above are from the falcons' breeding season.
+- **To master:** judge where the bird is going and cut it off. New here: a chase with
+  a fixed end.
+- **Levels, first thoughts:** one puffin coming in to its burrow; **the wheel**, puffins
+  circling together off the cliff, where you pick one bird out; one that can dive; one
+  that cuts through the arch, to be followed or met on the far side; the gusts, under a
+  grey sky with heavy surf.
+- **Behind the wheel:** Atlantic puffins do circle like this, and it is thought to confuse
+  predators [21]. Tufted puffins, a relative, come and go together and keep over the
+  water when eagles or peregrines are about [22]; ours could do the same.
+- **The land:** as in Kurt's two photographs, one real view from near to far.
+  - *The headland*, where you fly: dark, streaked cliffs with a flat grassy top, where
+    the burrows are, and one big arch at its end.
+  - *Rocks in the sea*, where you fly: a flat-topped stack and smaller jagged ones, with
+    foam round them. Things to steer around, and cover for an approach.
+  - *The black beach*, curving away from the headland: near-black sand, paler stones,
+    white surf. Pale birds stand out against it.
+  - *The horizon*: a long steep mountain ending in a cliff, and the towering stacks off
+    its end. Always in view, never reached. A glacier at most as a white line inland.
+  - *No lava field*: beach, lava and glacier together would look like a model.
+- **The arch is the hard part.** A land kept as one height for each spot cannot have a
+  hole through it. The arch needs a shape of its own, for the drawing, for collisions and
+  for the birds that fly through.
+- **Pictures:** the rock shapes can follow Kurt's two photographs, but the one of the
+  headland looks wintry (ice on the cliff, snow on the hills). Its pink light suits the
+  evening levels. For the summer colours, from Wikimedia Commons:
+  - [Dyrhólaey](https://commons.wikimedia.org/wiki/File:Dyrhólaey.jpg), 9 July 2008, the best one: beach, grass and sea
+    from above in sun, the headland far off.
+  - [Dyrhólaey in Iceland](https://commons.wikimedia.org/wiki/File:Dyrhólaey_in_Iceland.jpg), 17 June 2013: a grey day,
+    black sand, surf, the mountain and stacks in mist.
+  - [Volcanic cliffs](https://commons.wikimedia.org/wiki/File:Southern_iceland_volcanic_cliffs.jpg), 9 July 2010: dark
+    cliff with green ledges, boulders, wet sand.
+  - [Cave at Reynisfjara](https://commons.wikimedia.org/wiki/File:Cave_at_Reynisfjara_%28Hálsanefshellir%29.jpg), 9 June 2022:
+    basalt columns and grassy slopes up close.
+  - Dyrhólaey [10](https://commons.wikimedia.org/wiki/File:Dyrhólaey10%28js%29.jpg) and [11](https://commons.wikimedia.org/wiki/File:Dyrhólaey11%28js%29.jpg),
+    11 July 2016: the arch in low orange light, for the evening levels.
+- **Pictures of the grassy top**, where the burrows would be, also from Wikimedia Commons:
+  - [Puffins on the clifftop](https://commons.wikimedia.org/wiki/File:Puffins_%2820414119096%29.jpg), 2 August 2015, the best
+    one: a group on the grassy edge, black beach and surf far below. Filed there under
+    puffins at Dyrhólaey; the photograph itself gives no location.
+  - [Puffin among buttercups](https://commons.wikimedia.org/wiki/File:Atlantic_Puffin_%2820593793590%29.jpg), 2 August 2015:
+    the turf very close, long bent blades and yellow flowers.
+  - [Puffins by the rocks](https://commons.wikimedia.org/wiki/File:Vita_da_puffin_%29_%289531541286%29.jpg), 23 July 2013:
+    grass meeting broken rock, small white flowers.
+  - [Cape Dyrhólaey 07](https://commons.wikimedia.org/wiki/File:115_bis_12o_Meter_hoch_ist_die_Klippe_Cap_Dyrho%C2%B4laey._07.jpg), 3 July 2026: flat ground with short, thin, brownish
+    grass, and a brown cliff.
+  - [Cape Dyrhólaey 01](https://commons.wikimedia.org/wiki/File:115_bis_12o_Meter_hoch_ist_die_Klippe_Cap_Dyrho%C2%B4laey._01.jpg), 3 July 2026: grass, bare gravel, dark rock and the
+    flat-topped stack. Looks strongly processed, so not for colours.
+  - So the top is no even green lawn: long, tufted grass with dry straw and flowers at the
+    puffins' edge, short brownish grass elsewhere, with patches of bare gravel and rock.
+  - The first three also show puffins sharply from several sides, for modelling the bird.
+- **Colours:** mainly black and green, but the green is a yellowish olive and the black a
+  dark grey. Sampled from the photographs above, so each camera's light and exposure
+  is in them: a guide, not exact values. In the cave photograph the same sand comes out
+  pale blue-grey (`#727585`).
+
+  | Part | Typical | Dark to light |
+  |---|---|---|
+  | Dry black sand, grey day | `#363537` | `#2f2e30` to `#3f3e40` |
+  | Wet sand | `#262726` | `#232322` to `#2a2a2a` |
+  | Beach from above, in sun | `#45474e` | `#252730` to `#5b5d63` |
+  | Cliff, dark side | `#2c2c23` | `#1a1a14` to `#403e36` |
+  | Cliff, bright light | `#7f7965` | `#5b5649` to `#99947c` |
+  | Grass in sun | `#8b9552` | `#586b5b` to `#adb16d` |
+  | Clifftop turf with puffins | `#6e6f35` | `#323106` to `#ada872` |
+  | Green turf, close up | `#728d39` | `#3f500e` to `#adc470` |
+  | Short, thin grass on flat ground | `#887f42` | `#5f541a` to `#a59e63` |
+  | Sea in sun | `#6c9a9c` | `#4c7b7f` to `#85adae` |
+  | Sea, grey day | `#7b7f80` | `#717576` to `#828687` |
+
+- **Air:** lift where the sea wind meets the cliff, and perhaps thermals over dark sand in
+  the sun.
+- **Danger, perhaps:** fulmars on the cliff spit oil that fouls a raptor's feathers, so
+  flying close to them costs something.
+- **Keep apart from:** White cliffs (3), also a sea cliff, and White on white (9), the
+  gyrfalcon's other chapter. So no ptarmigan here.
+- **Not confirmed:**
+  - *The place.* Puffins nest in their thousands on Dyrhólaey and in the mountain above
+    Reynisfjara [23], but no record was found of gyrfalcons hunting them there. In the
+    south gyrfalcons mostly keep to the edge of the highlands [24].
+  - *The method.* No description was found of how gyrfalcons catch puffins. Cutting one
+    off before its burrow is our idea. They are said to chase low and level [25].
+  - *The evening.* A peak at the colony then is known from Lundy in Britain, read only in
+    a search summary; nothing was found for Iceland.
+  - *Fulmar oil.* The likely cause of fouled peregrines in Scotland [26]; nothing was
+    found on gyrfalcons.
+  - *Peregrines* are said not to breed in Iceland, so none belongs in the chapter; no
+    source was found.
+  - *The winds* are general knowledge, not looked up.
+- **New to make:** the land with its arch, and the puffin, from photographs and measurements.
 
 ### Bonus flights
 
@@ -242,7 +351,7 @@ White cliffs. The hawk and Eleonora's falcon are
 | --- | --- | --- |
 | Uplands, kestrel hovering | cut | [set aside](chapters-set-aside.md) |
 | Sea cliffs, osprey | taken, moved to calm water, plunging instead of skimming | 10 |
-| Marshlands, marsh harrier | taken | 11 |
+| Marshlands, marsh harrier | taken, built | 11 |
 | High peaks, golden eagle | taken, but low behind ridges, not high stoops, as its main method | 7 |
 | Red canyons, peregrine | taken, with open stoops and thermals instead of threading slots | 5 |
 | Airfield, gyrfalcon or barn owl | parked | [set aside](chapters-set-aside.md) |
@@ -252,9 +361,9 @@ White cliffs. The hawk and Eleonora's falcon are
 
 | Mechanic | Opens | Effort |
 | --- | --- | --- |
-| Young water birds among reeds | 11 | M |
+| Prey racing for a burrow | 19 | not estimated |
 
-New bird of prey: marsh harrier. New prey: coot and other water birds. Each has to
+Young water birds among reeds, and the marsh harrier, are done (11). Any new bird has to
 come from photographs and measurements. The efforts are estimates.
 
 ### Prey size on screen
@@ -365,7 +474,7 @@ flown by hand.
 
 ### Sources and doubts
 
-Read as search summaries, not whole papers. Facts without a number are from
+Read as search summaries, not whole papers, unless it says so. Facts without a number are from
 [ideas-world-and-predators.md](ideas-world-and-predators.md) and its sources, or are
 general field-guide knowledge; check them before they are shown to players.
 
@@ -386,6 +495,15 @@ general field-guide knowledge; check them before they are shown to players.
 15. [Wilson Bulletin 101(3), Lake Mattamuskeet](https://sora.unm.edu/sites/default/files/journals/wilson/v101n03/p0494-p0496.pdf)
 16. [Diet of Eleonora's falcon in the Aegean, Diversity 2024](https://www.mdpi.com/1424-2818/16/9/538). Dawn is our choice, not confirmed
 17. [Kenward 1978, hawks and doves: goshawk attacks on woodpigeons](https://scilit.com/publications/4ba93b84963a794a55c245fe5dffbc8d)
+18. [Icelandic Institute of Natural History, gyrfalcon report for 2019](https://utgafa.natt.is/skyrslur/2019/NI-19010.pdf), section 3.7 and table 3; read in the report itself
+19. [Nielsen, gyrfalcons and ptarmigan in Iceland](http://science.peregrinefund.org/legacy-sites/conference-gyr/proceedings/210-Nielsen.pdf), table 1; read in the paper itself
+20. [Visit South Iceland, puffins](https://www.south.is/en/travel-info/newsblog/where-and-when-can-i-see-puffins-in-south-iceland)
+21. [Hinterland Who's Who, Atlantic puffin](https://www.hww.ca/assets/pdfs/factsheets/atlantic-puffin-en.pdf)
+22. [Tufted puffins and predation danger, Auk 124(1)](https://researchers.westernsydney.edu.au/en/publications/tufted-puffins-fratercula-cirrhata-respond-to-predation-danger-du/)
+23. [Vísindavefurinn, where puffins nest](https://www.visindavefur.is/svar.php?id=4384) and [Mýrdalur, local history](https://www.vik.is/is/stjornkerfi/myrdalshreppur/saga-myrdalshrepps), in Icelandic
+24. [Icelandic Institute of Natural History, gyrfalcon](https://www.natt.is/is/biota/animalia/chordata/aves/falconiformes/falki-falco-rusticolus), in Icelandic
+25. [Gyrfalcon, Wikipedia](https://en.wikipedia.org/wiki/Gyrfalcon)
+26. [Clarke 1977, peregrines and fulmar oil](https://nora.nerc.ac.uk/id/eprint/525476/)
 
 ## Current
 
@@ -407,13 +525,15 @@ differs from the target.
 | Hedges in blossom | 36 to 40 | level 23 | 8 |
 | White on white | 41 to 45 | level 31 | 9 |
 | The plunge | 46 to 50 | level 42 | 10 |
-| Winter storm | 51 to 55 | level 43 | 15 |
-| The great roost | 56 to 60 | level 53 | 18 |
+| Reedbed | 51 to 55 | level 47 | 11 |
+| Winter storm | 56 to 60 | level 43 | 15 |
+| The great roost | 61 to 65 | level 58 | 18 |
 
 The ridge is gone too: 3 teaches slope wind and 5 has the swifts.
 
 Warm air is a stand-in for Red walls, on devices that cannot draw the canyons
-(`STAND_IN` in `src/falcon3d.ts`). Last light and Hedges and gardens are gone.
+(`STAND_IN` in `src/falcon3d.ts`). Such devices cannot draw the marsh either: Reedbed is
+Calm water there, the same coots on the open sea, and The great roost is over the winter hills. Last light and Hedges and gardens are gone.
 
 ### In every chapter: birds that rest
 
@@ -525,7 +645,16 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
 - **Land, season, hours:** mountain lake, autumn, 08:30 to 16:48
 - **To master:** see *The plunge chapter* above.
 
-#### 11. Winter storm (levels 51 to 55)
+#### 11. Reedbed (levels 51 to 55)
+
+- **Predator and prey:** marsh harrier, lent for the chapter and won with 8 ★; young coots, coots
+- **Land, season, hours:** the marsh, summer, 09:30 to 19:30
+- **To master:** come in low, where the reeds hide you from the birds on the water, and drop.
+- **Levels:** four young ones close to the reeds; five out in the pool; sixteen grown coots
+  that bunch together and dive; only two, wary, close under the reeds; eight in a gusty evening.
+- **Not settled:** star times, and how soon the birds take fright, are guesses.
+
+#### 12. Winter storm (levels 56 to 60)
 
 - **Predator and prey:** white-tailed eagle, lent for the chapter; coots, and a gull
 - **Land, season, hours:** rough sea, winter
@@ -534,11 +663,11 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
 - **Not settled:** star times and how soon a coot tires are guesses; not all the levels
   have been won.
 
-#### 12. The great roost (levels 56 to 60)
+#### 13. The great roost (levels 61 to 65)
 
 - **Predator and prey:** starlings; a sparrowhawk, a merlin and a peregrine lent for
   one level each, then the player's own bird for two
-- **Land, season, hours:** hills, winter, 18:36 to 22:00
+- **Land, season, hours:** the marsh, winter, 18:36 to 22:00
 - **To master:** all of it: from below, on the level, from above, then for points,
   then twelve birds from sunset into the night.
-- **Now:** hills, not a reedbed.
+- **Now:** the flock circles high over the reeds; it does not go down into them to sleep.

@@ -32,7 +32,7 @@ rest is the evaluation it rests on, as written the day before.
   chosen or come to, the flat sea takes over. If that is not at least a tenth faster, the waves come back for good, as something
   else is slow. Another detail setting or window size starts afresh. Medium and High, when chosen, always have waves.
 - It also stays for a device without all of WebGPU, should the waves' shaders fail, and for a moment after switching to the
-  Sea, until they are compiled. The loading screen waits for them, up to 6 seconds.
+  Sea, until they are compiled. The loading screen waits for them (`awaitsLand` in `flock.ts`), up to 45 seconds.
 - **The clouds mirrored** are the volumetric ones, as in the sky.
 
 ### Breaking crests, spray and haze

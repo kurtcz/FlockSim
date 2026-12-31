@@ -83,6 +83,8 @@ Winter storm's prey, afloat. 36 to 38 cm long with a 70 to 80 cm span; slaty bla
 glossy black head, a white bill and frontal shield, and it escapes by short dives
 (figures from Wikipedia).
 
+Reedbed hunts it too, and the **young coot**, half grown and 20 cm long, after photographs.
+
 ## On the ground
 
 Birds that have flown for long come down to rest (`src/rests.ts`), and the

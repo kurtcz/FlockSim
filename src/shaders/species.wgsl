@@ -31,6 +31,7 @@ const SP_PTARMIGAN = 7u;
 const SP_WOODPIGEON = 8u;
 const SP_WHITE_SWIFT = 9u;
 const SP_COOT = 10u;
+const SP_YOUNG_COOT = 11u;
 
 @group(0) @binding(12) var<storage, read_write> sorted_out: array<u32>; // cull: the birds of each level, each level `count` long
 @group(0) @binding(13) var<storage, read> drawn: array<u32>; // the same, to draw
@@ -103,8 +104,8 @@ fn kind_base() -> u32 {
 
 // Whether the quarry (p.quarry) is this kind, not the hare.
 fn hunted_bird() -> bool {
-  let kind = kind_index(); // (coots and a gull: a winter storm's, see raft.ts)
-  return p.quarry > 0.0 && (kind == SP_PTARMIGAN || kind == SP_COOT || kind == SP_GULL);
+  let kind = kind_index(); // (coots and a gull: on the water, see raft.ts)
+  return p.quarry > 0.0 && (kind == SP_PTARMIGAN || kind == SP_COOT || kind == SP_YOUNG_COOT || kind == SP_GULL);
 }
 
 // A bird's size as drawn: larger caught (Falcon) or leading (Migration).
@@ -300,7 +301,7 @@ fn stance_of(which: u32) -> Stance {
     case SP_PIGEON: { return Stance(vec2f(0.3, -0.23), vec2f(-0.2, -0.78), vec2f(1.15, 1.25), -15.0); }
     case SP_WOODPIGEON: { return Stance(vec2f(0.3, -0.23), vec2f(-0.2, -0.78), vec2f(1.15, 1.25), -18.7); }
     case SP_PTARMIGAN: { return Stance(vec2f(0.6, -0.3), vec2f(-0.15, -0.55), vec2f(1.08, 1.15), -11.2); }
-    case SP_COOT: { return Stance(vec2f(0.1, -0.1), vec2f(0.0, -0.7), vec2f(1.0, 1.0), -11.4); }
+    case SP_COOT, SP_YOUNG_COOT: { return Stance(vec2f(0.1, -0.1), vec2f(0.0, -0.7), vec2f(1.0, 1.0), -11.4); }
     case SP_GULL: { return Stance(vec2f(0.15, -0.22), vec2f(-0.05, -0.75), vec2f(1.15, 1.25), -17.5); }
     default: { return Stance(vec2f(0.6, -0.36), vec2f(-0.45, -0.78), vec2f(1.25, 1.55), -14.0); }
   }
@@ -388,7 +389,7 @@ fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: v
       let high = min(pow(z / 2.2, 2.0), 1.0);
       let y = max(1.95 * round * sqrt(1.0 - 0.7 * high), 0.2 * (1.0 - u) + 0.1) + 0.14 + 0.07 * sign(m.normal.z);
       // A ptarmigan's lies lower and further out, on its rounder body.
-      let fat = kind_index() == SP_PTARMIGAN || kind_index() == SP_COOT;
+      let fat = kind_index() == SP_PTARMIGAN || kind_index() == SP_COOT || kind_index() == SP_YOUNG_COOT;
       local = vec3f(nose + x * cm, left * y * stance.plump.x * select(1.0, 1.13, fat) * cm, z * select(1.0, 0.66, fat) * cm);
       normal = normalize(vec3f(0.0, left, z / 2.2));
     }
@@ -1045,6 +1046,44 @@ fn coot_plumage(q: vec4f, part: u32, kind: Kind, detail: f32) -> Plumage {
   return Plumage(above, below);
 }
 
+// A half-grown young coot: sooty on its crown and nape, speckled pale, its
+// throat and the front of its neck whitish, its breast silver grey; its back
+// a soft brownish grey, its sides paler; its bill horn coloured,
+// dark at its tip and above its base, with no shield yet.
+fn young_coot_plumage(q: vec4f, part: u32, kind: Kind, detail: f32) -> Plumage {
+  // Its down lies back along it in fine tufts.
+  let cm = q.xyz / kind.cm;
+  let tufts = mix(0.5, sp_noise(vec2f(cm.x * 1.3 + 0.7 * cm.z, abs(cm.y) * 2.6 - cm.z * 2.2)), detail);
+  let wisps = mix(0.4, sp_noise(vec2f(cm.x * 2.4, abs(cm.y) * 6.5 + cm.z * 5.5)), detail);
+  let down = 0.6 * tufts + 0.4 * wisps;
+  let back = mix(vec3f(0.135, 0.118, 0.106), vec3f(0.215, 0.19, 0.173), smoothstep(0.3, 0.8, down));
+  let silver = vec3f(0.36, 0.36, 0.36) * (0.8 + 0.4 * down);
+  var above = back;
+  var below = back * 1.35;
+  if (part == SP_BODY) {
+    let from_eye = vec2f(q.x - kind.eye.x, q.z - kind.eye.z) / kind.cm;
+    // Its head and the back of its neck sooty; before and under a line from
+    // its bill down to its shoulder, whitish, and its breast silver.
+    let neck = smoothstep(-5.3, -4.2, from_eye.x + 0.5 * (down - 0.5));
+    let pale = smoothstep(0.7, -0.7, from_eye.y + 1.3 - 0.75 * from_eye.x + 1.0 * (down - 0.5));
+    let sooty = mix(vec3f(0.036, 0.034, 0.034), vec3f(0.13, 0.125, 0.12), smoothstep(0.6, 0.95, wisps));
+    let throat = mix(silver, vec3f(0.46, 0.45, 0.43) * (0.8 + 0.4 * wisps), smoothstep(-5.5, -3.0, from_eye.y));
+    let front = mix(sooty, throat, pale);
+    above = mix(above, front, neck);
+    below = mix(below, front, neck);
+  } else if (part == SP_BILL) {
+    let horn = vec3f(0.52, 0.45, 0.38);
+    let dark = max(smoothstep(0.75, 0.95, q.w), 0.8 * smoothstep(0.3, 0.05, q.w) * smoothstep(0.0, 0.3, (q.z - kind.eye.z) / kind.cm + 0.5));
+    above = mix(horn, vec3f(0.07, 0.06, 0.055), dark);
+    below = above;
+  }
+  let eye = in_eye(q, kind);
+  let iris = mix(vec3f(0.07, 0.04, 0.025), vec3f(0.01, 0.01, 0.01), in_pupil(q, kind));
+  above = mix(above, iris, eye);
+  below = mix(below, iris, eye);
+  return Plumage(above, below);
+}
+
 // A rock ptarmigan in winter: white all over, to the toes, but for its tail,
 // black outside the white feathers that lie over its middle; its short black
 // bill and, a cock's, the black stripe from it through the eye, with a red
@@ -1115,7 +1154,7 @@ fn legs_of(which: u32, down: f32) -> Plumage {
     case SP_PIGEON: { thigh = vec3f(0.3, 0.33, 0.4); bare = vec3f(0.55, 0.12, 0.11); }
     case SP_GULL: { thigh = vec3f(0.9, 0.9, 0.88); bare = vec3f(0.78, 0.5, 0.48); }
     case SP_WOODPIGEON: { thigh = vec3f(0.42, 0.4, 0.42); bare = vec3f(0.6, 0.16, 0.17); }
-    case SP_COOT: { bare = vec3f(0.3, 0.36, 0.22); }
+    case SP_COOT, SP_YOUNG_COOT: { bare = vec3f(0.3, 0.36, 0.22); }
     case SP_PTARMIGAN: { thigh = vec3f(0.88, 0.89, 0.9); bare = vec3f(0.82, 0.81, 0.77); }
     default: {}
   }
@@ -1149,6 +1188,7 @@ fn fs_species(in: VOut) -> @location(0) vec4f {
     case SP_WOODPIGEON: { look_of = woodpigeon_plumage(q, in.part, kind, detail, sheen); }
     case SP_WHITE_SWIFT: { look_of = white_swift_plumage(q, in.part, kind, detail); }
     case SP_COOT: { look_of = coot_plumage(q, in.part, kind, detail); }
+    case SP_YOUNG_COOT: { look_of = young_coot_plumage(q, in.part, kind, detail); }
     case SP_PTARMIGAN: { look_of = ptarmigan_plumage(q, in.part, kind, detail); }
     default: { look_of = gull_plumage(q, in.part, kind, detail); }
   }

@@ -1,4 +1,5 @@
-// Winter storm's prey: birds on the water, harried by a white-tailed eagle
+// Winter storm's and Reedbed's prey: birds on the water, harried by a white-tailed
+// eagle, or a marsh harrier over its pools
 // (docs/chapters.md). Coots dive as it closes, and each dive tires them, until
 // one can no longer get under in time; a gull sits till it has seen the eagle,
 // then flies, slower and slower. Worked out here, not by the flock's rules.
@@ -12,6 +13,7 @@ export interface Waters {
   nerve: number; // how near the eagle is when one dives (or a gull flies)
   dives: number; // how many in a row tire a coot out
   flies?: boolean; // a gull
+  shore?: [number, number]; // in the marsh: how far out from the reeds they start, least and most
 }
 
 interface Swimmer {
@@ -49,12 +51,21 @@ export class Raft {
   private message = '';
   dived = 0; // dives made, for the texts
 
-  constructor(readonly waters: Waters, at: [number, number]) {
+  /** `wet` says where there is water, if not everywhere. */
+  constructor(readonly waters: Waters, at: [number, number], private readonly wet: (x: number, z: number) => boolean = () => true) {
     this.middle = at;
     this.swimmers = Array.from({ length: waters.birds }, () => {
-      const a = Math.random() * Math.PI * 2;
-      const out = waters.wide * Math.sqrt(Math.random());
-      return { x: at[0] + Math.cos(a) * out, y: 0, z: at[1] + Math.sin(a) * out, heading: a, under: 0, spent: 0, breath: 0, flown: -1, turn: 0 };
+      let a = 0;
+      let [x, z] = at;
+      for (let k = 0; k < 30; k++) {
+        a = Math.random() * Math.PI * 2;
+        const out = waters.wide * Math.sqrt(Math.random());
+        const [px, pz] = [at[0] + Math.cos(a) * out, at[1] + Math.sin(a) * out];
+        if (!wet(px, pz)) continue;
+        [x, z] = [px, pz];
+        break;
+      }
+      return { x, y: 0, z, heading: a, under: 0, spent: 0, breath: 0, flown: -1, turn: 0 };
     });
   }
 
@@ -91,11 +102,15 @@ export class Raft {
         this.splashes.push({ x: s.x, z: s.z });
         s.under = mix(...DIVE, s.spent);
         s.spent += 1 / this.waters.dives;
-        const way = Math.atan2(rel[2], rel[0]) + (Math.random() - 0.5) * 2.5;
-        const far = mix(...GOES, Math.random()) * (1 - 0.6 * Math.min(s.spent, 1));
-        s.x += Math.cos(way) * far;
-        s.z += Math.sin(way) * far;
-        s.heading = way;
+        // (At the reeds it comes up another way, or, hemmed in, nearly where it went down.)
+        for (let k = 0; k < 12; k++) {
+          const way = Math.atan2(rel[2], rel[0]) + (Math.random() - 0.5) * (2.5 + k * 0.4);
+          const far = mix(...GOES, Math.random()) * (1 - 0.6 * Math.min(s.spent, 1)) * (1 - k * 0.07);
+          const [px, pz] = [s.x + Math.cos(way) * far, s.z + Math.sin(way) * far];
+          if (!this.wet(px, pz)) continue;
+          [s.x, s.z, s.heading] = [px, pz, way];
+          break;
+        }
         this.dived++;
         if (s.spent >= 1 && this.waters.birds === 1) this.message = 'It is worn out!';
         continue;
@@ -108,8 +123,13 @@ export class Raft {
         s.heading = strayed ? Math.atan2(mz - s.z, mx - s.x) : s.heading + (Math.random() - 0.5) * 2;
         s.turn = 1 + Math.random() * 3;
       }
-      s.x += Math.cos(s.heading) * PADDLES * (1 - 0.6 * Math.min(s.spent, 1)) * dt;
-      s.z += Math.sin(s.heading) * PADDLES * (1 - 0.6 * Math.min(s.spent, 1)) * dt;
+      const paddled = PADDLES * (1 - 0.6 * Math.min(s.spent, 1)) * dt;
+      const [px, pz] = [s.x + Math.cos(s.heading) * paddled, s.z + Math.sin(s.heading) * paddled];
+      if (this.wet(px, pz)) [s.x, s.z] = [px, pz];
+      else {
+        s.heading += 2 + Math.random() * 2; // (the reeds: about)
+        s.turn = 1 + Math.random() * 2;
+      }
     }
   }
 

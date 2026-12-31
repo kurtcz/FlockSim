@@ -1,5 +1,5 @@
 // The birds of prey as solids, so they look like birds from any side and not
-// like crossed cards. Twelve kinds, built of the same parts with their own
+// like crossed cards. Fourteen kinds, built of the same parts with their own
 // measurements:
 // - a hawk: long broad wings, thrown forward to the wrist, with a softly
 //   scalloped trailing edge ending in five splayed primaries ("fingers"), a
@@ -21,7 +21,10 @@
 // - two sea eagles, the white-tailed and the bald: bigger still, their wings
 //   broad planks, their beaks huge, the white-tailed one's tail a short wedge;
 // - three large falcons, the gyrfalcon, the saker and the lanner: the falcon's
-//   build, the first heavy and broad, the last slender, their tails longer.
+//   build, the first heavy and broad, the last slender, their tails longer;
+// - an osprey: long narrow wings crooked at the wrist, a slim body;
+// - a marsh harrier: long wings with five fingers held up in a V, a small head,
+//   a long tail.
 // Each part is given thickness: a rounded body, wings with an airfoil's
 // section, a thin tail. In the units of the bird shapes in birds.wgsl: x
 // forward, y to its left, z up.
@@ -1402,6 +1405,83 @@ export const OSPREY: Shape = {
   // Its legs long and bare, its claws long and curved, for gripping fish.
   leg: { hip: [-0.1, -0.07], hipY: 0.055, holds: 0.33, length: 0.29, toe: 0.11, claw: 0.075, thick: 0.022 },
   tuckedFeet: [0.03, 0.02],
+};
+
+// The marsh harrier (Circus aeruginosus), an adult male, measured from
+// photographs of real ones: its outline from one banking, seen from above, set
+// square; its body and head from one passing level and two close profiles. A
+// unit is about 40.5 cm: 1.2 m of span and 50 cm of length, within what is
+// published. A light bird on long wings: five long fingers, their
+// outermost short; a slim body, a small head with the ruff of an owl's face
+// behind its cheeks, a long tail, long thin legs.
+export const HARRIER: Shape = {
+  body: [
+    // (its head is `face`)
+    [0.29, 0.094, 0.086, 0.09, 0],
+    [0.21, 0.11, 0.093, 0.1, 0],
+    [0.12, 0.124, 0.096, 0.11, -0.003],
+    [0.02, 0.129, 0.09, 0.115, -0.004],
+    [-0.08, 0.124, 0.077, 0.109, -0.003],
+    [-0.18, 0.108, 0.058, 0.093, 0],
+    [-0.28, 0.086, 0.04, 0.071, 0.004],
+    [-0.37, 0.062, 0.026, 0.047, 0.007],
+    [-0.46, 0.034, 0.015, 0.026, 0.01],
+    [-0.53, 0, 0, 0, 0.012],
+  ],
+  keel: [0.45, 0.55],
+  wingLead: [[0.08, 0.272], [0.185, 0.281], [0.297, 0.297], [0.409, 0.322], [0.521, 0.362], [0.6, 0.388], [0.67, 0.394], [0.745, 0.384], [0.857, 0.361], [0.969, 0.345], [1.04, 0.332], [1.1, 0.31]],
+  wingTrail: [[0.08, -0.2], [0.185, -0.198], [0.297, -0.188], [0.409, -0.177], [0.521, -0.16], [0.633, -0.138], [0.745, -0.1], [0.857, -0.088], [0.969, -0.092], [1.05, -0.096], [1.1, -0.09]],
+  serrate: { from: 0.18, every: 0.07, depth: 0.018, round: true },
+  layers: { coverts: 0.006, quills: 0.003 },
+  wingThick: [[0.08, 0.034], [0.18, 0.058], [0.3, 0.054], [0.45, 0.046], [0.65, 0.036], [0.95, 0.022], [1.05, 0.013], [1.1, 0.0]],
+  wingEnd: 1.1,
+  // The front one well short of the second, which reaches the farthest out.
+  fingers: [
+    [[0.342, 1.0], [0.252, 1.0], [0.262, 1.262], [0.206, 1.268], [0.222, 1.322]],
+    [[0.262, 1.0], [0.165, 1.0], [0.118, 1.432], [0.056, 1.44], [0.076, 1.495]],
+    [[0.18, 1.0], [0.08, 1.0], [0.012, 1.417], [-0.042, 1.42], [-0.022, 1.477]],
+    [[0.095, 1.0], [-0.005, 1.0], [-0.046, 1.33], [-0.098, 1.335], [-0.081, 1.387]],
+    [[0.01, 1.0], [-0.09, 1.0], [-0.07, 1.238], [-0.124, 1.243], [-0.108, 1.292]],
+  ],
+  bend: 0.1,
+  tailFront: [[0, -0.25], [0.066, -0.25], [0.084, -0.36], [0.158, -0.68]],
+  tailEnd: [[0, -0.756], [0.024, -0.748], [0.05, -0.752], [0.076, -0.737], [0.102, -0.735], [0.13, -0.71], [0.158, -0.68]],
+  tailHalf: 0.158,
+  tailRoot: -0.25,
+  tailLength: 0.505,
+  tailFan: 0.01,
+  // Its crown low and sloping, its eye under a slight ledge, its beak small,
+  // well hooked, rising from a big yellow cere.
+  face: {
+    x: 0.402, z: 0.025, size: 0.12,
+    rings: [
+      [0.5, 0.0, -0.17, -0.17], // inside its beak
+      [0.46, 0.075, 0.0, -0.31],
+      [0.4, 0.12, 0.11, -0.38],
+      [0.31, 0.17, 0.21, -0.44],
+      [0.19, 0.225, 0.28, -0.5],
+      [0.05, 0.28, 0.325, -0.56],
+      [-0.1, 0.335, 0.355, -0.62],
+      [-0.27, 0.4, 0.38, -0.69],
+      [-0.43, 0.46, 0.4, -0.75],
+      [-0.56, 0.5, 0.42, -0.8],
+    ],
+    brow: 0.034,
+    shelf: [[0.25, 0.06], [0.15, 0.088], [0.04, 0.094], [-0.08, 0.08], [-0.2, 0.04]],
+    shelfThick: 0.024,
+    eye: 0.108,
+    culmen: [[0.4, 0.05], [0.517, -0.057], [0.586, -0.138], [0.645, -0.222], [0.687, -0.319], [0.702, -0.395], [0.692, -0.462], [0.655, -0.54]],
+    edge: [[0.213, -0.25], [0.32, -0.262], [0.427, -0.276], [0.513, -0.298], [0.585, -0.335], [0.632, -0.39], [0.648, -0.45], [0.652, -0.537]],
+    wide: [0.13, 0.12, 0.1, 0.082, 0.062, 0.043, 0.024, 0.0],
+    lowerTop: [[0.214, -0.25], [0.322, -0.262], [0.418, -0.274], [0.503, -0.294], [0.585, -0.345]],
+    lowerBottom: [[0.2, -0.35], [0.308, -0.372], [0.405, -0.386], [0.491, -0.393], [0.585, -0.362]],
+  },
+  wingRoot: 0.1,
+  wingArch: 0.03,
+  tailClose: 0.5,
+  // Its legs long and thin, to reach down through reeds.
+  leg: { hip: [-0.12, -0.07], hipY: 0.05, holds: 0.32, length: 0.3, toe: 0.1, claw: 0.05, thick: 0.015 },
+  tuckedFeet: [-0.04, 0.025],
 };
 
 // Where the finely drawn head gives way to the body, in the face's units.

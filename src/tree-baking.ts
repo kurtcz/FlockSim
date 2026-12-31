@@ -35,8 +35,8 @@ export function bakedKinds(kinds: number[], bare: boolean, fine: boolean): Promi
   return made;
 }
 
-// And in leaf, with the leaves fine.
-export const bakedFine = (): Promise<TreePictures[]> => bake(ORDER, false, TREE_FINE);
+// And fine, with every leaf or, bare, every twig.
+export const bakedFine = (bare: boolean): Promise<TreePictures[]> => bake(ORDER, bare, TREE_FINE);
 
 // The pictures of `kinds`, each at its own number.
 function bake(kinds: readonly number[], bare: boolean, tile: number): Promise<TreePictures[]> {

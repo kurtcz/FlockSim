@@ -11,7 +11,7 @@ import { breathe, diagnosing, loaded, note } from './diag';
 
 const HOLD = 200; // ms the full bar is held before fading, after a wait long enough to notice one
 const NOTICED = 1000; // ms: a load shorter than this is gone without holding
-export const LAND_WAIT = 30000; // ms what is still to come of the land is waited for at most (see Flock.awaitsLand)
+export const LAND_WAIT = 45000; // ms what is still to come of the land is waited for at most (see Flock.awaitsLand)
 const COMPILED = 0.92; // how far the bar is once the shaders are compiled, 0 to 1
 const SWEEP = 0.7; // seconds the whole bar would take to fill at the end: what is left of it then fills at that pace
 
@@ -43,9 +43,9 @@ const STATUSES = ['Gathering the flock…', 'Catching the updraft…', 'Taking f
 let at = 0.03; // how far the bar is, 0 to 1
 
 function show(): void {
-  element('.loader-fill')?.style.setProperty('--loaded', at.toFixed(4));
+  element('#loader .loader-fill')?.style.setProperty('--loaded', at.toFixed(4));
   element('#loader')?.setAttribute('aria-valuenow', String(Math.round(at * 100)));
-  const line = element('.loader-status');
+  const line = element('#loader .loader-status');
   const says = line?.dataset.says?.split('|') ?? STATUSES;
   const status = says[Math.min(Math.floor(at * says.length), says.length - 1)];
   if (line && line.textContent !== status) line.textContent = status;
@@ -148,14 +148,14 @@ class CompileBar implements Watcher {
 
   // Reads how far the bar is now.
   private where(): void {
-    const fill = element('.loader-fill');
+    const fill = element('#loader .loader-fill');
     if (fill) at = Math.max(at, new DOMMatrix(getComputedStyle(fill).transform).a);
   }
 
   // Sends the bar on from where it is: at an even pace until all should be
   // ready, and then ever slower, but never standing still.
   private go(): void {
-    const fill = element('.loader-fill');
+    const fill = element('#loader .loader-fill');
     if (!fill) return;
     this.where();
     const rest = Math.max(COMPILED - at, 0);

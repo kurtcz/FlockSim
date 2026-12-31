@@ -572,7 +572,7 @@ export function bakeTree(kind: number, bare: boolean, tile: number): TreePicture
   const atlasSide = tile * TREE_VIEWS; // the kind's square in the atlas
   const look = new Uint8Array(atlasSide * atlasSide * 4);
   const more = new Uint8Array(atlasSide * atlasSide * 4);
-  const SS = bare && tile === TREE_COARSE ? FINER_BARE : FINER;
+  const SS = bare ? FINER_BARE : FINER;
   const fine = TREE_TILE * SS;
   const depth = new Float32Array(fine * fine);
   const nrm = new Float32Array(fine * fine * 3);

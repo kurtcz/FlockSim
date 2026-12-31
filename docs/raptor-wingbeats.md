@@ -39,6 +39,8 @@ a chase. How far a figure can be trusted:
 
 ## The birds still to come
 
+(Many are in the games by now, the marsh harrier the latest; their rows stay here.)
+
 Start from these, and look at photographs of the bird before settling on them.
 
 | Bird | Span used, m | Level: up / down | Level: beats a second | Hard: up / down | Hard: beats a second |

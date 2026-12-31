@@ -472,6 +472,7 @@ body.falcon-touching #view { touch-action: none; }
 .falcon-choice:has(button:nth-of-type(5)) { gap: 4px 3px; }
 .falcon-choice:has(button:nth-of-type(5)) span { margin-right: 2px; }
 .falcon-choice:has(button:nth-of-type(5)) button { padding: 5px; font-size: 0.8rem; }
+.falcon-choice:has(button:nth-of-type(6)) button { padding: 5px 3px; }
 .falcon-choice button:hover { background: rgba(255, 255, 255, 0.12); color: #e6e9f0; }
 .falcon-choice button.chosen { border-color: #e6e9f0; background: rgba(255, 255, 255, 0.18); color: #fff; }
 .herd-hud.free .herd-bar { display: none; }
@@ -679,6 +680,7 @@ body.falcon-touching .falcon-height { bottom: calc(env(safe-area-inset-bottom) +
   .herd-card { padding-inline: 10px; }
   .falcon-choice:has(button:nth-of-type(5)) span { font-size: 0.75rem; margin-right: 0; }
   .falcon-choice:has(button:nth-of-type(5)) button { padding: 5px 4px; font-size: 0.75rem; }
+  .falcon-choice:has(button:nth-of-type(6)) button { padding: 5px 2px; }
 }
 
 /* Falcon 3D: over everything while a land just chosen is still being made, in

@@ -71,8 +71,8 @@ const FLOCKSIM = `  <p class="about-lead">
   <p>
     The game: be the bird of prey just off the coast at sunset. Fly a hawk,
     a falcon, a goshawk, a hobby, a merlin, a sparrowhawk, a golden, white-tailed or bald eagle, a gyrfalcon,
-    a saker or a lanner; the arrows or the mouse steer, and Space dives on a bird below, or
-    sprints after one level with you or a little above (the hawk and the eagles only dive).
+    a saker, a lanner, an osprey or a marsh harrier; the arrows or the mouse steer, and Space dives on a bird below, or
+    sprints after one level with you or a little above (the hawk, the eagles, the osprey and the harrier only dive).
     Steer down while you hold it, and it always dives. A short
     tutorial teaches the rest. <kbd>C</kbd> or <kbd>Tab</kbd> changes the camera,
     <kbd>T</kbd> the time of day, <kbd>W</kbd> the clouds and, in free flight,
@@ -101,7 +101,7 @@ const FLOCKSIM = `  <p class="about-lead">
   <p>
     Add up to five in the settings: brown hawks, falcons, grey goshawks,
     small hobbies, smaller merlins, blue-grey sparrowhawks, huge golden, white-tailed and
-    bald eagles, pale gyrfalcons, brown sakers and rufous-crowned lanners, by turns. A hawk, as we call them all here, does not bother with a straggler or a small party: it circles high over the
+    bald eagles, pale gyrfalcons, brown sakers, rufous-crowned lanners and marsh harriers, by turns. A hawk, as we call them all here, does not bother with a straggler or a small party: it circles high over the
     flock, gliding, and waits for the birds to crowd together. Then it goes
     for one in the thick of them, flapping hard, or in 3D, more often, climbs
     over it, folds its wings and stoops on it from above, and swings back up.
@@ -153,9 +153,9 @@ const FLOCKSIM = `  <p class="about-lead">
     the flock takes fright, when the hawk cries too. In the 3D rain you hear it
     fall, harder in a storm. The recordings, here trimmed, filtered,
     levelled and looped, are shared on Freesound, Wikimedia Commons or
-    BigSoundBank. Four
+    BigSoundBank. Six
     birds have no recording of their own yet: the bald and the white-tailed
-    eagle borrow the hawk’s, the saker and the lanner the gyrfalcon’s:
+    eagle, the osprey and the marsh harrier borrow the hawk’s, the saker and the lanner the gyrfalcon’s:
   </p>
 ${SOUNDS}
   <h3>Other games</h3>
@@ -215,7 +215,7 @@ const FALCON = `
   <h3>Flying</h3>
   <p>
     The arrows or the mouse steer, and Space dives on a bird below, or sprints after
-    one level with you or a little above (the hawk and the eagles only dive).
+    one level with you or a little above (the hawk, the eagles, the osprey and the harrier only dive).
     Steer down while you hold it, and it always dives. Drag with the right button, or
     swipe on a trackpad, to look around. A finger or a controller works too; Settings
     lists what each does.
@@ -239,8 +239,8 @@ const FALCON = `
   <p>
     Turn it on with M, or under Sound in the settings. The recordings, here trimmed,
     filtered, levelled and looped, are shared on Freesound, Wikimedia Commons or
-    BigSoundBank. Four birds have no recording of their own yet: the bald and the
-    white-tailed eagle borrow the hawk’s, the saker and the lanner the gyrfalcon’s:
+    BigSoundBank. Six birds have no recording of their own yet: the bald and the
+    white-tailed eagle, the osprey and the marsh harrier borrow the hawk’s, the saker and the lanner the gyrfalcon’s:
   </p>
 ${SOUNDS}`;
 

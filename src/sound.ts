@@ -90,7 +90,8 @@ const GYRFALCON_CRIES: Cries = { recording: 'gyrfalcon', starts: [0.38, 2.1, 3.8
 const SAKER_CRIES: Cries = GYRFALCON_CRIES; // TODO: its own recording
 const LANNER_CRIES: Cries = GYRFALCON_CRIES; // TODO: its own recording
 const OSPREY_CRIES: Cries = HAWK_CRIES; // TODO: its own recording
-const CRIES: Record<RaptorId, Cries> = { hawk: HAWK_CRIES, falcon: FALCON_CRIES, goshawk: GOSHAWK_CRIES, hobby: HOBBY_CRIES, merlin: MERLIN_CRIES, sparrowhawk: SPARROWHAWK_CRIES, eagle: EAGLE_CRIES, seaeagle: SEA_EAGLE_CRIES, bald: BALD_CRIES, gyrfalcon: GYRFALCON_CRIES, saker: SAKER_CRIES, lanner: LANNER_CRIES, osprey: OSPREY_CRIES };
+const HARRIER_CRIES: Cries = HAWK_CRIES; // TODO: its own recording
+const CRIES: Record<RaptorId, Cries> = { hawk: HAWK_CRIES, falcon: FALCON_CRIES, goshawk: GOSHAWK_CRIES, hobby: HOBBY_CRIES, merlin: MERLIN_CRIES, sparrowhawk: SPARROWHAWK_CRIES, eagle: EAGLE_CRIES, seaeagle: SEA_EAGLE_CRIES, bald: BALD_CRIES, gyrfalcon: GYRFALCON_CRIES, saker: SAKER_CRIES, lanner: LANNER_CRIES, osprey: OSPREY_CRIES, harrier: HARRIER_CRIES };
 const CRY_PEAK = 0.12; // each cry is levelled to this peak
 const CRY_REST = 5;
 // The player's own cry at a catch (Falcon 3D) is this much louder, to be heard
@@ -101,6 +102,7 @@ const CATCH_CRY = 5;
 // a take-off. Any other colour has the starlings.
 const BIRDS: Record<string, { loop?: string; takeOff?: string }> = {
   Coot: {}, // silent: no recording of it
+  'Young coot': {},
   Starling: { loop: 'starling' },
   Rook: { loop: 'rook' },
   Jackdaw: { loop: 'jackdaw' },

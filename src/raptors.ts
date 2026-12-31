@@ -9,11 +9,11 @@
 // are then of that kind too, by turns with the others, and Falcon 3D offers it
 // to the player.
 
-import { FALCON, GOSHAWK, HAWK, HOBBY, MERLIN, SPARROWHAWK, EAGLE, SEA_EAGLE, BALD_EAGLE, GYRFALCON, SAKER, LANNER, OSPREY, type Shape } from './raptor-mesh';
+import { FALCON, GOSHAWK, HAWK, HOBBY, MERLIN, SPARROWHAWK, EAGLE, SEA_EAGLE, BALD_EAGLE, GYRFALCON, SAKER, LANNER, OSPREY, HARRIER, type Shape } from './raptor-mesh';
 
-export type RaptorId = 'hawk' | 'falcon' | 'goshawk' | 'hobby' | 'merlin' | 'sparrowhawk' | 'eagle' | 'seaeagle' | 'bald' | 'gyrfalcon' | 'saker' | 'lanner' | 'osprey';
+export type RaptorId = 'hawk' | 'falcon' | 'goshawk' | 'hobby' | 'merlin' | 'sparrowhawk' | 'eagle' | 'seaeagle' | 'bald' | 'gyrfalcon' | 'saker' | 'lanner' | 'osprey' | 'harrier';
 export type Land = 'Hills' | 'Sea' | 'Mountains' | 'City';
-export type Quarry = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Sparrow' | 'Pigeon' | 'Gull' | 'Woodpigeon' | 'White-throated swift' | 'Coot';
+export type Quarry = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Sparrow' | 'Pigeon' | 'Gull' | 'Woodpigeon' | 'White-throated swift' | 'Coot' | 'Young coot';
 // How usual something is of the real bird: left out, it does not happen.
 type Usual = 'real' | 'rare';
 
@@ -376,6 +376,24 @@ export const RAPTORS: Raptor[] = [
     fisher: true,
     lands: {},
     prey: {},
+  },
+  {
+    id: 'harrier',
+    name: 'marsh harrier',
+    many: 'marsh harriers',
+    way: 'Light on long wings held up in a V: it sails lower and slower than any other without falling, and turns and drops on the spot.',
+    // Sailing over, seen from beneath.
+    picture: { box: '0 -2 100 92', tip: '', path: 'M91.8 13.9L92.0 14.0L92.0 14.8L90.1 17.0L87.3 19.0L83.1 21.1L83.4 21.2L84.7 20.8L93.4 17.2L96.3 16.3L96.6 16.5L96.4 16.9L95.7 17.8L94.5 18.7L90.7 20.7L87.2 22.0L86.4 22.4L86.7 22.5L88.2 22.2L88.3 22.0L89.4 22.0L91.8 21.2L92.5 21.2L96.3 20.5L97.8 20.5L98.0 20.8L97.4 21.3L95.7 22.3L88.2 24.4L88.3 24.6L89.4 24.6L92.5 24.2L95.8 24.2L96.4 24.2L96.4 24.6L96.1 24.9L94.8 25.4L94.3 25.4L90.8 26.5L90.5 26.8L90.6 27.1L89.9 28.0L87.1 29.2L86.8 29.9L86.2 30.5L84.8 31.3L84.7 32.1L84.1 32.8L82.5 33.5L82.1 34.6L80.4 35.7L79.9 36.8L79.4 37.4L78.2 38.0L78.3 38.2L78.2 38.7L77.5 39.6L77.1 39.7L77.1 40.4L76.8 40.8L75.5 41.8L74.5 43.1L73.3 43.5L72.2 44.6L71.0 45.0L70.5 46.5L69.4 47.1L68.8 48.2L68.3 48.6L67.2 48.9L66.5 49.8L65.3 50.2L64.8 51.1L63.4 51.6L63.0 52.1L62.9 52.5L61.3 53.5L60.5 54.2L60.4 54.4L60.6 54.7L60.5 55.3L59.8 56.0L59.0 56.1L58.8 56.3L59.1 56.7L59.2 57.3L58.6 57.9L58.6 58.3L59.8 60.1L64.3 63.9L70.7 68.3L71.5 69.5L71.5 69.8L70.9 70.4L68.7 71.3L67.7 71.3L66.9 72.2L66.2 72.7L64.3 72.8L63.3 73.7L62.0 74.1L59.9 73.8L59.2 73.2L58.7 72.4L55.2 67.4L53.5 64.6L51.8 63.4L50.8 63.0L47.5 61.1L46.6 61.5L45.9 61.5L45.4 61.9L44.2 62.0L43.5 62.6L42.5 62.6L41.4 63.4L40.2 63.1L38.9 63.4L38.1 63.1L37.4 63.7L36.2 63.8L35.4 64.4L33.6 64.5L32.6 65.1L30.7 65.0L29.7 65.3L28.7 65.3L27.7 65.9L26.1 65.8L24.5 66.6L23.3 66.4L21.8 67.2L20.1 66.8L19.0 67.5L17.2 67.5L15.5 68.7L15.0 68.9L13.5 68.7L11.1 71.3L9.9 71.5L9.7 70.9L10.8 67.7L10.7 67.2L8.6 69.9L7.2 70.6L6.1 70.6L6.1 69.8L7.5 66.8L8.3 65.8L8.2 65.3L6.7 66.7L5.4 67.4L3.4 67.5L3.0 67.2L3.6 66.2L6.0 64.1L7.1 62.7L7.0 62.6L6.0 63.4L4.7 63.8L3.6 63.8L2.2 63.4L2.0 63.1L6.0 61.2L8.6 59.3L8.5 59.2L6.5 59.9L5.0 60.0L2.9 59.2L4.8 59.2L6.1 58.9L9.1 58.0L11.4 56.8L15.6 55.1L17.5 54.0L21.8 52.4L22.9 52.1L28.8 51.7L34.7 51.0L35.7 48.0L36.3 47.5L37.6 46.9L40.0 46.6L41.3 46.8L44.4 46.6L46.5 45.9L48.2 44.5L54.6 38.1L59.0 32.8L60.1 32.1L63.0 29.7L67.3 27.2L69.9 25.3L73.9 22.7L82.4 15.9L83.9 15.0L84.1 15.1L83.9 16.1L83.1 17.2L81.2 19.1L77.3 21.9L77.1 22.1L77.2 22.2L83.1 19.2L91.8 14.0z' },
+    shape: HARRIER,
+    size: 1.23, // a unit of its Shape is 40.5 cm, of the falcon's 33
+    beat: { level: { up: 25, down: 38, rate: 3.3 }, hard: { up: 42, down: 59, rate: 3.8 } },
+    glide: 10,
+    soar: 12,
+    drawn: 0.65,
+    hunt: { cruiseSpeed: 0.28, cruiseTurn: 1.3, attackTurn: 3.2, stoopSpeed: 1.4, stoopTurn: 2.2, stoopChance: 0.2 },
+    flight: { cruise: 0.3, dive: 0.62, drop: 0.36, turn: 2.3, diveTurn: 2.4, climb: 0.6, climbLoss: 0.2, climbTime: 7, levelRest: 7, glideRest: 3, swoop: false },
+    lands: {},
+    prey: { Coot: 'real', 'Young coot': 'real', Starling: 'rare' },
   },
 ];
 

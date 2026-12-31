@@ -1,5 +1,6 @@
 import './style.css';
 import { bakeAhead, prepareGpu, whenDrawn } from './loader';
+import { LandWait } from './waiting';
 import { DETAILS, Flock, KIND_KEYS, LANDSCAPES, MODE_2D, OFFERED_LANDSCAPES, offeredLandscape, MODE_3D, MODE_KEYS, defaultSettings, defaultsFor, kindDefaults } from './flock';
 import { OrbitCamera } from './camera';
 import { WheelKind, controlOptions, dragSign } from './controls';
@@ -434,6 +435,7 @@ async function start(): Promise<void> {
     }
   });
 
+  const landWait = new LandWait(flock.is3d ? settings.landscape : -1);
   let last = performance.now();
   let frames = 0;
   let since = last;
@@ -451,6 +453,7 @@ async function start(): Promise<void> {
     if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
     sound.setWeather(sky.wind, sky.rain * (1 - winterIn(settings.season)));
     flock.frame(paused ? 0 : dt, sky, view);
+    if (!document.querySelector('#loader:not(.done)')) landWait.look(flock, flock.is3d ? settings.landscape : -1, LANDSCAPES[settings.landscape]);
 
     frames++;
     if (now - since >= 500) {

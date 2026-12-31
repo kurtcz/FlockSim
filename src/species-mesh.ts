@@ -42,6 +42,7 @@ export const BIRD_COLOURS: { name: string; colour: number; hidden?: boolean }[] 
   { name: 'Woodpigeon', colour: 0x6a6a74 },
   { name: 'White-throated swift', colour: 0x25211f },
   { name: 'Coot', colour: 0x23252b, hidden: true },
+  { name: 'Young coot', colour: 0x57565a, hidden: true },
 ];
 
 type Vec3 = [number, number, number];
@@ -518,7 +519,7 @@ const COOT: Species = {
     [-29, 1.5, 0.8, 0.8, 1.6],
     [-30, 0, 0, 0, 1.6],
   ],
-  bill: { length: 3.1, depth: 1.5, width: 0.9, z: 0, droop: -0.2 },
+  bill: { length: 3.1, depth: 1.5, width: 0.9, z: 5.2, droop: -0.5 },
   eye: { x: -2.2, angle: 0.45, r: 0.4 },
   nape: -5.7,
   breast: -9,
@@ -541,7 +542,52 @@ const COOT: Species = {
   legs: 1.2,
 };
 
-export const SPECIES: Species[] = [STARLING, ROOK, JACKDAW, SWIFT, SPARROW, PIGEON, GULL, PTARMIGAN, WOODPIGEON, WHITE_SWIFT, COOT];
+// A half-grown young coot, 26 cm long, downy and big-headed still, its bill
+// short and its wings stubs. Measured on a photograph of one swimming (Fulica
+// atra juvenile.jpg on Wikimedia Commons, see docs/birds.md); like the grown
+// one's, its neck is raised in its rings.
+const YOUNG_COOT: Species = {
+  ...COOT,
+  name: 'Young coot',
+  body: [
+    [0.2, 0, 0, 0, 3.95],
+    [0, 0.75, 0.9, 0.9, 3.95],
+    [-0.6, 1.3, 1.7, 1.6, 4.2],
+    [-1.3, 1.7, 2.3, 2.2, 4.4],
+    [-2.0, 1.95, 2.5, 4.6, 4.4], // its head, and its breast under its chin
+    [-3.0, 2.1, 2.65, 7.4, 4.4],
+    [-4.2, 2.2, 2.6, 8.0, 4.1],
+    [-5.1, 2.5, 2.6, 7.2, 3.1],
+    [-5.9, 3.1, 2.1, 5.4, 1.3],
+    [-7, 3.7, 2.1, 4.5, 0.4],
+    [-9.4, 4.4, 3.0, 4.3, 0.35],
+    [-13.2, 5.0, 3.85, 4.1, 0.35],
+    [-16, 4.8, 3.6, 3.8, 0.3],
+    [-19, 4.0, 2.7, 3.2, 0.3],
+    [-22.3, 2.3, 1.4, 1.6, 0.4],
+    [-23.6, 1.3, 0.7, 0.8, 0.4],
+    [-24.6, 0, 0, 0, 0.4],
+  ],
+  bill: { length: 2.2, depth: 1.5, width: 0.95, z: 3.9, droop: -1.0 },
+  eye: { x: -1.25, angle: 0.3, r: 0.36 },
+  nape: -5.3,
+  breast: -7,
+  vent: -21,
+  wing: [
+    [2, -9, -14.5],
+    [4, -8.8, -15],
+    [6, -8.8, -14.5],
+    [8, -9.6, -14],
+    [9.5, -10.6, -13.6],
+    [10.5, -11.8, -13.2],
+  ],
+  wrist: 6,
+  wingZ: 1.0,
+  tail: { root: -23.6, length: 1.8, rootHalf: 0.8, endHalf: 1.0, end: (u) => -0.2 * u * u },
+  root: 3.5,
+};
+
+export const SPECIES: Species[] = [STARLING, ROOK, JACKDAW, SWIFT, SPARROW, PIGEON, GULL, PTARMIGAN, WOODPIGEON, WHITE_SWIFT, COOT, YOUNG_COOT];
 
 const PLAIN_LENGTH = 1.32;
 const PLAIN_SPAN = 2.24;

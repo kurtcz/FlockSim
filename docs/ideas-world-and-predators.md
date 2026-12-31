@@ -417,7 +417,7 @@ reeds 107718403; alpine meadow 149232702; crocuses 40496431.
 | Land | Why | Birds and hunters | Effort |
 | --- | --- | --- | --- |
 | **Coast** (first step built, see below) | joins the sea and hill renderers we have; waves break at its shore, see [dynamic-sea.md](dynamic-sea.md); cliffs give lift; mends the odd birds at sea | gulls, jackdaws, pigeons, starlings; peregrine, merlin, white-tailed eagle | L, best value |
-| **Big lakes** | the mountains and hills already have small ones; reed beds are real starling roosts | starlings, gulls, later ducks; marsh harrier, hobby, white-tailed eagle | M |
+| **Big lakes** | the mountains and hills already have small ones; reed beds are real starling roosts | starlings, gulls, later ducks; marsh harrier, hobby, white-tailed eagle | M; the reed beds are built, as the marsh, see below |
 | **Rivers** | a line to follow through any land; a flight path for levels | as the land around | M, as part of Hills, not a land of its own |
 | **Dense forest** | a new way to fly: gaps, clearings, ambush | pigeons; goshawk, sparrowhawk | L; needs collisions with trees |
 | **Desert** (built as the red canyons, without dunes) | very different look, great thermals, dunes, rock towers | sandgrouse, pigeons; lanner, saker | M to L; none of our birds but the pigeon is typical |
@@ -485,7 +485,21 @@ as at Étretat, the Seven Sisters and Beachy Head. The sea is the one with real 
   was moved and retuned, a script that flies by the keys' rules won every level; no person has played them yet.
 - *Next*: arch and needle, the ruined pier as a roost, woods in the valleys, finer shingle.
 - *Later, on the same groundwork*: a dark coast like Reynisfjara in Iceland, with black sand, basalt columns, moss
-  and glaciers. Photographs of it are the measure.
+  and glaciers. Photographs of it are the measure. Now planned as a chapter, *Black sand*, after the reedbed,
+  with a headland and its arch, the beach and far stacks, and no lava field: see [chapters.md](chapters.md), 19.
+
+**The marsh** (built). A wide reedbed with pools, channels and a mere, willow thickets, damp meadow and, all
+round the horizon, a dense wood. The map is in `src/marsh-map.ts`, worked out by `src/marsh-worker.ts`; the reeds'
+pictures are drawn in `src/reed-baking.ts`, leaf by leaf, and all is put on screen by `src/shaders/marsh.wgsl`.
+
+- *Reeds* are 3 m tall and sway with the wind, in gusts that run over them. From high up a picture of reeds
+  from straight above takes over.
+- *Plants reused*: the willows and the wood's trees are those of the other lands (`src/trees.ts`). New are the common
+  reed, in leaf and in winter, and the narrow reedmace.
+- *Animals*: the marsh harrier and the young coot are new, from photographs.
+- *Speed*: 60 frames a second in Firefox in a full window on a Retina screen. It loads in 5 to 11 s, 43 s the very first time.
+- *Known faults*: with the eye right inside a crown its leaves are large floating blobs. The game's camera keeps clear of them.
+- *Devices with only the compatibility level of WebGPU* do not get it: see [chapters.md](chapters.md), *Where each goes*.
 
 **The red canyons** (built). Walls and towers of red sandstone over a plain with junipers and desert bushes, and a
 river between the walls, its banks lined with willow thickets and cottonwoods, after photographs. The map is in `src/canyon-map.ts`, worked out by `src/canyon-worker.ts` and
@@ -692,7 +706,7 @@ A new predator is worth it only if it **flies differently**.
 | Gyrfalcon | raroh lovecký | biggest falcon, fast in level flight, snow | **done**, a bonus flight in winter |
 | Saker | raroh velký | steppe; low and fast; mostly ground squirrels | **done**, a bonus flight |
 | Lanner | raroh jižní | desert and dry hills; said to hunt in pairs, not confirmed | **done**, a bonus flight over the Hills; there was no desert then, the canyons could now take it |
-| Marsh harrier | moták pochop | slow, low, over reeds | later, as an AI hunter at the lake |
+| Marsh harrier | moták pochop | slow, low, over reeds | **done**, with its chapter, Reedbed; also hunts the flock by itself, by turns with the others |
 | Hen / northern harrier | moták pilich | slow, low, over fields; common at starling roosts [10] | later, as an AI hunter |
 | Bald eagle | orel bělohlavý | near to the white-tailed eagle | **done**, with a shape of its own; a bonus flight |
 | Wedge-tailed eagle | orel klínoocasý | near to the golden eagle; Australia | a repaint at most |

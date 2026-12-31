@@ -9,6 +9,7 @@
 import { raptor } from './raptors';
 import { OVER_SEA, Rig, type OrbitCamera, type Vec3, type View } from './camera';
 import { canyonHeight } from './canyon-map';
+import { marshHeight } from './marsh-map';
 import { coastHeight } from './coast-map';
 import { LANDSCAPES, type Flock } from './flock';
 import { Rests } from './rests';
@@ -379,6 +380,7 @@ export class RaptorCameras {
     if (land === 'Sea') return SEA + CLEAR + Math.max(skerryHeight(x, z), 0);
     if (land === 'Coast') return SEA + CLEAR + Math.max(coastHeight(x / this.eyeHeight, z / this.eyeHeight), 0) * this.eyeHeight;
     if (land === 'Canyon') return SEA + CLEAR + Math.max(canyonHeight(x / this.eyeHeight, z / this.eyeHeight, 0.05), 0) * this.eyeHeight;
+    if (land === 'Marsh') return SEA + CLEAR + marshHeight(x / this.eyeHeight, z / this.eyeHeight) * this.eyeHeight;
     return SEA + CLEAR + TREES_TALL * this.eyeHeight + (flock.updraught?.groundAt(x, z, land === 'Hills', this.eyeHeight) ?? 0);
   }
 }
