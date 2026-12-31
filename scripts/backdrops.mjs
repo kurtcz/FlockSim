@@ -3,12 +3,15 @@
 //
 // All are 1600 x 1000, cut to fill the screen with the bottom middle kept, so a
 // phone held upright sees only the middle third or so. The falcon (pale) flies
-// between about y 320 and 560 and the words stand under it, so the sky stays
-// dark enough behind them and the land's brightest parts keep low or aside.
+// above the middle and the words stand under it, anywhere from about y 540 to
+// 900 as the screen's shape goes. So each scene is drawn LIFT higher than its
+// numbers say: the bright horizon stands behind the falcon (sun or moon to one
+// side of it) and the words on darker water and land.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 
-const W = 1600, H = 1000;
+const W = 1600, VIEW = 1000, LIFT = 220;
+const H = VIEW + LIFT; // how far down the scenes are drawn, before the lift
 const out = new URL('../public/loading/', import.meta.url);
 
 let seed = 1;
@@ -84,7 +87,7 @@ const LANDS = {
   // Open sea under a low moon, with a rock standing out of it.
   sea() {
     const horizon = 715;
-    let s = stars(90, 420) + streaks(9, 440, 660, '#5f7ba8') + light(975, 655, 30, '#e9eef7', '#8fb0dc');
+    let s = stars(90, 420) + streaks(9, 440, 660, '#5f7ba8') + light(1050, 655, 30, '#e9eef7', '#8fb0dc');
     s += rect(0, horizon, W, H - horizon, 'url(#water)');
     // The skerry: stacks of rock, white with its birds' droppings on top.
     s += '<g transform="translate(315 148) scale(0.8)">';
@@ -103,8 +106,8 @@ const LANDS = {
       s += path(`M${n(x)} ${n(y)}q${n(w / 2)} ${n(-h)} ${n(w)} 0q${n(-w / 2)} ${n(h * 0.3)} ${n(-w)} 0z`, lit ? '#6f93c4' : '#060c1b', ` opacity="${n(between(0.15, lit ? 0.45 : 0.6))}"`);
     }
     // The moon's path down it.
-    s += glints(150, 975, horizon + 3, H, '#dbe6f6', 34);
-    return { sky: [[0, '#090f22'], [0.5, '#152848'], [0.72, '#35567f']], water: [[0, '#35567f'], [0.12, '#244069'], [1, '#0c162c']], s };
+    s += glints(150, 1050, horizon + 3, H, '#dbe6f6', 34);
+    return { sky: [[0, '#090f22'], [0.5, '#152848'], [0.72, '#35567f']], water: [[0, '#35567f'], [0.08, '#203a60'], [1, '#0c162c']], s };
   },
 
   // Chalk cliffs over the sea at sunrise, the grass on top.
@@ -118,25 +121,28 @@ const LANDS = {
     s += path(`M870 732L884 676Q960 652 1050 662L1062 742z`, '#a98389') + path('M884 676Q960 652 1050 662L1050 670Q960 662 884 684z', '#3d3a44');
     // The near cliff: its top, its chalk face broken into ribs, its foot in surf.
     const top = [[1010, 752], [1022, 668], [1110, 640], [1230, 648], [1330, 606], [1470, 596], [1600, 568], [1740, 560]];
-    s += path(`M${top.map((p) => p.join(' ')).join('L')}L1740 1000L1180 1000L1120 900L1040 820z`, '#c9ada6');
+    s += path(`M${top.map((p) => p.join(' ')).join('L')}L1740 ${H}L1180 ${H}L1120 900L1040 820z`, '#c9ada6');
     for (let x = 1030; x < 1730; x += between(26, 52)) {
       const y = 668 - (x - 1020) * 0.17;
-      s += path(`M${n(x)} ${n(y)}l${n(between(10, 24))} ${n(between(-6, 4))}L${n(x + between(16, 46))} 1000L${n(x + between(-8, 8))} 1000z`, '#8b6f7c', ` opacity="${n(between(0.25, 0.6))}"`);
+      s += path(`M${n(x)} ${n(y)}l${n(between(10, 24))} ${n(between(-6, 4))}L${n(x + between(16, 46))} ${H}L${n(x + between(-8, 8))} ${H}z`, '#8b6f7c', ` opacity="${n(between(0.25, 0.6))}"`);
     }
     for (const y of [712, 790, 868]) s += path(`M1035 ${y + 40}Q1300 ${y} 1740 ${y - 54}l0 4Q1300 ${y + 5} 1035 ${y + 44}z`, '#5c4657', ' opacity=".5"');
     s += path(`M${top.slice(1).map((p) => p.join(' ')).join('L')}L1740 582L1600 590L1470 618L1330 626L1230 670L1110 660L1022 682z`, '#2b3130');
+    s += `<linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="665" x2="0" y2="780"><stop offset="0" stop-color="#1c1730" stop-opacity="0"/><stop offset="1" stop-color="#1c1730" stop-opacity=".82"/></linearGradient>`;
+    s += path(`M${top.map((p) => p.join(' ')).join('L')}L1740 ${H}L1180 ${H}L1120 900L1040 820z`, 'url(#shade)');
     // A stack left standing off it.
+    s += '<g transform="translate(979 735) scale(0.55) translate(-979 -800)">';
     s += path('M946 800L956 712L970 694L992 698L998 730L1012 800z', '#b99a98') + path('M956 712L970 694L992 698L996 708L974 706z', '#2b3130');
-    s += path('M920 800q60 -14 130 0q40 40 150 130q-60 -16 -100 -52q-60 -48 -180 -78z', '#ffe4d6', ' opacity=".45"');
-    s += '</g>';
+    s += path('M920 800q60 -14 130 0q40 40 150 130q-60 -16 -100 -52q-60 -48 -180 -78z', '#ffe4d6', ' opacity=".2"');
+    s += '</g></g>';
     // The near headland on the left, dark against the dawn.
-    s += path('M0 742Q120 726 210 770Q280 800 300 850Q390 880 420 1000L0 1000z', '#1b1a28');
-    return { sky: [[0, '#10152e'], [0.44, '#2e2c52'], [0.62, '#7c4e6c'], [0.72, '#d9836c']], water: [[0, '#a5687a'], [0.35, '#43395c'], [1, '#141426']], s };
+    s += path(`M0 742Q120 726 210 770Q280 800 300 850Q390 880 420 1000Q450 1100 470 ${H}L0 ${H}z`, '#1b1a28');
+    return { sky: [[0, '#10152e'], [0.44, '#2e2c52'], [0.62, '#7c4e6c'], [0.72, '#d9836c']], water: [[0, '#a5687a'], [0.1, '#43395c'], [1, '#141426']], s };
   },
 
   // Fields, hedges and copses on an autumn evening.
   hills() {
-    let s = streaks(9, 420, 660, '#e0915f') + light(1140, 700, 40, '#ffd48a', '#ff9d52');
+    let s = streaks(9, 420, 660, '#e0915f') + light(1050, 700, 40, '#ffd48a', '#ff9d52');
     const far = rolling(712, [[22, 700, 1], [9, 260, 2]]);
     s += ground(far, '#8a5058');
     const lands = [
@@ -162,10 +168,10 @@ const LANDS = {
   // Reeds and pools, woods all round, mist at dawn.
   marsh() {
     const shore = 724;
-    let s = stars(30, 300) + streaks(8, 430, 660, '#a9c2a8') + light(470, 672, 30, '#f4ecc4', '#cfe0a8');
+    let s = stars(30, 300) + streaks(8, 430, 660, '#a9c2a8') + light(560, 672, 30, '#f4ecc4', '#cfe0a8');
     // The woods beyond.
     for (let x = -10; x < W + 20; x += between(10, 22)) s += tree(x, shore + 4, between(34, 70), '#2c4444');
-    s += rect(0, shore, W, H - shore, 'url(#water)') + glints(45, 470, shore + 6, 960, '#e6e8bc', 45);
+    s += rect(0, shore, W, H - shore, 'url(#water)') + glints(45, 560, shore + 6, 960, '#e6e8bc', 45);
     // Mist lying on the water, and low banks of reed out in it.
     s += `<linearGradient id="mist" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c3d6c4" stop-opacity="0"/><stop offset=".5" stop-color="#c3d6c4" stop-opacity=".3"/><stop offset="1" stop-color="#c3d6c4" stop-opacity="0"/></linearGradient>` + rect(0, 690, W, 80, 'url(#mist)');
     const reeds = (cx, y, wide, h, fill, count, heads) => {
@@ -182,12 +188,12 @@ const LANDS = {
     };
     s += reeds(240, 762, 190, 40, '#24393a', 90, 0) + reeds(1230, 778, 250, 52, '#213435', 120, 0) + reeds(880, 748, 90, 24, '#2a4140', 40, 0);
     s += reeds(90, 880, 250, 160, '#101d1f', 150, 0.12) + reeds(1500, 900, 290, 210, '#0e1a1c', 170, 0.14) + reeds(520, 990, 170, 92, '#0c1618', 70, 0.1) + reeds(1090, 1005, 190, 108, '#0c1618', 80, 0.1);
-    return { sky: [[0, '#0b1622'], [0.46, '#1d3a44'], [0.73, '#7f9c84']], water: [[0, '#6d8a78'], [0.4, '#2b4648'], [1, '#0f1e22']], s };
+    return { sky: [[0, '#0b1622'], [0.46, '#1d3a44'], [0.73, '#7f9c84']], water: [[0, '#6d8a78'], [0.12, '#2b4648'], [1, '#0f1e22']], s };
   },
 
   // Snow peaks over a dark forest, under the stars.
   mountains() {
-    let s = stars(130, 560) + streaks(6, 470, 640, '#8c8fc4') + light(330, 300, 26, '#eef0fa', '#9aa0e0', 8);
+    let s = stars(130, 560) + streaks(6, 470, 640, '#8c8fc4') + light(330, 300 + LIFT, 26, '#eef0fa', '#9aa0e0', 8);
     const range = (points, rock, snow, line) => {
       const ridge = broken(points, 0.16);
       const clip = `cap${Math.round(line)}`;
@@ -212,7 +218,7 @@ const LANDS = {
 
   // Red walls and buttes, the river far down, at sundown.
   canyon() {
-    let s = stars(25, 260) + streaks(8, 440, 650, '#f08a62') + light(800, 712, 44, '#ffcf8a', '#ff7a45');
+    let s = stars(25, 260) + streaks(8, 440, 650, '#f08a62') + light(580, 712, 44, '#ffcf8a', '#ff7a45');
     // Flat tops and stepped sides: [x, y] along the skyline.
     const wall = (points, fill, bands) => {
       const line = broken(points, 0.025, 3);
@@ -237,7 +243,7 @@ const LANDS = {
     s += mesa(645, 696, 104, 890) + mesa(945, 706, 70, 890) + mesa(1012, 748, 30, 890);
     s += wall([[0, 640], [150, 644], [175, 700], [230, 710], [255, 770], [430, 790], [520, 845], [700, 870], [900, 868], [1100, 850], [1220, 790], [1330, 778], [1352, 690], [1366, 628], [1430, 624], [1446, 694], [1500, 704], [1516, 608], [1600, 604]], '#5c2632', [[662, 14, '#a04a3c'], [714, 8, '#2e101e'], [762, 18, '#8c3c36'], [818, 8, '#2e101e']]);
     // The river, catching the last of the sky.
-    s += path('M792 866C850 884 760 900 724 924C668 962 790 974 740 1000L872 1000C900 966 780 956 814 932C850 906 920 890 812 866z', '#f09a66', ' opacity=".8"');
+    s += path('M792 866C850 884 760 900 724 924C668 962 790 974 740 1000L872 1000C900 966 780 956 814 932C850 906 920 890 812 866z', '#f09a66', ' opacity=".12"');
     s += wall([[0, 812], [120, 816], [142, 858], [300, 884], [330, 932], [520, 958], [640, 1000], [960, 1000], [1110, 944], [1280, 926], [1300, 866], [1450, 850], [1470, 800], [1600, 796]], '#2a101c', [[850, 14, '#66262c'], [912, 10, '#55202a']]);
     return { sky: [[0, '#171030'], [0.42, '#4a2350'], [0.6, '#a03f52'], [0.73, '#f08a4e']], s };
   },
@@ -247,8 +253,9 @@ mkdirSync(out, { recursive: true });
 for (const [name, draw] of Object.entries(LANDS)) {
   seed = 7 + name.length * 1009; // the same picture every time
   const { sky, water, s } = draw();
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice">` +
-    `<defs>${gradient('sky', sky)}${water ? gradient('water', water) : ''}</defs>${rect(0, 0, W, H, 'url(#sky)')}${s}</svg>\n`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${VIEW}" preserveAspectRatio="xMidYMax slice">` +
+    `<defs>${gradient('sky', sky)}${water ? gradient('water', water) : ''}</defs>` +
+    `<g transform="translate(0 ${-LIFT})">${rect(0, 0, W, VIEW, 'url(#sky)')}${s}</g></svg>\n`;
   writeFileSync(new URL(`${name}.svg`, out), svg);
   console.log(name, `${(svg.length / 1024).toFixed(0)} KB`);
 }
