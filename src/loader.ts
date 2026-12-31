@@ -20,10 +20,12 @@ const SWEEP = 0.7; // seconds the whole bar would take to fill at the end: what 
 // shown how long they take here. The others are QUICK.
 const TIMES: Record<string, number> = { land: 1.3, species: 1.3, glare: 2.2, predator: 2.4, sky: 10.8 };
 const QUICK = 0.6;
-const OVERDUE = 0.4; // the share of its way the bar still has to go when all should be ready
+const OVERDUE = 0.2; // the share of its way the bar still has to go when all should be ready
 const LATE = [1, 1.5, 2, 3, 5, 8, 14, 25, 50]; // times as long as expected, between which it goes ever slower
 const ALONE = 0.9; // of that time, when only one or two are compiled, the rest being cached
 const CACHED = 1; // seconds: one ready sooner may have been cached, which says nothing of how long it takes
+const CHANGED = 0.15; // the share by which the time expected must change for the bar to change its pace
+const CREEP = 1.5; // seconds: after the compiling, each one takes the bar most of what is left to COMPILED
 const TIMES_KEY = 'flocksim-compile-times';
 
 // Kept once this browser has failed to compile the shaders: its user agent
@@ -42,8 +44,57 @@ const STATUSES = ['Gathering the flock…', 'Catching the updraft…', 'Taking f
 
 let at = 0.03; // how far the bar is, 0 to 1
 
+// Where the bar is on its way: how far (0 to 1) at which time (ms, as performance.now).
+type Way = { when: number; far: number }[];
+let way: Way = [];
+let moving: Animation | undefined;
+
+// Reads how far the bar is now: by the clock, not from the page's style. While
+// the page's thread is held up, the browser moves the bar on by itself, and the
+// style is still that of the last frame the page drew: to go on from there threw
+// the bar back by as much as a quarter of its length.
+function where(): void {
+  const now = performance.now();
+  if (!moving) {
+    // Still on the animation of loader.css, from 3% to 15% at an even pace in six seconds.
+    const start = element('#loader .loader-fill')?.getAnimations()[0]?.startTime;
+    if (typeof start === 'number') at = Math.max(at, 0.03 + 0.12 * Math.min(Math.max(now - start, 0) / 6000, 1));
+    return;
+  }
+  const k = way.findIndex(({ when }) => when > now);
+  const [a, b] = k < 0 ? [way[way.length - 1], way[way.length - 1]] : [way[Math.max(k - 1, 0)], way[k]];
+  const share = b.when > a.when ? Math.max(now - a.when, 0) / (b.when - a.when) : 1;
+  at = Math.max(at, a.far + (b.far - a.far) * share);
+}
+
+// Sends the bar on from where it is, to be at each of `stops` so many seconds
+// from now. As an animation, it runs on while the page's thread is held up.
+function send(stops: { after: number; far: number }[]): void {
+  const fill = element('#loader .loader-fill');
+  if (!fill) return;
+  where();
+  const now = performance.now();
+  way = [{ when: now, far: at }, ...stops.map(({ after, far }) => ({ when: now + after * 1000, far: Math.max(far, at) }))];
+  const lasts = way[way.length - 1].when - now;
+  const next = fill.animate(
+    way.map(({ when, far }) => ({ transform: `scaleX(${far.toFixed(4)})`, offset: (when - now) / lasts })),
+    { duration: lasts, fill: 'both' },
+  );
+  next.startTime = now; // by the clock, however late the browser gets to it
+  moving?.cancel();
+  moving = next;
+  fill.classList.add('driven');
+}
+
+// Sends the bar on toward COMPILED, ever slower, for as long as it takes.
+function creep(): void {
+  where();
+  const rest = Math.max(COMPILED - at, 0);
+  const steps = Array.from({ length: 24 }, (_, k) => (k + 1) / 4);
+  send(steps.map((s) => ({ after: s * CREEP, far: COMPILED - rest * Math.exp(-s) })));
+}
+
 function show(): void {
-  element('#loader .loader-fill')?.style.setProperty('--loaded', at.toFixed(4));
   element('#loader')?.setAttribute('aria-valuenow', String(Math.round(at * 100)));
   const line = element('#loader .loader-status');
   const says = line?.dataset.says?.split('|') ?? STATUSES;
@@ -51,13 +102,14 @@ function show(): void {
   if (line && line.textContent !== status) line.textContent = status;
 }
 
-function keptTimes(): Record<string, number> {
+const keptTimes = () => ({ ...TIMES, ...measured() });
+
+function measured(): Record<string, number> {
   try {
     const kept: unknown = JSON.parse(localStorage.getItem(TIMES_KEY) ?? '{}');
-    const times = Object.entries(kept ?? {}).filter(([, t]) => typeof t === 'number' && t > 0 && t < 120);
-    return { ...TIMES, ...Object.fromEntries(times) };
+    return Object.fromEntries(Object.entries(kept ?? {}).filter(([, t]) => typeof t === 'number' && t > 0 && t < 120));
   } catch {
-    return TIMES; // storage blocked, or nonsense in it
+    return {}; // storage blocked, or nonsense in it
   }
 }
 
@@ -65,7 +117,8 @@ function keptTimes(): Record<string, number> {
 // many are ready says little of how far it has got, as a few take nearly all
 // the time; nor does the time it took before, as any of them may be cached
 // now. So the bar goes at the pace that would fill it when the slowest of
-// those still compiling is expected, a pace set anew as they get ready.
+// those still compiling is expected, a pace set anew only when that turns out
+// to be well off.
 //
 // Firefox draws no frame of the page while it compiles, for a minute or more
 // where it is slow, so nothing a script does then is seen. An animation it has
@@ -73,13 +126,15 @@ function keptTimes(): Record<string, number> {
 // the compiling starts (see asked).
 class CompileBar implements Watcher {
   private readonly times = keptTimes();
+  private readonly known = Object.keys(measured()).length > 0; // measured in this browser
   private readonly pending = new Set<string>();
   private total = 0;
-  private slowness = 0; // how long they take this time, to the time expected: the least of those ready, 0 before any is
+  private slowness = 1; // how long they take this time, to the time expected: that of the last one ready
+  private timed = false; // whether any has taken long enough not to have been cached
+  private due = 0; // when all should be ready, by the pace the bar goes at: ms, as performance.now
   private alone = false;
   private began = 0;
   private frame = 0;
-  private way?: Animation; // of the bar, all the way to COMPILED
 
   // `inTurn`: compiled one after another, not all at once.
   constructor(private readonly inTurn = false) {}
@@ -91,7 +146,7 @@ class CompileBar implements Watcher {
     this.began = performance.now();
     this.go();
     const tick = () => {
-      this.where();
+      where();
       show();
       this.frame = requestAnimationFrame(tick);
     };
@@ -114,8 +169,10 @@ class CompileBar implements Watcher {
 
   private learn(name: string, took: number): void {
     if (this.inTurn || took < CACHED) return;
-    const slowness = Math.min(Math.max(took / this.expected(name), 0.3), 4);
-    this.slowness = this.slowness ? Math.min(this.slowness, slowness) : slowness;
+    this.timed = true;
+    // (The usual times are those of another browser, which may compile them in
+    // another order: they say nothing of how slow this one is.)
+    if (this.known) this.slowness = Math.min(Math.max(took / this.expected(name), 0.3), 4);
     this.times[name] = Number((took / (this.alone ? ALONE : 1)).toFixed(1));
     try {
       localStorage.setItem(TIMES_KEY, JSON.stringify(this.times));
@@ -124,11 +181,11 @@ class CompileBar implements Watcher {
     }
   }
 
+  // The bar goes on, slowly, while the page is made.
   stop(): void {
     cancelAnimationFrame(this.frame);
-    this.where();
+    creep();
     show();
-    this.way?.cancel();
   }
 
   private expected(name: string): number {
@@ -141,37 +198,22 @@ class CompileBar implements Watcher {
       const done = this.total - this.pending.size;
       return Math.max(this.pending.size, 1) * (done ? elapsed / done : QUICK);
     }
-    if (!this.slowness && this.pending.size <= 2) this.alone = true;
-    const end = Math.max(QUICK, ...[...this.pending].map((name) => this.expected(name) * (this.slowness || 1)));
+    if (!this.timed && this.pending.size <= 2) this.alone = true;
+    const end = Math.max(QUICK, ...[...this.pending].map((name) => this.expected(name) * this.slowness));
     return Math.max(end - elapsed, 0.15 * elapsed, 0.1);
-  }
-
-  // Reads how far the bar is now.
-  private where(): void {
-    const fill = element('#loader .loader-fill');
-    if (fill) at = Math.max(at, new DOMMatrix(getComputedStyle(fill).transform).a);
   }
 
   // Sends the bar on from where it is: at an even pace until all should be
   // ready, and then ever slower, but never standing still.
   private go(): void {
-    const fill = element('#loader .loader-fill');
-    if (!fill) return;
-    this.where();
+    where();
+    const now = performance.now();
     const rest = Math.max(COMPILED - at, 0);
-    const end = this.left((performance.now() - this.began) / 1000);
-    const last = LATE[LATE.length - 1];
-    const frames = LATE.map((late) => ({
-      transform: `scaleX(${(COMPILED - (rest * OVERDUE) / late).toFixed(4)})`,
-      offset: late / last,
-    }));
-    const way = fill.animate([{ transform: `scaleX(${at.toFixed(4)})`, offset: 0 }, ...frames], {
-      duration: end * last * 1000,
-      fill: 'forwards',
-    });
-    this.way?.cancel();
-    this.way = way;
-    fill.classList.add('driven');
+    const end = Math.max(this.left((now - this.began) / 1000), rest * SWEEP);
+    const due = now + end * 1000;
+    if (this.due && Math.abs(due - this.due) < CHANGED * (this.due - this.began)) return;
+    this.due = due;
+    send(LATE.map((late) => ({ after: end * late, far: COMPILED - (rest * OVERDUE) / late })));
   }
 }
 
@@ -299,30 +341,28 @@ export function whenDrawn(gpu: Gpu, shown?: () => Flock | null | undefined): voi
       };
       const drawn = performance.now();
       let waiting = true;
-      let watched = false;
-      let last = drawn;
-      const fill = (now: number) => {
-        const since = Math.max(now - last, 0) / 1000;
-        last = Math.max(now, last);
+      const fill = () => {
+        const now = performance.now();
         if (waiting) {
           const flock = shown?.();
           waiting = !!flock?.awaitsLand && now - drawn < LAND_WAIT;
           if (flock) flock.unseen = waiting;
           if (!waiting) {
-            // After a wait long enough to have been watched, the bar is seen to
-            // fill, and held full a moment; else it fills as the screen fades.
-            watched = now > NOTICED;
-            if (!watched) fade();
+            // What is left of the bar fills at an even pace. After a wait long
+            // enough to have been watched, it is seen to fill, and held full a
+            // moment; else it fills as the screen fades.
+            where();
+            const takes = Math.max(1 - at, 0.01) * SWEEP;
+            send([{ after: takes, far: 1 }]);
+            if (now > NOTICED) window.setTimeout(fade, takes * 1000 + HOLD);
+            else fade();
           }
         }
-        // Waiting, the bar creeps toward COMPILED; then what is left of it fills at an even pace.
-        if (waiting) at += Math.max(COMPILED - at, 0) * (1 - Math.exp(-since / SWEEP));
-        else at = Math.min(at + since / SWEEP, 1);
+        where();
         show();
         if (at < 1) requestAnimationFrame(fill);
-        else if (watched) window.setTimeout(fade, HOLD);
       };
-      fill(drawn);
+      fill();
     });
   });
 }

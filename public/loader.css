@@ -98,10 +98,10 @@
 .loader-fill {
   position: absolute;
   inset: 0;
-  transform: scaleX(var(--loaded, 0.03));
+  transform: scaleX(0.03);
   transform-origin: left;
   background: #e6e9f0;
-  animation: loader-start 6s ease-out forwards;
+  animation: loader-start 6s linear forwards; /* (loader.ts reckons where it is) */
 }
 
 /* Until the script has loaded and moves the bar itself, it creeps on alone. */
