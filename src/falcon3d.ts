@@ -1,4 +1,5 @@
 import './style.css';
+import { createAbout } from './about';
 import { Plunge, type PlungeWorld, type Waters } from './plunge';
 import { Raft, type Waters as Swimmers } from './raft';
 import { HARE_HIGH as HARE_TALL } from './hare-mesh';
@@ -2389,6 +2390,7 @@ async function start(): Promise<void> {
     letGo();
   };
   const starTotal = (stars: number[]) => el('p', 'herd-total', `${stars.reduce((a, n) => a + (n || 0), 0)} of ${3 * LEVELS.length} ★`);
+  const about = createAbout('Falcon 3D');
   const mainMenu = () => {
     const stars = loadStars();
     const learnt = localStorage.getItem(LEARNT_KEY) !== null || stars.some((n) => n > 0);
@@ -2409,6 +2411,11 @@ async function start(): Promise<void> {
     });
     openCard(mainMenu, el('h1', '', 'Falcon 3D'), starTotal(stars), ...(learnt ? [] : [el('p', '', 'New here? Start with the tutorial.')]), menu);
     addCorners(mainMenu);
+    const info = el('button', 'falcon-corner info', 'i');
+    info.title = 'About Falcon 3D, and the keys (I)';
+    info.setAttribute('aria-label', 'About Falcon 3D');
+    info.addEventListener('click', () => about.open());
+    card.prepend(info);
     (learnt ? menu.children[1] as HTMLButtonElement : learnButton).focus();
   };
   const levels = () => {
@@ -3551,6 +3558,10 @@ async function start(): Promise<void> {
     }
     padButtons.clear();
     if (card.hidden) return;
+    if (about.isOpen) {
+      if (pad.hit.has('circle') || pad.hit.has('cross')) about.close();
+      return;
+    }
     if (ry) card.scrollBy({ top: ry * 600 * dt });
     if (way && turned) {
       padAgain = PAD_REPEAT[0];
@@ -3576,7 +3587,7 @@ async function start(): Promise<void> {
 
   const STEER_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '];
   addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || about.isOpen) return;
     const key = e.key.toLowerCase();
     if ((e.target as HTMLElement | null)?.closest?.('select, input')) {
       if (e.key !== 'Escape') return;
@@ -3587,6 +3598,8 @@ async function start(): Promise<void> {
     } else if (key === 's') {
       if (inSettings) inSettings();
       else openSettings();
+    } else if (key === 'i' && !playing && cardShown === mainMenu) {
+      about.open();
     } else if (((e.key === 'Tab' && !e.shiftKey) || key === 'c') && playing) {
       e.preventDefault();
       switchCamera();

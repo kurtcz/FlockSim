@@ -1,4 +1,4 @@
-// The About dialog: what FlockSim is, how the flocking works, and the keys.
+// The About dialog: what the page is, how it works, and the keys; FlockSim's, and Falcon 3D's.
 
 import { version } from '../package.json';
 
@@ -11,14 +11,46 @@ function credit(id: string, author: string, title: string, of: string, licence =
   return `<li>The ${of}: <a href="${page}" target="_blank" rel="noopener">${title}</a> by ${author} (${terms})</li>`;
 }
 
-const HTML = `
+// The recordings' credits, on both pages: both play them.
+const SOUNDS = `  <ul class="about-sounds">
+    ${credit('523896', 'steffcaffrey', 'One Thousand Birds', 'starlings')}
+    ${credit('855714', 'Shuhmi', 'AmbBird_Rookery Breeding Season Urban Background', 'rooks', 'CC BY 4.0')}
+    ${credit('612814', 'GeniusKevin', 'Group of jackdaw', 'jackdaws')}
+    ${credit('706495', 'SEF7', 'House Sparrows chirping - large flock', 'sparrows')}
+    ${credit('478455', 'Kinoton', 'Isolated Swift Calls', 'swifts')}
+    ${credit('554806', 'Tom Corax', 'Colony Blackheaded Gulls Zwillbrock', 'gulls')}
+    ${credit('616623', 'TRP', 'Pigeon flock fly away, wing flaps', 'pigeons')}
+    ${credit('875513', 'loganzsound', 'Red Tailed Hawk Cries', 'hawk')}
+    <li>The falcon: <a href="https://commons.wikimedia.org/wiki/File:%EB%A7%A4(Falco_peregrinus_Tunstall).ogg" target="_blank" rel="noopener">매 (Falco peregrinus Tunstall)</a>
+      by the National Institute of Biological Resources, Korea (국립생물자원관), from Wikimedia Commons (<a href="https://www.mcst.go.kr/site/s_open/kogl/koglType.jsp" target="_blank" rel="noopener">KOGL Type 1</a>)</li>
+    ${credit('866204', 'MichiJung', 'Birds of Prey: Eurasian Goshawk, medium loud alert calls', 'goshawk', 'CC BY 4.0')}
+    <li>The hobby: <a href="https://commons.wikimedia.org/wiki/File:Falco_subbuteo_-_Eurasian_Hobby_XC469763.mp3" target="_blank" rel="noopener">Falco subbuteo - Eurasian Hobby XC469763</a>
+      by Rafael Suleimanov, from <a href="https://www.xeno-canto.org/469763" target="_blank" rel="noopener">xeno-canto</a> by way of Wikimedia Commons (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>);
+      <a href="/sounds/hobby.mp3">our version</a>, trimmed, filtered and levelled, is under the same licence</li>
+    <li>The merlin: <a href="https://commons.wikimedia.org/wiki/File:Falco_columbarius_-_Merlin_XC77877.mp3" target="_blank" rel="noopener">Falco columbarius - Merlin XC77877</a>
+      by Jonathon Jongsma, from <a href="https://www.xeno-canto.org/77877" target="_blank" rel="noopener">xeno-canto</a> by way of Wikimedia Commons (<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>);
+      <a href="/sounds/merlin.mp3">our version</a>, trimmed, filtered and levelled, is under the same licence</li>
+    <li>The sparrowhawk: <a href="https://commons.wikimedia.org/wiki/File:Accipiter_nisus_-_Eurasian_Sparrowhawk_XC467097.mp3" target="_blank" rel="noopener">Accipiter nisus - Eurasian Sparrowhawk XC467097</a>
+      by Alvaro Ortiz Troncoso, from <a href="https://www.xeno-canto.org/467097" target="_blank" rel="noopener">xeno-canto</a> by way of Wikimedia Commons (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>);
+      <a href="/sounds/sparrowhawk.mp3">our version</a>, trimmed, filtered and levelled, is under the same licence</li>
+    <li>The golden eagle: <a href="https://commons.wikimedia.org/wiki/File:Golden_eagle.ogg" target="_blank" rel="noopener">Golden eagle</a>
+      by Bubulcus, from Wikimedia Commons (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)</li>
+    <li>The gyrfalcon: <a href="https://commons.wikimedia.org/wiki/File:Falco_rusticolus.ogg" target="_blank" rel="noopener">Falco rusticolus</a>
+      by Bubulcus, from Wikimedia Commons (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)</li>
+    ${credit('454146', 'kyles', 'rain porch light medium heavy', 'rain')}
+    <li>The splash: <a href="https://bigsoundbank.com/splash-big-1-s1519.html" target="_blank" rel="noopener">Splash, Big #1</a> by Joseph SARDIN, from BigSoundBank (CC0)</li>
+  </ul>
+`;
+
+// The dialog, under the page's name: the small card, and what "How it works" unfolds.
+const page = (name: string, details: string) => `
   <form method="dialog" class="about-close-form">
     <button class="about-close" aria-label="Close" title="Close (Esc)">×</button>
   </form>
   <div class="about-head">
     <img class="about-icon" src="/icon.svg" alt="" width="64" height="64" />
     <div>
-      <h2>FlockSim <span class="about-version">${version}</span></h2>
+      <h2>${name} <span class="about-version">${version}</span></h2>
       <p class="about-credits">
         © 2026 Tomáš Němec<br />
         <a href="${REPO}" target="_blank" rel="noopener">Source on GitHub</a> · MIT license
@@ -27,7 +59,10 @@ const HTML = `
     </div>
   </div>
   <div class="about-details" hidden>
-  <p class="about-lead">
+${details}  </div>
+`;
+
+const FLOCKSIM = `  <p class="about-lead">
     Thousands of birds, each following three simple rules about the birds near it.
     Nobody leads, yet flocks form, turn together, split and merge.
   </p>
@@ -122,35 +157,7 @@ const HTML = `
     birds have no recording of their own yet: the bald and the white-tailed
     eagle borrow the hawk’s, the saker and the lanner the gyrfalcon’s:
   </p>
-  <ul class="about-sounds">
-    ${credit('523896', 'steffcaffrey', 'One Thousand Birds', 'starlings')}
-    ${credit('855714', 'Shuhmi', 'AmbBird_Rookery Breeding Season Urban Background', 'rooks', 'CC BY 4.0')}
-    ${credit('612814', 'GeniusKevin', 'Group of jackdaw', 'jackdaws')}
-    ${credit('706495', 'SEF7', 'House Sparrows chirping - large flock', 'sparrows')}
-    ${credit('478455', 'Kinoton', 'Isolated Swift Calls', 'swifts')}
-    ${credit('554806', 'Tom Corax', 'Colony Blackheaded Gulls Zwillbrock', 'gulls')}
-    ${credit('616623', 'TRP', 'Pigeon flock fly away, wing flaps', 'pigeons')}
-    ${credit('875513', 'loganzsound', 'Red Tailed Hawk Cries', 'hawk')}
-    <li>The falcon: <a href="https://commons.wikimedia.org/wiki/File:%EB%A7%A4(Falco_peregrinus_Tunstall).ogg" target="_blank" rel="noopener">매 (Falco peregrinus Tunstall)</a>
-      by the National Institute of Biological Resources, Korea (국립생물자원관), from Wikimedia Commons (<a href="https://www.mcst.go.kr/site/s_open/kogl/koglType.jsp" target="_blank" rel="noopener">KOGL Type 1</a>)</li>
-    ${credit('866204', 'MichiJung', 'Birds of Prey: Eurasian Goshawk, medium loud alert calls', 'goshawk', 'CC BY 4.0')}
-    <li>The hobby: <a href="https://commons.wikimedia.org/wiki/File:Falco_subbuteo_-_Eurasian_Hobby_XC469763.mp3" target="_blank" rel="noopener">Falco subbuteo - Eurasian Hobby XC469763</a>
-      by Rafael Suleimanov, from <a href="https://www.xeno-canto.org/469763" target="_blank" rel="noopener">xeno-canto</a> by way of Wikimedia Commons (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>);
-      <a href="/sounds/hobby.mp3">our version</a>, trimmed, filtered and levelled, is under the same licence</li>
-    <li>The merlin: <a href="https://commons.wikimedia.org/wiki/File:Falco_columbarius_-_Merlin_XC77877.mp3" target="_blank" rel="noopener">Falco columbarius - Merlin XC77877</a>
-      by Jonathon Jongsma, from <a href="https://www.xeno-canto.org/77877" target="_blank" rel="noopener">xeno-canto</a> by way of Wikimedia Commons (<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>);
-      <a href="/sounds/merlin.mp3">our version</a>, trimmed, filtered and levelled, is under the same licence</li>
-    <li>The sparrowhawk: <a href="https://commons.wikimedia.org/wiki/File:Accipiter_nisus_-_Eurasian_Sparrowhawk_XC467097.mp3" target="_blank" rel="noopener">Accipiter nisus - Eurasian Sparrowhawk XC467097</a>
-      by Alvaro Ortiz Troncoso, from <a href="https://www.xeno-canto.org/467097" target="_blank" rel="noopener">xeno-canto</a> by way of Wikimedia Commons (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>);
-      <a href="/sounds/sparrowhawk.mp3">our version</a>, trimmed, filtered and levelled, is under the same licence</li>
-    <li>The golden eagle: <a href="https://commons.wikimedia.org/wiki/File:Golden_eagle.ogg" target="_blank" rel="noopener">Golden eagle</a>
-      by Bubulcus, from Wikimedia Commons (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)</li>
-    <li>The gyrfalcon: <a href="https://commons.wikimedia.org/wiki/File:Falco_rusticolus.ogg" target="_blank" rel="noopener">Falco rusticolus</a>
-      by Bubulcus, from Wikimedia Commons (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)</li>
-    ${credit('454146', 'kyles', 'rain porch light medium heavy', 'rain')}
-    <li>The splash: <a href="https://bigsoundbank.com/splash-big-1-s1519.html" target="_blank" rel="noopener">Splash, Big #1</a> by Joseph SARDIN, from BigSoundBank (CC0)</li>
-  </ul>
-
+${SOUNDS}
   <h3>Other games</h3>
   <p>
     Tucked under More, beside Settings:
@@ -189,19 +196,65 @@ const HTML = `
     a grid, so each one only checks the birds in the cells around it: twice the
     birds is about twice the work, not four times. In 3D a bird checks the 27 cells around it.
   </p>
-  </div>
 `;
+
+const FALCON = `
+  <p class="about-lead">
+    Be the bird of prey just off the coast at sunset: split a bird off from the flock,
+    dive on it and catch it before time runs out.
+  </p>
+
+  <h3>The game</h3>
+  <p>
+    The tutorial teaches you to fly and hunt, a lesson at a time. The levels give you
+    a clock and up to three stars each, over chapters that open one after another, and
+    the stars open more birds of prey. Free flight has no clock and no goal.
+    A caught bird is carried off in the feet of yours.
+  </p>
+
+  <h3>Flying</h3>
+  <p>
+    The arrows or the mouse steer, and Space dives on a bird below, or sprints after
+    one level with you or a little above (the hawk and the eagles only dive).
+    Steer down while you hold it, and it always dives. Drag with the right button, or
+    swipe on a trackpad, to look around. A finger or a controller works too; Settings
+    lists what each does.
+  </p>
+
+  <h3>Keys</h3>
+  <dl class="about-keys">
+    <dt><kbd>Space</kbd></dt><dd>Attack: dive or sprint</dd>
+    <dt><kbd>X</kbd></dt><dd>Snatch at a bird close by, where a level calls for it</dd>
+    <dt><kbd>C</kbd></dt><dd>Change the camera (also <kbd>Tab</kbd>)</dd>
+    <dt><kbd>T</kbd></dt><dd>Change the time of day</dd>
+    <dt><kbd>W</kbd></dt><dd>Change the weather</dd>
+    <dt><kbd>Y</kbd></dt><dd>Change the season, in free flight</dd>
+    <dt><kbd>M</kbd></dt><dd>Sound on or off (mute)</dd>
+    <dt><kbd>S</kbd></dt><dd>Show or hide the settings</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Pause</dd>
+    <dt><kbd>I</kbd></dt><dd>This page</dd>
+  </dl>
+
+  <h3>Sound</h3>
+  <p>
+    Turn it on with M, or under Sound in the settings. The recordings, here trimmed,
+    filtered, levelled and looped, are shared on Freesound, Wikimedia Commons or
+    BigSoundBank. Four birds have no recording of their own yet: the bald and the
+    white-tailed eagle borrow the hawk’s, the saker and the lanner the gyrfalcon’s:
+  </p>
+${SOUNDS}`;
 
 export interface About {
   open(): void;
+  close(): void;
   readonly isOpen: boolean;
 }
 
-export function createAbout(): About {
+export function createAbout(of: 'FlockSim' | 'Falcon 3D' = 'FlockSim'): About {
   const dialog = document.createElement('dialog');
   dialog.id = 'about';
-  dialog.setAttribute('aria-label', 'About FlockSim');
-  dialog.innerHTML = HTML;
+  dialog.setAttribute('aria-label', `About ${of}`);
+  dialog.innerHTML = page(of, of === 'FlockSim' ? FLOCKSIM : FALCON);
   document.body.append(dialog);
 
   const details = dialog.querySelector<HTMLElement>('.about-details')!;
@@ -229,6 +282,9 @@ export function createAbout(): About {
   return {
     open() {
       if (!dialog.open) dialog.showModal();
+    },
+    close() {
+      dialog.close();
     },
     get isOpen() {
       return dialog.open;
