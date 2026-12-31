@@ -18,11 +18,11 @@ const SWEEP = 0.7; // seconds the whole bar would take to fill at the end: what 
 // Seconds each pipeline takes to compile when the browser doesn't have it
 // cached, all of them being compiled at once: these, until this browser has
 // shown how long they take here. The others are QUICK.
-const TIMES: Record<string, number> = { predator: 4.8, draw: 5, species: 5.2, glare: 6.2, sky: 9.2 };
+const TIMES: Record<string, number> = { land: 1.3, species: 1.3, glare: 2.2, predator: 2.4, sky: 10.8 };
 const QUICK = 0.6;
 const OVERDUE = 0.4; // the share of its way the bar still has to go when all should be ready
 const LATE = [1, 1.5, 2, 3, 5, 8, 14, 25, 50]; // times as long as expected, between which it goes ever slower
-const ALONE = 0.55; // of that time, when only one or two are compiled, the rest being cached
+const ALONE = 0.9; // of that time, when only one or two are compiled, the rest being cached
 const CACHED = 1; // seconds: one ready sooner may have been cached, which says nothing of how long it takes
 const TIMES_KEY = 'flocksim-compile-times';
 
