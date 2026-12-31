@@ -1198,6 +1198,16 @@ async function start(): Promise<void> {
   const freely = () => free && !learning;
   // The free flight as it was set up: a season changed in flight leaves its hunt be.
   let freeNow: Level | null = null;
+  // What the free flight's briefing has chosen is loaded only on Start: until
+  // then the world behind it stays as it was, under the sky it had.
+  let unstarted = false;
+  let freeWorld = false; // the world there is was set up for a free flight
+  let freeSky: number | 'clock' | null = null; // and this is its sky
+  const freeBird = () => {
+    const L = freeLevel();
+    const own = freeChoice.bird && !lockedBy(freeChoice.bird) ? freeChoice.bird : undefined;
+    return L.flush?.bird ?? L.lent ?? own ?? chosen;
+  };
   const current = () => (learning ? PRACTICE : free ? (freeNow ??= freeLevel()) : LEVELS[level]);
   let flock: Flock | null = null;
   let playing = false;
@@ -1278,11 +1288,12 @@ async function start(): Promise<void> {
   const chooseSky = (sky: number | 'clock' | null) => {
     if (freely()) {
       freeChoice.sky = sky;
+      if (!unstarted) freeSky = sky;
       store(FREE_KEY, JSON.stringify(freeChoice));
     } else levelSky = sky;
   };
   const skyNow = () => {
-    const sky = skyChoice();
+    const sky = freeWorld ? freeSky : levelSky;
     return sky === null ? hour : sky === 'clock' ? clockHour() : sky;
   };
   let toastTimer = 0;
@@ -2184,14 +2195,16 @@ async function start(): Promise<void> {
 
   const setUp = () => {
     if (free && !learning) freeNow = freeLevel();
+    unstarted = false;
+    freeWorld = freely();
+    if (freeWorld) freeSky = freeChoice.sky;
     const L = current();
     flush = L.flush ?? null;
     hunting = !!L.hare || !!L.fish || !!L.raft;
     raft = null;
     ripples = [];
     if (flock) flock.fish = null;
-    const own = freeChoice.bird && !lockedBy(freeChoice.bird) ? freeChoice.bird : undefined;
-    bird = (learning ? undefined : free ? L.flush?.bird ?? L.lent ?? own : birdOf(level)) || chosen;
+    bird = (learning ? undefined : free ? freeBird() : birdOf(level)) || chosen;
     showCameraLabel();
     hour = L.hour;
     const land = freely() ? freePick().land : L.land ?? 'Sea';
@@ -3236,8 +3249,11 @@ async function start(): Promise<void> {
   const birdChoice = () => {
     const strip = el('div', 'falcon-birds');
     const made = free ? undefined : birdOf(level);
+    const mine = free ? freeBird() : bird;
+    const land = free ? freePick().land : undefined;
+    const inland = land ? land !== 'Sea' && land !== 'Coast' : overLand;
     const inChapter = chapterOf(level).bird;
-    const notes = [raptor(bird).way + (!made && !overLand && !raptor(bird).lands.Sea ? ' Over the sea, a falcon is more at home.' : '')];
+    const notes = [raptor(mine).way + (!made && !inland && !raptor(mine).lands.Sea ? ' Over the sea, a falcon is more at home.' : '')];
     if (made && lockedBy(made)) {
       notes.push(inChapter ? `You fly the ${raptor(made).name} in this chapter. Win ${inChapter.stars} ★ here to fly it anywhere: you have ${starsIn(chapterOf(level), loadStars())}.`
         : LEVELS[level].flush || LEVELS[level].lent ? `You are lent the ${raptor(made).name} here.`
@@ -3252,9 +3268,9 @@ async function start(): Promise<void> {
     birds.sort((a, b) => Number(!!a.lock) - Number(!!b.lock));
     for (const { id: kind, name, picture, lock } of birds) {
       // With a quarry on its own chosen, any bird but its hunter changes the quarry.
-      const other = free && !lock && !!freePick().hunt && kind !== bird;
-      const b = el('button', kind === bird ? 'chosen' : other ? 'dim' : '');
-      b.setAttribute('aria-pressed', String(kind === bird));
+      const other = free && !lock && !!freePick().hunt && kind !== mine;
+      const b = el('button', kind === mine ? 'chosen' : other ? 'dim' : '');
+      b.setAttribute('aria-pressed', String(kind === mine));
       if (other) b.title = 'Changes what you hunt';
       const { box: viewBox, tip, path } = picture;
       const title = name[0].toUpperCase() + name.slice(1);
@@ -3269,7 +3285,7 @@ async function start(): Promise<void> {
           opens.textContent = `${title}: opens with ${lock}.`;
           return;
         }
-        if (kind === bird) return;
+        if (kind === mine) return;
         if (free) {
           // The fisher means fish; another bird, after a hunt of one's own, a flock again.
           if (raptor(kind).fisher) goFishing();
@@ -3353,7 +3369,9 @@ async function start(): Promise<void> {
     return row;
   };
   const freeBrief = () => {
-    setUp();
+    // A choice builds the card anew: it stays scrolled where it was, and opens at its top.
+    const top = cardShown === freeBrief ? card.scrollTop : 0;
+    unstarted = true;
     const { lands, land, offered, prey, hunt, inWinter } = freePick();
     const fishing = prey === 'Fish';
     const above = el('div', '');
@@ -3395,9 +3413,22 @@ async function start(): Promise<void> {
     // Winter's own prey is told of where it would be, once it has been met.
     if (inWinter.length) ways.push(`${inWinter.join(' and ')} are hunted here in winter.`);
     show('Free flight', ways, [
-      ['Start', play],
+      ['Start', () => {
+        setUp();
+        hud.style.visibility = '';
+        play();
+      }],
     ], above);
+    hud.style.visibility = 'hidden'; // it tells of the flight before this one
+    const foot = card.querySelector('.herd-buttons')!;
+    foot.classList.add('pinned');
+    // Says there is more below, until the end is reached: on its side a phone
+    // shows so little that the card can look complete.
+    const cue = () => foot.classList.toggle('more', card.scrollHeight - card.clientHeight - card.scrollTop > 4);
+    card.onscroll = cue;
+    new ResizeObserver(cue).observe(card);
     addCorners(freeBrief, mainMenu, 'Menu');
+    card.scrollTop = top;
     cardShown = freeBrief;
   };
   // What a level asks for, on its briefing.
@@ -3839,11 +3870,14 @@ async function start(): Promise<void> {
       setClouds(nextClouds(cloudsNow()));
       showToast(`Clouds: ${cloudsName(settings.clouds, winterIn(settings.season) > 0.5)}`);
     } else if (key === 'y' && freely()) { // the levels keep to summer
-      settings.season = freeChoice.season = nextSeason(freeChoice.season);
-      if (flock) flock.settings.season = settings.season;
+      freeChoice.season = nextSeason(freeChoice.season);
+      if (!unstarted) {
+        settings.season = freeChoice.season;
+        if (flock) flock.settings.season = settings.season;
+      }
       store(FREE_KEY, JSON.stringify(freeChoice));
       if (!playing && !inSettings && cardShown === freeBrief) freeBrief();
-      showToast(`Season: ${SEASONS[settings.season]}`);
+      showToast(`Season: ${SEASONS[freeChoice.season]}`);
     } else if (e.key === 'Escape' && inSettings) {
       inSettings();
     } else if (e.key === 'Escape' && playing) {
@@ -4546,8 +4580,9 @@ async function start(): Promise<void> {
     // Paused, and in the settings come to from there or from the flight, the
     // world stands still: only the cameras move.
     const still = !playing && (cardShown === pause || inSettings === pause || inSettings === play);
-    const dt = still ? 0 : real * pace;
-    if (playing) {
+    const held = playing && !wait.hidden; // the flight waits for its land
+    const dt = still || held ? 0 : real * pace;
+    if (playing && !held) {
       // Its goal reached, the clock stops, and the last catch is seen before the card.
       const done = !learning && !free && reached(L) >= L.goal;
       if (!done) {

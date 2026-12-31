@@ -475,6 +475,21 @@ body.falcon-touching #view { touch-action: none; }
 /* What doesn't go with the rest: faded, though a tap still chooses it. */
 .falcon-options button.dim, .falcon-birds button.dim { border-style: dashed; opacity: 0.4; }
 .herd-hud.free .herd-bar { display: none; }
+/* Start stays at the foot of the card where the rest has to scroll: over the
+   card's own padding, so that nothing shows past it. */
+.herd-buttons.pinned {
+  position: sticky;
+  bottom: -18px;
+  margin: 4px -22px -18px;
+  padding: 10px 22px 18px;
+  background: #161728;
+}
+.herd-card:has(.pinned) { scroll-padding-bottom: 66px; }
+.herd-buttons.pinned.more::before {
+  content: '⌄'; position: absolute; left: 0; right: 0; bottom: 100%;
+  height: 46px; line-height: 56px; text-align: center; font-size: 1.6rem; font-weight: 700;
+  color: #fff; background: linear-gradient(transparent, #161728 85%); pointer-events: none;
+}
 
 .falcon-free.first { margin-top: 10px; background: #e6e9f0; color: #14162a; }
 /* The first menu: its three ways to fly, tiles side by side. */
@@ -677,6 +692,7 @@ body.falcon-touching .falcon-height { bottom: calc(env(safe-area-inset-bottom) +
 /* On a narrow phone: less margin, so that Season and Time keep to one line. */
 @media (max-width: 420px) {
   .herd-card { padding-inline: 10px; }
+  .herd-buttons.pinned { margin-inline: -10px; padding-inline: 10px; }
   .falcon-options button { font-size: 0.72rem; padding-inline: 2px; }
 }
 
