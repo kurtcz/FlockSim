@@ -208,7 +208,9 @@ const FALCON = `
   <p>
     The tutorial teaches you to fly and hunt, a lesson at a time. The levels give you
     a clock and up to three stars each, over chapters that open one after another, and
-    the stars open more birds of prey. Free flight has no clock and no goal.
+    the stars open more birds of prey. Free flight has no clock and no goal. It offers the lands,
+    prey and birds of prey the levels have opened; a hare, a ptarmigan, coots and fish
+    are each hunted by their own bird.
     A caught bird is carried off in the feet of yours.
   </p>
 

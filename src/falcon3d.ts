@@ -159,13 +159,14 @@ const FREE_KEY = 'flocksim.falcon3d.free';
 const freeChoice = (() => {
   try {
     const c = JSON.parse(localStorage.getItem(FREE_KEY) ?? '{}');
+    if (c.bird === 'osprey') Object.assign(c, { bird: undefined, prey: 'Fish', landscape: FREE_LANDSCAPES.indexOf('Mountains') });
     return {
       size: FREE_SIZES[c.size] ? c.size : 1,
       hawks: FREE_RIVALS[c.hawks] ? c.hawks : 0,
       landscape: FREE_LANDSCAPES[c.landscape] ? c.landscape : 0,
       season: seasonDrawn(c.season) ? c.season : 0,
       prey: typeof c.prey === 'string' ? c.prey as string : '',
-      // Every bird flies here, opened or not, so its choice is kept apart from the levels'.
+      // Kept apart from the levels' choice.
       bird: RAPTORS.find(({ id }) => id === c.bird)?.id,
       // The hour of the sky, or the clock's; the free flight's own evening if null.
       sky: (typeof c.sky === 'number' || c.sky === 'clock' ? c.sky : null) as number | 'clock' | null,
@@ -174,20 +175,8 @@ const freeChoice = (() => {
     return { size: 1, hawks: 0, landscape: 0, season: 0, prey: '', bird: undefined as RaptorId | undefined, sky: null as number | 'clock' | null };
   }
 })();
-// The bird chosen, if it lives over the land chosen; else the first that does.
-const freePrey = (): Prey => {
-  const here = FREE_PREY[FREE_LANDSCAPES[freeChoice.landscape]];
-  return here.find((name) => name === freeChoice.prey) ?? here[0];
-};
 // Its own sky there is the day's: at sunset the lake lies in shadow, and the fish with it.
 const FISH_HOUR = PRESETS.find((p) => p.name === 'Day')!.hour;
-// A fisher flies free to fish: over the mountain lake, with no flock or rivals.
-const freeLevel = (): Level => (freeChoice.bird && raptor(freeChoice.bird).fisher
-  ? { ...fishHunt(), goal: 0, seconds: 0, stars: [0, 0], hour: FISH_HOUR }
-  : {
-    goal: 0, seconds: 0, birds: FREE_SIZES[freeChoice.size].birds, crowd: 4, stars: [0, 0], hour: 19.3,
-    prey: freePrey(), rivals: freeChoice.hawks, aim: { cone: 0.22, range: 0.65, homing: 1.5 }, jink: 1.6,
-  });
 
 const fishText = (points: number) => `${points} ${points === 1 ? 'point' : 'points'} of fish`;
 
@@ -810,6 +799,65 @@ const lockedBy = (id: RaptorId, stars = loadStars()): string | undefined => {
   const chapter = CHAPTERS.find((c) => prizeOf(c)?.id === id);
   return chapter && starsIn(chapter, stars) < prizeOf(chapter)!.stars ? `${prizeOf(chapter)!.stars} ★ in ${chapter.name}` : undefined;
 };
+// Free flight offers only what the levels have opened: a land with a level open
+// in it, prey an open level hunts, and birds of prey that have been opened.
+const openLevels = () => {
+  const stars = loadStars();
+  return LEVELS.filter((_, i) => isOpen(i, stars));
+};
+// The hunts for a quarry on its own, on the ground, on the water or in it. Each
+// comes with its hunter: speeds and cameras are tuned to the pair.
+interface FreeHunt {
+  prey: string;
+  land: string;
+  winter?: boolean; // only in winter
+  hunter: RaptorId;
+  met: (L: Level) => boolean; // whether level L hunts it
+  level: () => Level;
+}
+const SPOTS: [number, number][] = [[0.75, -3.25], [2.5, -3], [3.25, -2.25], [3, -2.5], [1.25, 0]];
+const coots = (land: 'Sea' | 'Marsh', prey: 'Coot' | 'Young coot', raft: Swimmers): FreeHunt => ({
+  prey,
+  land,
+  hunter: land === 'Marsh' ? 'harrier' : 'seaeagle',
+  met: (L) => !!L.raft && !L.raft.flies && (L.land ?? 'Sea') === land && (land === 'Sea' || L.prey === prey),
+  level: () => ({ ...(land === 'Marsh' ? marshHunt(raft, prey) : winterStorm(raft)), stars: [0, 0], hour: 0 }),
+});
+const FREE_HUNTS: FreeHunt[] = [
+  { prey: 'Hare', land: 'Mountains', hunter: 'eagle', met: (L) => !!L.hare && L.prey !== 'Ptarmigan', level: () => ({ ...hareHunt(1.5, 0.3), stars: [0, 0], hour: 0, hare: { spots: SPOTS } }) },
+  { prey: 'Ptarmigan', land: 'Mountains', winter: true, hunter: 'gyrfalcon', met: (L) => !!L.hare && L.prey === 'Ptarmigan', level: () => ({ ...fowlHunt(), stars: [0, 0], hour: 0, hare: { spots: SPOTS, tires: 14 } }) },
+  { prey: 'Fish', land: 'Mountains', hunter: 'osprey', met: (L) => !!L.fish, level: () => ({ ...fishHunt(), goal: 0, seconds: 0, stars: [0, 0], hour: 0 }) },
+  coots('Sea', 'Coot', { birds: 8, wide: 0.014, nerve: 0.075, dives: 3 }),
+  coots('Marsh', 'Coot', { birds: 8, wide: 0.012, nerve: 0.075, dives: 3, shore: [0.015, 0.06] }),
+  coots('Marsh', 'Young coot', { birds: 4, wide: 0.01, nerve: 0.05, dives: 2, shore: [0.008, 0.02] }),
+];
+// What can be chosen now, and what is: the lands, the prey over the one chosen
+// (flocks first), and the hunt, if that prey is hunted on its own.
+const freePick = () => {
+  const open = openLevels();
+  const flocks = open.filter((L) => !L.hare && !L.fish && !(L.raft && !L.raft.flies));
+  const won = FREE_HUNTS.filter((h) => !lockedBy(h.hunter) && open.some(h.met));
+  const hunts = won.filter((h) => !h.winter || freeChoice.season === WINTER);
+  const over = (land: string): string[] => [
+    ...FREE_PREY[land].filter((prey) => flocks.some((L) => L.prey === prey)),
+    ...hunts.filter((h) => h.land === land).map((h) => h.prey),
+  ];
+  const lands = FREE_LANDSCAPES.filter((name) => open.some((L) => (L.land ?? 'Sea') === name) && over(name).length);
+  const chosen = FREE_LANDSCAPES[freeChoice.landscape];
+  const land = lands.includes(chosen) ? chosen : lands[0];
+  const names = over(land);
+  const prey = names.includes(freeChoice.prey) ? freeChoice.prey : names[0];
+  return { lands, land, names, prey, hunt: hunts.find((h) => h.land === land && h.prey === prey), fishing: hunts.some((h) => h.prey === 'Fish'), inWinter: won.filter((h) => h.winter && h.land === land && !hunts.includes(h)).map((h) => h.prey) };
+};
+// A quarry hunted on its own has no end to it either: after each, another.
+const freeLevel = (): Level => {
+  const { prey, hunt } = freePick();
+  if (hunt) return { ...hunt.level(), goal: Infinity, seconds: 0, hour: FISH_HOUR, season: undefined, clouds: undefined, wind: undefined };
+  return {
+    goal: 0, seconds: 0, birds: FREE_SIZES[freeChoice.size].birds, crowd: 4, stars: [0, 0], hour: 19.3,
+    prey: prey as Prey, rivals: freeChoice.hawks, aim: { cone: 0.22, range: 0.65, homing: 1.5 }, jink: 1.6,
+  };
+};
 // The level to go on with: the first open one not won yet.
 const nextUp = () => {
   const stars = loadStars();
@@ -1137,7 +1185,9 @@ async function start(): Promise<void> {
   // far they see from it.
   let fields: { at: [number, number]; wide: number; sees: number }[] = [];
   const freely = () => free && !learning;
-  const current = () => (learning ? PRACTICE : free ? freeLevel() : LEVELS[level]);
+  // The free flight as it was set up: a season changed in flight leaves its hunt be.
+  let freeNow: Level | null = null;
+  const current = () => (learning ? PRACTICE : free ? (freeNow ??= freeLevel()) : LEVELS[level]);
   let flock: Flock | null = null;
   let playing = false;
   let left = 0;
@@ -1815,11 +1865,13 @@ async function start(): Promise<void> {
     if (raft!.waters.flies && raft!.swimmers[0].flown === 0) burstAt = Math.min(burstAt, flown);
   };
   // Writes them to the flock. As the eagle's feet reach one, it is written
-  // flying, for the catch there, as the hare is.
+  // flying, for the catch there, as the hare is: once, and then left alone till
+  // word of the catch is in, or it would be written loose again out of the claws.
   const drawRaft = () => {
     reaching = heaving = 0;
     if (!landed || !flock || !raft || grabbed > -Infinity) return;
     if (flown - hare.loosed >= HARE_LOOSE) taking = -1;
+    const left = taking; // written flying already
     const ahead = norm(falcon.vel as Vec3);
     const high = HARE_TALL * HARE_LENGTH * PREDATOR_SIZE_3D * settings.birdSize;
     let takes = false;
@@ -1859,7 +1911,11 @@ async function start(): Promise<void> {
     });
     // (A gull in the air is the game's to take, not the flock's till then.)
     if (raft.waters.flies && raft.swimmers[0].flown >= 0 && !takes) falcon.cooldown = NEVER;
-    flock.writeBirds(0, rafted);
+    if (left < 0) flock.writeBirds(0, rafted);
+    else {
+      if (left > 0) flock.writeBirds(0, rafted.subarray(0, left * 8));
+      if (left < raft.swimmers.length - 1) flock.writeBirds(left + 1, rafted.subarray((left + 1) * 8));
+    }
     const marked = taking >= 0 ? taking : target >= 0 ? target : nearest;
     if (marked >= 0) {
       const s = raft.swimmers[marked];
@@ -1959,20 +2015,25 @@ async function start(): Promise<void> {
       else if (flock?.updraught) settleHare();
     }
     if (!landed || !flock || !playing) return;
+    // In free flight the catch is carried a while, and then there is another.
+    if (free && hunting && grabbed > -Infinity && flown - grabbed > CARRY) {
+      startOver();
+      return;
+    }
     if (afloat()) {
       if (grabbed > -Infinity) return;
       moveRaft(dt);
       drawRaft();
       wet.step(dt);
       const gull = raft!.swimmers[0];
-      if (raft!.waters.flies && gull.flown >= 0 && Math.hypot(gull.x - falcon.pos[0], gull.z - falcon.pos[2]) > FOWL_GONE) lost();
+      if (raft!.waters.flies && gull.flown >= 0 && Math.hypot(gull.x - falcon.pos[0], gull.z - falcon.pos[2]) > FOWL_GONE) gotAway();
       return;
     }
     if (fowl()) {
       if (grabbed > -Infinity) return;
       if (flown - hare.loosed >= HARE_LOOSE) moveFowl(dt);
       drawFowl();
-      if (burstAt !== Infinity && Math.hypot(landed.birds[0] - falcon.pos[0], landed.birds[2] - falcon.pos[2]) > FOWL_GONE) lost();
+      if (burstAt !== Infinity && Math.hypot(landed.birds[0] - falcon.pos[0], landed.birds[2] - falcon.pos[2]) > FOWL_GONE) gotAway();
       return;
     }
     if (hunting) {
@@ -2057,13 +2118,26 @@ async function start(): Promise<void> {
     if (got ? flown - grabbed > CARRY : flown - burstAt > (tooSoon() ? FLUSH_GONE : FLUSH_CHASE)) again(got);
   };
   const tooSoon = () => seenFrom > (flush?.unawares ?? UNAWARES);
+  // A quarry gone: a level is lost, and free flight finds another.
+  const gotAway = () => {
+    if (!free) {
+      lost();
+      return;
+    }
+    showToast('It got away', 2.5);
+    startOver();
+  };
   const again = (got: boolean) => {
     if (hunting) {
-      lost();
+      gotAway();
       return;
     }
     const near = (flush?.unawares ?? UNAWARES) * metres();
     showToast(got ? 'Another flock' : tooSoon() ? `Seen ${(seenFrom * metres()).toFixed(0)} m off: be within ${near.toFixed(0)} m` : 'They got away', 2.5);
+    startOver();
+  };
+  // The next approach, from the start of one.
+  const startOver = () => {
     placeFalcon();
     landed = null;
     seen = 0;
@@ -2074,17 +2148,21 @@ async function start(): Promise<void> {
     falcon.diving = false;
     wings = 1;
     tired = false;
+    grabbed = -Infinity;
+    raft = null;
   };
 
   const setUp = () => {
+    if (free && !learning) freeNow = freeLevel();
     const L = current();
     flush = L.flush ?? null;
     hunting = !!L.hare || !!L.fish || !!L.raft;
     raft = null;
-    bird = (learning ? undefined : free ? freeChoice.bird : birdOf(level)) || chosen;
+    const own = freeChoice.bird && !lockedBy(freeChoice.bird) ? freeChoice.bird : undefined;
+    bird = (learning ? undefined : free ? L.flush?.bird ?? L.lent ?? own : birdOf(level)) || chosen;
     showCameraLabel();
     hour = L.hour;
-    const land = freely() && !L.fish ? FREE_LANDSCAPES[freeChoice.landscape] : L.land ?? 'Sea';
+    const land = freely() ? freePick().land : L.land ?? 'Sea';
     levelClouds = L.clouds ?? null;
     levelWind = L.wind ?? null;
     settings.landscape = LANDSCAPES.indexOf(land);
@@ -3135,9 +3213,10 @@ async function start(): Promise<void> {
     }
     // What opens a locked bird, told when it is tapped.
     const opens = el('p', 'falcon-ways', 'Tap a locked bird to see what opens it.');
-    // Every bird of prey flies free; to the levels, the fisher goes only where it is lent.
+    // Free flight offers those opened, the fisher with its lake; to the levels, the fisher goes only where it is lent.
     // The open birds first, so that most of those out of sight are locked ones.
-    const birds = RAPTORS.filter(({ id, fisher }) => (made ? id === made : free || !fisher)).map((r) => ({ ...r, lock: made || free ? undefined : lockedBy(r.id) }));
+    const fishable = free && freePick().fishing;
+    const birds = RAPTORS.filter(({ id, fisher }) => (made ? id === made : free ? (fisher ? fishable : !lockedBy(id)) : !fisher)).map((r) => ({ ...r, lock: made || free ? undefined : lockedBy(r.id) }));
     birds.sort((a, b) => Number(!!a.lock) - Number(!!b.lock));
     for (const { id: kind, name, picture, lock } of birds) {
       const b = el('button', kind === bird ? 'chosen' : '');
@@ -3157,7 +3236,12 @@ async function start(): Promise<void> {
         }
         if (kind === bird) return;
         if (free) {
-          freeChoice.bird = kind;
+          // The fisher means fish; another bird, after a hunt of one's own, a flock again.
+          if (raptor(kind).fisher) Object.assign(freeChoice, { prey: 'Fish', landscape: FREE_LANDSCAPES.indexOf('Mountains') });
+          else {
+            if (freePick().hunt) freeChoice.prey = '';
+            freeChoice.bird = kind;
+          }
           store(FREE_KEY, JSON.stringify(freeChoice));
         } else {
           chosen = kind;
@@ -3230,31 +3314,33 @@ async function start(): Promise<void> {
   };
   const freeBrief = () => {
     setUp();
-    const fishing = !!current().fish;
-    const here = FREE_PREY[FREE_LANDSCAPES[freeChoice.landscape]];
+    const { lands, land, names, prey, hunt, inWinter } = freePick();
     const above = el('div', '');
     // Its own evening shows as the sunset, which it all but is.
     const times = [...PRESETS.map((p) => p.hour), 'clock' as const];
-    const time = times.indexOf(freeChoice.sky ?? (fishing ? FISH_HOUR : PRESETS.find((p) => p.name === 'Sunset')!.hour));
+    const time = times.indexOf(freeChoice.sky ?? (hunt ? FISH_HOUR : PRESETS.find((p) => p.name === 'Sunset')!.hour));
+    const many = (name: string) => (name === 'Fish' || name === 'Ptarmigan' ? name : `${name}s`);
     above.append(
       birdChoice(),
-      ...(fishing ? [] : [
+      ...(hunt ? [] : [
         choiceRow('Flock', FREE_SIZES.map((f) => f.name), freeChoice.size, (i) => { freeChoice.size = i; }),
         choiceRow('Rivals', FREE_RIVALS, freeChoice.hawks, (i) => { freeChoice.hawks = i; }),
-        choiceRow('Over', FREE_LANDSCAPES, freeChoice.landscape, (i) => { freeChoice.landscape = i; }),
       ]),
+      choiceRow('Over', lands, lands.indexOf(land), (i) => { freeChoice.landscape = FREE_LANDSCAPES.indexOf(lands[i]); }),
       choiceRow('Season', SEASONS_DRAWN.map((i) => SEASONS[i].replace('’s date', '')), SEASONS_DRAWN.indexOf(freeChoice.season), (i) => { freeChoice.season = SEASONS_DRAWN[i]; }),
       choiceRow('Time', [...PRESETS.map((p) => p.name), 'Clock'], time, (i) => { freeChoice.sky = times[i]; }),
-      ...(fishing ? [] : [choiceRow('Birds', here.map((name) => name + 's'), here.indexOf(freePrey()), (i) => { freeChoice.prey = here[i]; })]),
+      choiceRow('Prey', names.map(many), names.indexOf(prey), (i) => { freeChoice.prey = names[i]; }),
     );
-    show('Free flight', [
-      ...(fishing ? ['No clock and no goal: fish the mountain lake, or just fly.', ...fishWays()] : [
-        'No clock and no goal: hunt, or just fly.',
-        ...(FREE_LANDSCAPES[freeChoice.landscape] === 'Coast' ? ['The wind off the sea rises along the cliffs: fly beside them to climb for free.'] : []),
-        ...(FREE_LANDSCAPES[freeChoice.landscape] === 'Canyon' ? ['The sun raises strong thermals over the plain, and the wind rises along the walls.'] : []),
-        ...(FREE_LANDSCAPES[freeChoice.landscape] === 'Marsh' ? ['Reeds and pools, with woods all round.'] : []),
-      ]),
-    ], [
+    const ways = !hunt ? [
+      'No clock and no goal: hunt, or just fly.',
+      ...(land === 'Coast' ? ['The wind off the sea rises along the cliffs: fly beside them to climb for free.'] : []),
+      ...(land === 'Canyon' ? ['The sun raises strong thermals over the plain, and the wind rises along the walls.'] : []),
+      ...(land === 'Marsh' ? ['Reeds and pools, with woods all round.'] : []),
+    ] : prey === 'Fish' ? ['No clock and no goal: fish the mountain lake, or just fly.', ...fishWays()]
+      : ['No clock and no goal: after each hunt there is another.', ...(prey === 'Hare' ? hareWays() : prey === 'Ptarmigan' ? fowlWays() : [])];
+    // Winter's own prey is told of where it would be, once it has been met.
+    if (inWinter.length) ways.push(`${inWinter.join(' and ')} are hunted here in winter.`);
+    show('Free flight', ways, [
       ['Start', play],
     ], above);
     addCorners(freeBrief, mainMenu, 'Menu');
@@ -3544,7 +3630,7 @@ async function start(): Promise<void> {
   };
   const pause = () => {
     const out: [string, () => void] = free || learning ? ['Menu', mainMenu] : ['Levels', levels];
-    show('Paused', [learning ? `Tutorial: step ${lesson + 1} of ${LESSONS.length}.` : free ? `Flying for ${clock(played)}, ${current().fish ? fishText(caught) : `${birdsText(caught, current().prey)} caught`}.` : `${clock(left)} left.`], [['Go on', play], ['Start over', brief], out, ['Settings', () => settingsCard(pause)]]);
+    show('Paused', [learning ? `Tutorial: step ${lesson + 1} of ${LESSONS.length}.` : free ? `Flying for ${clock(played)}, ${current().fish ? fishText(caught) : current().hare ? `${caught} caught` : `${birdsText(caught, current().prey)} caught`}.` : `${clock(left)} left.`], [['Go on', play], ['Start over', brief], out, ['Settings', () => settingsCard(pause)]]);
     cardShown = pause;
     sound.quiet();
   };
