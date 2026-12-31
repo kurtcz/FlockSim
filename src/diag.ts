@@ -3,9 +3,9 @@
 // is written to storage as it starts, so the last line of a load that never
 // finished says where it stopped.
 //
-// Opened with ?diag, the page shows the trail of the last load that failed,
-// and loads only when asked: one shader at a time, each named before it is
-// compiled, the trail on screen.
+// Opened with ?diag, the page shows the trail of the last load, and that of the
+// last one that failed if it is another, and loads only when asked: one shader
+// at a time, each named before it is compiled, the trail on screen.
 
 const TRAIL_KEY = 'flocksim-trail'; // of the last load
 const FAILED_KEY = 'flocksim-trail-failed'; // of the last one that did not finish
@@ -102,6 +102,12 @@ function button(text: string, click: () => void): HTMLButtonElement {
   return b;
 }
 
+// A kept trail under a heading that says which it is, when, and how it ended.
+function headed(name: string, { done, lines }: Trail): string {
+  const when = lines[0]?.match(/\d{4}-\d\d-\d\dT[\d:]{5}/)?.[0].replace('T', ' ');
+  return [`=== ${name}${when ? `, ${when} UTC` : ''}: ${done ? 'finished' : 'did NOT finish'} ===`, ...lines].join('\n');
+}
+
 // Begins the trail. When diagnosing, first shows the panel and waits to be
 // told how to load: with the shaders as they are, or with the lightest.
 export function startDiagnostics(): Promise<{ light: boolean }> {
@@ -110,18 +116,20 @@ export function startDiagnostics(): Promise<{ light: boolean }> {
     return Promise.resolve({ light: false });
   }
   const last = read(TRAIL_KEY);
-  const before = (last && !last.done ? last : read(FAILED_KEY)) ?? last;
+  // An unfinished last load is the last failure too: an older one is not shown.
+  const failed = last && !last.done ? undefined : read(FAILED_KEY);
+  const before = [last && headed('Last load', last), failed && headed('Last load that failed', failed)].filter(Boolean).join('\n\n');
   const panel = document.createElement('div');
   panel.style.cssText =
     'position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;gap:8px;padding:12px;box-sizing:border-box;background:#0b1020;color:#e6e9f0;font:14px/1.4 system-ui,sans-serif';
   const says = document.createElement('div');
   says.textContent = before
-    ? `Below: the last load${before.done ? ', which finished' : ' that did NOT finish'}. Copy it and send it, then try a load. If the browser freezes, photograph the screen, wait 30 seconds before closing it, and open this address again.`
+    ? `Below: the last load${failed ? ', and after it the last one that failed' : ''}. Copy the log and send it, then try a load. If the browser freezes, photograph the screen, wait 30 seconds before closing it, and open this address again.`
     : 'No load is recorded yet. Start one. If the browser freezes, photograph the screen, wait 30 seconds before closing it, and open this address again.';
   const text = (output = document.createElement('textarea'));
   text.readOnly = true;
   text.style.cssText = 'flex:1;width:100%;box-sizing:border-box;background:#000;color:#cde;font:12px/1.4 ui-monospace,monospace;white-space:pre';
-  text.value = before?.lines.join('\n') ?? '';
+  text.value = before;
   const row = document.createElement('div');
   row.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px';
   panel.append(says, row, text);
