@@ -813,19 +813,16 @@ fn dry_sky_seen(d: vec3f) -> vec3f {
     // The sea fades into the sky right at the horizon, so they meet in a haze.
     return sea(c, d, elevation, horizon_air(d, 0.003));
   }
-  // Away from the landing page's own viewpoint the land is laid out afresh
-  // (see open_country); on the way there, one turns into the other.
-  let away = roaming();
-  if (away > 0.0 && kind != CITY) {
-    let farm = kind != MOUNTAINS;
-    let hazy = mix(air, mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.7), mix(select(0.45, 0.4, farm), 0.22, day)) * select(0.94, 0.96, farm);
-    let open = open_country(c, land, hazy, d, elevation, az, day, farm, ray);
-    if (away >= 1.0) {
-      return open;
-    }
-    return mix(land_from_home(c, land, air, d, elevation, az, day, kind, ray), open, away);
+  if (kind == CITY) {
+    c = over_ridge(c, land, air, elevation, az, 0, 0.004, 0.012, 0.55);
+    c = over_city(c, land, air, elevation, az, 1, 0.4, day);
+    c = over_oldtown(c, land, air, elevation, az, day);
+    return city_ground(c, land, air, d, elevation, day);
   }
-  return land_from_home(c, land, air, d, elevation, az, day, kind, ray);
+  // The haze is a little darker than the sky behind, so even the farthest range shows.
+  let farm = kind != MOUNTAINS;
+  let mist = mix(air, mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.7), mix(select(0.45, 0.4, farm), 0.22, day)) * select(0.94, 0.96, farm);
+  return countryside(c, land, mist, d, elevation, az, day, farm, ray);
   //</land>
 }
 
@@ -876,6 +873,41 @@ fn sky_side(n: vec3f, day: f32) -> f32 {
   return mix(1.0 + 0.85 * dot(n, glow), 1.0, day);
 }
 
+// Range or hill `n` round the horizon, the farthest first: its foot from the
+// middle and how much higher its crest (radians), how much of the air lies
+// before it, and how far off it is. The hills' air is a little thicker in the
+// open (see open_country).
+fn range_layout(n: i32, farm: bool, open: bool) -> vec4f {
+  if (farm) {
+    switch (n) {
+      case 0: { return vec4f(0.012, 0.045, select(0.76, 0.8, open), 220.0); }
+      case 1: { return vec4f(0.002, 0.055, select(0.56, 0.62, open), 90.0); }
+      case 2: { return vec4f(-0.015, 0.06, select(0.34, 0.38, open), 45.0); }
+      default: { return vec4f(-0.04, 0.065, select(0.17, 0.23, open), 25.0); }
+    }
+  }
+  if (n >= 4) {
+    return vec4f(-0.05, 0.05, 0.03, RANGE_DIST * 0.0625); // the nearest, a dark wooded foreground
+  }
+  return vec4f(RANGE_BASE[n], RANGE_RISE[n], RANGE_HAZE[n], RANGE_DIST / f32(1 << u32(n)));
+}
+
+// How the land is laid out along a line of sight: which ranges or hills are
+// drawn, `first` up to `end`, and of each its crest (-1, not yet worked out),
+// how much of it shows over the ground, and the elevation and azimuth it is
+// drawn at; `ground`, how much of the ground shows, and `lost`, how far that
+// has gone over into the haze.
+struct Layout {
+  first: i32,
+  end: i32,
+  crest: array<f32, 5>,
+  stands: array<f32, 5>,
+  es: array<f32, 5>,
+  azs: array<f32, 5>,
+  ground: f32,
+  lost: f32,
+}
+
 // The land for an eye flying over it, at any height: the ground runs on
 // unbroken to the foot of each range, and shows between them, since from high
 // up you look down on what lies there. Each range stands on it, `far` off, and
@@ -887,163 +919,164 @@ fn sky_side(n: vec3f, day: f32) -> f32 {
 // climbs (one that sank would rise out of nowhere on the way down), and over
 // its crest the ground runs on beyond it.
 const NEAR_RANGE = 2;
-fn open_country(c0: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, day: f32, farm: bool, ray: LandRay) -> vec3f {
-  var c = c0;
-  let far = select(vec4f(1.0, 0.5, 0.25, 0.125) * RANGE_DIST, vec4f(220.0, 90.0, 45.0, 25.0), farm);
-  let base = select(RANGE_BASE, vec4f(0.012, 0.002, -0.015, -0.04), farm);
-  let rise = select(RANGE_RISE, vec4f(0.045, 0.055, 0.06, 0.065), farm);
-  let haze = select(RANGE_HAZE, vec4f(0.8, 0.62, 0.38, 0.23), farm);
+fn open_country(d: vec3f, elevation: f32, farm: bool, ray: LandRay) -> Layout {
   let eye = look.eye_sea.xyz;
   let way = d.xz / max(length(d.xz), 1e-4);
   let along = dot(eye.xy, way);
-  var crest = vec4f(-1.0);
-  var stands = vec4f(1.0); // how much of the range shows here, over the ground
-  var es = vec4f(0.0); // the elevation and
-  var azs = vec4f(0.0); // the azimuth it would be seen at from the landing page's viewpoint
   let farthest = select(FARTHEST, 0, farm);
-  var first = farthest;
+  var out: Layout;
+  out.first = farthest;
+  out.end = NEAR_RANGE;
+  for (var n = 0; n < 5; n++) {
+    out.crest[n] = -1.0;
+    out.stands[n] = 1.0;
+  }
   var bare = ray.found; // whether the ground shows
   if (ray.found) {
-    first = 3; // its hills stand before all the ranges
+    out.first = 3; // its hills stand before all the ranges
   }
-  for (var n = NEAR_RANGE - 1; n >= first; n--) {
+  for (var n = NEAR_RANGE - 1; n >= out.first; n--) {
+    let range = range_layout(n, farm, true);
+    let far = range.w;
     // Where the line of sight comes to it, and how high above the ground.
-    let to = -along + sqrt(max(along * along + far[n] * far[n] - dot(eye.xy, eye.xy), 0.0));
+    let to = -along + sqrt(max(along * along + far * far - dot(eye.xy, eye.xy), 0.0));
     let at = eye.xy + way * to;
     let height = eye.z + elevation * to;
-    let e = (height - 1.0) / far[n];
-    es[n] = e;
-    azs[n] = atan2(at.x, at.y);
-    let spurs = 0.6 + 0.8 * around(azs[n], 40.0, 171.0 + f32(n)); // the slopes come down lower here, less there
-    stands[n] = smoothstep(0.0, select(0.035, 0.02, farm) * far[n] * spurs, height);
-    if (stands[n] <= 0.0) {
-      first = n + 1;
+    // The elevation and the azimuth it would be seen at from the landing page's viewpoint.
+    let e = (height - 1.0) / far;
+    let az = atan2(at.x, at.y);
+    out.es[n] = e;
+    out.azs[n] = az;
+    let spurs = 0.6 + 0.8 * around(az, 40.0, 171.0 + f32(n)); // the slopes come down lower here, less there
+    let stands = smoothstep(0.0, select(0.035, 0.02, farm) * far * spurs, height);
+    out.stands[n] = stands;
+    if (stands <= 0.0) {
+      out.first = n + 1;
       bare = true;
       break;
     }
+    var crest: f32;
     if (farm) {
-      crest[n] = ridge(azs[n], n);
+      crest = ridge(az, n);
     } else {
-      crest[n] = range_crest(e, azs[n], n, base[n], rise[n]);
+      crest = range_crest(e, az, n, range.x, range.y);
     }
-    if (stands[n] >= 1.0 && e < base[n] + rise[n] * crest[n] - RIDGE_EDGE) {
-      first = n;
+    out.crest[n] = crest;
+    if (stands >= 1.0 && e < range.x + range.y * crest - RIDGE_EDGE) {
+      out.first = n;
       break;
     }
   }
   // Behind the foot of the farthest range the ground runs on, not the sky:
   // as far as the horizon, and above that only where the range itself stands
   // before the sky. So too where the eye looks down past over its crest.
-  let top = base[farthest] + rise[farthest] * max(crest[farthest], 0.0);
-  if (bare || (first == farthest && (stands[farthest] < 1.0 || es[farthest] > top - RIDGE_EDGE))) {
+  let range = range_layout(farthest, farm, true);
+  let crest = out.crest[farthest];
+  let e = out.es[farthest];
+  let top = range.x + range.y * max(crest, 0.0);
+  let to_farthest = out.first == farthest;
+  if (bare || (to_farthest && (out.stands[farthest] < 1.0 || e > top - RIDGE_EDGE))) {
     var ground = select(smoothstep(PIXEL_ANGLE, -PIXEL_ANGLE, elevation), 1.0, ray.found);
-    if (first == farthest && crest[farthest] >= 0.0) {
-      ground = max(ground, smoothstep(top + RIDGE_EDGE, top - RIDGE_EDGE, es[farthest]));
+    if (to_farthest && crest >= 0.0) {
+      ground = max(ground, smoothstep(top + RIDGE_EDGE, top - RIDGE_EDGE, e));
     }
-    if (ground > 0.0) {
-      let plain = valley_floor(c, land * select(0.6, 1.0, farm), mist, d, elevation, az, day, 0.0, farm, ray, true);
-      // Far off, its fields are too small to make out: it goes over into the haze.
-      let off = eye.z / max(-elevation, 1e-4);
-      // Not where a hill or a wood stands in the way: the line of sight to its
-      // top may run level, but it is near, and has its own air already.
-      let lost = select(smoothstep(0.7 * far.x, 6.0 * far.x, off), 0.0, ray.found);
-      c = mix(c, mix(plain, mist, lost), ground);
-    }
+    out.ground = ground;
+    // Far off, its fields are too small to make out: it goes over into the haze.
+    let off = eye.z / max(-elevation, 1e-4);
+    // Not where a hill or a wood stands in the way: the line of sight to its
+    // top may run level, but it is near, and has its own air already.
+    let far = range_layout(0, farm, true).w;
+    out.lost = select(smoothstep(0.7 * far, 6.0 * far, off), 0.0, ray.found);
   }
-  for (var n = first; n < NEAR_RANGE; n++) {
-    if (stands[n] <= 0.0) {
-      continue;
-    }
-    let e = es[n];
-    var over: vec3f;
-    if (farm) {
-      over = over_hills(c, land, mist, e, azs[n], n, base[n], rise[n], haze[n], far[n], day);
-    } else {
-      over = over_range(c, land, mist, d, e, azs[n], n, base[n], rise[n], haze[n], day, crest[n]);
-    }
-    c = mix(c, over, stands[n]);
-  }
-  return c;
+  out.first = min(out.first, out.end);
+  return out;
 }
 
-// The land as composed for the landing page's viewpoint.
-fn land_from_home(c0: vec3f, land: vec3f, air: vec3f, d: vec3f, elevation: f32, az: f32, day: f32, kind: i32, ray: LandRay) -> vec3f {
-  var c = c0;
-  if (kind == MOUNTAINS) {
-    // Range behind range, each nearer one darker, mist in the valleys between.
-    // The haze is a little darker than the sky behind, so even the farthest range shows.
-    let mist = mix(air, mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.7), mix(0.45, 0.22, day)) * 0.94;
-    // Where a nearer range stands solid, those behind it don't show: start
-    // from the nearest one that hides the rest.
-    // Each range as seen from the eye's own height (see lift).
-    let e0 = elevation - lift(RANGE_DIST);
-    let e1 = elevation - lift(RANGE_DIST * 0.5);
-    let e2 = elevation - lift(RANGE_DIST * 0.25);
-    let e3 = elevation - lift(RANGE_DIST * 0.125);
-    let e4 = elevation - lift(RANGE_DIST * 0.0625);
-    // Each crest worked out once: to find the first range that hides the rest,
-    // then to draw it and those in front (-1, not yet worked out).
-    var crest = array<f32, 5>(-1.0, -1.0, -1.0, -1.0, -1.0);
-    var first = 0;
-    if (home_land(ray, d, az) || elevation < valley_edge(-0.06, az) + lift(VALLEY_DIST) - VALLEY_EDGE) {
-      first = 5;
-    } else {
-      crest[4] = range_crest(e4, az, 4, -0.05, 0.05);
-      if (e4 < -0.05 + 0.05 * crest[4] - RIDGE_EDGE) {
-        first = 4;
-      } else {
-        crest[3] = range_crest(e3, az, 3, -0.025, 0.07);
-        if (e3 < -0.025 + 0.07 * crest[3] - RIDGE_EDGE) {
-          first = 3;
-        } else {
-          crest[2] = range_crest(e2, az, 2, -0.005, 0.12);
-          if (e2 < -0.005 + 0.12 * crest[2] - RIDGE_EDGE) {
-            first = 2;
-          } else {
-            crest[1] = range_crest(e1, az, 1, 0.01, 0.24);
-            if (e1 < 0.01 + 0.24 * crest[1] - RIDGE_EDGE) {
-              first = 1;
-            }
-          }
-        }
-      }
-    }
-    if (first <= 0 && FARTHEST == 0) { c = over_range(c, land, mist, d, e0, az, 0, 0.02, 0.26, RANGE_HAZE.x, day, crest[0]); }
-    if (first <= 1) { c = over_range(c, land, mist, d, e1, az, 1, 0.01, 0.24, RANGE_HAZE.y, day, crest[1]); }
-    if (first <= 2) { c = over_range(c, land, mist, d, e2, az, 2, -0.005, 0.12, RANGE_HAZE.z, day, crest[2]); }
-    if (first <= 3) { c = over_range(c, land, mist, d, e3, az, 3, -0.025, 0.07, RANGE_HAZE.w, day, crest[3]); }
-    // the nearest, a dark wooded foreground, and the valley floor below it
-    if (first <= 4) { c = over_range(c, land * 0.6, mist, d, e4, az, 4, -0.05, 0.05, 0.03, day, crest[4]); }
-    return valley_floor(c, land * 0.6, mist, d, elevation, az, day, -0.06, false, ray, false);
+// The land as composed for the landing page's viewpoint: range behind range or
+// ridge behind ridge, each nearer one darker, mist in the valleys between, and
+// the valley floor before them all.
+fn land_from_home(d: vec3f, elevation: f32, az: f32, farm: bool, ray: LandRay) -> Layout {
+  var out: Layout;
+  out.end = select(5, 4, farm);
+  out.first = select(FARTHEST, 0, farm);
+  out.ground = 1.0;
+  for (var n = 0; n < 5; n++) {
+    out.crest[n] = -1.0;
+    out.stands[n] = 1.0;
+    // Each as seen from the eye's own height (see lift).
+    out.es[n] = elevation - lift(range_layout(n, farm, false).w);
+    out.azs[n] = az;
   }
-  if (kind == CITY) {
-    c = over_ridge(c, land, air, elevation, az, 0, 0.004, 0.012, 0.55);
-    c = over_city(c, land, air, elevation, az, 1, 0.4, day);
-    c = over_oldtown(c, land, air, elevation, az, day);
-    return city_ground(c, land, air, d, elevation, day);
-  }
-  // Rolling farmland: ridge behind ridge, the haze paling the far ones.
-  let mist = mix(air, mix(look.sky_horizon.rgb, look.sky_top.rgb, 0.7), mix(0.4, 0.22, day)) * 0.96;
-  // Each ridge as seen from the eye's own height (see lift).
-  let e0 = elevation - lift(220.0);
-  let e1 = elevation - lift(90.0);
-  let e2 = elevation - lift(45.0);
-  let e3 = elevation - lift(25.0);
-  var first = 0;
   if (home_land(ray, d, az) || elevation < valley_edge(-0.06, az) + lift(VALLEY_DIST) - VALLEY_EDGE) {
-    first = 4;
-  } else if (e3 < -0.04 + 0.065 * ridge(az, 3) - RIDGE_EDGE) {
-    first = 3;
-  } else if (e2 < -0.015 + 0.06 * ridge(az, 2) - RIDGE_EDGE) {
-    first = 2;
-  } else if (e1 < 0.002 + 0.055 * ridge(az, 1) - RIDGE_EDGE) {
-    first = 1;
+    out.first = out.end;
+    return out;
   }
-  if (first <= 0) { c = over_hills(c, land, mist, e0, az, 0, 0.012, 0.045, 0.76, 220.0, day); }
-  if (first <= 1) { c = over_hills(c, land, mist, e1, az, 1, 0.002, 0.055, 0.56, 90.0, day); }
-  if (first <= 2) { c = over_hills(c, land, mist, e2, az, 2, -0.015, 0.06, 0.34, 45.0, day); }
-  if (first <= 3) { c = over_hills(c, land, mist, e3, az, 3, -0.04, 0.065, 0.17, 25.0, day); }
-  return valley_floor(c, land, mist, d, elevation, az, day, -0.06, true, ray, false);
+  // Where a nearer one stands solid, those behind it don't show: start from
+  // the nearest one that hides the rest. (Each crest is worked out once: here,
+  // then to draw it and those in front.)
+  for (var n = out.end - 1; n >= 1; n--) {
+    let range = range_layout(n, farm, false);
+    let e = out.es[n];
+    var crest: f32;
+    if (farm) {
+      crest = ridge(az, n);
+    } else {
+      crest = range_crest(e, az, n, range.x, range.y);
+    }
+    out.crest[n] = crest;
+    if (e < range.x + range.y * crest - RIDGE_EDGE) {
+      out.first = n;
+      break;
+    }
+  }
+  return out;
+}
+
+// Hills or mountains. Away from the landing page's own viewpoint the land is
+// laid out afresh (see open_country); on the way there, one turns into the
+// other. Whichever it is, the ground, a hill and a range are each drawn from
+// one place in here, by going round these loops: Direct3D's compilers copy a
+// function out wherever it is called, these are the longest there are, and
+// from a dozen places they took a PC minutes and gigabytes to compile.
+fn countryside(c0: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, day: f32, farm: bool, ray: LandRay) -> vec3f {
+  let away = roaming();
+  var seen = c0;
+  for (var pass_at = select(1, 0, away > 0.0); pass_at < select(2, 1, away >= 1.0); pass_at++) {
+    let open = pass_at == 0;
+    var plan: Layout;
+    if (open) {
+      plan = open_country(d, elevation, farm, ray);
+    } else {
+      plan = land_from_home(d, elevation, az, farm, ray);
+    }
+    var c = c0;
+    // In the open the ground lies behind the ranges, else before them.
+    let count = plan.end - plan.first + 1;
+    for (var k = 0; k < count; k++) {
+      if (k == select(count - 1, 0, open)) {
+        if (plan.ground > 0.0) {
+          let plain = valley_floor(c, land * select(0.6, 1.0, farm), mist, d, elevation, az, day, select(-0.06, 0.0, open), farm, ray, open);
+          c = mix(c, mix(plain, mist, plan.lost), plan.ground);
+        }
+        continue;
+      }
+      let n = plan.first + k - select(0, 1, open);
+      let stands = plan.stands[n];
+      if (stands <= 0.0) {
+        continue;
+      }
+      let range = range_layout(n, farm, open);
+      var over: vec3f;
+      if (farm) {
+        over = over_hills(c, land, mist, plan.es[n], plan.azs[n], n, range.x, range.y, range.z, range.w, day);
+      } else {
+        over = over_range(c, land * select(1.0, 0.6, n == 4), mist, d, plan.es[n], plan.azs[n], n, range.x, range.y, range.z, day, plan.crest[n]);
+      }
+      c = mix(c, over, stands);
+    }
+    seen = select(mix(c, seen, away), c, open || away <= 0.0);
+  }
+  return seen;
 }
 
 // The landscapes are painted far to near, each layer over the ones behind.
@@ -5591,11 +5624,15 @@ fn orchard_sun(at: vec3f, fp: f32, others: bool) -> f32 {
   if (b < level + 0.047 || lake_bank(at.xz, b - level, true).x > 0.5 || wood_stands(at.xz) > 0.575) {
     return 1.0;
   }
-  let near = orchard_tree(at.xz, f, field_sure(at.xz, f));
-  let next = orchard_tree(at.xz + toward_sun() * shadow_reach(0.045), f, field_sure(at.xz, f));
-  var lit = picture_sun(at, near, fp);
-  if (any(next.at != near.at)) {
-    lit *= picture_sun(at, next, fp);
+  let sure = field_sure(at.xz, f);
+  var lit = 1.0;
+  var near = vec2f(0.0);
+  for (var k = 0; k < 2; k++) {
+    let tree = orchard_tree(at.xz + toward_sun() * select(0.0, shadow_reach(0.045), k == 1), f, sure);
+    if (k == 0 || any(tree.at != near)) {
+      lit *= picture_sun(at, tree, fp);
+    }
+    near = tree.at;
   }
   return lit;
 }
@@ -6273,10 +6310,18 @@ fn relief_hit(o: vec3f, d: vec3f, farm: bool) -> ReliefHit {
       var b = t;
       var over = gap_before;
       var under = -gap;
-      for (var k = 0; k < select(select(2, 3, high), select(4, 6, high), farm); k++) {
-        let m = mix(a, b, select(clamp(over / max(over + under, 1e-6), 0.1, 0.9), 0.5, farm));
-        ray_height = o.y + d.y * m;
-        let left = ray_height - ground_at(o.xz + d.xz * m, farm, lod, high).h;
+      // (The last time round, what the ground is there.)
+      let tries = select(select(2, 3, high), select(4, 6, high), farm);
+      for (var k = 0; k <= tries; k++) {
+        let done = k == tries;
+        let m = select(mix(a, b, select(clamp(over / max(over + under, 1e-6), 0.1, 0.9), 0.5, farm)), b, done);
+        ray_height = select(o.y + d.y * m, -1.0, done);
+        let there = ground_at(o.xz + d.xz * m, farm, lod, high || done);
+        if (done) {
+          out.g = there;
+          break;
+        }
+        let left = o.y + d.y * m - there.h;
         if (left < 0.0) {
           b = m;
           under = -left;
@@ -6287,10 +6332,8 @@ fn relief_hit(o: vec3f, d: vec3f, farm: bool) -> ReliefHit {
           under *= 0.5;
         }
       }
-      ray_height = -1.0;
       out.found = true;
       out.t = b;
-      out.g = ground_at(o.xz + d.xz * b, farm, lod, true);
       break;
     }
     before = t;
@@ -7281,10 +7324,16 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
     // Some sun gets round and through what casts the shadow.
     var lets = 1.0;
     if (by_height < 1.0 && !(farm && relief_reach() < 0.05)) { // (at Low there is no relief to shade it)
-      if (g.mat == M_GROUND || g.mat == M_LITTER) {
-        shrubs_pictured = true;
-        lets = min(relief_sun(at + n * 0.003, farm), under_shrubs.x);
+      let on_floor = g.mat == M_GROUND || g.mat == M_LITTER;
+      let fruit = !on_floor && farm && g.kind == TREE_FRUIT;
+      if (!fruit) {
+        // (Called once for all: see countryside.)
+        shrubs_pictured = on_floor;
+        lets = relief_sun(at + n * 0.003 + select(clear_of, vec3f(0.0), on_floor), farm);
         shrubs_pictured = false;
+      }
+      if (on_floor) {
+        lets = min(lets, under_shrubs.x);
         if (lets < 1.0) {
           // Under leaves the shade is dappled; too finely to see further off,
           // where it is only soft. Bare hedges and thickets let more through.
@@ -7297,16 +7346,12 @@ fn relief_colour(h: ReliefHit, at: vec3f, d: vec3f, farm: bool, flat_col: vec4f,
           }
           lets = smoothstep(0.05, 0.95, lets + min(2.0 - 2.0 * lets, 1.0) * ((1.4 + 2.2 * bare) * flecks + 0.3 * bare));
         }
-        if (farm && lets > 0.0) {
-          swells_here = swells_at;
-          lets = min(lets, orchard_sun(vec3f(p.x, g.h, p.y), fp, false));
-        }
-      } else if (farm && g.kind == TREE_FRUIT) {
-        // (They have the shade of their own crowns in their pictures.)
+      }
+      if (fruit || (on_floor && farm && lets > 0.0)) {
         swells_here = swells_at;
-        lets = mix(1.0, orchard_sun(at, fp, true), 0.8);
-      } else {
-        lets = relief_sun(at + n * 0.003 + clear_of, farm);
+        let through = orchard_sun(select(vec3f(p.x, g.h, p.y), at, fruit), fp, fruit);
+        // (The trees have the shade of their own crowns in their pictures.)
+        lets = select(min(lets, through), mix(1.0, through, 0.8), fruit);
       }
     }
     if (by_height > 0.0) {
