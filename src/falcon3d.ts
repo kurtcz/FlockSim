@@ -171,9 +171,11 @@ const freeChoice = (() => {
       bird: RAPTORS.find(({ id }) => id === c.bird)?.id,
       // The hour of the sky, or the clock's; the free flight's own evening if null.
       sky: (typeof c.sky === 'number' || c.sky === 'clock' ? c.sky : null) as number | 'clock' | null,
+      // Where and what, before the fisher took over: another bird goes back there.
+      before: (FREE_LANDSCAPES[c.before?.landscape] && typeof c.before.prey === 'string' ? c.before : undefined) as { landscape: number; prey: string } | undefined,
     };
   } catch {
-    return { size: 1, hawks: 0, landscape: 0, season: 0, prey: '', bird: undefined as RaptorId | undefined, sky: null as number | 'clock' | null };
+    return { size: 1, hawks: 0, landscape: 0, season: 0, prey: '', bird: undefined as RaptorId | undefined, sky: null as number | 'clock' | null, before: undefined as { landscape: number; prey: string } | undefined };
   }
 })();
 // Its own sky there is the day's: at sunset the lake lies in shadow, and the fish with it.
@@ -839,16 +841,23 @@ const freePick = () => {
   const flocks = open.filter((L) => !L.hare && !L.fish && !(L.raft && !L.raft.flies));
   const won = FREE_HUNTS.filter((h) => !lockedBy(h.hunter) && open.some(h.met));
   const hunts = won.filter((h) => !h.winter || freeChoice.season === WINTER);
-  const over = (land: string): string[] => [
+  const over = (land: string, from = hunts): string[] => [
     ...FREE_PREY[land].filter((prey) => flocks.some((L) => L.prey === prey)),
-    ...hunts.filter((h) => h.land === land).map((h) => h.prey),
+    ...from.filter((h) => h.land === land).map((h) => h.prey),
   ];
   const lands = FREE_LANDSCAPES.filter((name) => open.some((L) => (L.land ?? 'Sea') === name) && over(name).length);
   const chosen = FREE_LANDSCAPES[freeChoice.landscape];
   const land = lands.includes(chosen) ? chosen : lands[0];
   const names = over(land);
   const prey = names.includes(freeChoice.prey) ? freeChoice.prey : names[0];
-  return { lands, land, names, prey, hunt: hunts.find((h) => h.land === land && h.prey === prey), fishing: hunts.some((h) => h.prey === 'Fish'), inWinter: won.filter((h) => h.winter && h.land === land && !hunts.includes(h)).map((h) => h.prey) };
+  return { lands, land, names, offered: over(land, won), prey, hunt: hunts.find((h) => h.land === land && h.prey === prey), fishing: hunts.some((h) => h.prey === 'Fish'), inWinter: won.filter((h) => h.winter && h.land === land && !hunts.includes(h)).map((h) => h.prey) };
+};
+// The fisher and its fish are only in the mountains: kept in mind what was
+// chosen before, to go back to with another bird.
+const goFishing = () => {
+  const { land, prey } = freePick();
+  if (prey !== 'Fish') freeChoice.before = { landscape: FREE_LANDSCAPES.indexOf(land), prey };
+  Object.assign(freeChoice, { prey: 'Fish', landscape: FREE_LANDSCAPES.indexOf('Mountains') });
 };
 // A quarry hunted on its own has no end to it either: after each, another.
 const freeLevel = (): Level => {
@@ -3242,8 +3251,11 @@ async function start(): Promise<void> {
     const birds = RAPTORS.filter(({ id, fisher }) => (made ? id === made : free ? (fisher ? fishable : !lockedBy(id)) : !fisher)).map((r) => ({ ...r, lock: made || free ? undefined : lockedBy(r.id) }));
     birds.sort((a, b) => Number(!!a.lock) - Number(!!b.lock));
     for (const { id: kind, name, picture, lock } of birds) {
-      const b = el('button', kind === bird ? 'chosen' : '');
+      // With a quarry on its own chosen, any bird but its hunter changes the quarry.
+      const other = free && !lock && !!freePick().hunt && kind !== bird;
+      const b = el('button', kind === bird ? 'chosen' : other ? 'dim' : '');
       b.setAttribute('aria-pressed', String(kind === bird));
+      if (other) b.title = 'Changes what you hunt';
       const { box: viewBox, tip, path } = picture;
       const title = name[0].toUpperCase() + name.slice(1);
       b.innerHTML = `<svg viewBox="${viewBox}" aria-hidden="true"><path transform="${tip}" d="${path}"/></svg>`;
@@ -3260,9 +3272,11 @@ async function start(): Promise<void> {
         if (kind === bird) return;
         if (free) {
           // The fisher means fish; another bird, after a hunt of one's own, a flock again.
-          if (raptor(kind).fisher) Object.assign(freeChoice, { prey: 'Fish', landscape: FREE_LANDSCAPES.indexOf('Mountains') });
+          if (raptor(kind).fisher) goFishing();
           else {
-            if (freePick().hunt) freeChoice.prey = '';
+            if (freePick().prey === 'Fish') Object.assign(freeChoice, freeChoice.before ?? { prey: '' });
+            const { hunt } = freePick();
+            if (hunt && hunt.hunter !== kind) freeChoice.prey = '';
             freeChoice.bird = kind;
           }
           store(FREE_KEY, JSON.stringify(freeChoice));
@@ -3315,14 +3329,17 @@ async function start(): Promise<void> {
     if (birds.some(({ lock }) => lock)) box.append(opens);
     return box;
   };
-  // A row of choices, one of them chosen, for the free flight's briefing.
-  const choiceRow = (label: string, names: string[], chosen: number, pick: (i: number) => void) => {
+  // A row of choices, one of them chosen, for the free flight's briefing. Those
+  // that don't go with the rest are dim: still to be tapped, changing the rest.
+  const choiceRow = (label: string, names: string[], chosen: number, pick: (i: number) => void, dim?: (i: number) => boolean) => {
     const row = el('div', 'falcon-choice');
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', label);
-    row.append(el('span', '', label));
+    const options = el('div', names.length <= 3 ? 'falcon-options few' : 'falcon-options');
+    row.append(el('span', '', label), options);
     names.forEach((name, i) => {
-      const b = el('button', i === chosen ? 'chosen' : '', name);
+      const b = el('button', i === chosen ? 'chosen' : dim?.(i) ? 'dim' : '', name);
+      if (b.className === 'dim') b.title = 'Changes your other choices';
       b.setAttribute('aria-pressed', String(i === chosen));
       b.addEventListener('click', () => {
         if (i === chosen) return;
@@ -3331,13 +3348,14 @@ async function start(): Promise<void> {
         freeBrief();
         (card.querySelector(`[aria-label="${label}"] button:nth-of-type(${i + 1})`) as HTMLButtonElement | null)?.focus();
       });
-      row.append(b);
+      options.append(b);
     });
     return row;
   };
   const freeBrief = () => {
     setUp();
-    const { lands, land, names, prey, hunt, inWinter } = freePick();
+    const { lands, land, offered, prey, hunt, inWinter } = freePick();
+    const fishing = prey === 'Fish';
     const above = el('div', '');
     // Its own evening shows as the sunset, which it all but is.
     const times = [...PRESETS.map((p) => p.hour), 'clock' as const];
@@ -3345,14 +3363,27 @@ async function start(): Promise<void> {
     const many = (name: string) => (name === 'Fish' || name === 'Ptarmigan' ? name : `${name}s`);
     above.append(
       birdChoice(),
-      ...(hunt ? [] : [
-        choiceRow('Flock', FREE_SIZES.map((f) => f.name), freeChoice.size, (i) => { freeChoice.size = i; }),
-        choiceRow('Rivals', FREE_RIVALS, freeChoice.hawks, (i) => { freeChoice.hawks = i; }),
-      ]),
-      choiceRow('Over', lands, lands.indexOf(land), (i) => { freeChoice.landscape = FREE_LANDSCAPES.indexOf(lands[i]); }),
+      // A quarry on its own has no flock or rivals: choosing either goes back to a flock.
+      choiceRow('Flock', FREE_SIZES.map((f) => f.name), hunt ? -1 : freeChoice.size, (i) => {
+        freeChoice.size = i;
+        if (hunt) freeChoice.prey = '';
+      }, () => !!hunt),
+      choiceRow('Rivals', FREE_RIVALS, hunt ? -1 : freeChoice.hawks, (i) => {
+        freeChoice.hawks = i;
+        if (hunt) freeChoice.prey = '';
+      }, () => !!hunt),
+      choiceRow('Over', lands, lands.indexOf(land), (i) => {
+        freeChoice.landscape = FREE_LANDSCAPES.indexOf(lands[i]);
+        if (fishing) freeChoice.prey = '';
+      }, (i) => fishing && lands[i] !== 'Mountains'),
       choiceRow('Season', SEASONS_DRAWN.map((i) => SEASONS[i].replace('’s date', '')), SEASONS_DRAWN.indexOf(freeChoice.season), (i) => { freeChoice.season = SEASONS_DRAWN[i]; }),
       choiceRow('Time', [...PRESETS.map((p) => p.name), 'Clock'], time, (i) => { freeChoice.sky = times[i]; }),
-      choiceRow('Prey', names.map(many), names.indexOf(prey), (i) => { freeChoice.prey = names[i]; }),
+      // Winter's own prey is there all year, dim: choosing it brings the winter.
+      choiceRow('Prey', offered.map(many), offered.indexOf(prey), (i) => {
+        if (offered[i] === 'Fish') return goFishing();
+        if (inWinter.includes(offered[i])) freeChoice.season = WINTER;
+        freeChoice.prey = offered[i];
+      }, (i) => inWinter.includes(offered[i]) || (fishing && offered[i] !== 'Fish')),
     );
     const ways = !hunt ? [
       'No clock and no goal: hunt, or just fly.',
