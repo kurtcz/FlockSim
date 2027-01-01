@@ -77,9 +77,19 @@ black stripe through the eye. So that it can be seen on snow it is shaded
 blue-grey, casts a shadow and leaves a trail of footprints. The shape was taken
 from photographs.
 
+## The eider
+
+Winter storm's prey, afloat, and in the Sea free hunt: the common eider. 50 to 71 cm long
+with an 80 to 110 cm span; a drake weighs about 2.2 kg, a female 1.9 kg; it dives 3 to
+20 m (Wikipedia, Animal Diversity Web, BTO). The long sloping head and wedge bill, the
+drake's white back, black flanks and cap, pale green nape and pink breast, and the
+female's barred brown were taken from photographs. A raft holds drakes and females in the
+share the level sets. The folded wing is laid over the body, and the colours are shaded
+in `eider_plumage` (`src/shaders/species.wgsl`).
+
 ## The coot
 
-Winter storm's prey, afloat. 36 to 38 cm long with a 70 to 80 cm span; slaty black with a
+36 to 38 cm long with a 70 to 80 cm span; slaty black with a
 glossy black head, a white bill and frontal shield, and it escapes by short dives
 (figures from Wikipedia).
 

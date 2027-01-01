@@ -102,6 +102,7 @@ const CATCH_CRY = 5;
 // a take-off. Any other colour has the starlings.
 const BIRDS: Record<string, { loop?: string; takeOff?: string }> = {
   Coot: {}, // silent: no recording of it
+  Eider: {},
   'Young coot': {},
   Starling: { loop: 'starling' },
   Rook: { loop: 'rook' },

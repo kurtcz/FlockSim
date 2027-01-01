@@ -33,7 +33,8 @@ struct Look {
   // work out in this frame.
   season: vec4f,
   // Falling snow (3D, see vs_flake). xy: how far the wind has carried it, x
-  // and z, within SNOW_BOX; z: how strong the wind is, 0 to 1.
+  // and z, within SNOW_BOX; z: how strong the wind is, 0 to 1; w: the share
+  // of a raft of eiders that are drakes (see vs_species).
   snow_drift: vec4f,
   snow_blow: vec4f, // xyz: how fast the wind carries it past the eye
   // xy: how far to one side the 3D sky's pixels look, on a screen from -1 to 1
@@ -9030,6 +9031,7 @@ struct VOut {
   // feathers: x, y and z, and where on its part (HawkVertex.at); which part.
   @location(7) local: vec4f,
   @location(8) @interpolate(flat) part: u32,
+  @location(9) @interpolate(flat) drake: f32, // 1 for an eider drake (see vs_species)
 }
 
 const BIRD_VERTICES = 150u + 51u; // seen from above, then its body from the side

@@ -43,6 +43,7 @@ export const BIRD_COLOURS: { name: string; colour: number; hidden?: boolean }[] 
   { name: 'White-throated swift', colour: 0x25211f },
   { name: 'Coot', colour: 0x23252b, hidden: true },
   { name: 'Young coot', colour: 0x57565a, hidden: true },
+  { name: 'Eider', colour: 0x5b4632, hidden: true },
 ];
 
 type Vec3 = [number, number, number];
@@ -57,8 +58,9 @@ interface Species {
   body: [number, number, number, number, number][];
   // Its bill: how long, deep and wide at its base; the height of its middle
   // there; how far its tip curves down (cm); for a gull, how far the angle
-  // under its lower half (the gonys) stands out, and its hooked tip.
-  bill: { length: number; depth: number; width: number; z: number; droop: number; gonys?: number; hook?: number };
+  // under its lower half (the gonys) stands out, its hooked tip, and for a
+  // duck's, how broad its nail still is at the tip (a share of its base).
+  bill: { length: number; depth: number; width: number; z: number; droop: number; gonys?: number; hook?: number; blunt?: number };
   // Where on its head its eye is: x, how far round from its side toward its
   // crown (radians), and how big (radius).
   eye: { x: number; angle: number; r: number };
@@ -587,7 +589,56 @@ const YOUNG_COOT: Species = {
   root: 3.5,
 };
 
-export const SPECIES: Species[] = [STARLING, ROOK, JACKDAW, SWIFT, SPARROW, PIGEON, GULL, PTARMIGAN, WOODPIGEON, WHITE_SWIFT, COOT, YOUNG_COOT];
+// A common eider, 60 cm long, drake and duck alike in shape (the drake a
+// little the larger, which is not drawn): a heavy sea duck, its long wedge of
+// a bill running on from its sloping forehead, its neck raised, floating low.
+// Length, span and bill from published measurements, the outline from
+// photographs of eiders swimming (see docs/birds.md). Only ever drawn on the
+// water, its wings folded.
+const EIDER: Species = {
+  name: 'Eider',
+  body: [
+    [0, 0, 0, 0, 13.4],
+    [-0.4, 1.5, 1.6, 1.3, 13.5],
+    [-1.5, 2.4, 2.3, 2.3, 13.8],
+    [-3, 3.1, 3.4, 3.2, 14.0], // its head, its forehead sloping into its bill
+    [-4.6, 3.6, 4.6, 7.6, 13.7],
+    [-6, 3.8, 6.4, 13.4, 12], // its neck, down into its breast
+    [-7.6, 4.1, 8.6, 15, 9],
+    [-9.2, 4.6, 6.8, 14.6, 7.8],
+    [-10.6, 5.6, 3.8, 11.8, 4.4],
+    [-13, 8.0, 5.8, 8.2, 0.5],
+    [-17, 9.4, 6.8, 7.8, 0],
+    [-23, 9.4, 6.8, 7.6, 0],
+    [-29, 7.6, 5.4, 5.8, 0],
+    [-34, 4.6, 3.0, 3.0, 0],
+    [-38, 2.2, 1.2, 1.2, 0.2],
+    [-39.5, 0, 0, 0, 0.3],
+  ],
+  bill: { length: 6.4, depth: 3.5, width: 2.8, z: 13.3, droop: -1.5, hook: 0.25, blunt: 0.48 },
+  eye: { x: -3.2, angle: 0.55, r: 0.5 },
+  nape: -9,
+  breast: -11,
+  vent: -38,
+  wing: [
+    [4, -11, -25],
+    [10, -10.5, -25],
+    [17, -10, -23.5], // its wrist
+    [27, -12, -23],
+    [37, -15, -22.5],
+    [43, -18, -23],
+    [47.5, -21, -23],
+  ],
+  wrist: 17,
+  wingZ: 1.5,
+  tail: { root: -37.5, length: 5.5, rootHalf: 2.2, endHalf: 1.4, end: (u) => -1.4 * u * u },
+  root: 9.5, // no less than half its width, or the shader trims its body
+  glide: 0.1,
+  beat: { up: 35, down: 45, rate: 5.5, hard: 1.4 },
+  legs: 1.2,
+};
+
+export const SPECIES: Species[] = [STARLING, ROOK, JACKDAW, SWIFT, SPARROW, PIGEON, GULL, PTARMIGAN, WOODPIGEON, WHITE_SWIFT, COOT, YOUNG_COOT, EIDER];
 
 const PLAIN_LENGTH = 1.32;
 const PLAIN_SPAN = 2.24;
@@ -748,10 +799,12 @@ function bill(s: Species, d: Detail, mesh: Mesh): void {
     const sin = Math.sin(a);
     const gonys = (b.gonys ?? 0) * Math.exp(-Math.pow((u - 0.68) / 0.16, 2));
     const hook = (b.hook ?? 0) * Math.pow(Math.max((u - 0.7) / 0.3, 0), 2);
-    const up = 0.5 * b.depth * Math.pow(1 - u, 0.85);
-    const down = 0.5 * b.depth * Math.pow(1 - u, 1.1) + gonys * (1 - u);
+    // A duck's ends in a broad nail, rounded off, not in a point.
+    const nail = (b.blunt ?? 0) * Math.sqrt(Math.max(1 - Math.pow(u, 8), 0));
+    const up = 0.5 * b.depth * Math.max(Math.pow(1 - u, 0.85), nail);
+    const down = 0.5 * b.depth * Math.max(Math.pow(1 - u, 1.1), nail) + gonys * (1 - u);
     const z = b.z + b.droop * u * u - hook;
-    return [t * b.length, 0.5 * b.width * Math.pow(1 - u, 0.75) * Math.cos(a), z + (sin > 0 ? up : down) * sin, u];
+    return [t * b.length, 0.5 * b.width * Math.max(Math.pow(1 - u, 0.75), nail) * Math.cos(a), z + (sin > 0 ? up : down) * sin, u];
   }, PART.bill);
 }
 

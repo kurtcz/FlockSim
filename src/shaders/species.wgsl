@@ -32,6 +32,7 @@ const SP_WOODPIGEON = 8u;
 const SP_WHITE_SWIFT = 9u;
 const SP_COOT = 10u;
 const SP_YOUNG_COOT = 11u;
+const SP_EIDER = 12u;
 
 @group(0) @binding(12) var<storage, read_write> sorted_out: array<u32>; // cull: the birds of each level, each level `count` long
 @group(0) @binding(13) var<storage, read> drawn: array<u32>; // the same, to draw
@@ -104,8 +105,8 @@ fn kind_base() -> u32 {
 
 // Whether the quarry (p.quarry) is this kind, not the hare.
 fn hunted_bird() -> bool {
-  let kind = kind_index(); // (coots and a gull: on the water, see raft.ts)
-  return p.quarry > 0.0 && (kind == SP_PTARMIGAN || kind == SP_COOT || kind == SP_YOUNG_COOT || kind == SP_GULL);
+  let kind = kind_index(); // (coots and eiders: on the water, see raft.ts)
+  return p.quarry > 0.0 && (kind == SP_PTARMIGAN || kind == SP_COOT || kind == SP_YOUNG_COOT || kind == SP_EIDER || kind == SP_GULL);
 }
 
 // A bird's size as drawn: larger caught (Falcon) or leading (Migration).
@@ -189,6 +190,8 @@ fn vs_species(@builtin(vertex_index) v: u32, @builtin(instance_index) k: u32) ->
   let size = drawn_size(i, b.pos, b.phase, b.alarm);
   var out = species_vertex(species_at(v), kind, b.pos, b.vel, w, stroke, size, ground);
   out.alarm = shown_alarm(b.phase, b.alarm);
+  // Which of a raft are drakes, scattered among the ducks (see Flock.drakes).
+  out.drake = select(0.0, 1.0, fract((f32(i) + 0.5) * 0.618034) < look.snow_drift.w);
   // (Birds below are painted pale, to stand out from dark water; on a field a
   // dark bird stands out as it is, so one on the ground, or coming down to it,
   // keeps its own colours however far off. On the rocks at sea, where grounded
@@ -302,6 +305,7 @@ fn stance_of(which: u32) -> Stance {
     case SP_WOODPIGEON: { return Stance(vec2f(0.3, -0.23), vec2f(-0.2, -0.78), vec2f(1.15, 1.25), -18.7); }
     case SP_PTARMIGAN: { return Stance(vec2f(0.6, -0.3), vec2f(-0.15, -0.55), vec2f(1.08, 1.15), -11.2); }
     case SP_COOT, SP_YOUNG_COOT: { return Stance(vec2f(0.1, -0.1), vec2f(0.0, -0.7), vec2f(1.0, 1.0), -11.4); }
+    case SP_EIDER: { return Stance(vec2f(SIT_PITCH, SIT_PITCH), vec2f(0.0, 0.0), vec2f(1.0, 1.0), -8.5); }
     case SP_GULL: { return Stance(vec2f(0.15, -0.22), vec2f(-0.05, -0.75), vec2f(1.15, 1.25), -17.5); }
     default: { return Stance(vec2f(0.6, -0.36), vec2f(-0.45, -0.78), vec2f(1.25, 1.55), -14.0); }
   }
@@ -313,6 +317,16 @@ fn turned(at: vec3f, about: vec2f, angle: f32) -> vec3f {
   let c = cos(angle);
   let s = sin(angle);
   return vec3f(about.x + d.x * c - d.y * s, at.y, about.y + d.x * s + d.y * c);
+}
+
+// An eider's body `back` cm behind the base of its bill: its half width, its
+// height above its line and that line's own (see EIDER in species-mesh.ts).
+fn eider_girth(back: f32) -> vec3f {
+  var g = mix(vec3f(5.6, 3.8, 4.4), vec3f(8.0, 5.8, 0.5), clamp((back - 10.6) / 2.4, 0.0, 1.0));
+  g = mix(g, vec3f(9.4, 6.8, 0.0), clamp((back - 13.0) / 4.0, 0.0, 1.0));
+  g = mix(g, vec3f(7.6, 5.4, 0.0), clamp((back - 23.0) / 6.0, 0.0, 1.0));
+  g = mix(g, vec3f(4.6, 3.0, 0.0), clamp((back - 29.0) / 5.0, 0.0, 1.0));
+  return mix(g, vec3f(2.2, 1.2, 0.2), clamp((back - 34.0) / 4.0, 0.0, 1.0));
 }
 
 // A point `m` of a bird of `kind` at `pos` flying along `vel`, its wings at
@@ -379,6 +393,8 @@ fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: v
   let leg_cm = kind.legs * kind.cm;
   if (shut) {
     let stance = stance_of(kind_index());
+    // An eider is only ever on the water, its shape drawn as it floats.
+    let eider = kind_index() == SP_EIDER;
     if (beats > 0.0) {
       // Its wing, folded along its flank and back, from its shoulder to a
       // point over its tail.
@@ -389,9 +405,20 @@ fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: v
       let high = min(pow(z / 2.2, 2.0), 1.0);
       let y = max(1.95 * round * sqrt(1.0 - 0.7 * high), 0.2 * (1.0 - u) + 0.1) + 0.14 + 0.07 * sign(m.normal.z);
       // A ptarmigan's lies lower and further out, on its rounder body.
-      let fat = kind_index() == SP_PTARMIGAN || kind_index() == SP_COOT || kind_index() == SP_YOUNG_COOT;
+      let fat = kind_index() == SP_PTARMIGAN || kind_index() == SP_COOT || kind_index() == SP_YOUNG_COOT || kind_index() == SP_EIDER;
       local = vec3f(nose + x * cm, left * y * stance.plump.x * select(1.0, 1.13, fat) * cm, z * select(1.0, 0.66, fat) * cm);
       normal = normalize(vec3f(0.0, left, z / 2.2));
+      // An eider's is long and broad, lying over the round of its back.
+      if (eider) {
+        let back = mix(12.5, 38.0, u); // cm behind the base of its bill
+        let girth = eider_girth(back);
+        let low = mix(mix(0.3, -0.05, smoothstep(0.0, 0.25, u)), 0.55, smoothstep(0.45, 1.0, u));
+        let high = mix(0.5, 0.94, smoothstep(0.0, 0.2, u));
+        let f = mix(low, high, m.at);
+        let out_to = sqrt(1.0 - f * f);
+        local = vec3f(nose - back * kind.cm, left * (girth.x * out_to + 0.25 + 0.07 * sign(m.normal.z)) * kind.cm, (girth.z + f * girth.y + 0.15 * f) * kind.cm);
+        normal = normalize(vec3f(0.0, left * out_to, f));
+      }
     }
     let neck = vec2f(nose + NECK.x * cm, NECK.y * cm);
     let hip = vec2f(nose + HIP.x * cm, HIP.y * cm);
@@ -414,11 +441,12 @@ fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: v
         // (Sitting, it looks out as level as standing.)
         let level = stance.head.x + (stance.pitch.x - SIT_PITCH) * ground.z;
         let head = mix(level, stance.head.y, ground.x) * on_neck;
-        local.z += RAISED * (1.0 - ground.x) * on_neck * cm;
+        // (An eider's neck is raised in its rings already.)
+        local.z += select(RAISED, 0.0, eider) * (1.0 - ground.x) * on_neck * cm;
         local = turned(local, neck, head);
         normal = turned(normal, vec2f(0.0), head);
       }
-      let pitch = mix(mix(stance.pitch.x, stance.pitch.y, ground.x), SIT_PITCH, ground.z);
+      let pitch = mix(mix(stance.pitch.x, stance.pitch.y, ground.x), select(SIT_PITCH, 0.0, eider), ground.z);
       local = turned(local, hip, pitch);
       normal = turned(normal, vec2f(0.0), pitch);
     }
@@ -427,7 +455,7 @@ fn species_vertex(m: SpeciesVertex, kind: Kind, pos: vec3f, vel: vec3f, wings: v
       local = mix(local, vec3f(hip.x, 0.0, hip.y), ground.z);
     }
     // Its feet where it is, or its belly.
-    local.z += mix(GROUND.x * cm + GROUND.y * leg_cm, SIT_DEEP * stance.plump.y * cm, ground.z);
+    local.z += mix(GROUND.x * cm + GROUND.y * leg_cm, SIT_DEEP * stance.plump.y * cm * select(1.0, 0.5, eider), ground.z);
   } else if (leg) {
     local = vec3f(nose + HIP.x * cm, 0.0, 0.0); // tucked away in flight
   }
@@ -1145,6 +1173,106 @@ fn ptarmigan_plumage(q: vec4f, part: u32, kind: Kind, detail: f32) -> Plumage {
 // The legs of the rest, feathered above and bare below: a rook's and a
 // jackdaw's black, a sparrow's pale brown, a pigeon's red, a herring gull's
 // pink; a ptarmigan's feathered white to its toes. `down`: how far down one is, 0 to 1.
+// A common eider, on the water. The drake: white head, neck and back, a black
+// cap down to its eye, split behind by a white line, a pale green nape, a
+// creamy pink breast, black flanks, belly, rump and tail, and a white patch
+// ahead of its rump. The duck: warm brown, her head finely speckled, her body
+// closely barred dark and rufous buff. Both bills a long wedge running back
+// toward the eye, pale at its nail.
+fn eider_plumage(q: vec4f, part: u32, kind: Kind, detail: f32, drake: bool) -> Plumage {
+  // (From the base of its bill, as it is measured: its mesh is not.)
+  let cm = (q.xyz - vec3f(kind.bill_base, 0.0, 0.0)) / kind.cm;
+  let side = abs(cm.y);
+  // Ragged, so no edge of colour runs straight.
+  let ragged = (sp_noise(vec2f(cm.x * 1.3 + side * 0.7, cm.z * 1.3 - side)) - 0.5) * mix(0.3, 1.0, detail);
+  let white = vec3f(0.82, 0.82, 0.78);
+  let black = vec3f(0.012, 0.012, 0.014);
+  let dark = vec3f(0.06, 0.036, 0.02);
+  let buff = vec3f(0.42, 0.27, 0.13);
+  var colour: vec3f;
+  if (drake) {
+    colour = white;
+    if (part == SP_BODY) {
+      // Its breast, creamy pink, under the white of its neck.
+      let breast = smoothstep(-16.0, -12.0, cm.x + ragged * 2.0) * (1.0 - smoothstep(3.0, 7.0, cm.z + ragged * 2.5));
+      colour = mix(colour, vec3f(0.78, 0.65, 0.52), breast);
+      // Black from its flanks down and from its rump back.
+      let flank = (1.0 - smoothstep(1.4, 2.4, cm.z + ragged * 1.6 - 1.8 * smoothstep(-22.0, -31.0, cm.x)))
+        * (1.0 - smoothstep(-14.5, -11.5, cm.x + ragged * 2.0));
+      let rump = 1.0 - smoothstep(-32.5, -30.5, cm.x + ragged * 1.5);
+      colour = mix(colour, black, max(flank, rump));
+      let patch_ = 1.0 - smoothstep(0.75, 1.0, length((vec2f(cm.x, cm.z) - vec2f(-31.5, -0.4)) / vec2f(3.6, 2.8)) + 0.2 * ragged);
+      colour = mix(colour, white, patch_);
+      // Its nape, pale green.
+      let nape = 1.0 - smoothstep(0.7, 1.15, length((vec2f(cm.x, cm.z) - vec2f(-7.6, 15.0)) / vec2f(2.2, 2.8)) + 0.3 * ragged);
+      colour = mix(colour, vec3f(0.34, 0.55, 0.27), nape);
+      // Its cap: black down to the level of its eye, sloping up behind,
+      // with a white line along the middle of it from the crown back.
+      let low = 15.9 - 0.12 * clamp(-cm.x - 3.0, 0.0, 6.0) + 0.5 * ragged;
+      let cap = smoothstep(low - 0.2, low + 0.2, cm.z + 0.35 * max(cm.x + 3.0, 0.0)) * smoothstep(-7.6, -6.6, cm.x + ragged);
+      let stripe = (1.0 - smoothstep(0.25, 0.55, side + 0.15 * ragged)) * (1.0 - smoothstep(-4.5, -3.0, cm.x));
+      colour = mix(colour, black, cap * (1.0 - stripe));
+    }
+    if (part == SP_WING) {
+      // Folded: white over its back, its long black flight feathers behind
+      // and along its lower edge.
+      let wing = wing_at(q, part, kind);
+      let primary = smoothstep(0.66, 0.72, wing.out + 0.08 * ragged);
+      let lower = 1.0 - smoothstep(0.28, 0.42, wing.chord + 0.12 * ragged);
+      colour = mix(white * (1.0 - 0.12 * sp_gaps(wing.chord, wing.out, 7.0, detail)), black, max(primary, lower));
+    }
+    if (part == SP_TAIL || part == SP_FINGER) {
+      colour = black;
+    }
+  } else {
+    // Each feather barred in a crescent of its own, set half a feather off
+    // from the row ahead, so no bar runs on round her.
+    let along = -cm.x / 1.7 + 0.7 * sp_noise(cm.xz * 0.45 + side * 0.3);
+    let row = floor(along);
+    let over = (cm.z + side) / 1.8 + 0.5 * row + 0.5 * sp_noise(cm.zx * 0.6);
+    let feather = vec2f(row, floor(over));
+    let bow = 2.0 * fract(over) - 1.0;
+    let at_ = fract(along - 0.4 * bow * bow);
+    let bar = smoothstep(0.52, 0.64, at_) * (1.0 - smoothstep(0.9, 1.0, at_));
+    let pale = 0.35 + 0.65 * sp_hash(feather);
+    colour = mix(dark, buff, mix(0.22, bar * pale, detail));
+    if (part == SP_BODY) {
+      let speckle = sp_spots(vec2f(cm.x + side * 0.6, cm.z), vec2f(0.55, 0.4), 0.34, 0.7, detail);
+      let head = mix(vec3f(0.14, 0.085, 0.043), vec3f(0.34, 0.22, 0.115), speckle);
+      // Her crown darker.
+      let crown = smoothstep(16.2, 17.4, cm.z + 0.6 * ragged);
+      colour = mix(colour, mix(head, dark, 0.65 * crown), smoothstep(-14.0, -8.0, cm.x + 0.25 * cm.z + ragged * 2.0));
+    }
+    if (part == SP_WING) {
+      let wing = wing_at(q, part, kind);
+      // Her tertials, long and rufous with pale edges, and her dark flight
+      // feathers behind them.
+      let tertial = smoothstep(0.5, 0.65, wing.chord) * smoothstep(0.35, 0.5, wing.out);
+      colour = mix(colour, mix(vec3f(0.17, 0.085, 0.032), vec3f(0.55, 0.43, 0.25), sp_edges(wing.chord, wing.out, 7.0, 0.24, detail)), tertial);
+      colour = mix(colour, dark * 0.8, smoothstep(0.72, 0.8, wing.out + 0.08 * ragged));
+    }
+    if (part == SP_TAIL || part == SP_FINGER) {
+      colour = dark;
+    }
+  }
+  // Its bill, and the lobe of it running back up toward its eye.
+  let horn = select(vec3f(0.09, 0.11, 0.11), vec3f(0.36, 0.34, 0.12), drake);
+  if (part == SP_BILL) {
+    colour = mix(horn, vec3f(0.55, 0.5, 0.36), smoothstep(0.8, 0.9, q.w));
+    let nostril = 1.0 - smoothstep(0.7, 1.0, length((vec2f(cm.x, cm.z) - vec2f(2.2, 12.9)) / vec2f(0.75, 0.25)));
+    colour = mix(colour, black, nostril * step(0.1, side));
+  }
+  if (part == SP_BODY) {
+    let back = -cm.x; // cm behind the base of its bill
+    let line = 14.1 + 0.5 * back;
+    let lobe = (1.0 - smoothstep(0.75, 1.05, abs(cm.z - line) / max(1.1 - 0.35 * back, 0.05))) * (1.0 - smoothstep(2.2, 2.9, back));
+    colour = mix(colour, horn, lobe);
+  }
+  let eye = in_eye(q, kind);
+  colour = mix(colour, vec3f(0.006, 0.005, 0.004), eye);
+  return Plumage(colour, colour);
+}
+
 fn legs_of(which: u32, down: f32) -> Plumage {
   var thigh = vec3f(0.035, 0.035, 0.045);
   var bare = vec3f(0.045, 0.045, 0.05);
@@ -1155,6 +1283,7 @@ fn legs_of(which: u32, down: f32) -> Plumage {
     case SP_GULL: { thigh = vec3f(0.9, 0.9, 0.88); bare = vec3f(0.78, 0.5, 0.48); }
     case SP_WOODPIGEON: { thigh = vec3f(0.42, 0.4, 0.42); bare = vec3f(0.6, 0.16, 0.17); }
     case SP_COOT, SP_YOUNG_COOT: { bare = vec3f(0.3, 0.36, 0.22); }
+    case SP_EIDER: { bare = vec3f(0.25, 0.22, 0.07); }
     case SP_PTARMIGAN: { thigh = vec3f(0.88, 0.89, 0.9); bare = vec3f(0.82, 0.81, 0.77); }
     default: {}
   }
@@ -1189,6 +1318,7 @@ fn fs_species(in: VOut) -> @location(0) vec4f {
     case SP_WHITE_SWIFT: { look_of = white_swift_plumage(q, in.part, kind, detail); }
     case SP_COOT: { look_of = coot_plumage(q, in.part, kind, detail); }
     case SP_YOUNG_COOT: { look_of = young_coot_plumage(q, in.part, kind, detail); }
+    case SP_EIDER: { look_of = eider_plumage(q, in.part, kind, detail, in.drake > 0.5); }
     case SP_PTARMIGAN: { look_of = ptarmigan_plumage(q, in.part, kind, detail); }
     default: { look_of = gull_plumage(q, in.part, kind, detail); }
   }

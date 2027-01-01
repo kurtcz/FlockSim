@@ -25,7 +25,7 @@ new land for now.** The reedbed is the one exception, built since at Kurt's word
 | 1 | The plunge (10) | try hovering on a phone and with a real controller; win every level by hand; settle the star times |
 | 2 | The hare (7) | try touch, a controller and the zoom on the right mouse button; fly the gusts, low sun and winter levels; settle the star times |
 | 3 | White on white (9) | settle the star times |
-| 4 | Winter storm (15) | make the coot and the gull hunts by hand; fly the gale; settle the star times |
+| 4 | Winter storm (15) | make the eider hunts by hand; fly the gale; settle the star times |
 | 5 | White cliffs (3) and Red walls (5) | fly the shifting wind and the two Unseen approaches by hand; settle their star times |
 | 6 | Reedbed (11) and The great roost (18) | win every level by hand, also on a phone; settle the star times; a marsh harrier's own cries (it borrows the hawk's) |
 
@@ -83,7 +83,7 @@ new land for now.** The reedbed is the one exception, built since at Kurt's word
 | 9 | White on white | gyrfalcon | ptarmigan | snowy mountains | late winter | midday, low sun | flush it, then outlast it | built |
 | 10 | The plunge | osprey | fish | lake or sheltered bay | early autumn | calm morning | hover, aim, feet first | built |
 | 11 | Reedbed | marsh harrier | young coots, coots | reeds and pools | summer | morning to evening | slow quartering, sudden drop | built |
-| 15 | Winter storm | white-tailed eagle | coots, sea ducks, gulls | rough sheltered coast | winter | midday to dusk | wear it down in gusts | built |
+| 15 | Winter storm | white-tailed eagle | eiders | rough sheltered coast | winter | midday to dusk | wear it down in gusts | built |
 | 18 | The great roost | the player's choice | starlings | reedbed | winter | sunset to dark | everything | built |
 | 19 | Black sand | gyrfalcon | puffins | dark sea cliffs with an arch, black beach | June or July | late evening, low sun | cut it off before its burrow | planned |
 
@@ -215,11 +215,13 @@ new land for now.** The reedbed is the one exception, built since at Kurt's word
 
 #### 15. Winter storm
 
-- **The hunt:** a white-tailed eagle harries water birds until they are exhausted
-  [13]. A pair may do it together.
+- **The hunt:** a white-tailed eagle forces diving birds, eiders among them, to dive
+  again and again until they are exhausted [13][27]. A pair may do it together. Eiders
+  were among its commonest prey in a Norwegian study [27]. No account was found of it
+  hunting so in a storm: the gale is the game's own.
 - **To master:** hold your line in gusts, pass again as the bird comes up, and know
   when to give up.
-- **Levels:** one coot; a tight raft of birds; a gull taken by surprise; the gale.
+- **Levels:** one eider drake; a tight raft; a few wary females; the gale.
 - **Replaces** The storm, whose gusts it keeps. Starlings murmuring in a gale at sea
   were not convincing.
 - **State:** built, levels 56 to 60 (see Current, 12). The rough sea is today's, with no
@@ -504,6 +506,7 @@ general field-guide knowledge; check them before they are shown to players.
 24. [Icelandic Institute of Natural History, gyrfalcon](https://www.natt.is/is/biota/animalia/chordata/aves/falconiformes/falki-falco-rusticolus), in Icelandic
 25. [Gyrfalcon, Wikipedia](https://en.wikipedia.org/wiki/Gyrfalcon)
 26. [Clarke 1977, peregrines and fulmar oil](https://nora.nerc.ac.uk/id/eprint/525476/)
+27. [White-tailed eagle, Wikipedia](https://en.wikipedia.org/wiki/White-tailed_eagle)
 
 ## Current
 
@@ -656,13 +659,13 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
 
 #### 12. Winter storm (levels 56 to 60)
 
-- **Predator and prey:** white-tailed eagle, lent for the chapter; coots, and a gull
+- **Predator and prey:** white-tailed eagle, lent for the chapter; common eiders, drakes and females
 - **Land, season, hours:** rough sea, winter
 - **Weather:** overcast and windy in the first level, then stormy, with snow and a gale.
   The birds ride the waves.
-- **To master:** stoop, pass again as the coot comes up, until it is worn out.
-- **Levels:** one coot; a raft of 30; a gull taken by surprise; eight coots; the gale.
-- **Not settled:** star times and how soon a coot tires are guesses; not all the levels
+- **To master:** stoop, pass again as the eider comes up, until it is worn out.
+- **Levels:** one drake; a raft of 30; four wary females; eight eiders; the gale.
+- **Not settled:** star times and how soon an eider tires are guesses; not all the levels
   have been won.
 
 #### 13. The great roost (levels 61 to 65)

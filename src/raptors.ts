@@ -13,7 +13,7 @@ import { FALCON, GOSHAWK, HAWK, HOBBY, MERLIN, SPARROWHAWK, EAGLE, SEA_EAGLE, BA
 
 export type RaptorId = 'hawk' | 'falcon' | 'goshawk' | 'hobby' | 'merlin' | 'sparrowhawk' | 'eagle' | 'seaeagle' | 'bald' | 'gyrfalcon' | 'saker' | 'lanner' | 'osprey' | 'harrier';
 export type Land = 'Hills' | 'Sea' | 'Mountains' | 'City';
-export type Quarry = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Sparrow' | 'Pigeon' | 'Gull' | 'Woodpigeon' | 'White-throated swift' | 'Coot' | 'Young coot';
+export type Quarry = 'Starling' | 'Rook' | 'Jackdaw' | 'Swift' | 'Sparrow' | 'Pigeon' | 'Gull' | 'Woodpigeon' | 'White-throated swift' | 'Coot' | 'Young coot' | 'Eider';
 // How usual something is of the real bird: left out, it does not happen.
 type Usual = 'real' | 'rare';
 
@@ -278,7 +278,7 @@ export const RAPTORS: Raptor[] = [
     hunt: { cruiseSpeed: 0.33, cruiseTurn: 0.8, attackTurn: 2.1, stoopSpeed: 1.45, stoopTurn: 1.5, stoopChance: 0.35 },
     flight: { cruise: 0.4, dive: 0.72, drop: 0.36, turn: 1.45, diveTurn: 1.2, climb: 0.6, climbLoss: 0.18, climbTime: 6, levelRest: 6, glideRest: 3, swoop: false },
     lands: { Sea: 'real', Hills: 'rare', Mountains: 'rare' },
-    prey: { Gull: 'real' },
+    prey: { Eider: 'real', Gull: 'real' },
   },
   {
     id: 'bald',
