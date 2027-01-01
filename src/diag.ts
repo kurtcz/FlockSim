@@ -5,7 +5,8 @@
 //
 // Opened with ?diag, the page shows the trail of the last load, and that of the
 // last one that failed if it is another, and loads only when asked: one shader
-// at a time, each named before it is compiled, the trail on screen.
+// at a time, each named before it is compiled, the trail on screen until the
+// game is ready. Opened so again, it shows that trail.
 
 const TRAIL_KEY = 'flocksim-trail'; // of the last load
 const FAILED_KEY = 'flocksim-trail-failed'; // of the last one that did not finish
@@ -23,6 +24,7 @@ let trail: Trail | undefined; // of this load, once it has begun
 let began = 0;
 let beat = 0;
 let output: HTMLTextAreaElement | undefined;
+let panel: HTMLElement | undefined; // over the page, with the trail
 
 function read(key: string): Trail | undefined {
   try {
@@ -58,12 +60,13 @@ export function breathe(): Promise<void> {
   return new Promise((done) => window.setTimeout(done, BREATH));
 }
 
-// The load is over: the first frame is on screen.
+// The load is over: the first frame is on screen, and the panel makes way for it.
 export function loaded(): void {
   if (!trail || trail.done) return;
   trail.done = true;
   note('loaded');
   window.clearInterval(beat);
+  panel?.remove();
   if (diagnosing) window.setTimeout(() => note('still running 10 s after loading'), 10000);
 }
 
@@ -119,8 +122,8 @@ export function startDiagnostics(): Promise<{ light: boolean }> {
   // An unfinished last load is the last failure too: an older one is not shown.
   const failed = last && !last.done ? undefined : read(FAILED_KEY);
   const before = [last && headed('Last load', last), failed && headed('Last load that failed', failed)].filter(Boolean).join('\n\n');
-  const panel = document.createElement('div');
-  panel.style.cssText =
+  const over = (panel = document.createElement('div'));
+  over.style.cssText =
     'position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;gap:8px;padding:12px;box-sizing:border-box;background:#0b1020;color:#e6e9f0;font:14px/1.4 system-ui,sans-serif';
   const says = document.createElement('div');
   says.textContent = before
@@ -132,8 +135,8 @@ export function startDiagnostics(): Promise<{ light: boolean }> {
   text.value = before;
   const row = document.createElement('div');
   row.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px';
-  panel.append(says, row, text);
-  document.body.append(panel);
+  over.append(says, row, text);
+  document.body.append(over);
   const copy = button('Copy log', () => {
     text.select();
     void navigator.clipboard.writeText(text.value).then(() => (copy.textContent = 'Copied'));
@@ -142,9 +145,9 @@ export function startDiagnostics(): Promise<{ light: boolean }> {
     const go = (light: boolean) => {
       full.remove();
       lightest.remove();
-      says.textContent = 'Loading, one step at a time. The last line is what is being done now.';
+      says.textContent = 'Loading, one step at a time. The last line is what is being done now. The game opens when it is ready; for the log, open this address again.';
       copy.textContent = 'Copy log';
-      row.append(button('Show the game', () => panel.remove()));
+      row.append(button('Show the game', () => over.remove()));
       begin();
       note(light ? 'loading with the lightest shaders' : 'loading with the full shaders');
       done({ light });
