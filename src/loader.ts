@@ -16,20 +16,21 @@ export const LAND_WAIT = 45000; // ms what is still to come of the land is waite
 const COMPILED = 0.92; // how far the bar is once the shaders are compiled, 0 to 1
 const SWEEP = 0.7; // seconds the whole bar would take to fill at the end: what is left of it then fills at that pace
 
-// Seconds until each pipeline is compiled when the browser doesn't have it
+// Seconds from the start until each pipeline is compiled when the browser doesn't have it
 // cached, the predator alone and then all others at once (see preparePipelines):
 // these, until this browser has shown how long they take here. The others take
 // OTHERS. Of the skies only that of the landscape shown is compiled.
 const TIMES: Record<string, number> = {
   predator: 1.6,
-  land: 2.8,
-  species: 2.9,
-  glare: 3.4,
-  'sky hills': 6.8,
-  'sky sea': 3.8,
-  'sky mountains': 5.8,
-  'sky city': 3.8,
-  'sky none': 3.3,
+  land: 5.1,
+  species: 3.5,
+  glare: 4.9,
+  'sky hills': 9.2,
+  'sky sea': 6,
+  'sky mountains': 8.2,
+  'sky city': 6,
+  'sky none': 6,
+  'sky flat': 5.6, // in 2D
 };
 const OTHERS = 2.5;
 const QUICK = 0.6; // the least expected of them all, and of one where they are compiled in turn
