@@ -57,7 +57,7 @@ const WARM_STEPS = 30; // steps of it to each frame
 const WARM_TIME = 2; // seconds it may take at most, on a slow GPU
 const PREDATOR_BYTES = 80; // see Predator in common.wgsl
 const LOOK_RAYS = 20; // where its ray_x, ray_y and ahead begin, in floats
-const LOOK_BYTES = 304; // 19 vec4f, see Look in birds.wgsl
+const LOOK_BYTES = 336; // 21 vec4f, see Look in birds.wgsl
 const NOISE_SIDE = 512; // the ground's noise table's, as in birds.wgsl; the land's rough heights, as many again for each landscape, lie below it
 const SPOTS_BYTES = 256 * 256 * 8; // a place for each plot of the lone firs (see bake_spots)
 const TREE_ROWS = NOISE_SIDE * 4 + 256; // and below those the places of its trees (see bake_trees)
@@ -93,6 +93,12 @@ const WIND_GUST = 0.09;
 // windy 19°, a gale 45°; a gust leans it further, as much more as it blows.
 const RAIN_LEAN: [number, number][] = [[0, 0], [0.12, 0.1575], [0.45, 0.35], [1, 1]];
 const CLOUD_RACE = 5;
+// Falling snow (see vs_flake in birds.wgsl): the side of the cube of air that
+// repeats, how many flakes it holds in the heaviest snow, and how many times
+// as fast as WIND_SPEED says the wind carries them.
+const SNOW_BOX = 1.6;
+const SNOW_FLAKES = 7000;
+const SNOW_BLOW = 3.5;
 const WORKGROUP = 64;
 const STATS_BYTES = 224; // 56 u32, see listen.wgsl
 const HEIGHTS_SLOT = 24; // and HEIGHTS and HEIGHTS_REACH: as in listen.wgsl
@@ -530,7 +536,7 @@ const COMPUTE_PASSES = [
   ['fly', 'birds'],
   ['hunt', 'one'],
 ] as const;
-const RENDER_PIPELINES = ['draw', 'species', 'shadow', 'hare', 'hareShadow', 'predator', 'sky', 'skyBlit', 'steady', 'steadyShow', 'glare', 'rain', 'box', 'land'] as const;
+const RENDER_PIPELINES = ['draw', 'species', 'shadow', 'hare', 'hareShadow', 'predator', 'sky', 'skyBlit', 'steady', 'steadyShow', 'glare', 'rain', 'snow', 'box', 'land'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
   compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie' | 'bakeCover' | 'bakeNear' | 'bakeTrees' | 'bakeSpots' | 'bakeShade' | 'bakeShrubs', GPUComputePipeline>;
@@ -610,6 +616,7 @@ function drawLayouts(device: GPUDevice, compat: boolean) {
     skyBlit: layout(texture(7), sampler(8)),
     glare: outdoors(uniform(2), ...ground(V | F)),
     rain: layout(uniform(2)),
+    snow: layout(uniform(0), uniform(2)),
     box: layout(uniform(0), uniform(2)),
     land: layout(uniform(0), uniform(2), texture(4), sampler(5)),
   };
@@ -784,6 +791,17 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
           entryPoint: 'fs_rain',
           targets: [{ format, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }],
         },
+      },
+      // Or snow, flake by flake.
+      snow: {
+        layout: layouts.snow,
+        vertex: { module: draw, entryPoint: 'vs_flake' },
+        fragment: {
+          module: draw,
+          entryPoint: 'fs_flake',
+          targets: [{ format, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }],
+        },
+        depthStencil: behind,
       },
       box: {
         layout: layouts.box,
@@ -1017,6 +1035,9 @@ export class Flock {
   private raining = 0; // how hard it rains (3D), as last written to the look
   private readonly rainPipeline: GPURenderPipeline; // rain falling (3D)
   private readonly rainGroup: GPUBindGroup;
+  private readonly snowPipeline: GPURenderPipeline; // snow falling (3D)
+  private readonly snowGroup: GPUBindGroup;
+  private eyeMoves: [number, number, number] = [0, 0, 0]; // how fast the eye moves (3D)
   private readonly boxPipeline: GPURenderPipeline;
   private readonly boxGroup: GPUBindGroup;
   private showBox = false;
@@ -1778,6 +1799,14 @@ export class Flock {
       layout: this.rainPipeline.getBindGroupLayout(0),
       entries: [{ binding: 2, resource: { buffer: this.look } }],
     });
+    this.snowPipeline = pipelines.render.snow;
+    this.snowGroup = device.createBindGroup({
+      layout: this.snowPipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: this.params } },
+        { binding: 2, resource: { buffer: this.look } },
+      ],
+    });
     this.boxPipeline = pipelines.render.box;
     this.boxGroup = device.createBindGroup({
       layout: this.boxPipeline.getBindGroupLayout(0),
@@ -2085,9 +2114,11 @@ export class Flock {
       render.draw(3);
     }
     if (this.is3d && this.raining) {
-      render.setPipeline(this.rainPipeline);
-      render.setBindGroup(0, this.rainGroup);
-      render.draw(3);
+      const snowing = winterIn(this.seasonShown) > 0.5;
+      render.setPipeline(snowing ? this.snowPipeline : this.rainPipeline);
+      render.setBindGroup(0, snowing ? this.snowGroup : this.rainGroup);
+      if (snowing) render.draw(6, Math.round(SNOW_FLAKES * this.raining * this.raining));
+      else render.draw(3);
     }
     render.end();
     if (wetted) this.filmLayer!.draw(encoder, context.getCurrentTexture().createView(), wetted);
@@ -2533,6 +2564,8 @@ export class Flock {
       ...this.cumulus.subarray(0, 3), this.wavy?.whole ? 1 : 0, ...this.cumulus.subarray(4),
       ...this.rainLean(sky.wind), autumnIn(this.seasonShown), springIn(this.seasonShown),
       winterIn(this.seasonShown), this.shadeIn === land ? 1 : 0, this.shadeRow, this.shrubRow,
+      (this.aired[0] * SNOW_BLOW) % SNOW_BOX, (this.aired[1] * SNOW_BLOW) % SNOW_BOX, sky.wind, 0,
+      this.wind[0] * SNOW_BLOW - this.eyeMoves[0], -this.eyeMoves[1], this.wind[1] * SNOW_BLOW - this.eyeMoves[2], 0,
       0, 0, 0, this.cloudy, // (see steadied)
     ]);
     this.gpu.device.queue.writeBuffer(this.look, 0, this.lookData);
@@ -2962,6 +2995,9 @@ export class Flock {
       f3(36, [0, 1, 0]); // up
       f(39, WING_BEAT);
       f3(40, camera.eye);
+      // (A leap of the camera from one place to another is no speed.)
+      const moved = camera.eye.map((x, k) => (dt > 0 && this.eyeAt ? (x - this.eyeAt[k]) / dt : 0));
+      this.eyeMoves = Math.hypot(...moved) < 3 ? (moved as [number, number, number]) : [0, 0, 0];
       this.eyeAt = [...camera.eye];
       f(43, 0.6); // fog
       f(44, camera.distance - 0.5 * this.worldScale);

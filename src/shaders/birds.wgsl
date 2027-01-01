@@ -32,6 +32,10 @@ struct Look {
   // hills are worked out; z, w: the first row that bake_shade and bake_shrubs
   // work out in this frame.
   season: vec4f,
+  // Falling snow (3D, see vs_flake). xy: how far the wind has carried it, x
+  // and z, within SNOW_BOX; z: how strong the wind is, 0 to 1.
+  snow_drift: vec4f,
+  snow_blow: vec4f, // xyz: how fast the wind carries it past the eye
   // xy: how far to one side the 3D sky's pixels look, on a screen from -1 to 1
   // (see steady.wgsl); z: 1 to note in its alpha how far off each looks;
   // w: how far the clouds in the round stand in for the painted ones, 0 to 1.
@@ -8877,36 +8881,6 @@ const RAIN_ROWS = array<f32, 3>(7.0, 8.0, 9.0); // a cell's height, in its width
 const RAIN_FALL = array<f32, 3>(30.0, 34.0, 38.0); // cells a second
 const RAIN_WIDTH = array<f32, 3>(0.7, 1.0, 1.5); // pixels
 
-// Snowflakes, on the same three cylinders as the rain (see fs_rain), at `az`
-// round them and `rise` along them: soft and round, falling slowly and
-// swaying as they go, the near ones larger.
-const FLAKE_COLUMNS = array<f32, 3>(1000.0, 480.0, 210.0);
-const FLAKE_FALL = array<f32, 3>(7.0, 6.0, 5.0); // cells a second
-const FLAKE_SIZE = array<f32, 3>(0.0011, 0.0019, 0.0034); // radii, in radians
-fn snowflakes(az: f32, rise: f32, pixel: f32, rain: f32) -> f32 {
-  let t = look.ray_y.w;
-  var cover = 0.0;
-  for (var k = 0; k < 3; k++) {
-    let n = FLAKE_COLUMNS[k];
-    let per = n / 6.2831853;
-    let u = az * per;
-    let v = rise * per + t * FLAKE_FALL[k];
-    let col = floor(u);
-    let row = floor(v);
-    let seed = hash2(vec2f(col - n * floor(col / n) + f32(k) * 7919.0, row));
-    if (seed > 0.25 + 0.45 * rain) {
-      continue;
-    }
-    let chance = hash1(seed * 91.7);
-    let sway = 0.16 * sin(t * (1.1 + 1.3 * chance) + 6.2831853 * hash1(seed * 37.1));
-    let at = vec2f(0.38 + 0.24 * chance + sway, 0.35 + 0.3 * hash1(seed * 13.3));
-    let size = max(FLAKE_SIZE[k] * (0.6 + 0.7 * chance), 0.8 * pixel) * per;
-    let r = length(vec2f(fract(u), fract(v)) - at) / size;
-    cover = max(cover, smoothstep(1.0, 0.35, r) * mix(0.55, 0.85, f32(k) * 0.5));
-  }
-  return cover;
-}
-
 @fragment
 fn fs_rain(in: SkyOut) -> @location(0) vec4f {
   let rain = sky_rain();
@@ -8920,9 +8894,7 @@ fn fs_rain(in: SkyOut) -> @location(0) vec4f {
   // from ahead and above; with the wind behind, they draw together below
   // ahead. Without wind the point is straight up. The streaks are drawn on a
   // cylinder round the line through it: lines along it are those lines.
-  // (Snow, falling slowly, is blown further aside.)
-  let snowing = winter() > 0.5;
-  let lean = look.rain_lean.xy * select(1.0, 2.5, snowing);
+  let lean = look.rain_lean.xy;
   let source = normalize(vec3f(-lean.x, 1.0, -lean.y));
   let round_z = normalize(vec3f(0.0, 0.0, 1.0) - source * source.z); // x and z, turned to lie across it
   let round_x = cross(source, round_z);
@@ -8938,10 +8910,6 @@ fn fs_rain(in: SkyOut) -> @location(0) vec4f {
   let az = atan2(dot(d, round_x), dot(d, round_z));
   let rise = h / flat_len; // along the cylinder, in its radii
   let t = look.ray_y.w;
-  if (snowing) {
-    let white = mix(look.sky_horizon.rgb, vec3f(0.95, 0.96, 1.0), 0.6) * mix(0.45, 1.15, min(luminance(look.sky_horizon.rgb) * 1.6, 1.0));
-    return vec4f(white, snowflakes(az, rise, pixel, rain) * upright);
-  }
   var cover = 0.0;
   for (var k = 0; k < 3; k++) {
     let n = RAIN_COLUMNS[k];
@@ -8970,6 +8938,81 @@ fn fs_rain(in: SkyOut) -> @location(0) vec4f {
   // Pale against the grey, as rain is, dimmer at night.
   let tone = mix(look.sky_horizon.rgb, vec3f(0.85, 0.88, 0.92), 0.35) * mix(0.55, 1.15, luminance(look.sky_horizon.rgb) * 1.6);
   return vec4f(tone, cover * 0.35 * mix(0.6, 1.0, rain) * upright);
+}
+
+// --- Snow (3D, in winter, in place of the rain): flakes that are really
+// there, each at its own spot in a cube of air SNOW_BOX wide that repeats all
+// through the world. So the near ones pass quicker than the far as the eye
+// moves or turns. Each falls at its own speed and tumbles, and all are carried
+// off by the wind (look.snow_drift, see Flock) and rolled about in its eddies.
+// A flake is smeared along its way past the eye, so a gale drives streaks. ---
+
+const SNOW_BOX = 1.6; // as in flock.ts
+const SNOW_EXPOSURE = 0.012; // seconds a flake is smeared over
+
+struct FlakeOut {
+  @builtin(position) pos: vec4f,
+  @location(0) at: vec2f, // across and along the flake, in its radii
+  @location(1) @interpolate(flat) long: f32, // how far it is smeared, in its radii
+  @location(2) @interpolate(flat) alpha: f32,
+}
+
+@vertex
+fn vs_flake(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> FlakeOut {
+  var out: FlakeOut;
+  out.pos = vec4f(0.0, 0.0, 2.0, 1.0); // (not drawn)
+  let n = f32(i);
+  let a = hash1(n * 0.1031 + 0.17);
+  let b = hash1(n * 0.0973 + 3.7);
+  let c = hash1(n * 0.1193 + 8.3);
+  let chance = hash1(n * 0.0877 + 5.1);
+  let t = look.ray_y.w;
+  // (A whole number of cubes every 1000 s, when t starts again.)
+  let fall = SNOW_BOX * floor(45.0 + 70.0 * chance) / 1000.0;
+  var q = vec3f(a, b, c) * SNOW_BOX + vec3f(look.snow_drift.x, -fall * t, look.snow_drift.y);
+  // Eddies, which neighbours share, and each flake's own flutter.
+  let k = 6.2831853 / SNOW_BOX;
+  let gusty = look.snow_drift.z; // 0 still air to 1 a gale
+  q += (0.02 + 0.07 * gusty) * sin(k * 2.0 * q.yzx + t * vec3f(1.3, 0.9, 1.1));
+  q += 0.012 * sin(t * (2.0 + 3.0 * vec3f(b, c, a)) + 6.2831853 * vec3f(c, a, b));
+  // The copy of it nearest the eye.
+  let rel = (fract((q - p.eye) / SNOW_BOX + 0.5) - 0.5) * SNOW_BOX;
+  let far = length(rel);
+  let head = p.view_proj * vec4f(p.eye + rel, 1.0);
+  if (head.w < 0.03 || far > 0.5 * SNOW_BOX) {
+    return out;
+  }
+  let velocity = look.snow_blow.xyz + vec3f(0.0, -fall, 0.0);
+  let tail = p.view_proj * vec4f(p.eye + rel - velocity * SNOW_EXPOSURE, 1.0);
+  if (tail.w < 0.03) {
+    return out;
+  }
+  let half_screen = 0.5 * vec2f(look.detail.z * p.view_proj[1][1] / max(length(vec3f(p.view_proj[0][0], p.view_proj[1][0], p.view_proj[2][0])), 1e-4), look.detail.z);
+  let start = head.xy / head.w * half_screen; // pixels
+  var way = tail.xy / tail.w * half_screen - start;
+  let length_px = min(length(way), 0.04 * look.detail.z);
+  way = select(vec2f(0.0, 1.0), normalize(way), length_px > 0.01);
+  // Its radius, in pixels; one too small to see is drawn fainter instead.
+  let radius = (0.0012 + 0.002 * b * b) * p.view_proj[1][1] / head.w * half_screen.y;
+  let drawn = clamp(radius, 1.0, 0.007 * look.detail.z);
+  let long = length_px / drawn;
+  let corner = vec2f(select(-1.0, 1.0, (v & 1u) == 1u), select(-1.0, 1.0, v == 2u || v == 4u || v == 5u));
+  let along = select(-1.0, long + 1.0, corner.y > 0.0);
+  let px = start + drawn * (way * along + vec2f(-way.y, way.x) * corner.x);
+  out.pos = vec4f(px / half_screen, 0.0, 1.0);
+  out.at = vec2f(corner.x, along);
+  out.long = long;
+  // Fading where it leaves the cube and right at the eye; thinner the more it is smeared.
+  out.alpha = smoothstep(0.5 * SNOW_BOX, 0.3 * SNOW_BOX, far) * smoothstep(0.04, 0.12, head.w)
+    * min(radius, 1.0) * mix(0.6, 0.95, c) / sqrt(1.0 + 0.35 * long);
+  return out;
+}
+
+@fragment
+fn fs_flake(in: FlakeOut) -> @location(0) vec4f {
+  let off = length(vec2f(in.at.x, in.at.y - clamp(in.at.y, 0.0, in.long)));
+  let white = mix(look.sky_horizon.rgb, vec3f(0.95, 0.96, 1.0), 0.6) * mix(0.45, 1.15, min(luminance(look.sky_horizon.rgb) * 1.6, 1.0));
+  return vec4f(white, smoothstep(1.0, 0.0, off) * in.alpha);
 }
 
 // --- Birds: a bird outline pointing along its velocity, its wings beating. ---
