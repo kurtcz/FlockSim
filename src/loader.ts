@@ -23,28 +23,28 @@ export const SWEEP = 0.7; // seconds the whole bar would take to fill at the end
 // OTHERS. Of the skies only that of the landscape shown is compiled.
 const TIMES: Record<string, number> = {
   predator: 1.6,
-  land: 5.1,
-  species: 3.5,
-  glare: 4.9,
-  'sky hills': 9.2,
-  'sky sea': 6,
+  land: 5.2,
+  species: 3.6,
+  glare: 5,
+  'sky hills': 9.3,
+  'sky sea': 6.1,
   'sky mountains': 8.2,
   'sky city': 6,
   'sky none': 6,
-  'sky flat': 5.6, // in 2D
+  'sky flat': 5.5, // in 2D
 };
 const OTHERS = 2.5;
 // Seconds from then until all of the land is in place, the same way: until this
 // browser has shown how long that takes here. Little of it is saved on later visits.
 const LANDINGS: Record<string, number> = {
-  Hills: 5.5,
-  Sea: 2.8,
-  Mountains: 5.2,
+  Hills: 5.2,
+  Sea: 2.5,
+  Mountains: 5.1,
   City: 2.8,
   None: 0.5,
-  Coast: 8.4,
-  Canyon: 10.7,
-  Marsh: 7.1,
+  Coast: 8.5,
+  Canyon: 10.4,
+  Marsh: 6.7,
 };
 const FLAT_LANDING = 0.4; // in 2D
 const QUICK = 0.6; // the least expected of them all, and of one where they are compiled in turn

@@ -7,8 +7,8 @@ import { WaitBar } from './wait-bar';
 
 // Seconds each takes (see WaitBar).
 const TAKES: Record<string, number> = {
-  'Hills first': 5.3, 'Sea first': 3, 'Mountains first': 3.6, 'City first': 3, 'None first': 1, 'Coast first': 5.4, 'Canyon first': 5.4, 'Marsh first': 4.5,
-  Hills: 0.6, Sea: 0.4, Mountains: 0.7, City: 0.4, None: 0.4, Coast: 0.4, Canyon: 0.5, Marsh: 0.5,
+  'Hills first': 5.5, 'Sea first': 3, 'Mountains first': 3.5, 'City first': 3, 'None first': 1.1, 'Coast first': 5.4, 'Canyon first': 6.7, 'Marsh first': 7,
+  Hills: 0.6, Sea: 0.4, Mountains: 0.6, City: 0.4, None: 0.3, Coast: 0.4, Canyon: 0.5, Marsh: 0.4,
 };
 
 export class LandWait {

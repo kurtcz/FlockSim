@@ -145,7 +145,7 @@ function startGroups(count: number, prey: Prey): FlockGroup[] {
 
 // Seconds each landscape takes to be made once the page is open (see WaitBar).
 const LAND_TAKES: Record<string, number> = {
-  'Hills first': 8.8, 'Sea first': 2.6, 'Mountains first': 8.3, 'City first': 5, 'None first': 1.5, 'Coast first': 9.5, 'Canyon first': 11.6, 'Marsh first': 8,
+  'Hills first': 8.2, 'Sea first': 2.5, 'Mountains first': 8, 'City first': 5, 'None first': 1.5, 'Coast first': 8.5, 'Canyon first': 10.7, 'Marsh first': 8,
   Hills: 7.4, Sea: 0.6, Mountains: 6.2, City: 2.8, None: 0.5, Coast: 6.6, Canyon: 8, Marsh: 5,
 };
 
