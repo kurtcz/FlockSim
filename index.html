@@ -68,17 +68,23 @@
             };
             frame(0);
           };
-          const canvas = document.currentScript.previousElementSibling;
           const code = `onmessage = ({ data }) => (${draw})(data.canvas, data.still);`;
           const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
-          const worker = new Worker(url);
-          const off = canvas.transferControlToOffscreen();
-          worker.postMessage({ canvas: off, still: matchMedia('(prefers-reduced-motion: reduce)').matches }, [off]);
+          const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+          // Draws the flock on `canvas` until the function returned is called.
+          const fly = (canvas) => {
+            const worker = new Worker(url);
+            const off = canvas.transferControlToOffscreen();
+            worker.postMessage({ canvas: off, still }, [off]);
+            return () => worker.terminate();
+          };
+          window.loaderFlock = fly; // for the page's later waits (src/waiting.ts)
+          const canvas = document.currentScript.previousElementSibling;
+          const stop = fly(canvas);
           // Gone with the loading screen.
           new MutationObserver((_, watch) => {
             if (canvas.isConnected) return;
-            worker.terminate();
-            URL.revokeObjectURL(url);
+            stop();
             watch.disconnect();
           }).observe(document.body, { childList: true, subtree: true });
         })();

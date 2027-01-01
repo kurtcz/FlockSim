@@ -8,6 +8,7 @@ import './herding.css';
 import { padChoose, padMove, readPad, type Way } from './gamepad';
 import './falcon.css';
 import { LAND_WAIT, bakeAhead, prepareGpu, whenDrawn } from './loader';
+import { WaitBar } from './wait-bar';
 import { note, startDiagnostics } from './diag';
 import { DETAILS, Flock, type FlockGroup, LANDSCAPES, MODE_3D, OFFERED_LANDSCAPES, PREDATOR_SIZE_3D, defaultsFor, kindSize, type Falcon, type FlockSettings } from './flock';
 import { WheelKind, allowTilt, canTilt, createControlsPage, dragSign, falconOptions, resetFalconOptions, type Aim } from './controls';
@@ -141,6 +142,12 @@ function startGroups(count: number, prey: Prey): FlockGroup[] {
     return { x: Math.cos(a) * out, y: 0.3, z: Math.sin(a) * out, radius, tall: Math.min(radius, 0.4), heading: a + Math.PI / 2 };
   });
 }
+
+// Seconds each landscape takes to be made once the page is open (see WaitBar).
+const LAND_TAKES: Record<string, number> = {
+  'Hills first': 8.8, 'Sea first': 2.6, 'Mountains first': 8.3, 'City first': 5, 'None first': 1.5, 'Coast first': 9.5, 'Canyon first': 11.6, 'Marsh first': 8,
+  Hills: 7.4, Sea: 0.6, Mountains: 6.2, City: 2.8, None: 0.5, Coast: 6.6, Canyon: 8, Marsh: 5,
+};
 
 // Free flight: no clock, goal or stars; the player picks the flock's size and
 // how many rivals hunt it too, and hunts or just flies as they like.
@@ -1094,7 +1101,9 @@ async function start(): Promise<void> {
   wait.setAttribute('role', 'status');
   const waitTitle = el('div', 'loader-title');
   const waitBar = el('div', 'loader-bar');
-  waitBar.append(el('div', 'loader-fill'));
+  const waitFill = el('div', 'loader-fill');
+  waitBar.append(waitFill);
+  const waitWay = new WaitBar(wait, waitFill, 'falcon', LAND_TAKES);
   wait.append(waitTitle, waitBar, el('div', 'loader-status', 'Shaping the land…'));
   // The falcon of the page's loading screen, flying above the name while it shows.
   const flapping = (window as { loaderFalcon?: (canvas: HTMLCanvasElement) => () => void }).loaderFalcon;
@@ -1124,7 +1133,39 @@ async function start(): Promise<void> {
   };
   let awaited: Flock | null = null; // the flock whose land is being waited for, and since when
   let awaitedSince = 0;
+  let waitDrawn = true; // its loading screen has been drawn, so that the land may be made
+  let waitFull = 0; // when its bar will have filled, all being there: ms, as performance.now
   let arrived = false; // all of it has been in place
+  // Before each frame of `flock`: shows the loading screen until its land is in
+  // place. False while that frame is to be left out: the first holds up the page
+  // for seconds, and must wait until the screen is drawn.
+  const landReady = (flock: Flock): boolean => {
+    if (document.querySelector('#loader')) return true; // (the page's own does, see whenDrawn)
+    const now = performance.now();
+    if (flock !== awaited) {
+      awaited = flock;
+      awaitedSince = now;
+      waitFull = 0;
+      arrived = !flock.awaitsLand;
+      waitDrawn = arrived;
+      showWait(!arrived);
+      if (arrived) waitWay.shown(LANDSCAPES[settings.landscape]);
+      else {
+        void waitWay.start(LANDSCAPES[settings.landscape]).then(() => {
+          if (awaited === flock) waitDrawn = true;
+        });
+      }
+    }
+    // (Once there it stays: more detail, or another season, comes in while flying.)
+    if (arrived) return true;
+    if (!waitDrawn) return false;
+    if (flock.awaitsSky) awaitedSince = now; // (compiling takes as long as it takes)
+    if (!waitFull && (!flock.awaitsLand || now - awaitedSince > LAND_WAIT)) waitFull = now + waitWay.finish(flock.awaitsLand);
+    arrived = !!waitFull && now >= waitFull;
+    flock.unseen = !arrived; // nothing is seen: the trees may come up in haste
+    if (arrived) showWait(false);
+    return true;
+  };
   // A dive's rush of air: streaks of it flying past, the edges darkening.
   const rush = el('canvas', 'falcon-rush');
   const rushPen = rush.getContext('2d');
@@ -4637,21 +4678,7 @@ async function start(): Promise<void> {
       sound.setWeather(sky.wind, sky.rain * (1 - winterIn(settings.season)));
       flock.still = still;
       flock.film = plunge ? wet.film : null;
-      flock.frame(dt, sky, rig);
-      if (!document.querySelector('#loader')) {
-        const now = performance.now();
-        if (flock !== awaited) {
-          awaited = flock;
-          awaitedSince = now;
-          arrived = false;
-        }
-        if (flock.awaitsSky) awaitedSince = now; // (compiling takes as long as it takes)
-        // (Once there it stays: more detail, or another season, comes in while flying.)
-        const waiting = !arrived && flock.awaitsLand && now - awaitedSince < LAND_WAIT;
-        arrived = !waiting;
-        flock.unseen = waiting; // nothing is seen: the trees may come up in haste
-        showWait(waiting);
-      }
+      if (landReady(flock)) flock.frame(dt, sky, rig);
     }
   };
 

@@ -656,9 +656,8 @@ body {
   background: radial-gradient(ellipse at 50% 120%, #3a2a4a 0%, #18203a 45%, #0b1020 100%);
   color: #e6e9f0;
   font: 15px/1.4 system-ui, sans-serif;
-  animation: land-wait-in 0s 0.2s backwards;
 }
+.land-wait.brief { animation: land-wait-in 0s 0.2s backwards; }
 .land-wait[hidden] { display: none; }
-.land-wait .loader-fill { animation: land-wait-fill 12s ease-out forwards; }
+.land-wait .loader-fill { animation: none; } /* (wait-bar.ts moves it) */
 @keyframes land-wait-in { from { visibility: hidden; } }
-@keyframes land-wait-fill { from { transform: scaleX(0.03); } to { transform: scaleX(0.92); } }

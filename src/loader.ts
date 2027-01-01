@@ -15,7 +15,7 @@ const NOTICED = 1000; // ms: a load shorter than this is gone without holding
 export const LAND_WAIT = 45000; // ms what is still to come of the land is waited for at most (see Flock.awaitsLand)
 const COMPILED = 0.92; // how far the bar is at most once the shaders are compiled, 0 to 1
 const LANDED = 0.97; // and once the land is in place
-const SWEEP = 0.7; // seconds the whole bar would take to fill at the end: what is left of it then fills at that pace
+export const SWEEP = 0.7; // seconds the whole bar would take to fill at the end: what is left of it then fills at that pace
 
 // Seconds from the start until each pipeline is compiled when the browser doesn't have it
 // cached, the predator alone and then all others at once (see preparePipelines):
@@ -50,7 +50,7 @@ const FLAT_LANDING = 0.4; // in 2D
 const QUICK = 0.6; // the least expected of them all, and of one where they are compiled in turn
 const OVERDUE = 0.2; // the share of its way the bar still has to go when all should be ready
 const UNLANDED = 0.1; // the same, when the land should be in place
-const LATE = [1, 1.5, 2, 3, 5, 8, 14, 25, 50]; // times as long as expected, between which it goes ever slower
+export const LATE = [1, 1.5, 2, 3, 5, 8, 14, 25, 50]; // times as long as expected, between which it goes ever slower
 const ALONE = 0.9; // of that time, when only one or two are compiled, the rest being cached
 const CACHED = 1; // seconds: one ready sooner may have been cached, which says nothing of how long it takes
 const CHANGED = 0.15; // the share by which the time expected must change for the bar to change its pace
@@ -175,7 +175,7 @@ function show(): void {
 const keptTimes = () => ({ ...TIMES, ...kept(TIMES_KEY) });
 
 // The times kept in this browser under `key`, in seconds.
-function kept(key: string): Record<string, number> {
+export function kept(key: string): Record<string, number> {
   try {
     const times: unknown = JSON.parse(localStorage.getItem(key) ?? '{}');
     return Object.fromEntries(Object.entries(times ?? {}).filter(([, t]) => typeof t === 'number' && t > 0 && t < 120));

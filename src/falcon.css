@@ -740,9 +740,8 @@ body.falcon-touching .falcon-height { bottom: calc(env(safe-area-inset-bottom) +
   background: radial-gradient(ellipse at 50% 120%, #3a2a4a 0%, #18203a 45%, #0b1020 100%);
   color: #e6e9f0;
   font: 15px/1.4 system-ui, sans-serif;
-  animation: falcon-wait-in 0s 0.2s backwards;
 }
+.falcon-wait.brief { animation: falcon-wait-in 0s 0.2s backwards; }
 .falcon-wait[hidden] { display: none; }
-.falcon-wait .loader-fill { animation: falcon-wait-fill 12s ease-out forwards; }
+.falcon-wait .loader-fill { animation: none; } /* (wait-bar.ts moves it) */
 @keyframes falcon-wait-in { from { visibility: hidden; } }
-@keyframes falcon-wait-fill { from { transform: scaleX(0.03); } to { transform: scaleX(0.92); } }

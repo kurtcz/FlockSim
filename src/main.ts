@@ -452,8 +452,9 @@ async function start(): Promise<void> {
     // A real bird of the Kind menu keeps the sky's colour: its plumage gives way to it in the dark (fs_species).
     if (settings.birdColour >= 0 && speciesOf(settings.birdColour) < 0) sky.bird = rgbFromNumber(settings.birdColour);
     sound.setWeather(sky.wind, sky.rain * (1 - winterIn(settings.season)));
-    flock.frame(paused ? 0 : dt, sky, view);
-    if (!document.querySelector('#loader:not(.done)')) landWait.look(flock, flock.is3d ? settings.landscape : -1, LANDSCAPES[settings.landscape]);
+    const loading = !!document.querySelector('#loader:not(.done)');
+    // (A landscape just chosen is begun only once its loading screen is drawn.)
+    if (loading || landWait.look(flock, flock.is3d ? settings.landscape : -1, LANDSCAPES[settings.landscape])) flock.frame(paused ? 0 : dt, sky, view);
 
     frames++;
     if (now - since >= 500) {
