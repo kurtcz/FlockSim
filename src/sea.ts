@@ -8,10 +8,11 @@ import type { Gpu } from './gpu';
 import type { Vec3 } from './camera';
 import { cloudsLayout } from './clouds';
 import seaCode from './shaders/sea.wgsl?raw';
+import probeCode from './shaders/waves-probe.wgsl?raw';
 import smallerCode from './shaders/waves-smaller.wgsl?raw';
 import wavesCode from './shaders/waves.wgsl?raw';
 
-export const SEA_SHADERS = [wavesCode, smallerCode, seaCode];
+export const SEA_SHADERS = [wavesCode, smallerCode, seaCode, probeCode];
 
 const EYE_HEIGHT = 95; // metres to an eye height (as in sea.wgsl)
 const PERIOD = 1000; // seconds (as in waves.wgsl)
@@ -43,6 +44,7 @@ const FINENESS: Fineness[] = [
 ];
 
 const UNIFORM_FLOATS = 40; // Waves in waves.wgsl
+const PROBES = 64; // points whose height can be asked for (as POINTS in waves-probe.wgsl)
 
 export function windBlows(strength: number): number {
   for (let k = 1; k < WINDS_BLOW.length; k++) {
@@ -112,6 +114,12 @@ async function compileWaves(device: GPUDevice, n: number): Promise<Compute> {
   return { layout, raise, evolve, rows, columns, gather, smaller };
 }
 
+// `struct Waves` of waves.wgsl, for the shaders that read its uniform.
+function wavesStruct(): string {
+  const waves = wavesCode.slice(wavesCode.indexOf('struct Waves'));
+  return waves.slice(0, waves.indexOf('}') + 1);
+}
+
 // `skyCode`: birds.wgsl and what it needs, for the sky in it.
 function drawingFor({ device, format }: Gpu, skyCode: string, depth: GPUTextureFormat): Promise<Drawing> {
   let promise = drawings.get(device);
@@ -121,8 +129,7 @@ function drawingFor({ device, format }: Gpu, skyCode: string, depth: GPUTextureF
 
 async function compileDrawing(device: GPUDevice, format: GPUTextureFormat, skyCode: string, depth: GPUTextureFormat): Promise<Drawing> {
   const visibility = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
-  const waves = wavesCode.slice(wavesCode.indexOf('struct Waves'));
-  const struct = waves.slice(0, waves.indexOf('}') + 1);
+  const struct = wavesStruct();
   const module = device.createShaderModule({ code: `${skyCode}\n${struct}\n${seaCode}` });
   const sky = [
     { binding: 2, visibility, buffer: { type: 'uniform' as const } },
@@ -215,6 +222,16 @@ export class Sea {
   private coast = false;
   private map?: GPUTexture;
   private readonly noMap: GPUTexture;
+  // How high the water stands at the points last asked for (see probe): worked
+  // out on the GPU, read back a frame or two later.
+  private probing?: {
+    pipeline: GPUComputePipeline; points: GPUBuffer; high: GPUBuffer; read: GPUBuffer;
+    group?: GPUBindGroup; of?: Squares;
+  };
+  private readonly asked = new Float32Array(PROBES * 4);
+  private asking = 0;
+  private reading: 'free' | 'copied' | 'mapping' = 'free';
+  private readonly found = new Float32Array(PROBES);
 
   constructor(gpu: Gpu, private readonly look: GPUBuffer, private readonly noise: GPUTexture, skyCode: string, depth: GPUTextureFormat) {
     const { device } = gpu;
@@ -239,6 +256,66 @@ export class Sea {
   }
   get whole(): boolean {
     return this.ready && this.shown >= 1;
+  }
+
+  // Asks how high the water stands at some points (x and z by turns, in eye heights).
+  probe(points: ArrayLike<number>): void {
+    this.asking = Math.min(points.length / 2, PROBES);
+    for (let k = 0; k < this.asking; k++) {
+      this.asked[k * 4] = points[k * 2] * EYE_HEIGHT;
+      this.asked[k * 4 + 1] = points[k * 2 + 1] * EYE_HEIGHT;
+    }
+  }
+
+  // The height over the sea's mean level at the `k`th point asked, in eye heights.
+  heightAt(k: number): number {
+    return this.found[k] / EYE_HEIGHT;
+  }
+
+  private measure(encoder: GPUCommandEncoder, squares: Squares): void {
+    const probing = this.probing;
+    // What was copied last time has been sent to the GPU by now.
+    if (probing && this.reading === 'copied') {
+      this.reading = 'mapping';
+      probing.read.mapAsync(GPUMapMode.READ).then(() => {
+        this.found.set(new Float32Array(probing.read.getMappedRange()));
+        probing.read.unmap();
+        this.reading = 'free';
+      }, () => {}); // (destroyed)
+    }
+    if (!this.asking || this.reading !== 'free') return;
+    if (!probing) {
+      const module = this.device.createShaderModule({ code: `${wavesStruct()}\n${probeCode}` });
+      const buffer = (size: number, usage: number) => this.device.createBuffer({ size, usage });
+      this.probing = {
+        pipeline: this.device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: 'probe' } }),
+        points: buffer(PROBES * 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST),
+        high: buffer(PROBES * 4, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC),
+        read: buffer(PROBES * 4, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST),
+      };
+      return this.measure(encoder, squares);
+    }
+    if (probing.of !== squares) {
+      probing.of = squares;
+      probing.group = this.device.createBindGroup({
+        layout: probing.pipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: this.uniform } },
+          { binding: 1, resource: squares.textures[0].createView({ dimension: '2d-array' }) },
+          { binding: 2, resource: this.device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' }) },
+          { binding: 3, resource: { buffer: probing.points } },
+          { binding: 4, resource: { buffer: probing.high } },
+        ],
+      });
+    }
+    this.device.queue.writeBuffer(probing.points, 0, this.asked);
+    const pass = encoder.beginComputePass();
+    pass.setPipeline(probing.pipeline);
+    pass.setBindGroup(0, probing.group!);
+    pass.dispatchWorkgroups(1);
+    pass.end();
+    encoder.copyBufferToBuffer(probing.high, 0, probing.read, 0, PROBES * 4);
+    this.reading = 'copied';
   }
 
   // The coast's map, once there is one: how near the shore is (see coast-map.ts).
@@ -376,6 +453,7 @@ export class Sea {
       each(pipelines.smaller, Math.ceil(size / 8), Math.ceil(size / 8), count);
     }
     pass.end();
+    this.measure(encoder, squares);
     if (!this.visible) return;
     const dome = encoder.beginRenderPass({ colorAttachments: [{ view: this.dome.createView(), loadOp: 'clear', storeOp: 'store' }] });
     dome.setPipeline(drawing.dome);
@@ -431,6 +509,9 @@ export class Sea {
     this.destroyed = true;
     if (this.squares) this.drop(this.squares);
     this.uniform.destroy();
+    this.probing?.points.destroy();
+    this.probing?.high.destroy();
+    this.probing?.read.destroy();
     this.dome.destroy();
     this.noMap.destroy();
   }

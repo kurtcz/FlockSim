@@ -658,8 +658,8 @@ How it looks and what it is taken from is in [birds.md](birds.md), *On the groun
 
 - **Predator and prey:** white-tailed eagle, lent for the chapter; coots, and a gull
 - **Land, season, hours:** rough sea, winter
-- **Weather:** overcast and windy in the first level, then stormy, with snow; a gale in the
-  last two.
+- **Weather:** overcast and windy in the first level, then stormy, with snow and a gale.
+  The birds ride the waves.
 - **To master:** stoop, pass again as the coot comes up, until it is worn out.
 - **Levels:** one coot; a raft of 30; a gull taken by surprise; eight coots; the gale.
 - **Not settled:** star times and how soon a coot tires are guesses; not all the levels

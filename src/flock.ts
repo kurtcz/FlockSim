@@ -361,6 +361,7 @@ const KIND_RULES: Record<string, Partial<KindRules>> = {
   Swift: { separationRadius: 3.5, separation: 1.2, viewRadius: 2.5, alignment: 0.7, cohesion: 0.5, minSpeed: 1.2, maxSpeed: 1.4 },
   Coot: { separationRadius: 2, separation: 1, viewRadius: 2, alignment: 1, cohesion: 1, minSpeed: 1, maxSpeed: 1.2 }, // (on the water only, see raft.ts)
   'Young coot': { separationRadius: 2, separation: 1, viewRadius: 2, alignment: 1, cohesion: 1, minSpeed: 1, maxSpeed: 1.2 },
+  Eider: { separationRadius: 2, separation: 1, viewRadius: 2, alignment: 1, cohesion: 1, minSpeed: 1, maxSpeed: 1.2 },
   'White-throated swift': { separationRadius: 3.5, separation: 1.2, viewRadius: 2.5, alignment: 0.7, cohesion: 0.5, minSpeed: 1.2, maxSpeed: 1.4 },
   // A small, bunched, untidy flock that flits rather than sweeps.
   Sparrow: { viewRadius: 1.3, alignment: 0.4, cohesion: 1.8, minSpeed: 0.75, maxSpeed: 0.85 },
@@ -1316,6 +1317,8 @@ export class Flock {
   // Falcon 3D, a hunt for a hare: above 0, the one bird is a quarry,
   // drawn as a hare (hare-mesh.ts) this long, in units of the eagle's shape.
   quarry = 0;
+  // A raft of eiders: the share of them that are drakes, 0 to 1.
+  drakes = 0;
   // In 3D, above 0, the flock flies in a circle of this radius about the
   // middle instead of the box, no taller: Falcon 3D gives its flocks more
   // room, and they and the falcon share its shape.
@@ -2075,7 +2078,7 @@ export class Flock {
       render.setPipeline(this.speciesPipeline);
       // The nearest first, so the depth test spares the plumage of what they hide.
       for (let level = SPECIES_LODS - 1; level >= 0; level--) render.drawIndexedIndirect(this.lodDraws, level * INDIRECT_WORDS * 4);
-      if (this.is3d && this.quarry > 0 && !this.flat && SPECIES[this.kind]?.name !== 'Ptarmigan') {
+      if (this.is3d && this.quarry > 0 && !this.afloat && SPECIES[this.kind]?.name !== 'Ptarmigan') {
         render.setVertexBuffer(0, this.hareVertices);
         render.setIndexBuffer(this.hareIndices, 'uint16');
         render.setPipeline(this.hareShadowPipeline);
@@ -2350,7 +2353,7 @@ export class Flock {
   // Whether the sea drawn, the coast's too, has waves that are still to come.
   get awaitsWaves(): boolean {
     const sea = this.coast ? !this.gpu.compat : this.atSea && !this.flatSea;
-    return sea && !this.flat && !this.waves?.broken && !this.waves?.whole;
+    return sea && !this.waves?.broken && !this.waves?.whole;
   }
 
   // Whether anything of the land drawn is still to come: the coast's or the
@@ -2564,7 +2567,7 @@ export class Flock {
       ...this.cumulus.subarray(0, 3), this.wavy?.whole ? 1 : 0, ...this.cumulus.subarray(4),
       ...this.rainLean(sky.wind), autumnIn(this.seasonShown), springIn(this.seasonShown),
       winterIn(this.seasonShown), this.shadeIn === land ? 1 : 0, this.shadeRow, this.shrubRow,
-      (this.aired[0] * SNOW_BLOW) % SNOW_BOX, (this.aired[1] * SNOW_BLOW) % SNOW_BOX, sky.wind, 0,
+      (this.aired[0] * SNOW_BLOW) % SNOW_BOX, (this.aired[1] * SNOW_BLOW) % SNOW_BOX, sky.wind, this.drakes,
       this.wind[0] * SNOW_BLOW - this.eyeMoves[0], -this.eyeMoves[1], this.wind[1] * SNOW_BLOW - this.eyeMoves[2], 0,
       0, 0, 0, this.cloudy, // (see steadied)
     ]);
@@ -2734,9 +2737,18 @@ export class Flock {
 
   // The sea with waves, if it is ready to be drawn in this frame: made when the sea
   // is first shown. Without all of WebGPU, it stays the flat one of birds.wgsl.
-  flat = false; // the flat sea, whatever the device: for birds on the water, which waves would hide
+  afloat = false; // the quarry is on the water, so no mesh of it nor shadow is drawn there
+
+  // Asks how high the waves stand at some points (x and z by turns, in eye heights),
+  // and tells it for the `k`th of them: 0 on a flat sea.
+  probeSea(points: ArrayLike<number>): void {
+    this.wavy?.probe(points);
+  }
+  swellAt(k: number): number {
+    const waves = this.wavy;
+    return waves?.whole ? waves.heightAt(k) : 0;
+  }
   private get wavy(): Sea | null {
-    if (this.flat) return null;
     const coast = this.is3d && !this.gpu.compat && LANDSCAPES[this.settings.landscape] === 'Coast';
     if (!coast && (!this.atSea || this.flatSea)) return null;
     this.waves ??= new Sea(this.gpu, this.look, this.noise, drawCode(false, ['relief', 'trees']), DEPTH_FORMAT);
