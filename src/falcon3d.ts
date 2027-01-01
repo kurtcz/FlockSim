@@ -1146,7 +1146,10 @@ async function start(): Promise<void> {
   const [flightCircle, flightSquare] = Array.from(flightMark.children) as SVGElement[];
   const stickBase = el('div', 'falcon-stick');
   const stickKnob = el('div', 'falcon-stick-knob');
-  stickBase.append(stickKnob);
+  // Until a finger comes down it rests in the bottom left corner, to show that
+  // dragging steers; its words go once a finger has.
+  const stickLabel = el('div', 'falcon-stick-label', 'Drag to steer');
+  stickBase.append(stickKnob, stickLabel);
   stickBase.hidden = true;
   const touchBar = el('div', 'falcon-touch');
   const diveButton = el('button', 'falcon-dive', 'Attack');
@@ -1160,7 +1163,8 @@ async function start(): Promise<void> {
   const hoverButton = el('button', 'falcon-hover', 'Hover'); // over the fish only
   hoverButton.title = 'Hold to hover';
   hoverButton.hidden = true;
-  touchBar.append(hoverButton, grabButton, diveButton);
+  // (From the right: the row is laid out backwards, and Zoom joins next to Attack.)
+  touchBar.append(diveButton, grabButton, hoverButton);
   touchBar.hidden = true;
   pauseButton.hidden = true;
   const settingsButton = el('button', 'falcon-settings');
@@ -2789,6 +2793,7 @@ async function start(): Promise<void> {
       stick.x = shape(dx / REACH_TOUCH);
       stick.y = shape(-dy / REACH_TOUCH);
       stick.on = true;
+      if (r > REACH_TOUCH / 2) stickLabel.hidden = true;
       keysLead = false;
       return;
     }
@@ -2823,6 +2828,7 @@ async function start(): Promise<void> {
         stickBase.style.left = `${e.clientX}px`;
         stickBase.style.top = `${e.clientY}px`;
         stickKnob.style.transform = '';
+        stickBase.classList.remove('resting');
         stickBase.hidden = false;
         stick.x = stick.y = 0;
         stick.on = true;
@@ -2852,7 +2858,6 @@ async function start(): Promise<void> {
     if (thumb && e.pointerId === thumb.id) {
       // The thumb off the glass: level flight again.
       thumb = null;
-      stickBase.hidden = true;
       stick.on = false;
     } else {
       diveBy.delete('touch');
@@ -2893,13 +2898,27 @@ async function start(): Promise<void> {
   const showTouch = (on: boolean) => {
     touchBar.hidden = !on;
     document.body.classList.toggle('falcon-touching', on);
+    // By touch, Zoom sits with the buttons, just left of Attack. (Moved only when
+    // it must be: a button moved under a finger loses its tap.)
+    const home = on ? touchBar : document.body;
+    if (zoomButton.parentElement !== home) home.insertBefore(zoomButton, on ? grabButton : null);
   };
   showTouch(matchMedia('(hover: none)').matches);
   addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse') showTouch(false);
     else if (e.pointerType === 'touch') showTouch(true);
   }, { capture: true });
+  // The thumb's stick: under the thumb while it steers, else at rest where a
+  // finger can steer.
+  const drawStick = () => {
+    const can = steering() && !touchBar.hidden && falconOptions.gestures.finger === 'steer' && !(tilting() && tiltSeen);
+    stickBase.hidden = !can;
+    if (!can || thumb) return;
+    stickBase.classList.add('resting');
+    stickBase.style.left = stickBase.style.top = stickKnob.style.transform = '';
+  };
   const drawAim = () => {
+    drawStick();
     const shown = steering() && stick.on && !keysLead && !thumb && !looker?.mouse && mouseAt !== null;
     aim.style.display = shown ? '' : 'none';
     const flying = playing && !cinema;
