@@ -1035,7 +1035,9 @@ fn land_from_home(d: vec3f, elevation: f32, az: f32, farm: bool, ray: LandRay) -
 // Hills or mountains. Away from the landing page's own viewpoint the land is
 // laid out afresh (see open_country); on the way there, one turns into the
 // other. Whichever it is, the ground, a hill and a range are each drawn from
-// one place in here, by going round these loops: Direct3D's compilers copy a
+// one place in here, by going round these loops, and the fields of the ground
+// and of the hills are painted in one place too, between finding where the line
+// of sight meets either and lighting it: Direct3D's compilers copy a
 // function out wherever it is called, these are the longest there are, and
 // from a dozen places they took a PC minutes and gigabytes to compile.
 fn countryside(c0: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, day: f32, farm: bool, ray: LandRay) -> vec3f {
@@ -1053,22 +1055,32 @@ fn countryside(c0: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
     // In the open the ground lies behind the ranges, else before them.
     let count = plan.end - plan.first + 1;
     for (var k = 0; k < count; k++) {
-      if (k == select(count - 1, 0, open)) {
-        if (plan.ground > 0.0) {
-          let plain = valley_floor(c, land * select(0.6, 1.0, farm), mist, d, elevation, az, day, select(-0.06, 0.0, open), farm, ray, open);
-          c = mix(c, mix(plain, mist, plan.lost), plan.ground);
-        }
-        continue;
-      }
-      let n = plan.first + k - select(0, 1, open);
-      let stands = plan.stands[n];
+      let on_floor = k == select(count - 1, 0, open);
+      let n = select(plan.first + k - select(0, 1, open), 0, on_floor);
+      let stands = select(plan.stands[n], plan.ground, on_floor);
       if (stands <= 0.0) {
         continue;
       }
       let range = range_layout(n, farm, open);
+      var floor_at: FloorSpot;
+      var hill_at: HillSpot;
+      var fields: FieldSpot;
+      if (on_floor) {
+        floor_at = floor_spot(d, elevation, az, select(-0.06, 0.0, open), farm, ray, open);
+        fields = floor_at.fields;
+      } else if (farm) {
+        hill_at = hill_spot(c, land, mist, plan.es[n], plan.azs[n], n, range.x, range.y, range.z, range.w, day);
+        fields = hill_at.fields;
+      }
+      var painted = vec4f(0.0, 0.0, 0.0, 1.0);
+      if (fields.seen) {
+        painted = farmland(fields.p, fields.fp, fields.woods, fields.trees, fields.away);
+      }
       var over: vec3f;
-      if (farm) {
-        over = over_hills(c, land, mist, plan.es[n], plan.azs[n], n, range.x, range.y, range.z, range.w, day);
+      if (on_floor) {
+        over = mix(valley_floor(c, land * select(0.6, 1.0, farm), mist, d, day, farm, ray, open, floor_at, painted), mist, plan.lost);
+      } else if (farm) {
+        over = over_hills(land, mist, plan.es[n], plan.azs[n], n, range.z, day, hill_at, painted);
       } else {
         over = over_range(c, land * select(1.0, 0.6, n == 4), mist, d, plan.es[n], plan.azs[n], n, range.x, range.y, range.z, day, plan.crest[n]);
       }
@@ -3909,6 +3921,16 @@ fn fence_met(p: vec2f, f: Field, way: vec2f, slope: f32, fp: f32) -> f32 {
   return max(post, rail);
 }
 
+// Where farmland is to be painted, and how (see farmland); `seen`, whether it is at all.
+struct FieldSpot {
+  p: vec2f,
+  fp: f32,
+  woods: f32,
+  trees: f32,
+  away: f32,
+  seen: bool,
+}
+
 // Farmland at `p`: rgb, its colour; a, how much of the sun reaches it.
 // `flat_trees`, how much of its trees and hedges to paint (near the eye
 // they stand in relief instead; their shadows there are cast in relief too,
@@ -6568,14 +6590,11 @@ fn relief_sun(at: vec3f, farm: bool) -> f32 {
   return lit;
 }
 
-// The ground's colour in the flat painting at `p` (rgb), and how much sun
-// reaches it (a); `trees`, how much of the painted trees to draw (the rest
-// stand in relief).
-fn floor_colour(p: vec2f, fp: f32, foot: f32, away: f32, farm: bool, trees: f32) -> vec4f {
-  if (farm) {
-    return farmland(p, fp, 0.15 + 0.5 * foot, trees, away);
-  }
-  let a = alp(p, land_height(p, farm));
+// The mountains' ground's colour in the flat painting at `p` (rgb), and how much
+// sun reaches it (a); `trees`, how much of the painted trees to draw (the rest
+// stand in relief). (The hills': farmland.)
+fn floor_colour(p: vec2f, fp: f32, foot: f32, away: f32, trees: f32) -> vec4f {
+  let a = alp(p, land_height(p, false));
   let shore = smoothstep(0.016, 0.0, away); // a narrow rim, washed bare
   let stands = fir_stands_at(p, fp, a, away);
   let blur = min(fp * 0.06, 0.08);
@@ -7505,16 +7524,38 @@ fn close_ground(c: vec3f, p: vec2f, d: vec3f, fp: f32, across: f32) -> vec3f {
 // relief (see ground_at). `open`, it runs on to the
 // horizon (see open_country), and its woods and lakes stay as they are
 // wherever the eye is.
-fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az: f32, day: f32, edge_at: f32, farm: bool, ray: LandRay, open: bool) -> vec3f {
+//
+// First where it is met, and what is to be painted there; then, its fields
+// painted (see countryside), valley_floor draws it.
+struct FloorSpot {
+  cover: f32, // how far it hides what is behind
+  p: vec2f, // where on the ground, in eye heights
+  dist: f32,
+  fp: f32, // a pixel's footprint there
+  lie: vec3f,
+  on_hills: bool,
+  foot: f32,
+  level: f32, // the lakes'
+  lake_n: f32,
+  lake: f32,
+  fade: f32, // how far what stands there is in relief
+  stands_up: bool,
+  hidden: bool, // under open water
+  fields: FieldSpot,
+}
+
+fn floor_spot(d: vec3f, elevation: f32, az: f32, edge_at: f32, farm: bool, ray: LandRay, open: bool) -> FloorSpot {
+  var out: FloorSpot;
   if (!RELIEF) {
-    return mix(c, land, smoothstep(PIXEL_ANGLE, -PIXEL_ANGLE, elevation)); // (see over_range)
+    out.cover = smoothstep(PIXEL_ANGLE, -PIXEL_ANGLE, elevation); // (see over_range)
+    return out;
   }
   let painted_edge = valley_edge(edge_at, az);
   let edge = painted_edge + lift(VALLEY_DIST);
   let on_hills = ray.found && (open || home_land(ray, d, az));
-  let cover = select(smoothstep(edge + VALLEY_EDGE, edge - VALLEY_EDGE, elevation), 1.0, open || on_hills);
-  if (cover <= 0.0) {
-    return c;
+  out.cover = select(smoothstep(edge + VALLEY_EDGE, edge - VALLEY_EDGE, elevation), 1.0, open || on_hills);
+  if (out.cover <= 0.0) {
+    return out;
   }
   let h = eye_height();
   let below = max(-d.y, 0.001);
@@ -7550,18 +7591,57 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
     fp = PIXEL_ANGLE * hit.t; // (it stands up: no slant spreads the pixel over it)
   }
   lake *= 1.0 - lake_bank(p, lake_n - level, farm).z * (1.0 - fade); // reeds, painted
-  let ambient = ground_ambient();
   // (Under open water nothing of the land shows, and behind a tree or a bush
   // close by nothing of the painting: neither is worked out there.)
   let stands_up = hit.found && hit.g.mat != M_WATER && hit.g.mat != M_GROUND;
   let hidden = lake >= 1.0 && !(stands_up && fade > 0.0);
-  var flat_col = vec4f(0.0, 0.0, 0.0, 1.0);
+  let behind_it = stands_up && fade >= 1.0 && hit.g.mat != M_LITTER;
+  out.p = p;
+  out.dist = dist;
+  out.fp = fp;
+  out.lie = lie;
+  out.on_hills = on_hills;
+  out.foot = foot;
+  out.level = level;
+  out.lake_n = lake_n;
+  out.lake = lake;
+  out.fade = fade;
+  out.stands_up = stands_up;
+  out.hidden = hidden;
+  out.fields = FieldSpot(p, fp, 0.15 + 0.5 * foot, 1.0 - select(fade, grown, on_paint() > 0.0), lake_n - level, farm && !behind_it && !hidden);
+  return out;
+}
+
+// `at`, where it is met; `painted`, its fields there.
+fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, day: f32, farm: bool, ray: LandRay, open: bool, at: FloorSpot, painted: vec4f) -> vec3f {
+  if (!RELIEF) {
+    return mix(c, land, at.cover);
+  }
+  if (at.cover <= 0.0) {
+    return c;
+  }
+  let o = land_eye();
+  let p = at.p;
+  let dist = at.dist;
+  let fp = at.fp;
+  let lie = at.lie;
+  let on_hills = at.on_hills;
+  let level = at.level;
+  let lake_n = at.lake_n;
+  let fade = at.fade;
+  let stands_up = at.stands_up;
+  let hidden = at.hidden;
+  var lake = at.lake;
+  var hit = ray.hit;
+  hit.found = hit.found && on_hills;
+  let ambient = ground_ambient();
+  var flat_col = painted;
   if (stands_up && fade >= 1.0 && hit.g.mat != M_LITTER) {
     if (farm) {
-      flat_col.a = lone_shade(p, fp, 0.15 + 0.5 * foot, lake_n - level);
+      flat_col.a = lone_shade(p, fp, 0.15 + 0.5 * at.foot, lake_n - level);
     }
-  } else if (!hidden) {
-    flat_col = floor_colour(p, fp, foot, lake_n - level, farm, select(1.0 - select(fade, grown, on_paint() > 0.0), 1.0 - tree_stands(length(p - o.xz)), !farm));
+  } else if (!hidden && !farm) {
+    flat_col = floor_colour(p, fp, at.foot, lake_n - level, 1.0 - tree_stands(length(p - o.xz)));
   }
   var daylit = vec3f(0.0);
   if (hidden) {
@@ -7661,7 +7741,7 @@ fn valley_floor(c: vec3f, land: vec3f, mist: vec3f, d: vec3f, elevation: f32, az
     thick = select(min(0.042 * sqrt(dist), 0.66), 0.86 * (1.0 - exp(-0.0135 * dist)), farm);
   }
   thick *= 1.0 + 0.4 * autumn();
-  return mix(c, through_air(here, mist, thick, d), cover);
+  return mix(c, through_air(here, mist, thick, d), at.cover);
 }
 
 // The trees along the crest of hill `n`, `dist` eye heights away, over what is
@@ -7763,8 +7843,20 @@ fn crest_wood(p: vec2f, k: f32) -> f32 {
 
 // Rolling hills, ridge behind ridge, `dist` eye heights away: fields over
 // their faces, hedges and woods, trees along the crests (see crest_trees),
-// the further off the paler and bluer. Silhouettes at dusk.
-fn over_hills(c: vec3f, land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i32, base: f32, rise: f32, haze: f32, dist: f32, day: f32) -> vec3f {
+// the further off the paler and bluer. Silhouettes at dusk. In two, as the
+// ground is (see FloorSpot): where hill `n` is met, over `c`, then its drawing.
+struct HillSpot {
+  behind: vec3f, // what shows over its crest, its trees drawn
+  cover: f32, // how far it hides that
+  depth_in: f32, // how far below its crest (radians)
+  on_ground: vec2f,
+  normal: vec3f,
+  sunlit: f32,
+  fields: FieldSpot,
+}
+
+fn hill_spot(c: vec3f, land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i32, base: f32, rise: f32, haze: f32, dist: f32, day: f32) -> HillSpot {
+  var out: HillSpot;
   let k = f32(n);
   let ground_top = base + rise * ridge(az, n);
   let way = vec2f(sin(az), cos(az));
@@ -7775,11 +7867,10 @@ fn over_hills(c: vec3f, land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i3
     let sunshine = land_light(day) * 1.25 * sun_through(way * dist, PIXEL_ANGLE * dist * 3.0);
     behind = crest_trees(c, up, az, n, dist, land, mist, haze, sunshine, ground_ambient(), day);
   }
-  if (cover <= 0.0) {
-    return behind;
-  }
-  if (!RELIEF) {
-    return mix(c, land, cover); // (see over_range)
+  out.behind = behind;
+  out.cover = cover;
+  if (cover <= 0.0 || !RELIEF) {
+    return out;
   }
   let depth_in = ground_top - elevation;
   // Its face laid out as if on the ground, `dist` away and nearer further
@@ -7804,7 +7895,29 @@ fn over_hills(c: vec3f, land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i3
   let sunlit = max((dot(normal, look.sun.xyz) + 0.35) / 1.35, 0.0);
 
   let woods = 0.1 + 0.6 * near_top * hash1(k * 3.0 + 1.0);
-  let f = farmland(p, fp, woods, 1.0, 1.0);
+  out.depth_in = depth_in;
+  out.on_ground = on_ground;
+  out.normal = normal;
+  out.sunlit = sunlit;
+  out.fields = FieldSpot(p, fp, woods, 1.0, 1.0, true);
+  return out;
+}
+
+// `at`, where it is met; `f`, its fields there.
+fn over_hills(land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i32, haze: f32, day: f32, at: HillSpot, f: vec4f) -> vec3f {
+  if (at.cover <= 0.0) {
+    return at.behind;
+  }
+  if (!RELIEF) {
+    return mix(at.behind, land, at.cover); // (see over_range)
+  }
+  let k = f32(n);
+  let way = vec2f(sin(az), cos(az));
+  let fp = at.fields.fp;
+  let depth_in = at.depth_in;
+  let on_ground = at.on_ground;
+  let normal = at.normal;
+  let sunlit = at.sunlit;
   let ambient = ground_ambient() * (0.45 + 0.55 * normal.y) * sky_side(normal, day);
   let daylit = f.rgb * (land_light(day) * 1.25 * sunlit * f.a * sun_through(on_ground, fp) + ambient);
   let depth = 1.0 - 0.25 * k * smoothstep(0.0, 0.4, depth_in);
@@ -7812,7 +7925,7 @@ fn over_hills(c: vec3f, land: vec3f, mist: vec3f, elevation: f32, az: f32, n: i3
   let d = vec3f(way.x, elevation, way.y); // (near enough the line of sight)
   // (These slopes are gentle, so none faces the low winter sun squarely.)
   let glare = far_glare(f.rgb, normal, d, min(sunlit * 1.8, 1.0) * f.a, sun_through(on_ground, fp), haze);
-  return mix(behind, through_air(here, mist, haze, d) + glare, cover);
+  return mix(at.behind, through_air(here, mist, haze, d) + glare, at.cover);
 }
 
 // A city, as European cities are: an old town of pitched roofs under church
