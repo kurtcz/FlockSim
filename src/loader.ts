@@ -4,7 +4,7 @@
 // seconds; later the browser has them cached and it is all but instant.
 
 import { initGpu, type Gpu } from './gpu';
-import { preparePipelines, preparePlainly, shadersMark, type Flock, type Watcher } from './flock';
+import { LANDSCAPES, preparePipelines, preparePlainly, shadersMark, type Flock, type Watcher } from './flock';
 import { winterIn } from './season';
 import { bakedRock, bakedTrees } from './tree-baking';
 import { painted } from './painted';
@@ -13,7 +13,8 @@ import { breathe, diagnosing, loaded, note } from './diag';
 const HOLD = 200; // ms the full bar is held before fading, after a wait long enough to notice one
 const NOTICED = 1000; // ms: a load shorter than this is gone without holding
 export const LAND_WAIT = 45000; // ms what is still to come of the land is waited for at most (see Flock.awaitsLand)
-const COMPILED = 0.92; // how far the bar is once the shaders are compiled, 0 to 1
+const COMPILED = 0.92; // how far the bar is at most once the shaders are compiled, 0 to 1
+const LANDED = 0.97; // and once the land is in place
 const SWEEP = 0.7; // seconds the whole bar would take to fill at the end: what is left of it then fills at that pace
 
 // Seconds from the start until each pipeline is compiled when the browser doesn't have it
@@ -33,14 +34,29 @@ const TIMES: Record<string, number> = {
   'sky flat': 5.6, // in 2D
 };
 const OTHERS = 2.5;
+// Seconds from then until all of the land is in place, the same way: until this
+// browser has shown how long that takes here. Little of it is saved on later visits.
+const LANDINGS: Record<string, number> = {
+  Hills: 5.5,
+  Sea: 2.8,
+  Mountains: 5.2,
+  City: 2.8,
+  None: 0.5,
+  Coast: 8.4,
+  Canyon: 10.7,
+  Marsh: 7.1,
+};
+const FLAT_LANDING = 0.4; // in 2D
 const QUICK = 0.6; // the least expected of them all, and of one where they are compiled in turn
 const OVERDUE = 0.2; // the share of its way the bar still has to go when all should be ready
+const UNLANDED = 0.1; // the same, when the land should be in place
 const LATE = [1, 1.5, 2, 3, 5, 8, 14, 25, 50]; // times as long as expected, between which it goes ever slower
 const ALONE = 0.9; // of that time, when only one or two are compiled, the rest being cached
 const CACHED = 1; // seconds: one ready sooner may have been cached, which says nothing of how long it takes
 const CHANGED = 0.15; // the share by which the time expected must change for the bar to change its pace
-const CREEP = 1.5; // seconds: after the compiling, each one takes the bar most of what is left to COMPILED
+const CREEP = 1.5; // seconds: after the compiling, if that failed, each one takes the bar most of what is left to `compiled`
 const TIMES_KEY = 'flocksim-compile-times';
+const LANDINGS_KEY = 'flocksim-land-times';
 
 // Kept once this browser has failed to compile the shaders: its user agent
 // and which shaders they were, so that they are tried in full again after an
@@ -61,6 +77,9 @@ const element = (name: string) => document.querySelector<HTMLElement>(name);
 const STATUSES = ['Gathering the flock…', 'Catching the updraft…', 'Taking flight!'];
 
 let at = 0.03; // how far the bar is, 0 to 1
+let compiled = COMPILED; // how far it is to be once the shaders are compiled: the rest is for the land (see part)
+let landing = ''; // the landscape shown first, by name; none in 2D
+let landingFrom = 0; // when its shaders were compiled: ms, as performance.now; 0 if that says nothing
 
 // Where the bar is on its way: how far (0 to 1) at which time (ms, as performance.now).
 type Way = { when: number; far: number }[];
@@ -104,12 +123,45 @@ function send(stops: { after: number; far: number }[]): void {
   fill.classList.add('driven');
 }
 
-// Sends the bar on toward COMPILED, ever slower, for as long as it takes.
+// Sends the bar on toward `compiled`, ever slower, for as long as it takes.
 function creep(): void {
   where();
-  const rest = Math.max(COMPILED - at, 0);
+  const rest = Math.max(compiled - at, 0);
   const steps = Array.from({ length: 24 }, (_, k) => (k + 1) / 4);
-  send(steps.map((s) => ({ after: s * CREEP, far: COMPILED - rest * Math.exp(-s) })));
+  send(steps.map((s) => ({ after: s * CREEP, far: compiled - rest * Math.exp(-s) })));
+}
+
+// Seconds the land is expected to take, once the shaders are compiled.
+const landingTime = () => kept(LANDINGS_KEY)[landing] ?? LANDINGS[landing] ?? FLAT_LANDING;
+
+// Parts the bar between the compiling, of so many seconds, and the land after
+// it, so that it goes at one pace through both.
+function part(compiling: number): void {
+  compiled = Math.min(at + ((LANDED - at) * compiling) / (compiling + landingTime()), COMPILED);
+}
+
+// Sends the bar on while the land is put in place: at an even pace until it
+// should be, and then ever slower.
+function land(): void {
+  where();
+  const rest = Math.max(LANDED - at, 0);
+  const end = Math.max(landingTime(), rest * SWEEP);
+  send(LATE.map((late) => ({ after: end * late, far: LANDED - (rest * UNLANDED) / late })));
+  show();
+  // (No frame is drawn while the page is hidden: the time it takes then says nothing.)
+  landingFrom = document.hidden ? 0 : performance.now();
+  document.addEventListener('visibilitychange', () => (landingFrom = 0), { once: true });
+}
+
+// Keeps how long the land took.
+function landed(): void {
+  if (!landingFrom || !landing) return;
+  const took = Math.max((performance.now() - landingFrom) / 1000, 0.1);
+  try {
+    localStorage.setItem(LANDINGS_KEY, JSON.stringify({ ...kept(LANDINGS_KEY), [landing]: Number(took.toFixed(1)) }));
+  } catch {
+    // Storage blocked: the usual times, then.
+  }
 }
 
 function show(): void {
@@ -120,12 +172,13 @@ function show(): void {
   if (line && line.textContent !== status) line.textContent = status;
 }
 
-const keptTimes = () => ({ ...TIMES, ...measured() });
+const keptTimes = () => ({ ...TIMES, ...kept(TIMES_KEY) });
 
-function measured(): Record<string, number> {
+// The times kept in this browser under `key`, in seconds.
+function kept(key: string): Record<string, number> {
   try {
-    const kept: unknown = JSON.parse(localStorage.getItem(TIMES_KEY) ?? '{}');
-    return Object.fromEntries(Object.entries(kept ?? {}).filter(([, t]) => typeof t === 'number' && t > 0 && t < 120));
+    const times: unknown = JSON.parse(localStorage.getItem(key) ?? '{}');
+    return Object.fromEntries(Object.entries(times ?? {}).filter(([, t]) => typeof t === 'number' && t > 0 && t < 120));
   } catch {
     return {}; // storage blocked, or nonsense in it
   }
@@ -144,7 +197,7 @@ function measured(): Record<string, number> {
 // the compiling starts (see asked).
 class CompileBar implements Watcher {
   private readonly times = keptTimes();
-  private readonly known = Object.keys(measured()).length > 0; // measured in this browser
+  private readonly known = Object.keys(kept(TIMES_KEY)).length > 0; // measured in this browser
   private readonly pending = new Set<string>();
   private total = 0;
   private slowness = 1; // how long they take this time, to the time expected: that of the last one ready
@@ -162,6 +215,7 @@ class CompileBar implements Watcher {
     for (const name of names) this.pending.add(name);
     this.total = names.length;
     this.began = performance.now();
+    this.part();
     this.go();
     const tick = () => {
       where();
@@ -214,6 +268,7 @@ class CompileBar implements Watcher {
     // Alone, it tells how slow this browser is, even if none was measured here before.
     if (!this.known && !this.inTurn) {
       this.slowness = Math.min(Math.max(took / TIMES.predator, 0.5), 8);
+      this.part();
       this.go();
     }
     if (import.meta.env.DEV) return;
@@ -224,11 +279,19 @@ class CompileBar implements Watcher {
     }
   }
 
-  // The bar goes on, slowly, while the page is made.
-  stop(): void {
+  // The bar goes on while the land is put in place or, had the compiling
+  // `failed`, slowly, until it starts again.
+  stop(failed = false): void {
     cancelAnimationFrame(this.frame);
-    creep();
+    if (failed) creep();
+    else land();
     show();
+  }
+
+  private part(): void {
+    where();
+    const all = Math.max(QUICK, ...[...this.pending].map((name) => this.expected(name) * this.slowness));
+    part(Math.max((this.inTurn ? this.total * QUICK : all) - (performance.now() - this.began) / 1000, 0.1));
   }
 
   private expected(name: string): number {
@@ -251,12 +314,12 @@ class CompileBar implements Watcher {
   private go(): void {
     where();
     const now = performance.now();
-    const rest = Math.max(COMPILED - at, 0);
+    const rest = Math.max(compiled - at, 0);
     const end = Math.max(this.left((now - this.began) / 1000), rest * SWEEP);
     const due = now + end * 1000;
     if (this.due && Math.abs(due - this.due) < CHANGED * (this.due - this.began)) return;
     this.due = due;
-    send(LATE.map((late) => ({ after: end * late, far: COMPILED - (rest * OVERDUE) / late })));
+    send(LATE.map((late) => ({ after: end * late, far: compiled - (rest * OVERDUE) / late })));
   }
 }
 
@@ -314,6 +377,7 @@ function watchGpu({ device, chip, compat, format, canvas }: Gpu): void {
 // `light`: with the lightest shaders, asked for when diagnosing.
 export async function prepareGpu(canvas: HTMLCanvasElement, landscape = -1, light = false): Promise<Gpu> {
   note('setting up WebGPU');
+  landing = LANDSCAPES[landscape] ?? '';
   await breathe();
   let gpu = await initGpu(canvas);
   watchGpu(gpu);
@@ -331,8 +395,8 @@ export async function prepareGpu(canvas: HTMLCanvasElement, landscape = -1, ligh
     } catch (e) {
       // What failed may have left the driver in a bad way: from the start, then,
       // on a new device, asking as little of it as can be, now and on later visits.
-      bar.stop();
-      const kept = keepPlain();
+      bar.stop(true);
+      const plainly = keepPlain();
       console.warn('Starting again with the lightest shaders:', e);
       note(`starting again with the lightest shaders: ${e instanceof Error ? e.message : String(e)}`);
       gpu.device.destroy();
@@ -341,7 +405,7 @@ export async function prepareGpu(canvas: HTMLCanvasElement, landscape = -1, ligh
         gpu = await again(canvas);
       } catch (e2) {
         // No new device to be had on this page: a new page may get one, and starts plainly.
-        if (kept) {
+        if (plainly) {
           location.reload();
           return new Promise(() => {});
         }
@@ -354,6 +418,7 @@ export async function prepareGpu(canvas: HTMLCanvasElement, landscape = -1, ligh
   }
   bar.stop();
   note('all shaders compiled');
+  await painted(); // making the land holds up the page: the browser has the bar's animation first
   await breathe();
   return gpu;
 }
@@ -384,6 +449,7 @@ export function whenDrawn(gpu: Gpu, shown?: () => Flock | null | undefined): voi
           waiting = !!flock?.awaitsLand && now - drawn < LAND_WAIT;
           if (flock) flock.unseen = waiting;
           if (!waiting) {
+            if (!flock?.awaitsLand) landed(); // (else it was waited for long enough)
             // What is left of the bar fills at an even pace. After a wait long
             // enough to have been watched, it is seen to fill, and held full a
             // moment; else it fills as the screen fades.
