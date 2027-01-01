@@ -44,7 +44,7 @@ async function start(): Promise<void> {
   // The trees take a while to bake: begun now, they are ready about when the shaders are.
   if (settings.mode === MODE_3D) bakeAhead(settings.season);
 
-  const gpu = await prepareGpu(canvas);
+  const gpu = await prepareGpu(canvas, settings.mode === MODE_3D ? settings.landscape : -1);
   gpu.device.lost.then((info) => showMessage(`The GPU device was lost: ${info.message}`));
 
   // The kind whose flocking the settings hold (the Kind menu changes

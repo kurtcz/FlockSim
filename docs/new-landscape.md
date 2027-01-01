@@ -269,6 +269,15 @@ is in `src/shaders/birds.wgsl`.
   marked `relief`, `trees`, `land` and `clouds` (`LIGHTER` in `src/flock.ts`), each also for
   WebGPU's compatibility level. Weak devices get those. `npm run build` does not
   read the shader at all: its errors show only in the browser.
+- **The sky is compiled for one landscape at a time**, as all of them in one took a
+  slow Windows computer most of a minute. `drawCode` in `src/flock.ts` writes the
+  landscape's number in place of each `horizon()` in the shader, and the compiler drops
+  what the others need. So ask `horizon()`, never `look.ahead.w`, and give a landscape
+  with a far horizon of its own a place in `HORIZONS`. Its sky is compiled when it is
+  first shown, under the waiting screen. Look at each one: an error in one landscape's
+  part may not show in another's.
+- **A computer slow to compile gets the Hills without relief, trees standing** (`SLOW` in
+  `src/flock.ts`): found by how long the predator takes alone, and kept for later visits.
 - **Some numbers are written twice**, in TypeScript and in the shader, such as the tree
   atlas's sizes and `NOISE_SIDE`. Change both; nothing checks that they agree.
 - **A step longer than a bank is wide goes through it.** At low detail a far lake in the
@@ -460,7 +469,7 @@ is in `src/shaders/birds.wgsl`.
 
 ## Before calling it done
 
-- [ ] `npm run build` passes, and all ten versions of the shader compile
+- [ ] `npm run build` passes, and all ten versions of the shader compile, for each horizon
 - [ ] Looked at in Firefox too, which reads shaders with other rules than Chrome. If there is
   only a plain grey ground, the browser fell back to the lightest shader: its console says why
 - [ ] Every river and lake followed along both banks: the vegetation never breaks off, near or far

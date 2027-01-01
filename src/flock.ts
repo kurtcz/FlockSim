@@ -6,6 +6,7 @@ import { BIRD_SHAPE } from './bird-shape';
 import { ROADS } from './roads';
 import { COVER_SIDE, LIE_LANDS, LIE_SIDE, Updraught } from './updraught';
 import { setRenderScale, type Gpu } from './gpu';
+import { painted } from './painted';
 import { Sea, SEA_SHADERS, seaHaze, seaNear } from './sea';
 import { CANYON_SHADERS, Canyon } from './canyon';
 import { MARSH_SHADERS, Marsh } from './marsh';
@@ -537,11 +538,12 @@ const COMPUTE_PASSES = [
   ['fly', 'birds'],
   ['hunt', 'one'],
 ] as const;
-const RENDER_PIPELINES = ['draw', 'species', 'shadow', 'hare', 'hareShadow', 'predator', 'sky', 'skyBlit', 'steady', 'steadyShow', 'glare', 'rain', 'snow', 'box', 'land'] as const;
+const RENDER_PIPELINES = ['draw', 'species', 'shadow', 'hare', 'hareShadow', 'predator', 'skyBlit', 'steady', 'steadyShow', 'glare', 'rain', 'snow', 'box', 'land'] as const;
 interface Pipelines {
   computeLayout: GPUBindGroupLayout;
   compute: Record<(typeof COMPUTE_PASSES)[number][0] | 'listen' | 'cull' | 'bakeNoise' | 'bakeCrests' | 'bakeLie' | 'bakeCover' | 'bakeNear' | 'bakeTrees' | 'bakeSpots' | 'bakeShade' | 'bakeShrubs', GPUComputePipeline>;
   render: Record<(typeof RENDER_PIPELINES)[number], GPURenderPipeline>;
+  skies: Skies;
 }
 interface PipelineDescriptors {
   computeLayout: GPUBindGroupLayout;
@@ -550,6 +552,36 @@ interface PipelineDescriptors {
 }
 const prepared = new WeakMap<GPUDevice, Pipelines>();
 const preparing = new WeakMap<GPUDevice, Promise<Pipelines>>();
+
+// The sky, with all the land and sea that it draws, is by far the longest to
+// compile: on a slow PC a minute or more, in which Firefox and the whole desktop
+// may stand still. So there is one for each horizon (HILLS and so on in
+// birds.wgsl), compiled when a landscape that has it is first shown.
+const HORIZONS = ['hills', 'sea', 'mountains', 'city', 'none', 'flat'];
+const FLAT = HORIZONS.indexOf('flat'); // the 2D sky: no horizon at all
+interface Skies {
+  made: Map<number, GPURenderPipeline>; // by horizon; never empty
+  coming: Set<number>;
+  light: number; // how light the shaders have had to be (an index into LIGHTER)
+  slow: boolean; // whether this computer is slow to compile (see SLOW)
+}
+
+// The horizon of a landscape, or for -1 that of the 2D sky. The coast is in the
+// sea's sky; the canyon and the marsh draw all their own land.
+function horizonOf(landscape: number): number {
+  const land = LANDSCAPES[landscape];
+  if (land === undefined) return FLAT;
+  return land === 'Coast' ? SEA : land === 'Canyon' || land === 'Marsh' ? NOTHING : landscape;
+}
+const skyName = (horizon: number) => `sky ${HORIZONS[horizon]}`;
+
+// Seconds the predator, one of the larger shaders, takes to compile on its own, above
+// which a computer is slow. There the hills' sky, the longest of all, goes without
+// the ground in relief, which more than halves it: they look as they do at Low.
+const SLOW = 2.5;
+const CACHED = 0.1; // seconds: sooner than this it came from the browser's cache, which tells nothing
+const lightness = ({ light, slow }: Pick<Skies, 'light' | 'slow'>, horizon: number) =>
+  slow && HORIZONS[horizon] === 'hills' ? Math.max(light, 1) : light;
 
 // For the glare, which asks only whether the sun stands behind the land: compiled
 // without the ground in relief, the longest part by far (see RELIEF in birds.wgsl).
@@ -568,8 +600,12 @@ const FADING: GPUBlendState = {
 // colour, then the clouds and the rain. What is marked //<painted> colours those
 // trees where the relief, which otherwise does, is left out.
 const LIGHTER = [[], ['relief'], ['relief', 'trees'], ['relief', 'trees', 'land'], ['relief', 'trees', 'land', 'clouds']];
-function drawCode(compat: boolean, without: string[]): string {
+// With `horizon`, for that one alone: its number takes the place of each call of
+// horizon(), so that the compiler drops what the others need before it starts on
+// it. (As an override constant it took up to 20 times as long on Windows.)
+function drawCode(compat: boolean, without: string[], horizon = -1): string {
   let code = common + birdsCode + speciesCode + (compat ? texturedCode : storedCode);
+  if (horizon >= 0) code = code.replace(/(fn )?horizon\(\)/g, (call, made) => (made ? call : String(horizon)));
   const painted = without.includes('relief') && !without.includes('trees');
   for (const part of painted ? without : ['painted', ...without]) {
     code = code.replace(new RegExp(`//<${part}>[^]*?//</${part}>`, 'g'), part === 'land' ? 'return plain_land(c, d);' : '');
@@ -650,6 +686,24 @@ class Mirror {
   }
 }
 
+// Drawn before all else, behind everything.
+const BEHIND: GPUDepthStencilState = { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'always' };
+
+// Also for the smaller picture (see skyLowTarget), which has a depth
+// buffer only for this. A second pipeline without one was compiled at the
+// same time, and Chrome on a Mac then compiled the shader, the longest of
+// all, anew on one of the next few visits: some 15 seconds.
+function skyDescriptor({ device, format, compat }: Gpu, horizon: number, without: string[]): GPURenderPipelineDescriptor {
+  const module = device.createShaderModule({ code: drawCode(compat, without, horizon) });
+  return {
+    layout: drawLayouts(device, compat).sky,
+    vertex: { module, entryPoint: 'vs_seen' },
+    fragment: { module, entryPoint: 'fs_sky', targets: [{ format }] },
+    primitive: { topology: 'triangle-list' },
+    depthStencil: BEHIND,
+  };
+}
+
 // `without`: the parts left out of the drawing shaders (see LIGHTER).
 function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] = []): PipelineDescriptors {
   const visibility = GPUShaderStage.COMPUTE;
@@ -674,7 +728,6 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
     primitive: { topology: 'triangle-list' },
     depthStencil,
   });
-  const behind: GPUDepthStencilState = { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'always' };
   const solid: GPUDepthStencilState = { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less-equal' };
   return {
     computeLayout,
@@ -756,12 +809,7 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
         primitive: { topology: 'triangle-list' },
         depthStencil: solid,
       },
-      // Also for the smaller picture (see skyLowTarget), which has a depth
-      // buffer only for this. A second pipeline without one was compiled at the
-      // same time, and Chrome on a Mac then compiled the shader, the longest of
-      // all, anew on one of the next few visits: some 15 seconds.
-      sky: { ...sky('sky', 'fs_sky', behind), vertex: { module: draw, entryPoint: 'vs_seen' } },
-      skyBlit: sky('skyBlit', 'fs_sky_low', behind),
+      skyBlit: sky('skyBlit', 'fs_sky_low', BEHIND),
       steady: {
         layout: 'auto',
         vertex: { module: steady, entryPoint: 'steady_vs' },
@@ -773,10 +821,10 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
         vertex: { module: steady, entryPoint: 'steady_vs' },
         fragment: { module: steady, entryPoint: 'steady_show', targets: [{ format }] },
         primitive: { topology: 'triangle-list' },
-        depthStencil: behind,
+        depthStencil: BEHIND,
       },
       glare: {
-        ...sky('glare', 'fs_glare', behind),
+        ...sky('glare', 'fs_glare', BEHIND),
         vertex: { module: draw, entryPoint: 'vs_glare', constants: FAR_ONLY },
         fragment: {
           module: draw,
@@ -786,7 +834,7 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
       },
       // Rain falling past the eye (3D), over everything.
       rain: {
-        ...sky('rain', 'fs_rain', behind),
+        ...sky('rain', 'fs_rain', BEHIND),
         fragment: {
           module: draw,
           entryPoint: 'fs_rain',
@@ -802,7 +850,7 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
           entryPoint: 'fs_flake',
           targets: [{ format, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } } }],
         },
-        depthStencil: behind,
+        depthStencil: BEHIND,
       },
       box: {
         layout: layouts.box,
@@ -825,7 +873,7 @@ function pipelineDescriptors({ device, format, compat }: Gpu, without: string[] 
         depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'less-equal' },
       },
       // The 2D sky's scenery (see setLand).
-      land: sky('land', 'fs_land', behind),
+      land: sky('land', 'fs_land', BEHIND),
     },
   };
 }
@@ -853,10 +901,13 @@ export interface Watcher {
   asked(names: string[]): Promise<void>;
   ready(name: string): void;
   starting?(name: string): Promise<void>; // told only when compiling one at a time
+  slow(): boolean | undefined; // whether this computer is slow to compile, if that was found before
+  judged(took: number, slow: boolean): void; // that is found: the predator took so many seconds
 }
 
-// Compiles the flock's pipelines for `gpu` in the background.
-export function preparePipelines(gpu: Gpu, watcher?: Watcher): Promise<void> {
+// Compiles the flock's pipelines for `gpu` in the background, with the sky of
+// `landscape` only (-1 in 2D).
+export function preparePipelines(gpu: Gpu, landscape: number, watcher?: Watcher): Promise<void> {
   const { device } = gpu;
   let promise = preparing.get(device);
   if (!promise) {
@@ -867,12 +918,36 @@ export function preparePipelines(gpu: Gpu, watcher?: Watcher): Promise<void> {
       made.then(() => watcher?.ready(name), () => {}); // a failure is dealt with below
       return made;
     };
-    const compiling = () => Promise.all([
-      Promise.allSettled(computeNames.map((name) => watched(name, device.createComputePipelineAsync(d.compute[name])))),
-      Promise.allSettled(renderNames.map((name) => watched(name, device.createRenderPipelineAsync(d.render[name])))),
-    ]);
-    const asked = watcher?.asked([...computeNames, ...renderNames]) ?? Promise.resolve();
-    promise = asked.then(compiling).then(async ([computed, rendered]) => {
+    const started = new Map<string, Promise<GPURenderPipeline>>();
+    const draws = (name: keyof Pipelines['render']) => {
+      if (!started.has(name)) started.set(name, watched(name, device.createRenderPipelineAsync(d.render[name])));
+      return started.get(name)!;
+    };
+    // Whether this computer is slow: from before, or by how long the predator takes
+    // with nothing else compiling, after a small one for which the shaders are read.
+    const judge = async () => {
+      const known = watcher?.slow();
+      if (!watcher || known !== undefined) return known ?? false;
+      await Promise.allSettled([draws('box')]);
+      const began = performance.now();
+      const [{ status }] = await Promise.allSettled([draws('predator')]);
+      const took = (performance.now() - began) / 1000;
+      if (status === 'fulfilled' && took > CACHED) watcher.judged(took, took > SLOW);
+      return took > SLOW;
+    };
+    const horizon = horizonOf(landscape);
+    const skies: Skies = { made: new Map(), coming: new Set(), light: 0, slow: false };
+    const skyWith = (light: number) => device.createRenderPipelineAsync(skyDescriptor(gpu, horizon, LIGHTER[light]));
+    const compiling = async () => {
+      skies.slow = await judge();
+      return Promise.all([
+        Promise.allSettled(computeNames.map((name) => watched(name, device.createComputePipelineAsync(d.compute[name])))),
+        Promise.allSettled(renderNames.map(draws)),
+        Promise.allSettled([watched(skyName(horizon), skyWith(lightness(skies, horizon)))]),
+      ]);
+    };
+    const asked = watcher?.asked([...computeNames, ...renderNames, skyName(horizon)]) ?? Promise.resolve();
+    promise = asked.then(compiling).then(async ([computed, rendered, [sky]]) => {
       // Those that failed are tried again, one at a time: all at once may have
       // been too much for the driver. Then, those that draw, from ever lighter shaders.
       const compute: GPUComputePipeline[] = [];
@@ -900,10 +975,13 @@ export function preparePipelines(gpu: Gpu, watcher?: Watcher): Promise<void> {
         render.push(pipeline);
         light += tried;
       }
+      skies.light = light;
+      skies.made.set(horizon, sky.status === 'fulfilled' ? sky.value : await lighterSky(gpu, skies, horizon, sky.reason));
       const made: Pipelines = {
         computeLayout: d.computeLayout,
         compute: Object.fromEntries(computeNames.map((name, k) => [name, compute[k]])) as Pipelines['compute'],
         render: Object.fromEntries(renderNames.map((name, k) => [name, render[k]])) as Pipelines['render'],
+        skies,
       };
       prepared.set(device, made);
       return made;
@@ -913,13 +991,43 @@ export function preparePipelines(gpu: Gpu, watcher?: Watcher): Promise<void> {
   return promise.then(() => undefined);
 }
 
+// The sky of `horizon` again, after it failed for `reason`: as it was, and then ever lighter.
+async function lighterSky(gpu: Gpu, skies: Skies, horizon: number, reason: unknown): Promise<GPURenderPipeline> {
+  const from = lightness(skies, horizon);
+  const tries = LIGHTER.slice(from).map((without) => () => gpu.device.createRenderPipelineAsync(skyDescriptor(gpu, horizon, without)));
+  const { pipeline, tried } = await compiled(skyName(horizon), reason, tries);
+  if (tried) skies.light = from + tried;
+  return pipeline;
+}
+
+// Compiles the sky of `horizon` too, unless it is there or on its way: once the
+// page has drawn its loading screen over the view.
+function bringSky(gpu: Gpu, skies: Skies, horizon: number): void {
+  const { made, coming } = skies;
+  if (made.has(horizon) || coming.has(horizon)) return;
+  coming.add(horizon);
+  void painted()
+    .then(() => gpu.device.createRenderPipelineAsync(skyDescriptor(gpu, horizon, LIGHTER[lightness(skies, horizon)])))
+    .catch((e) => lighterSky(gpu, skies, horizon, e))
+    .catch((e) => {
+      console.warn(e);
+      return [...made.values()][0]; // another's, rather than wait for ever
+    })
+    .then((sky) => {
+      made.set(horizon, sky);
+      coming.delete(horizon);
+    });
+}
+
 // As preparePipelines, for a driver that failed at that: only the lightest
 // shaders, one at a time. Should some fail still, the error says which. For
 // diagnostics (diag.ts), the full shaders one at a time too.
-export async function preparePlainly(gpu: Gpu, watcher?: Watcher, light = true): Promise<void> {
+export async function preparePlainly(gpu: Gpu, landscape: number, watcher?: Watcher, light = true): Promise<void> {
   const { device } = gpu;
   const d = pipelineDescriptors(gpu, light ? LIGHTER[LIGHTER.length - 1] : []);
-  await watcher?.asked([...Object.keys(d.compute), ...Object.keys(d.render)]);
+  const horizon = horizonOf(landscape);
+  await watcher?.asked([...Object.keys(d.compute), ...Object.keys(d.render), skyName(horizon)]);
+  const times: Record<string, number> = {}; // seconds
   const failed: string[] = [];
   let why = '';
   void device.lost.then((info) => (why += ` The device was lost: ${info.message || info.reason}.`));
@@ -928,7 +1036,9 @@ export async function preparePlainly(gpu: Gpu, watcher?: Watcher, light = true):
     for (const [name, descriptor] of Object.entries(descriptors)) {
       try {
         await watcher?.starting?.(name);
+        const began = performance.now();
         made[name] = await make(descriptor);
+        times[name] = (performance.now() - began) / 1000;
         watcher?.ready(name);
       } catch (e) {
         failed.push(name);
@@ -939,13 +1049,24 @@ export async function preparePlainly(gpu: Gpu, watcher?: Watcher, light = true):
   };
   const compute = await each(d.compute, (c) => device.createComputePipelineAsync(c));
   const render = await each(d.render, (r) => device.createRenderPipelineAsync(r));
+  const skies: Skies = { made: new Map(), coming: new Set(), light: light ? LIGHTER.length - 1 : 0, slow: false };
+  if (!light) {
+    const took = times.predator ?? 0;
+    skies.slow = watcher?.slow() ?? took > SLOW;
+    if (watcher?.slow() === undefined && took > CACHED) watcher?.judged(took, skies.slow);
+  }
+  // Last, as what is found of the others decides which.
+  const last = { [skyName(horizon)]: skyDescriptor(gpu, horizon, LIGHTER[lightness(skies, horizon)]) };
+  const sky = await each(last, (r) => device.createRenderPipelineAsync(r));
+  for (const pipeline of Object.values(sky)) skies.made.set(horizon, pipeline);
   if (failed.length) {
-    const worked = [...Object.keys(compute), ...Object.keys(render)];
+    const worked = [...Object.keys(compute), ...Object.keys(render), ...Object.keys(sky)];
+    const draws: Record<string, GPURenderPipelineDescriptor> = { ...d.render, ...last };
     // Which half of the first that failed to draw is at fault: its vertices alone, with no pixels.
-    const name = failed.find((n) => n in d.render) as keyof Pipelines['render'] | undefined;
+    const name = failed.find((n) => n in draws);
     const vertices =
       name &&
-      (await device.createRenderPipelineAsync({ ...d.render[name], fragment: undefined }).then(
+      (await device.createRenderPipelineAsync({ ...draws[name], fragment: undefined }).then(
         () => ` The vertex half of ${name} compiles alone.`,
         () => ` The vertex half of ${name} fails alone too.`,
       ));
@@ -954,18 +1075,20 @@ export async function preparePlainly(gpu: Gpu, watcher?: Watcher, light = true):
         `It could compile: ${worked.join(', ') || 'none'}. Graphics chip: ${gpu.chip}${gpu.compat ? ' (compatibility level)' : ''}.${vertices ?? ''} ${why}`,
     );
   }
-  prepared.set(device, { computeLayout: d.computeLayout, compute, render } as Pipelines);
+  prepared.set(device, { computeLayout: d.computeLayout, compute, render, skies } as Pipelines);
 }
 
 // The pipelines for `gpu`: as prepared, or compiled now if they were not.
-function pipelinesFor(gpu: Gpu): Pipelines {
+function pipelinesFor(gpu: Gpu, landscape: number): Pipelines {
   const { device } = gpu;
   let made = prepared.get(device);
   if (!made) {
     const d = pipelineDescriptors(gpu);
     const compute = Object.fromEntries(Object.entries(d.compute).map(([name, desc]) => [name, device.createComputePipeline(desc)]));
     const render = Object.fromEntries(Object.entries(d.render).map(([name, desc]) => [name, device.createRenderPipeline(desc)]));
-    made = { computeLayout: d.computeLayout, compute, render } as Pipelines;
+    const horizon = horizonOf(landscape);
+    const sky = device.createRenderPipeline(skyDescriptor(gpu, horizon, []));
+    made = { computeLayout: d.computeLayout, compute, render, skies: { made: new Map([[horizon, sky]]), coming: new Set(), light: 0, slow: false } } as Pipelines;
     prepared.set(device, made);
   }
   return made;
@@ -1017,7 +1140,7 @@ export class Flock {
   private readonly passes: { pipeline: GPUComputePipeline; size: 'birds' | 'cells' | 'one' }[];
   private readonly drawPipeline: GPURenderPipeline;
   private drawGroup!: GPUBindGroup;
-  private readonly skyPipeline: GPURenderPipeline;
+  private readonly skies: Skies;
   private skyGroup!: GPUBindGroup;
   // While the eye flies low, the 3D sky drawn smaller (SKY_SCALES) and spread over the canvas (see fs_sky_low).
   private readonly skyBlitPipeline: GPURenderPipeline;
@@ -1487,7 +1610,7 @@ export class Flock {
       return { binding: binding + MIRRORED, resource: mirror.texture.createView() };
     };
 
-    const pipelines = pipelinesFor(gpu);
+    const pipelines = pipelinesFor(gpu, this.is3d ? settings.landscape : -1);
     this.landPipeline = pipelines.render.land;
     this.computeGroup = device.createBindGroup({
       layout: pipelines.computeLayout,
@@ -1724,7 +1847,7 @@ export class Flock {
     this.shadowPipeline = pipelines.render.shadow;
     this.harePipeline = pipelines.render.hare;
     this.hareShadowPipeline = pipelines.render.hareShadow;
-    this.skyPipeline = pipelines.render.sky;
+    this.skies = pipelines.skies;
     this.skyBlitPipeline = pipelines.render.skyBlit;
     this.steadyPipeline = pipelines.render.steady;
     this.steadyShowPipeline = pipelines.render.steadyShow;
@@ -1879,6 +2002,7 @@ export class Flock {
   // `camera` is used in 3D only.
   frame(dt: number, sky: SkyColours, camera: View): void {
     const { device, context } = this.gpu;
+    if (this.awaitsSky) bringSky(this.gpu, this.skies, horizonOf(this.settings.landscape));
     const bare = winterIn(this.settings.season) > 0.5;
     // (Another season's come fine at once: the land waits for them, see turnSeason.)
     if (this.is3d && bare !== this.treesBare) void this.loadTrees(bare, this.treesIn && this.wooded && this.wantsFine);
@@ -2356,9 +2480,22 @@ export class Flock {
     return sea && !this.waves?.broken && !this.waves?.whole;
   }
 
+  // Whether the sky of this landscape is still being compiled, however long that takes.
+  get awaitsSky(): boolean {
+    return this.is3d && !this.skies.made.has(horizonOf(this.settings.landscape));
+  }
+
+  // That sky, or while it is awaited another's, under the loading screen. Any
+  // of them draws the 2D sky.
+  private get skyPipeline(): GPURenderPipeline {
+    const { made } = this.skies;
+    return made.get(horizonOf(this.is3d ? this.settings.landscape : -1)) ?? [...made.values()][0];
+  }
+
   // Whether anything of the land drawn is still to come: the coast's or the
   // canyons' map and the pipeline that draws them, the trees, the rock, the waves, the clouds.
   private get landMissing(): boolean {
+    if (this.awaitsSky) return true;
     const coast = this.coast;
     const apart = this.drawnApart;
     return (!!coast && !coast.ready) || (!!apart && !apart.ready) || this.awaitsTrees || this.awaitsHills || this.awaitsWaves || this.awaitsClouds;
@@ -2559,7 +2696,7 @@ export class Flock {
       ...light.colour, light.strength,
       ...x, light.moon ? 1 : 0,
       ...y, (performance.now() / 1000) % 1000,
-      ...ahead, LANDSCAPES[land] === 'Coast' ? SEA : LANDSCAPES[land] === 'Canyon' || LANDSCAPES[land] === 'Marsh' ? NOTHING : land,
+      ...ahead, horizonOf(land),
       ...this.sea, (this.hideFalcon ? 1 : 0) + (this.paleOverSea ? 2 : 0) + 4 * (this.hideRaptor + 1),
       // The real bird drawn, if one is: which (1 for the first), the canvas's
       // height for its levels of detail, and where its shape begins.
@@ -2709,7 +2846,7 @@ export class Flock {
       );
       s = this.steady = { pictures, joins, shows, small: low.texture, aside: [0, 0], at: 0, land: '', view: null };
     }
-    const land = `${this.settings.landscape} ${this.seasonShown}`;
+    const land = `${this.settings.landscape} ${this.seasonShown} ${this.awaitsSky}`;
     const rays = this.lookData.subarray(LOOK_RAYS, LOOK_RAYS + 12);
     const [x, z, y] = this.sea;
     const view = [...rays, x, Math.max(y, 1e-3), z, 0];

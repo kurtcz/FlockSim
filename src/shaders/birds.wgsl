@@ -136,7 +136,7 @@ fn open_sky(d: vec3f, with_disc: bool) -> vec3f {
   let elevation = asin(clamp(d.y, -1.0, 1.0));
   var c = sky_at((elevation - SKY_LOW) / (SKY_HIGH - SKY_LOW));
   c *= 1.0 - 0.15 * smoothstep(0.0, 0.5, -d.y);
-  let over = i32(look.ahead.w + 0.5);
+  let over = horizon();
   if (over == HILLS || over == MOUNTAINS) {
     // By day the sky over land pales toward the horizon, where one looks through
     // the most air, and the haze before the far hills is of that colour (see dry_sky_seen).
@@ -587,7 +587,7 @@ fn in_rain(c: vec3f, d: vec3f, rain: f32) -> vec3f {
   let below = smoothstep(0.0, -0.04, d.y) * rain * (1.0 - winter()); // (snow wets nothing)
   if (below > 0.0) {
     w = mix(w, vec3f(luminance(w)), 0.18 * below) * (1.0 - 0.2 * below);
-    let paved = select(0.12, 0.3, i32(look.ahead.w + 0.5) == CITY);
+    let paved = select(0.12, 0.3, horizon() == CITY);
     let grazing = pow(clamp(1.0 + d.y, 0.0, 1.0), 10.0);
     w = mix(w, look.sky_horizon.rgb, paved * grazing * below);
   }
@@ -788,15 +788,18 @@ fn dry_sky_seen(d: vec3f) -> vec3f {
   c = eased(c);
   //<land>
   let elevation = asin(clamp(d.y, -1.0, 1.0));
-  let kind = i32(look.ahead.w + 0.5);
+  let kind = horizon();
   // Where the hills and valleys underneath are met (from low among them, also
   // above the horizon).
   var ray = LandRay(false, 0.0, ReliefHit(false, 0.0, Ground(0.0, M_GROUND, vec2f(0.0), 0.0, 0), vec3f(0.0)));
+  if (kind == NO_HORIZON) {
+    return c;
+  }
   if (kind == HILLS || kind == MOUNTAINS) {
     ray = land_ray(d, kind == HILLS);
     seen_at = select(select(0.0, eye_height() / max(-d.y, 1e-4), d.y < -0.001), ray.t, ray.found);
   }
-  if ((!ray.found && elevation > select(select(0.1, 0.2, kind == CITY), 0.32, kind == MOUNTAINS)) || kind == NO_HORIZON) {
+  if (!ray.found && elevation > select(select(0.1, 0.2, kind == CITY), 0.32, kind == MOUNTAINS)) {
     return c;
   }
   let az = atan2(d.x, d.z);
@@ -834,7 +837,7 @@ fn dry_sky_seen(d: vec3f) -> vec3f {
 // All there is of the land or the sea on a device that can't compile the rest
 // (see LIGHTER in flock.ts): one colour below the horizon, paling toward it.
 fn plain_land(c: vec3f, d: vec3f) -> vec3f {
-  let kind = i32(look.ahead.w + 0.5);
+  let kind = horizon();
   if (kind == NO_HORIZON) {
     return c;
   }
@@ -1133,6 +1136,12 @@ const MOUNTAINS = 2;
 const CITY = 3;
 const NOTHING = 4; // also the canyon, which draws its own land
 const NO_HORIZON = 4;
+const FLAT = 5; // none at all: the 2D sky, when it is compiled for that alone
+// Where the sky is compiled for one horizon, its number stands in place of each
+// call, and the compiler leaves out the others, long to compile (see drawCode in flock.ts).
+fn horizon() -> i32 {
+  return i32(look.ahead.w + 0.5);
+}
 
 fn hash1(x: f32) -> f32 {
   return fract(sin(x * 127.1 + 311.7) * 43758.5453);
@@ -1736,7 +1745,7 @@ fn bake_shade(@builtin(global_invocation_id) id: vec3u) {
   let side = u32(NOISE_SIDE);
   let row = id.x / side; // of the band
   let at = vec2f(f32(id.x % side), f32(row + u32(look.season.z)));
-  let farm = i32(look.ahead.w + 0.5) != MOUNTAINS;
+  let farm = horizon() != MOUNTAINS;
   let grid = 2.0 * LAND_HALF / f32(NOISE_SIDE);
   let way = toward_sun();
   let climb = max(look.sun.y, 0.02) / max(length(look.sun.xz), 1e-3);
@@ -1781,7 +1790,7 @@ fn bake_shrubs(@builtin(global_invocation_id) id: vec3u) {
   let first = floor(shrub_among(look.eye_sea.xy)) - f32(NOISE_SIDE) / 2.0;
   let away = at - first;
   let c = first + away - f32(NOISE_SIDE) * floor(away / f32(NOISE_SIDE));
-  let made = shrub_made(c, i32(look.ahead.w + 0.5) != MOUNTAINS);
+  let made = shrub_made(c, horizon() != MOUNTAINS);
   near_baked[id.x] = vec2u(pack2x16float(made.xy), pack2x16float(made.zw));
 }
 
@@ -8589,7 +8598,7 @@ struct SeenOut {
 fn vs_seen(@builtin(vertex_index) v: u32) -> SeenOut {
   let xy = vec2f(f32((v << 1u) & 2u), f32(v & 2u)) * 2.0 - 1.0; // (as vs_sky)
   var out = SeenOut(vec4f(xy, 0.0, 1.0), xy.y * 0.5 + 0.5, xy, 0.0);
-  let kind = i32(look.ahead.w + 0.5);
+  let kind = horizon();
   if (RELIEF && look.sun.w > 0.5 && (kind == HILLS || kind == MOUNTAINS)) {
     out.in_wood = eye_in_wood(kind != MOUNTAINS);
   }
@@ -8598,6 +8607,9 @@ fn vs_seen(@builtin(vertex_index) v: u32) -> SeenOut {
 
 @fragment
 fn fs_sky(in: SeenOut) -> @location(0) vec4f {
+  if (horizon() == FLAT) {
+    return vec4f(sky_at(in.height) + dither(in.pos.xy), 1.0);
+  }
   var c: vec3f;
   if (look.sun.w > 0.5) {
     used_to_wood = in.in_wood;
@@ -9439,7 +9451,7 @@ fn paled(view: vec3f) -> f32 {
     return 0.0;
   }
   // (Over quickly, and only when the sun is low: half way they are as grey as the rock.)
-  let sunny = i32(look.ahead.w + 0.5) == NOTHING && look.ray_x.w < 0.5;
+  let sunny = horizon() == NOTHING && look.ray_x.w < 0.5;
   let bright = select(0.0, smoothstep(0.15, 0.22, look.sun.y), sunny);
   return smoothstep(0.0, -0.06, normalize(view).y) * (1.0 - bright);
 }

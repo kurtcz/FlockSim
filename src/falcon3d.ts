@@ -922,8 +922,9 @@ async function start(): Promise<void> {
   const { light } = await startDiagnostics();
   bakeAhead(0); // trees in leaf: the first level is over the sea, and the first over land is in autumn
   // The loading screen shows the land of the level the game opens at.
-  document.getElementById('loader')?.setAttribute('data-land', LEVELS[nextUp()].land ?? 'Sea');
-  const gpu = await prepareGpu(canvas, light);
+  const first = LEVELS[nextUp()].land ?? 'Sea';
+  document.getElementById('loader')?.setAttribute('data-land', first);
+  const gpu = await prepareGpu(canvas, LANDSCAPES.indexOf(first), light);
   gpu.device.lost.then((info) => showMessage(`The GPU device was lost: ${info.message}`));
 
   if (gpu.compat) {
@@ -4625,6 +4626,7 @@ async function start(): Promise<void> {
           awaitedSince = now;
           arrived = false;
         }
+        if (flock.awaitsSky) awaitedSince = now; // (compiling takes as long as it takes)
         // (Once there it stays: more detail, or another season, comes in while flying.)
         const waiting = !arrived && flock.awaitsLand && now - awaitedSince < LAND_WAIT;
         arrived = !waiting;

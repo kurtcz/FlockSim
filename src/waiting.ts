@@ -32,12 +32,14 @@ export class LandWait {
   // Call after each frame, once the page's first loading screen is gone.
   look(flock: Flock, land: number, name: string): void {
     const now = performance.now();
-    if (land !== this.land) {
+    // (A sky not compiled yet: also of the same land, on coming to it from 2D.)
+    if (land !== this.land || (flock.awaitsSky && !this.waiting)) {
       this.land = land;
       this.since = now;
       this.waiting = true;
     }
     if (!this.waiting && this.screen.hidden) return;
+    if (flock.awaitsSky) this.since = now; // (compiling takes as long as it takes)
     this.waiting = this.waiting && flock.awaitsLand && now - this.since < LAND_WAIT;
     flock.unseen = this.waiting;
     this.title.textContent = name;

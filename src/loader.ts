@@ -7,6 +7,7 @@ import { initGpu, type Gpu } from './gpu';
 import { preparePipelines, preparePlainly, shadersMark, type Flock, type Watcher } from './flock';
 import { winterIn } from './season';
 import { bakedRock, bakedTrees } from './tree-baking';
+import { painted } from './painted';
 import { breathe, diagnosing, loaded, note } from './diag';
 
 const HOLD = 200; // ms the full bar is held before fading, after a wait long enough to notice one
@@ -15,11 +16,23 @@ export const LAND_WAIT = 45000; // ms what is still to come of the land is waite
 const COMPILED = 0.92; // how far the bar is once the shaders are compiled, 0 to 1
 const SWEEP = 0.7; // seconds the whole bar would take to fill at the end: what is left of it then fills at that pace
 
-// Seconds each pipeline takes to compile when the browser doesn't have it
-// cached, all of them being compiled at once: these, until this browser has
-// shown how long they take here. The others are QUICK.
-const TIMES: Record<string, number> = { land: 1.3, species: 1.3, glare: 2.2, predator: 2.4, sky: 8.2 };
-const QUICK = 0.6;
+// Seconds until each pipeline is compiled when the browser doesn't have it
+// cached, the predator alone and then all others at once (see preparePipelines):
+// these, until this browser has shown how long they take here. The others take
+// OTHERS. Of the skies only that of the landscape shown is compiled.
+const TIMES: Record<string, number> = {
+  predator: 1.6,
+  land: 2.8,
+  species: 2.9,
+  glare: 3.4,
+  'sky hills': 6.8,
+  'sky sea': 3.8,
+  'sky mountains': 5.8,
+  'sky city': 3.8,
+  'sky none': 3.3,
+};
+const OTHERS = 2.5;
+const QUICK = 0.6; // the least expected of them all, and of one where they are compiled in turn
 const OVERDUE = 0.2; // the share of its way the bar still has to go when all should be ready
 const LATE = [1, 1.5, 2, 3, 5, 8, 14, 25, 50]; // times as long as expected, between which it goes ever slower
 const ALONE = 0.9; // of that time, when only one or two are compiled, the rest being cached
@@ -35,6 +48,10 @@ const TIMES_KEY = 'flocksim-compile-times';
 // server: there a shader half edited would leave the browser without any land
 // long after it is mended.
 const PLAIN_KEY = 'flocksim-plain';
+
+// Kept once it is found whether this computer is slow to compile (see SLOW in
+// flock.ts): the same, and then that. So every visit has the same hills.
+const SLOW_KEY = 'flocksim-slow';
 
 const element = (name: string) => document.querySelector<HTMLElement>(name);
 
@@ -151,7 +168,7 @@ class CompileBar implements Watcher {
       this.frame = requestAnimationFrame(tick);
     };
     tick();
-    await drawn();
+    await painted();
     this.began = performance.now();
   }
 
@@ -181,6 +198,31 @@ class CompileBar implements Watcher {
     }
   }
 
+  slow(): boolean | undefined {
+    if (import.meta.env.DEV) return undefined;
+    try {
+      const kept = localStorage.getItem(SLOW_KEY);
+      return kept === `${failing()} slow` ? true : kept === `${failing()} quick` ? false : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  judged(took: number, slow: boolean): void {
+    note(`${slow ? 'slow' : 'quick'} to compile: the predator took ${took.toFixed(1)} s`);
+    // Alone, it tells how slow this browser is, even if none was measured here before.
+    if (!this.known && !this.inTurn) {
+      this.slowness = Math.min(Math.max(took / TIMES.predator, 0.5), 8);
+      this.go();
+    }
+    if (import.meta.env.DEV) return;
+    try {
+      localStorage.setItem(SLOW_KEY, `${failing()} ${slow ? 'slow' : 'quick'}`);
+    } catch {
+      // Storage blocked: found anew each time, then.
+    }
+  }
+
   // The bar goes on, slowly, while the page is made.
   stop(): void {
     cancelAnimationFrame(this.frame);
@@ -189,7 +231,7 @@ class CompileBar implements Watcher {
   }
 
   private expected(name: string): number {
-    return (this.times[name] ?? QUICK) * (this.alone ? ALONE : 1);
+    return (this.times[name] ?? OTHERS) * (this.alone ? ALONE : 1);
   }
 
   // Seconds until all are ready, as far as can be told.
@@ -215,16 +257,6 @@ class CompileBar implements Watcher {
     this.due = due;
     send(LATE.map((late) => ({ after: end * late, far: COMPILED - (rest * OVERDUE) / late })));
   }
-}
-
-// Resolves when the browser has drawn what the page is now; at once in a tab
-// out of sight, which draws nothing.
-function drawn(): Promise<void> {
-  if (document.hidden) return Promise.resolve();
-  return new Promise((done) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => done()));
-    window.setTimeout(done, 1000);
-  });
 }
 
 // What is kept under PLAIN_KEY: this browser, with these shaders.
@@ -277,8 +309,9 @@ function watchGpu({ device, chip, compat, format, canvas }: Gpu): void {
 }
 
 // Sets up WebGPU and compiles the flock's shaders, showing how far it has got.
+// `landscape`: the one shown first, whose sky is compiled now; -1 in 2D.
 // `light`: with the lightest shaders, asked for when diagnosing.
-export async function prepareGpu(canvas: HTMLCanvasElement, light = false): Promise<Gpu> {
+export async function prepareGpu(canvas: HTMLCanvasElement, landscape = -1, light = false): Promise<Gpu> {
   note('setting up WebGPU');
   await breathe();
   let gpu = await initGpu(canvas);
@@ -287,13 +320,13 @@ export async function prepareGpu(canvas: HTMLCanvasElement, light = false): Prom
   // Compiling the shaders: the long part, on a first visit.
   let bar = new CompileBar(diagnosing || plain());
   if (diagnosing) {
-    await preparePlainly(gpu, bar, light);
+    await preparePlainly(gpu, landscape, bar, light);
   } else if (plain()) {
     note('the lightest shaders, as this browser failed at the full ones before');
-    await preparePlainly(gpu, bar);
+    await preparePlainly(gpu, landscape, bar);
   } else {
     try {
-      await preparePipelines(gpu, bar);
+      await preparePipelines(gpu, landscape, bar);
     } catch (e) {
       // What failed may have left the driver in a bad way: from the start, then,
       // on a new device, asking as little of it as can be, now and on later visits.
@@ -315,7 +348,7 @@ export async function prepareGpu(canvas: HTMLCanvasElement, light = false): Prom
         throw new Error(`${say(e)} Graphics chip: ${chip}. Starting again failed: ${say(e2)}`);
       }
       bar = new CompileBar(true);
-      await preparePlainly(gpu, bar);
+      await preparePlainly(gpu, landscape, bar);
     }
   }
   bar.stop();
@@ -339,12 +372,13 @@ export function whenDrawn(gpu: Gpu, shown?: () => Flock | null | undefined): voi
         loader.classList.add('done');
         loader.addEventListener('transitionend', () => loader.remove(), { once: true });
       };
-      const drawn = performance.now();
+      let drawn = performance.now();
       let waiting = true;
       const fill = () => {
         const now = performance.now();
         if (waiting) {
           const flock = shown?.();
+          if (flock?.awaitsSky) drawn = now; // (compiling takes as long as it takes)
           waiting = !!flock?.awaitsLand && now - drawn < LAND_WAIT;
           if (flock) flock.unseen = waiting;
           if (!waiting) {
