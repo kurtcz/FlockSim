@@ -35,11 +35,11 @@ export function bakedKinds(kinds: number[], bare: boolean, fine: boolean): Promi
   return made;
 }
 
-// And fine, with every leaf or, bare, every twig.
-export const bakedFine = (bare: boolean): Promise<TreePictures[]> => bake(ORDER, bare, TREE_FINE);
+// And fine, with every leaf or, bare, every twig. Once `unwanted`, the work stops, and the promise never settles.
+export const bakedFine = (bare: boolean, unwanted: AbortSignal): Promise<TreePictures[]> => bake(ORDER, bare, TREE_FINE, unwanted);
 
 // The pictures of `kinds`, each at its own number.
-function bake(kinds: readonly number[], bare: boolean, tile: number): Promise<TreePictures[]> {
+function bake(kinds: readonly number[], bare: boolean, tile: number, unwanted?: AbortSignal): Promise<TreePictures[]> {
   return new Promise((resolve, reject) => {
     const baked: TreePictures[] = [];
     const waiting = [...kinds];
@@ -47,6 +47,7 @@ function bake(kinds: readonly number[], bare: boolean, tile: number): Promise<Tr
     const count = Math.min(kinds.length, Math.max((navigator.hardwareConcurrency || 4) - SPARE, 2), WORKERS);
     for (let n = 0; n < count; n++) {
       const worker = new Worker(new URL('./trees-worker.ts', import.meta.url), { type: 'module' });
+      unwanted?.addEventListener('abort', () => worker.terminate());
       let kind: number | undefined;
       const next = () => {
         kind = waiting.shift();

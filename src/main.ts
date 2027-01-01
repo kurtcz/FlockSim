@@ -439,6 +439,7 @@ async function start(): Promise<void> {
   let last = performance.now();
   let frames = 0;
   let since = last;
+  let treesAhead = -1; // the landscape whose other season's trees are baked ahead, or being so
   const tick = (now: number) => {
     const dt = Math.min((now - last) / 1000, 1 / 30);
     last = now;
@@ -458,6 +459,12 @@ async function start(): Promise<void> {
 
     frames++;
     if (now - since >= 500) {
+      // All in place: the trees of the other half of the year next, so that winter comes, or goes, at once.
+      // (Not on a phone, with less memory: some 75 MB.)
+      if (treesAhead !== settings.landscape && !loading && flock.is3d && !flock.awaitsLand && !flock.awaitsTrees && !matchMedia('(pointer: coarse)').matches) {
+        treesAhead = settings.landscape;
+        void flock.treesAhead().catch(() => {});
+      }
       const fps = Math.round((frames * 1000) / (now - since));
       if (settings.followClock) panel.showHour(hour);
       panel.setStats(`${flock.count.toLocaleString('en-US')} birds · ${fps} fps`);

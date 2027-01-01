@@ -1533,6 +1533,7 @@ export class Flock {
   private seasonShown = -1; // the season the land is in (see turnSeason)
   private treesIn = false; // an atlas is in place, or none will come
   private treesOwn: OwnKinds = NO_KINDS; // the kinds of the coast's or the canyon's own that stand in others' places in it, or are on their way
+  private fineBake: AbortController | null = null; // stops the baking of the fine atlas
   private treesComing = false; // an atlas is being baked, or going up
   private rockIn = false; // the rock is baked, or won't be
   private treesSwap = false; // they, or those they stood in for, are being baked
@@ -2004,10 +2005,10 @@ export class Flock {
     const { device, context } = this.gpu;
     if (this.awaitsSky) bringSky(this.gpu, this.skies, horizonOf(this.settings.landscape));
     const bare = winterIn(this.settings.season) > 0.5;
-    // (Another season's come fine at once: the land waits for them, see turnSeason.)
-    if (this.is3d && bare !== this.treesBare) void this.loadTrees(bare, this.treesIn && this.wooded && this.wantsFine);
-    // The coarse trees first, soon there; then the fine ones.
-    else if (this.treesIn && !this.treesFine && !this.treeUploads.length && this.wooded && this.wantsFine) void this.loadTrees(bare, true);
+    // The coarse trees first, soon there; then the fine ones. (Another season's too: the land waits for
+    // them, see turnSeason, and the fine ones are drawn anew each time, 12 s and more on a busy computer.)
+    if (this.is3d && bare !== this.treesBare) void this.loadTrees(bare, false);
+    else if (this.treesIn && !this.treesFine && !this.treesComing && !this.treeUploads.length && this.wooded && this.wantsFine) void this.loadTrees(bare, true);
     else if (this.treesIn && !this.treeUploads.length && !this.treesSwap && this.wooded && this.treesOwn !== this.ownKinds) void this.swapTrees();
     for (const upload of this.treeUploads.splice(0, this.unseen ? TREE_HASTE : 1)) upload();
     const warming = this.warming > 0;
@@ -2575,6 +2576,8 @@ export class Flock {
     this.treesBare = bare;
     this.treesFine = fine;
     this.treesComing = true;
+    this.fineBake?.abort(); // (or it would take the processor from this one)
+    const { signal } = (this.fineBake = new AbortController());
     // Whatever was still on its way up is no longer wanted.
     this.treeUploads = [];
     for (const texture of this.treeStaging) texture.destroy();
@@ -2582,7 +2585,7 @@ export class Flock {
     const kinds = this.ownKinds;
     let baked: TreePictures[];
     try {
-      const [all, own] = await Promise.all([fine ? bakedFine(bare) : bakedTrees(bare), kinds.length ? bakedKinds(kinds.map(([, kind]) => kind), bare, fine) : []]);
+      const [all, own] = await Promise.all([fine ? bakedFine(bare, signal) : bakedTrees(bare), kinds.length ? bakedKinds(kinds.map(([, kind]) => kind), bare, fine) : []]);
       baked = [...all];
       own.forEach((pictures, n) => (baked[kinds[n][0]] = pictures));
     } catch (e) {
@@ -2611,6 +2614,17 @@ export class Flock {
       this.treesIn = true;
       this.treesComing = false;
     });
+  }
+
+  // Bakes the coarse trees that a change of season here will want, so that it comes at once: call it when
+  // all of the land is in place. They are kept: some 75 MB, and a few more for the land's own kinds.
+  async treesAhead(): Promise<void> {
+    const kinds = this.ownKinds.map(([, kind]) => kind);
+    const bare = winterIn(this.settings.season) > 0.5;
+    await bakedTrees(!bare);
+    if (!kinds.length) return;
+    await bakedKinds(kinds, !bare, false);
+    await bakedKinds(kinds, bare, false); // (for the way back: those in place may be the fine ones)
   }
 
   // The land turns to another season only once its trees are there, bare or in leaf,
@@ -3007,6 +3021,7 @@ export class Flock {
   }
 
   destroy(): void {
+    this.fineBake?.abort();
     this.destroyed = true;
     for (const buffer of [...this.buffers, ...this.readbacks, ...this.predatorReadbacks]) buffer.destroy();
     this.depth?.destroy();
