@@ -365,6 +365,7 @@ export function whenDrawn(gpu: Gpu, shown?: () => Flock | null | undefined): voi
   requestAnimationFrame(() => {
     void gpu.device.queue.onSubmittedWorkDone().then(() => {
       note('first frame drawn');
+      if (shown?.()?.awaitsLand) note('putting the rest of the land in place, the last step: the game opens after it');
       const loader = element('#loader');
       if (!loader) return;
       const fade = () => {

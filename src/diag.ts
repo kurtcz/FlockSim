@@ -145,7 +145,7 @@ export function startDiagnostics(): Promise<{ light: boolean }> {
     const go = (light: boolean) => {
       full.remove();
       lightest.remove();
-      says.textContent = 'Loading, one step at a time. The last line is what is being done now. The game opens when it is ready; for the log, open this address again.';
+      says.textContent = 'Loading, one step at a time. The last line is what is being done now. The game opens by itself when it is ready, which takes longer than an ordinary load; for the log, open this address again.';
       copy.textContent = 'Copy log';
       row.append(button('Show the game', () => over.remove()));
       begin();
