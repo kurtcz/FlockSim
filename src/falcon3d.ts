@@ -1204,8 +1204,9 @@ async function start(): Promise<void> {
   const hoverButton = el('button', 'falcon-hover', 'Hover'); // over the fish only
   hoverButton.title = 'Hold to hover';
   hoverButton.hidden = true;
-  // (From the right: the row is laid out backwards, and Zoom joins next to Attack.)
-  touchBar.append(diveButton, grabButton, hoverButton);
+  // (From the right: the row is laid out backwards, and Zoom joins before Grab,
+  // so over the fish it reads Zoom, Hover, Attack.)
+  touchBar.append(diveButton, hoverButton, grabButton);
   touchBar.hidden = true;
   pauseButton.hidden = true;
   const settingsButton = el('button', 'falcon-settings');
@@ -2939,7 +2940,7 @@ async function start(): Promise<void> {
   const showTouch = (on: boolean) => {
     touchBar.hidden = !on;
     document.body.classList.toggle('falcon-touching', on);
-    // By touch, Zoom sits with the buttons, just left of Attack. (Moved only when
+    // By touch, Zoom sits with the buttons, left of Attack. (Moved only when
     // it must be: a button moved under a finger loses its tap.)
     const home = on ? touchBar : document.body;
     if (zoomButton.parentElement !== home) home.insertBefore(zoomButton, on ? grabButton : null);

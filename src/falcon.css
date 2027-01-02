@@ -385,6 +385,12 @@ body.falcon-zoomed :is(.falcon-hare-dot, .falcon-flight, .falcon-flock, .falcon-
 }
 .falcon-grab, .falcon-hover { width: 68px; height: 68px; }
 .falcon-dive:active, .falcon-grab:active, .falcon-hover:active { background: rgba(255, 204, 77, 0.35); }
+/* Over the fish, Zoom, Hover and Attack share a row, on a narrow phone too. */
+@media (max-width: 420px) {
+  .falcon-touch:has(> .falcon-hover:not([hidden])) { gap: 6px; }
+  body.falcon-touching .falcon-touch:has(> .falcon-hover:not([hidden])) > * { width: 60px; height: 60px; }
+  body.falcon-touching .falcon-touch:has(> .falcon-hover:not([hidden])) > .falcon-dive { width: 72px; height: 72px; }
+}
 .falcon-pause {
   position: fixed;
   top: calc(env(safe-area-inset-top) + 12px);
